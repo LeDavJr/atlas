@@ -259,34 +259,43 @@
           <div class="page-heading">
             <div><span class="eyebrow">CONFIGURATION</span><h1>Paramètres</h1><p>Personnalisez votre espace Atlas.</p></div>
           </div>
-          <div class="panel-card theme-settings">
-            <div class="settings-intro">
+          <div class="panel-card appearance-card">
+            <div class="appearance-heading">
               <div class="settings-icon">◐</div>
-              <div>
+              <div class="appearance-copy">
                 <h2>Apparence</h2>
-                <p>Choisissez le thème de votre interface. Votre choix sera mémorisé sur cet appareil.</p>
+                <p>Personnalisez l’affichage de votre espace.</p>
+              </div>
+              <div class="theme-options">
+                <button class="theme-choice" id="darkThemeButton" onclick="setAtlasTheme('dark')" aria-label="Activer le thème sombre">
+                  <span class="theme-choice-icon">◐</span>
+                  <span>Sombre</span>
+                  <span class="theme-check" id="darkThemeCheck">✓</span>
+                </button>
+                <button class="theme-choice" id="lightThemeButton" onclick="setAtlasTheme('light')" aria-label="Activer le thème clair">
+                  <span class="theme-choice-icon">☀</span>
+                  <span>Clair</span>
+                  <span class="theme-check" id="lightThemeCheck">✓</span>
+                </button>
               </div>
             </div>
-            <div class="theme-options">
-              <button class="theme-choice" id="darkThemeButton" onclick="setAtlasTheme('dark')">
-                <span class="theme-preview dark-preview"><i></i><i></i><i></i></span>
-                <span><strong>Dark</strong><small>Mode sombre</small></span>
-                <span class="theme-check" id="darkThemeCheck">✓</span>
-              </button>
-              <button class="theme-choice" id="lightThemeButton" onclick="setAtlasTheme('light')">
-                <span class="theme-preview light-preview"><i></i><i></i><i></i></span>
-                <span><strong>Light</strong><small>Mode clair</small></span>
-                <span class="theme-check" id="lightThemeCheck">✓</span>
-              </button>
-            </div>
-            <p class="settings-hint">Vous pouvez changer de thème à tout moment en un seul clic.</p>
           </div>
-          <div class="panel-card">
-            <h3>Coordonnées du restaurant</h3>
-            <p>Ce numéro sera affiché aux clients lorsqu'ils doivent contacter le restaurant.</p>
-            <label for="restaurantPhone">Téléphone du restaurant</label>
-            <input id="restaurantPhone" type="tel" inputmode="tel" placeholder="Ex. 04 67 00 00 00">
-            <p class="settings-hint">Le numéro est enregistré sur cet appareil et peut être modifié à tout moment.</p>
+
+          <div class="panel-card settings-subcategory">
+            <button class="settings-subcategory-trigger" id="restaurantDetailsToggle"
+              onclick="toggleRestaurantDetails()" aria-expanded="false" aria-controls="restaurantDetails">
+              <span class="settings-subcategory-icon">⌖</span>
+              <span class="settings-subcategory-copy">
+                <strong>Coordonnées du restaurant</strong>
+                <small>Numéro de téléphone utilisé dans les messages aux clients</small>
+              </span>
+              <span class="settings-subcategory-chevron" id="restaurantDetailsChevron">⌄</span>
+            </button>
+            <div id="restaurantDetails" class="settings-subcategory-content" hidden>
+              <label for="restaurantPhone">Téléphone du restaurant</label>
+              <input id="restaurantPhone" type="tel" inputmode="tel" placeholder="Ex. 04 67 00 00 00">
+              <p class="settings-hint">Ce numéro sera proposé aux clients dans les messages qui les invitent à contacter le restaurant.</p>
+            </div>
           </div>
           <div class="panel-card">
             <h3>Zone de maintenance</h3>
