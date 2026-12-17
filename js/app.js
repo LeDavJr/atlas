@@ -18,6 +18,16 @@ let stockCategoriesData = [];
 let stockProductsData = [];
 let stockActiveArea = "salle";
 let editingStockProductId = null;
+let floorPlansData = { interior: [], terrace: [] };
+let floorPlanConfiguredData = false;
+let floorPlanTableStatesData = {};
+let floorPlanArea = "interior";
+let floorPlanTool = "select";
+let floorPlanSelectedItemId = null;
+let floorPlanPendingTable = null;
+let floorPlanInteractionData = null;
+let floorPlanDraftData = null;
+let floorPlanEditorOpen = false;
 
 const STORAGE_KEY = "atlasDataV1";
 const ATLAS_THEME_KEY = "atlasTheme";
@@ -81,7 +91,10 @@ function saveData() {
       messages: messagesData,
       restaurantPhone: restaurantPhoneData,
       stockCategories: stockCategoriesData,
-      stockProducts: stockProductsData
+      stockProducts: stockProductsData,
+      floorPlans: floorPlansData,
+      floorPlanConfigured: floorPlanConfiguredData,
+      floorPlanTableStates: floorPlanTableStatesData
     }));
   } catch (error) {
     console.error("Erreur de sauvegarde Atlas :", error);
@@ -135,6 +148,16 @@ function loadData() {
           item && item.id && item.categoryId && item.name
         )
       : [];
+    floorPlansData = saved.floorPlans && typeof saved.floorPlans === "object"
+      ? {
+          interior: Array.isArray(saved.floorPlans.interior) ? saved.floorPlans.interior : [],
+          terrace: Array.isArray(saved.floorPlans.terrace) ? saved.floorPlans.terrace : []
+        }
+      : { interior: [], terrace: [] };
+    floorPlanConfiguredData = Boolean(saved.floorPlanConfigured);
+    floorPlanTableStatesData = saved.floorPlanTableStates && typeof saved.floorPlanTableStates === "object"
+      ? saved.floorPlanTableStates
+      : {};
 
     weeklyData = saved.weekly || defaultWeek();
     exceptionsData = saved.exceptions || {};
@@ -443,8 +466,9 @@ function updateDashboard() {
   }
 
   if (el("tables")) {
+    const allTables = getEffectiveTables();
     el("tables").textContent =
-      tablesData.filter(Boolean).length + " / 20";
+      allTables.filter(table => table.occupied).length + " / " + allTables.length;
   }
 
   const pending = reservationRequests.filter(request =>
@@ -552,6 +576,46 @@ function deleteOrder(index) {
   updateDashboard();
 }
 
+function getPlanTables() {
+  return ["interior", "terrace"].flatMap(area =>
+    (floorPlansData[area] || []).filter(item => item.type === "table").map(item => ({
+      id: item.id,
+      name: item.name,
+      seats: Number(item.seats) || 1,
+      area,
+      occupied: Boolean(floorPlanTableStatesData[item.id]),
+      planItem: item
+    }))
+  );
+}
+
+function getEffectiveTables() {
+  if (floorPlanConfiguredData) return getPlanTables();
+  return Array.from({ length: 20 }, (_, index) => ({
+    id: "legacy-table-" + (index + 1),
+    name: String(index + 1),
+    seats: tableCapacitiesData[index] || 4,
+    area: "interior",
+    occupied: Boolean(tablesData[index]),
+    legacyIndex: index
+  }));
+}
+
+function findEffectiveTable(name) {
+  return getEffectiveTables().find(table =>
+    String(table.name).trim().toLocaleLowerCase("fr-FR") ===
+    String(name ?? "").trim().toLocaleLowerCase("fr-FR")
+  ) || null;
+}
+
+function tableLabel(name) {
+  return "Table " + String(name);
+}
+
+function getTotalRestaurantSeats() {
+  return getEffectiveTables().reduce((total, table) => total + table.seats, 0);
+}
+
 // ==========================================
 // TABLES ET CAPACITES
 // ==========================================
@@ -559,75 +623,83 @@ function deleteOrder(index) {
 function renderTableCapacities() {
   const container = el("tableCapacityList");
   if (!container) return;
-
   container.innerHTML = "";
 
-  for (let i = 0; i < 20; i++) {
-    const row = document.createElement("div");
-    row.style.padding = "10px 0";
-    row.style.borderBottom = "1px solid var(--border, #eee)";
+  const tables = getEffectiveTables();
+  if (!tables.length) {
+    container.textContent = "Aucune table configurée. Créez votre plan de salle pour ajouter les tables.";
+    return;
+  }
 
+  tables.forEach(table => {
+    const row = document.createElement("div");
+    row.className = "table-capacity-row";
     const label = document.createElement("label");
-    label.textContent =
-      "Table " + (i + 1) + " — personnes maximum";
+    label.textContent = tableLabel(table.name) + " — " + (table.area === "terrace" ? "Terrasse" : "Intérieur");
 
     const input = document.createElement("input");
     input.type = "number";
     input.min = "1";
-    input.max = "30";
-    input.value = tableCapacitiesData[i];
-
+    input.max = "50";
+    input.value = table.seats;
+    input.setAttribute("aria-label", "Nombre de couverts pour " + tableLabel(table.name));
     input.addEventListener("change", () => {
       const capacity = Number(input.value);
-
-      if (!Number.isInteger(capacity) || capacity < 1 || capacity > 30) {
-        alert("Choisissez une capacité entre 1 et 30.");
-        input.value = tableCapacitiesData[i];
+      if (!Number.isInteger(capacity) || capacity < 1 || capacity > 50) {
+        alert("Choisissez une capacité entre 1 et 50.");
+        input.value = table.seats;
         return;
       }
 
-      tableCapacitiesData[i] = capacity;
-
+      if (floorPlanConfiguredData) {
+        const item = table.planItem;
+        item.seats = capacity;
+      } else {
+        tableCapacitiesData[table.legacyIndex] = capacity;
+      }
       saveData();
+      renderTableCapacities();
       initializeTables();
       updateAllTableSelects();
+      updateFloorPlanSummary();
     });
 
     row.append(label, input);
     container.appendChild(row);
-  }
+  });
 }
 
 function initializeTables() {
   const list = el("tableList");
   if (!list) return;
-
   list.innerHTML = "";
 
-  for (let i = 0; i < 20; i++) {
+  const tables = getEffectiveTables();
+  if (!tables.length) {
+    list.textContent = "Aucune table. Ouvrez le plan de salle pour en créer.";
+    return;
+  }
+
+  tables.forEach(table => {
     const button = document.createElement("button");
-
-    function refresh() {
-      button.textContent =
-        "Table " + (i + 1) + " : " +
-        (tablesData[i] ? "Occupée" : "Libre") +
-        " (" + tableCapacitiesData[i] + " places)";
-
-      button.classList.toggle("occupied", tablesData[i]);
-    }
-
-    button.style.margin = "4px";
-    refresh();
-
+    button.className = "managed-table-button";
+    button.textContent = tableLabel(table.name) + " : " +
+      (table.occupied ? "Occupée" : "Libre") +
+      " (" + table.seats + " places)";
+    button.classList.toggle("occupied", table.occupied);
     button.onclick = () => {
-      tablesData[i] = !tablesData[i];
-      refresh();
+      if (floorPlanConfiguredData) {
+        floorPlanTableStatesData[table.id] = !floorPlanTableStatesData[table.id];
+      } else {
+        tablesData[table.legacyIndex] = !tablesData[table.legacyIndex];
+      }
       saveData();
+      initializeTables();
+      renderTableCapacities();
       updateDashboard();
     };
-
     list.appendChild(button);
-  }
+  });
 }
 
 function populateTableSelect(
@@ -638,7 +710,6 @@ function populateTableSelect(
   selectedTable = ""
 ) {
   if (!select) return;
-
   select.innerHTML = "";
 
   const none = document.createElement("option");
@@ -646,17 +717,13 @@ function populateTableSelect(
   none.textContent = "Aucune table attribuée";
   select.appendChild(none);
 
-  for (let i = 1; i <= 20; i++) {
+  getEffectiveTables().forEach(table => {
     const option = document.createElement("option");
-    option.value = String(i);
-
-    const capacity = tableCapacitiesData[i - 1];
-    const enough = !guests || guests <= capacity;
-    const available = !date || isTableAvailable(i, date, ignoredId);
-
-    option.textContent =
-      "Table " + i + " — " + capacity + " places";
-
+    option.value = String(table.name);
+    const enough = !guests || guests <= table.seats;
+    const available = !date || isTableAvailable(table.name, date, ignoredId);
+    option.textContent = tableLabel(table.name) + " — " + table.seats + " places" +
+      (table.area === "terrace" && floorPlanConfiguredData ? " · Terrasse" : "");
     if (!enough) {
       option.disabled = true;
       option.textContent += " — Capacité insuffisante";
@@ -664,17 +731,14 @@ function populateTableSelect(
       option.textContent += " — Déjà réservée (surbooking possible)";
       option.dataset.overbooked = "true";
     }
-
     select.appendChild(option);
-  }
+  });
 
   if (selectedTable) {
-    const existing = [...select.options].find(
-      option => option.value === String(selectedTable)
+    const existing = [...select.options].find(option =>
+      option.value === String(selectedTable)
     );
-    if (existing && !existing.disabled) {
-      select.value = String(selectedTable);
-    }
+    if (existing) select.value = String(selectedTable);
   }
 }
 
@@ -875,7 +939,7 @@ function isTableAvailable(tableNumber, dateString, ignoredId = null) {
   return !reservationsData.some(reservation => {
     if (reservation.id === ignoredId) return false;
     if (reservation.status === "cancelled") return false;
-    if (Number(reservation.table) !== Number(tableNumber)) return false;
+    if (String(reservation.table || "") !== String(tableNumber)) return false;
     const existing = reservationInterval(reservation.date);
     return requested.start < existing.end && requested.end > existing.start;
   });
@@ -888,9 +952,9 @@ function validateBooking(guests, date, table, ignoredId = null) {
   if (!isWithinService(date)) return "Cette heure est en dehors des horaires du restaurant.";
 
   if (table) {
-    const index = Number(table) - 1;
-    if (!Number.isInteger(index) || index < 0 || index >= 20) return "La table sélectionnée est invalide.";
-    if (guests > tableCapacitiesData[index]) return "Cette table ne peut pas accueillir autant de personnes.";
+    const selected = findEffectiveTable(table);
+    if (!selected) return "La table sélectionnée n'existe pas dans le plan de salle.";
+    if (guests > selected.seats) return "Cette table ne peut pas accueillir autant de personnes.";
   }
   return "";
 }
@@ -1072,12 +1136,13 @@ function acceptRequest(id) {
   const request = reservationRequests.find(item => item.id === id);
   if (!request) return;
 
-  const choice = prompt("Numéro de table à attribuer immédiatement (1 à 20), ou laissez vide pour attribuer plus tard :");
+  const availableTableNames = getEffectiveTables().map(table => table.name).join(", ");
+  const choice = prompt("Nom ou numéro de table à attribuer immédiatement (" + availableTableNames + "), ou laissez vide pour attribuer plus tard :");
   if (choice === null) return;
   const table = choice.trim();
 
-  if (table && (!/^\d+$/.test(table) || Number(table) < 1 || Number(table) > 20)) {
-    alert("Numéro de table invalide.");
+  if (table && !findEffectiveTable(table)) {
+    alert("Cette table n'existe pas dans le plan de salle.");
     return;
   }
   const error = validateBooking(request.guests, request.date, table);
@@ -1122,10 +1187,10 @@ function assignRequestTable(id) {
   const reservation = reservationsData.find(item => item.id === request.reservationId);
   if (!reservation) return;
 
-  const table = prompt("Numéro de la table à attribuer (1 à 20) :");
+  const table = prompt("Nom ou numéro de la table à attribuer :");
   if (table === null) return;
-  if (!/^\d+$/.test(table) || Number(table) < 1 || Number(table) > 20) {
-    alert("Numéro de table invalide.");
+  if (!findEffectiveTable(String(table).trim())) {
+    alert("Cette table n'existe pas dans le plan de salle.");
     return;
   }
 
@@ -1817,6 +1882,11 @@ function resetAtlas() {
   stockCategoriesData = defaultStockCategories();
   stockProductsData = [];
   editingStockProductId = null;
+  floorPlansData = { interior: [], terrace: [] };
+  floorPlanConfiguredData = false;
+  floorPlanTableStatesData = {};
+  floorPlanSelectedItemId = null;
+  floorPlanPendingTable = null;
 
   saveData();
   renderOrders();
@@ -1829,6 +1899,7 @@ function resetAtlas() {
   renderNotifications();
   renderMessages();
   renderStock();
+  renderFloorPlanOverview();
   updateDashboard();
   alert("Atlas a été réinitialisé.");
 }
