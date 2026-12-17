@@ -276,6 +276,10 @@ function openConfiguredEmployeeTable(table){
       floorTableId:table.id,openedAt:new Date().toISOString(),items:[]
     };
     employeeState.activeTables.unshift(session);
+  }else{
+    session.floorTableId=table.id;
+    session.roomId=table.roomId;
+    session.roomName=table.roomName;
   }
   activeSessionId=session.id;
   employeeState.floorPlanTableStates[table.id]=true;
