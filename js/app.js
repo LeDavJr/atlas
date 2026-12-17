@@ -1845,11 +1845,19 @@ function normalizeFloorShape(start, current, square = false) {
   let width = Math.abs(current.x - start.x);
   let height = Math.abs(current.y - start.y);
   if (square) width = height = Math.max(width, height);
+  let x = current.x < start.x ? start.x - width : start.x;
+  let y = current.y < start.y ? start.y - height : start.y;
+  x = Math.max(0, Math.min(999, x));
+  y = Math.max(0, Math.min(639, y));
+  if (square) {
+    const side = Math.max(12, Math.min(width, 1000 - x, 640 - y));
+    width = side;
+    height = side;
+  }
   return {
-    x: current.x < start.x ? start.x - width : start.x,
-    y: current.y < start.y ? start.y - height : start.y,
-    w: Math.max(12, width),
-    h: Math.max(12, height)
+    x, y,
+    w: Math.max(12, Math.min(width, 1000 - x)),
+    h: Math.max(12, Math.min(height, 640 - y))
   };
 }
 
