@@ -4,6 +4,7 @@ let employeeView = "home";
 let selectedRoomId = null;
 let selectedCategoryId = null;
 let activeSessionId = null;
+let employeeWasHidden = false;
 
 function byId(id){return document.getElementById(id);}
 function makeNode(tag,cls,text){
@@ -276,11 +277,14 @@ function saveReservationFromForm(event){
 function editReservation(id){
   const item=employeeState.reservations.find(r=>r.id===id);if(!item)return;
   const name=prompt("Nom du client :",item.name);if(name===null)return;
+  const phone=prompt("Téléphone :",item.phone||"");if(phone===null)return;
+  const email=prompt("E-mail :",item.email||"");if(email===null)return;
   const guestsAnswer=prompt("Nombre de personnes :",String(item.guests));if(guestsAnswer===null)return;
   const guests=Number(guestsAnswer);if(!name.trim()||!Number.isInteger(guests)||guests<1){showToast("Informations invalides.");return;}
   const date=prompt("Date et heure (format ISO ou AAAA-MM-JJTHH:MM) :",item.date);if(date===null)return;
   const table=prompt("Numéro de table (laisser vide pour aucune) :",item.table||"");if(table===null)return;
-  item.name=name.trim();item.guests=guests;item.date=date;item.table=table.trim();
+  const notes=prompt("Informations complémentaires :",item.notes||"");if(notes===null)return;
+  item.name=name.trim();item.phone=phone.trim();item.email=email.trim();item.guests=guests;item.date=date;item.table=table.trim();item.notes=notes.trim();
   saveEmployeeState();showEmployeeView("reservations");
 }
 function deleteReservation(id){
@@ -386,7 +390,7 @@ function renderService(host){
   submit.type="submit";submit.style.gridColumn="1/-1";
   form.appendChild(submit);
   form.addEventListener("submit",openEmployeeTable);
-  host.append(list,makeNode("section","card"));
+  host.appendChild(list);
   host.appendChild(form);
   const session=active.find(item=>item.id===activeSessionId);
   if(session)renderActiveService(host,session);
@@ -494,7 +498,12 @@ function closeEmployeeTable(sessionId){
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"&&employeeState&&employeeState.pinHash){
-    employeeState.isLocked=true;saveEmployeeState();
+    employeeWasHidden=true;
+    employeeState.isLocked=true;
+    saveEmployeeState();
+  }else if(document.visibilityState==="visible"&&employeeWasHidden&&employeeState&&employeeState.pinHash){
+    employeeWasHidden=false;
+    lockEmployee();
   }
 });
 window.addEventListener("pagehide",()=>{
