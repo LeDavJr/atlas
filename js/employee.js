@@ -5,6 +5,8 @@ let selectedRoomId = null;
 let selectedCategoryId = null;
 let selectedStockArea = null;
 let activeSessionId = null;
+let pendingEmployeeAreaDeleteId = null;
+let editingEmployeeTableField = null;
 let employeeWasHidden = false;
 
 function byId(id){return document.getElementById(id);}
@@ -56,6 +58,7 @@ function importInvitation(payload){
     employee:payload.employee,
     restaurantName:payload.restaurantName||"Le restaurant",
     createdAt:payload.createdAt||new Date().toISOString(),
+    stockAreas:Array.isArray(snap.stockAreas)?clone(snap.stockAreas):[],
     stockCategories:Array.isArray(snap.stockCategories)?clone(snap.stockCategories):[],
     stockProducts:Array.isArray(snap.stockProducts)?clone(snap.stockProducts):[],
     floorPlans:snap.floorPlans&&typeof snap.floorPlans==="object"?clone(snap.floorPlans):{},
@@ -97,6 +100,15 @@ function initializeEmployee(){
   }
   if(!employeeState){showAuthScreen("invalid");return;}
   if(!employeeState.floorPlanTableStates||typeof employeeState.floorPlanTableStates!=="object")employeeState.floorPlanTableStates={};
+  if(!Array.isArray(employeeState.stockAreas)||!employeeState.stockAreas.length){
+    const labels={salle:"Bar",cuisine:"Cuisine",dessert:"Dessert","mini-moi":"Mini Moi"};
+    const ids=[...new Set((employeeState.stockCategories||[]).map(category=>category.area))];
+    employeeState.stockAreas=ids.map(id=>({id,name:labels[id]||id}));
+    ["salle","cuisine","dessert","mini-moi"].forEach(id=>{
+      if(!employeeState.stockAreas.some(area=>area.id===id))employeeState.stockAreas.push({id,name:labels[id]});
+    });
+    saveEmployeeState();
+  }
   if(employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
@@ -519,50 +531,91 @@ function openEmployeeTable(event){
 
 function renderActiveService(host,session){
   const section=makeNode("section","card service-session-heading");
-  const heading=makeNode("div");
-  heading.append(makeNode("h2","","Table "+session.tableName+" · "+session.guests+" couverts"));
+  const heading=makeNode("div","service-session-title");
+  const title=makeNode("h2");
+  title.append(document.createTextNode("Table "));
+  appendEditableTableField(title,session,"tableName",session.tableName);
+  title.append(document.createTextNode(" · "));
+  appendEditableTableField(title,session,"guests",String(session.guests));
+  title.append(document.createTextNode(" couverts"));
+  heading.appendChild(title);
+  heading.appendChild(makeNode("p","service-edit-hint","Appuie sur le numéro de table ou le nombre de couverts pour le modifier."));
   if(session.roomName)heading.appendChild(makeNode("p","",session.roomName));
   const tableActions=makeNode("div","button-row");
-  tableActions.append(makeButton("Modifier",()=>editEmployeeTable(session.id),"small-button"),
-    makeButton("← Tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("home");},"small-button"));
+  tableActions.append(makeButton("← Tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"));
   section.append(heading,tableActions);
   host.appendChild(section);
 
+  // The order panel is displayed before the catalogue so items are immediately visible.
+  const cart=makeNode("section","card employee-order-card");
+  const cartHeading=makeNode("div","employee-order-heading");
+  cartHeading.append(makeNode("h2","","Commande en cours"),makeNode("span","employee-order-count",session.items.length+" article(s)"));
+  cart.appendChild(cartHeading);
+  let total=0;
+  if(!session.items.length)cart.appendChild(makeNode("p","employee-order-empty","Aucun article sélectionné. Les produits ajoutés apparaîtront ici."));
+  session.items.forEach((line,lineIndex)=>{
+    const row=makeNode("div","cart-line employee-order-line");
+    const info=makeNode("div","employee-order-info");
+    info.append(makeNode("strong","",line.name+" × "+line.quantity),
+      makeNode("small","",(Number(line.price)||0).toFixed(2)+" € / unité"));
+    const subtotal=(Number(line.price)||0)*line.quantity;
+    total+=subtotal;
+    row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),
+      makeButton("Retirer",()=>removeEmployeeOrderLine(session.id,lineIndex),"small-button danger"));
+    cart.appendChild(row);
+  });
+  const totalRow=makeNode("div","cart-total");
+  totalRow.append(makeNode("span","","Total simulé"),makeNode("strong","",total.toFixed(2)+" €"));
+  cart.appendChild(totalRow);
+  host.appendChild(cart);
+
   const cats=employeeState.stockCategories||[];
-  const areaDefinitions=[
-    {area:"salle",label:"Bar",description:"Softs, alcools, bières, cafés…"},
-    {area:"cuisine",label:"Cuisine",description:"Produits et ingrédients de cuisine…"},
-    {area:"dessert",label:"Dessert",description:"Desserts et douceurs…"},
-    {area:"mini-moi",label:"Mini Moi",description:"Menus et produits pour enfants…"}
-  ];
-  const selectedArea=areaDefinitions.find(item=>item.area===selectedStockArea);
+  const areas=employeeState.stockAreas||[];
+  const selectedArea=areas.find(item=>item.id===selectedStockArea);
   const areaSection=makeNode("section","card service-catalogue");
   areaSection.append(makeNode("p","kicker","CATALOGUE"),
-    makeNode("h2","",selectedArea?selectedArea.label:"Choisir une catégorie"));
-
+    makeNode("h2","",selectedArea?selectedArea.name:"Choisir un espace"));
   if(!selectedStockArea){
     const choices=makeNode("div","service-choice-grid");
-    areaDefinitions.forEach(choice=>{
-      const count=cats.filter(category=>category.area===choice.area).length;
-      const button=makeButton("",()=>{selectedStockArea=choice.area;selectedCategoryId=null;showEmployeeView("service");},"service-choice-button");
-      button.append(makeNode("strong","",choice.label),makeNode("small","",choice.description),makeNode("span","",count+" sous-catégorie(s)"));
-      choices.appendChild(button);
+    areas.forEach(area=>{
+      const categoryCount=cats.filter(category=>category.area===area.id).length;
+      const wrapper=makeNode("div","employee-area-card");
+      const button=makeButton("",()=>{selectedStockArea=area.id;selectedCategoryId=null;pendingEmployeeAreaDeleteId=null;showEmployeeView("service");},"service-choice-button");
+      button.append(makeNode("strong","",area.name),makeNode("span","",categoryCount+" sous-catégorie(s)"));
+      const remove=makeButton(pendingEmployeeAreaDeleteId===area.id?"Confirmer le retrait":"Retirer l'espace",
+        ()=>deleteEmployeeStockArea(area.id),"small-button danger employee-remove-area");
+      wrapper.append(button,remove);
+      choices.appendChild(wrapper);
     });
+    if(!areas.length)areaSection.appendChild(makeNode("div","empty-state","Aucun espace de catalogue. Ajoute-en un ci-dessous."));
     areaSection.appendChild(choices);
+    const addForm=makeNode("form","employee-area-create");
+    const input=makeNode("input");
+    input.id="newEmployeeStockArea";input.name="areaName";input.placeholder="Ex. Terrasse, Petit-déjeuner…";input.required=true;
+    const add=makeNode("button","button button-primary","＋ Ajouter un espace");
+    add.type="submit";
+    addForm.append(input,add);
+    addForm.addEventListener("submit",addEmployeeStockArea);
+    areaSection.appendChild(addForm);
+    areaSection.appendChild(makeNode("p","product-help","Ces espaces sont enregistrés sur ce pad uniquement. Les stocks de l'administration ne sont pas modifiés."));
   }else if(!selectedCategoryId){
-    areaSection.appendChild(makeButton("← Catalogue",()=>{selectedStockArea=null;showEmployeeView("service");},"small-button"));
+    areaSection.appendChild(makeButton("← Catalogue",()=>{selectedStockArea=null;pendingEmployeeAreaDeleteId=null;showEmployeeView("service");},"small-button"));
     const categories=cats.filter(category=>category.area===selectedStockArea);
-    if(!categories.length)areaSection.appendChild(makeNode("div","empty-state","Aucune sous-catégorie dans cet espace de stock."));
-    else{
-      const grid=makeNode("div","service-subcategory-grid");
-      categories.forEach(category=>{
-        const count=employeeState.stockProducts.filter(product=>product.categoryId===category.id).length;
-        const button=makeButton("",()=>{selectedCategoryId=category.id;showEmployeeView("service");},"service-subcategory-button");
-        button.append(makeNode("strong","",category.name),makeNode("small","",count+" produit(s)"));
-        grid.appendChild(button);
-      });
-      areaSection.appendChild(grid);
-    }
+    const subcategoryHeading=makeNode("div","employee-subcategory-heading");
+    subcategoryHeading.appendChild(makeNode("h3","","Sous-catégories"));
+    subcategoryHeading.appendChild(makeButton("+ Ajouter une sous-catégorie",()=>addEmployeeSubcategory(selectedStockArea),"small-button"));
+    areaSection.appendChild(subcategoryHeading);
+    const grid=makeNode("div","service-subcategory-grid");
+    if(!categories.length)grid.appendChild(makeNode("div","empty-state","Aucune sous-catégorie dans cet espace."));
+    categories.forEach(category=>{
+      const count=employeeState.stockProducts.filter(product=>product.categoryId===category.id).length;
+      const wrapper=makeNode("div","employee-subcategory-card");
+      const button=makeButton("",()=>{selectedCategoryId=category.id;showEmployeeView("service");},"service-subcategory-button");
+      button.append(makeNode("strong","",category.name),makeNode("small","",count+" produit(s)"));
+      wrapper.append(button,makeButton("Retirer",()=>deleteEmployeeSubcategory(category.id),"small-button danger"));
+      grid.appendChild(wrapper);
+    });
+    areaSection.appendChild(grid);
   }else{
     const category=cats.find(item=>item.id===selectedCategoryId);
     areaSection.appendChild(makeButton("← Sous-catégories",()=>{selectedCategoryId=null;showEmployeeView("service");},"small-button"));
@@ -582,23 +635,101 @@ function renderActiveService(host,session){
   }
   host.appendChild(areaSection);
 
-  const cart=makeNode("section","card");
-  cart.append(makeNode("h2","","Commande de la table"));
-  let total=0;
-  if(!session.items.length)cart.appendChild(makeNode("p","","Aucun produit sélectionné."));
-  session.items.forEach((line,index)=>{
-    const row=makeNode("div","cart-line");
-    const info=makeNode("div");
-    info.append(makeNode("strong","",line.name+" × "+line.quantity),makeNode("small","",(Number(line.price)||0).toFixed(2)+" € / unité"));
-    const subtotal=(Number(line.price)||0)*line.quantity;total+=subtotal;
-    row.append(info,makeNode("strong","",subtotal.toFixed(2)+" €"),makeButton("Retirer",()=>removeEmployeeOrderLine(session.id,index),"small-button danger"));
-    cart.appendChild(row);
-  });
-  const totalRow=makeNode("div","cart-total");
-  totalRow.append(makeNode("span","","Total simulé"),makeNode("strong","",total.toFixed(2)+" €"));
-  cart.appendChild(totalRow);
-  cart.appendChild(makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"));
+  const closeRow=makeNode("section","employee-close-table");
+  closeRow.appendChild(makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"));
+  host.appendChild(closeRow);
 }
+function appendEditableTableField(host,session,field,value){
+  if(editingEmployeeTableField&&editingEmployeeTableField.sessionId===session.id&&editingEmployeeTableField.field===field){
+    const form=makeNode("form","inline-table-edit");
+    const input=makeNode("input");
+    input.name="value";input.value=value;input.type=field==="guests"?"number":"text";
+    if(field==="guests"){input.min="1";input.step="1";input.inputMode="numeric";}
+    input.required=true;input.setAttribute("aria-label",field==="guests"?"Nombre de couverts":"Numéro de table");
+    const save=makeNode("button","small-button","OK");save.type="submit";
+    const cancel=makeButton("×",()=>{editingEmployeeTableField=null;showEmployeeView("service");},"small-button");
+    form.append(input,save,cancel);
+    form.addEventListener("submit",saveEmployeeTableField);
+    host.appendChild(form);
+  }else{
+    host.appendChild(makeButton(value,()=>{editingEmployeeTableField={sessionId:session.id,field};showEmployeeView("service");},"table-inline-edit"));
+  }
+}
+function editEmployeeTableField(sessionId,field){
+  editingEmployeeTableField={sessionId,field};
+  showEmployeeView("service");
+}
+function saveEmployeeTableField(event){
+  event.preventDefault();
+  const sessionId=editingEmployeeTableField?.sessionId;
+  const field=editingEmployeeTableField?.field;
+  const session=employeeState.activeTables.find(item=>item.id===sessionId);
+  const value=event.currentTarget.elements.value.value.trim();
+  if(!session)return;
+  if(field==="tableName"){
+    if(!value){showToast("Le numéro de table ne peut pas être vide.");return;}
+    const duplicate=employeeState.activeTables.some(item=>item.id!==sessionId&&item.tableName.toLocaleLowerCase("fr-FR")===value.toLocaleLowerCase("fr-FR"));
+    if(duplicate){showToast("Une autre table porte déjà ce numéro.");return;}
+    session.tableName=value;
+  }else if(field==="guests"){
+    const guests=Number(value);
+    if(!Number.isInteger(guests)||guests<1){showToast("Le nombre de couverts doit être un entier positif.");return;}
+    session.guests=guests;
+  }
+  editingEmployeeTableField=null;
+  saveEmployeeState();showEmployeeView("service");showToast("Table mise à jour.");
+}
+
+function addEmployeeStockArea(event){
+  event.preventDefault();
+  const input=byId("newEmployeeStockArea");
+  const name=input?.value.trim()||"";
+  if(!name){showToast("Saisis un nom d'espace.");return;}
+  if(employeeState.stockAreas.some(area=>area.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){
+    showToast("Un espace porte déjà ce nom.");return;
+  }
+  const id="employee-area-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  employeeState.stockAreas.push({id,name});
+  saveEmployeeState();selectedStockArea=null;showEmployeeView("service");showToast("Espace ajouté au pad.");
+}
+function deleteEmployeeStockArea(areaId){
+  const area=employeeState.stockAreas.find(item=>item.id===areaId);
+  if(!area)return;
+  if(employeeState.stockAreas.length<=1){showToast("Conserve au moins un espace.");return;}
+  if(pendingEmployeeAreaDeleteId!==areaId){
+    pendingEmployeeAreaDeleteId=areaId;showEmployeeView("service");
+    showToast("Appuie une seconde fois pour confirmer le retrait de "+area.name+".");return;
+  }
+  const categoryIds=employeeState.stockCategories.filter(item=>item.area===areaId).map(item=>item.id);
+  employeeState.stockAreas=employeeState.stockAreas.filter(item=>item.id!==areaId);
+  employeeState.stockCategories=employeeState.stockCategories.filter(item=>item.area!==areaId);
+  employeeState.stockProducts=employeeState.stockProducts.filter(item=>!categoryIds.includes(item.categoryId));
+  if(selectedStockArea===areaId)selectedStockArea=null;
+  selectedCategoryId=null;pendingEmployeeAreaDeleteId=null;
+  saveEmployeeState();showEmployeeView("service");showToast("Espace et produits associés retirés de ce pad.");
+}
+function addEmployeeSubcategory(areaId){
+  const name=prompt("Nom de la sous-catégorie :");
+  if(name===null)return;
+  const clean=name.trim();
+  if(!clean){showToast("Saisis un nom de sous-catégorie.");return;}
+  if(employeeState.stockCategories.some(item=>item.area===areaId&&item.name.toLocaleLowerCase("fr-FR")===clean.toLocaleLowerCase("fr-FR"))){
+    showToast("Cette sous-catégorie existe déjà.");return;
+  }
+  employeeState.stockCategories.push({id:"employee-category-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),area:areaId,name:clean});
+  saveEmployeeState();showEmployeeView("service");showToast("Sous-catégorie ajoutée.");
+}
+function deleteEmployeeSubcategory(categoryId){
+  const category=employeeState.stockCategories.find(item=>item.id===categoryId);
+  if(!category)return;
+  const productIds=employeeState.stockProducts.filter(item=>item.categoryId===categoryId).length;
+  if(!confirm("Supprimer "+category.name+" et ses "+productIds+" produit(s) ?"))return;
+  employeeState.stockCategories=employeeState.stockCategories.filter(item=>item.id!==categoryId);
+  employeeState.stockProducts=employeeState.stockProducts.filter(item=>item.categoryId!==categoryId);
+  if(selectedCategoryId===categoryId)selectedCategoryId=null;
+  saveEmployeeState();showEmployeeView("service");showToast("Sous-catégorie supprimée.");
+}
+
 function addProductToEmployeeOrder(productId){
   const session=employeeState.activeTables.find(s=>s.id===activeSessionId);
   const product=employeeState.stockProducts.find(p=>p.id===productId);
@@ -646,15 +777,14 @@ function editEmployeeTable(sessionId){
   saveEmployeeState();showEmployeeView("service");showToast("Table mise à jour.");
 }
 function closeEmployeeTable(sessionId){
-  const index=employeeState.activeTables.findIndex(s=>s.id===sessionId);
-  if(index<0)return;
+  const index=employeeState.activeTables.findIndex(item=>item.id===sessionId);
+  if(index<0){showToast("Cette table n'est plus ouverte.");return;}
   const session=employeeState.activeTables[index];
-  if(!confirm("Clôturer la table "+session.tableName+" ? La commande sera archivée dans cette simulation."))return;
   employeeState.completedOrders.unshift({...session,closedAt:new Date().toISOString()});
   employeeState.activeTables.splice(index,1);
   if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
-  activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;
-  saveEmployeeState();showEmployeeView("home");showToast("Table clôturée. Stock simulé conservé.");
+  activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
+  saveEmployeeState();showEmployeeView("home");showToast("Table clôturée et commande archivée.");
 }
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 document.addEventListener("visibilitychange",()=>{
