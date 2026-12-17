@@ -427,7 +427,7 @@
           </div>
           <div class="panel-card employee-setup-card">
             <h2>Ajouter un membre</h2>
-            <p>Créez son invitation. Le lien transporte une copie des données utiles au moment de sa génération.</p>
+            <p>Créez son invitation. Sur ce navigateur, le pad se reliera automatiquement aux données de l’administration.</p>
             <div class="employee-form-grid">
               <label for="employeeFirstName">Prénom
                 <input id="employeeFirstName" autocomplete="given-name" placeholder="Ex. David">
@@ -455,7 +455,7 @@
             </div>
           </div>
           <div class="notice employee-demo-warning">
-            Simulation uniquement : le lien contient une copie des données (stocks, plan, réservations et demandes). Les consommations faites dans l'espace employé ne modifieront pas les stocks de l'administration. Les nouvelles modifications de l'administration ne seront pas synchronisées après la création du lien.
+            Synchronisation locale : sur ce même navigateur, le pad et l’administration partagent en temps réel les stocks, le catalogue, le plan de salle, les états des tables, les réservations et les demandes. Le code PIN et les sessions de service restent propres à l’espace employé. Sur un autre appareil ou navigateur, les données ne sont pas synchronisées.
           </div>
           <div class="panel-card">
             <h2>Invitations créées</h2>
@@ -515,7 +515,7 @@
             <input id="managerPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6}" maxlength="6" placeholder="••••••">
             <p id="managerPinStatus" class="settings-hint" aria-live="polite"></p>
             <button type="button" class="primary" onclick="saveManagerPin()">Enregistrer le code administrateur</button>
-            <p class="settings-hint">Après avoir défini ou changé ce code, créez un nouveau lien d’invitation pour le transmettre au pad.</p>
+            <p class="settings-hint">Le nouveau code est transmis automatiquement au pad ouvert dans ce même navigateur. Pour un autre appareil, le prototype ne dispose pas encore de synchronisation distante.</p>
           </div>
           <div class="panel-card">
             <h3>Zone de maintenance</h3>
@@ -635,6 +635,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=26" defer></script>
+  <script src="js/app.js?v=27" defer></script>
 </body>
 </html>
