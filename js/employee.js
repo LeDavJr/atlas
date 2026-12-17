@@ -275,7 +275,7 @@ function renderMore(host){
       requestManagerAuthorization(()=>{
         managerAdminMode=true;
         adminSelectedAreaId=null;adminSelectedCategoryId=null;editingAdminProductId=null;adminPendingDelete=null;
-        showEmployeeView("more");
+        showEmployeeView("adminStocks");
         showToast("Mode administrateur activé.");
       });
     },"button button-primary"));
