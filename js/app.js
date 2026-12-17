@@ -12,6 +12,7 @@ let weeklyData = {};
 let exceptionsData = {};
 let notificationsData = [];
 let messagesData = [];
+let employeesData = [];
 let editingReservationId = null;
 let restaurantPhoneData = "";
 let stockCategoriesData = [];
@@ -96,6 +97,7 @@ function saveData() {
       exceptions: exceptionsData,
       notifications: notificationsData,
       messages: messagesData,
+      employees: employeesData,
       restaurantPhone: restaurantPhoneData,
       stockCategories: stockCategoriesData,
       stockProducts: stockProductsData,
@@ -143,6 +145,7 @@ function loadData() {
     if (Array.isArray(saved.requests)) reservationRequests = saved.requests;
     if (Array.isArray(saved.notifications)) notificationsData = saved.notifications;
     if (Array.isArray(saved.messages)) messagesData = saved.messages;
+    if (Array.isArray(saved.employees)) employeesData = saved.employees;
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
       : "";
@@ -2623,6 +2626,134 @@ function deleteStockProduct(productId) {
   renderStock();
 }
 
+
+function encodeEmployeeInvitePayload(payload) {
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let binary = "";
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+function employeeInviteSnapshot() {
+  const compactReservations = reservationsData.map(item => ({
+    id: item.id, name: item.name, phone: item.phone || "",
+    email: item.email || "", guests: item.guests, date: item.date,
+    table: item.table || "", notes: item.notes || "",
+    status: item.status || "confirmed", source: item.source || "staff"
+  }));
+  const compactRequests = reservationRequests.map(item => ({
+    id: item.id, name: item.name, phone: item.phone || "",
+    email: item.email || "", guests: item.guests, date: item.date,
+    notes: item.notes || "", status: item.status || "pending",
+    source: item.source || "website-simulation", createdAt: item.createdAt || ""
+  }));
+  return {
+    stockCategories: stockCategoriesData.map(item => ({
+      id: item.id, area: item.area, name: item.name
+    })),
+    stockProducts: stockProductsData.map(item => ({
+      id: item.id, categoryId: item.categoryId, name: item.name,
+      price: Number(item.price) || 0, quantity: Number(item.quantity) || 0,
+      unit: item.unit || "unité"
+    })),
+    floorPlans: JSON.parse(JSON.stringify(floorPlansData)),
+    floorPlanRooms: JSON.parse(JSON.stringify(floorPlanRoomsData)),
+    floorPlanConfigured: Boolean(floorPlanConfiguredData),
+    floorPlanTableStates: JSON.parse(JSON.stringify(floorPlanTableStatesData)),
+    reservations: compactReservations,
+    requests: compactRequests,
+    restaurantPhone: restaurantPhoneData
+  };
+}
+
+function createEmployeeInvite() {
+  const firstName = el("employeeFirstName")?.value.trim() || "";
+  const lastName = el("employeeLastName")?.value.trim() || "";
+  const role = el("employeeRole")?.value.trim() || "";
+  const email = el("employeeEmail")?.value.trim() || "";
+  const restaurantName = el("employeeRestaurantName")?.value.trim() || "Le restaurant";
+  if (!firstName || !lastName || !role) {
+    alert("Renseignez au minimum le prénom, le nom et le poste de l'employé.");
+    return;
+  }
+  const payload = {
+    type: "atlas-employee-demo",
+    version: 1,
+    inviteId: makeId(),
+    createdAt: new Date().toISOString(),
+    employee: { firstName, lastName, role, email },
+    restaurantName,
+    snapshot: employeeInviteSnapshot()
+  };
+  const token = encodeEmployeeInvitePayload(payload);
+  const inviteUrl = new URL("employee.html", window.location.href);
+  inviteUrl.hash = "invite=" + token;
+  const url = inviteUrl.href;
+  if (url.length > 50000) {
+    alert("L'invitation est trop volumineuse pour être transportée dans un lien. Réduisez le nombre de données de démonstration ou utilisez une base de données partagée.");
+    return;
+  }
+  employeesData.unshift({
+    id: payload.inviteId, firstName, lastName, role, email,
+    restaurantName, createdAt: payload.createdAt, mode: "demo"
+  });
+  saveData();
+  const output = el("employeeInviteLink");
+  if (output) { output.value = url; output.hidden = false; }
+  const copy = el("copyEmployeeInviteButton");
+  if (copy) copy.hidden = false;
+  const status = el("employeeInviteStatus");
+  if (status) status.textContent = "Lien créé. Il contient une copie des stocks, du plan de salle, des réservations et des demandes au moment de sa création.";
+  renderEmployees();
+  if (el("employeeFirstName")) el("employeeFirstName").value = "";
+  if (el("employeeLastName")) el("employeeLastName").value = "";
+  if (el("employeeRole")) el("employeeRole").value = "";
+  if (el("employeeEmail")) el("employeeEmail").value = "";
+}
+
+async function copyEmployeeInviteLink() {
+  const input = el("employeeInviteLink");
+  if (!input || !input.value) return;
+  try {
+    await navigator.clipboard.writeText(input.value);
+    if (el("employeeInviteStatus")) el("employeeInviteStatus").textContent = "Lien copié dans le presse-papiers. Tu peux l'envoyer à ton employé.";
+  } catch (error) {
+    input.focus();
+    input.select();
+    const copied = document.execCommand("copy");
+    if (el("employeeInviteStatus")) el("employeeInviteStatus").textContent = copied
+      ? "Lien copié dans le presse-papiers."
+      : "Sélectionne le lien ci-dessus puis copie-le.";
+  }
+}
+
+function renderEmployees() {
+  const list = el("employeeList");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!employeesData.length) {
+    list.textContent = "Aucun lien d'invitation créé pour le moment.";
+    return;
+  }
+  employeesData.forEach(employee => {
+    const card = document.createElement("article");
+    card.className = "panel-card employee-invite-card";
+    const info = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = employee.firstName + " " + employee.lastName;
+    const details = document.createElement("p");
+    details.textContent = employee.role + (employee.email ? " · " + employee.email : "");
+    const date = document.createElement("small");
+    date.textContent = "Invitation créée le " + formatDate(employee.createdAt);
+    const mode = document.createElement("span");
+    mode.className = "employee-demo-label";
+    mode.textContent = "Lien de démonstration";
+    info.append(title, details, date);
+    card.append(info, mode);
+    list.appendChild(card);
+  });
+}
+
 // ==========================================
 // REINITIALISATION
 // ==========================================
@@ -2639,6 +2770,7 @@ function resetAtlas() {
   exceptionsData = {};
   notificationsData = [];
   messagesData = [];
+  employeesData = [];
   stockCategoriesData = defaultStockCategories();
   stockProductsData = [];
   editingStockProductId = null;
@@ -2663,6 +2795,7 @@ function resetAtlas() {
   renderExceptionList();
   renderNotifications();
   renderMessages();
+  renderEmployees();
   renderStock();
   renderFloorPlanOverview();
   updateDashboard();
@@ -2687,6 +2820,7 @@ document.addEventListener("DOMContentLoaded", function() {
   renderExceptionServices();
   renderNotifications();
   renderMessages();
+  renderEmployees();
   renderStock();
   renderFloorPlanOverview();
   updateDashboard();
