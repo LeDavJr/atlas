@@ -1087,11 +1087,12 @@ function openReservationEdit(id) {
   document.getElementById("editReservationNotes").value = reservation.notes || "";
 
   populateTableSelect(
-    document.getElementById("editReservationTable"),
-    reservation.guests,
-    reservation.date,
-    reservation.table
-  );
+  document.getElementById("editReservationTable"),
+  reservation.guests,
+  reservation.date,
+  reservation.table,
+  reservation.id
+);
 
   const panel = document.getElementById("editReservationPanel");
   panel.hidden = false;
