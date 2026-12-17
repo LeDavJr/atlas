@@ -1797,3 +1797,10 @@ body.floor-plan-editing{overflow:hidden}
   .employee-invite-copy-row button{width:100%}
   .employee-invite-card{align-items:flex-start;flex-direction:column}
 }
+
+.stock-area-switch { flex-wrap: wrap; }
+.stock-area-switch button { min-width: 120px; }
+@media (max-width: 700px) {
+  .stock-area-switch { width: 100%; }
+  .stock-area-switch button { flex: 1 1 calc(50% - 8px); min-width: 0; }
+}
