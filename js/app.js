@@ -284,7 +284,7 @@ function getReservationsForTableService(table, date, ignoredId = null) {
     .filter(reservation => {
       if (reservation.id === ignoredId) return false;
       if (reservation.status === "cancelled") return false;
-      if (String(reservation.table || "") !== String(table)) return false;
+      if (normalizeTableName(reservation.table) !== normalizeTableName(table)) return false;
 
       const existingDate = new Date(reservation.date);
       if (Number.isNaN(existingDate.getTime())) return false;
@@ -603,10 +603,14 @@ function getEffectiveTables() {
   }));
 }
 
+function normalizeTableName(name) {
+  return String(name ?? "").trim().toLocaleLowerCase("fr-FR");
+}
+
 function findEffectiveTable(name) {
+  const normalized = normalizeTableName(name);
   return getEffectiveTables().find(table =>
-    String(table.name).trim().toLocaleLowerCase("fr-FR") ===
-    String(name ?? "").trim().toLocaleLowerCase("fr-FR")
+    normalizeTableName(table.name) === normalized
   ) || null;
 }
 
@@ -941,7 +945,7 @@ function isTableAvailable(tableNumber, dateString, ignoredId = null) {
   return !reservationsData.some(reservation => {
     if (reservation.id === ignoredId) return false;
     if (reservation.status === "cancelled") return false;
-    if (String(reservation.table || "") !== String(tableNumber)) return false;
+    if (normalizeTableName(reservation.table) !== normalizeTableName(tableNumber)) return false;
     const existing = reservationInterval(reservation.date);
     return requested.start < existing.end && requested.end > existing.start;
   });
@@ -1659,8 +1663,7 @@ function saveFloorPlan() {
     const previous = previousTablesById.get(newTable.id);
     if (!previous || previous.name === newTable.name) return;
     reservationsData.forEach(reservation => {
-      if (String(reservation.table || "").toLocaleLowerCase("fr-FR") ===
-          String(previous.name).toLocaleLowerCase("fr-FR")) {
+      if (normalizeTableName(reservation.table) === normalizeTableName(previous.name)) {
         reservation.table = newTable.name;
         addHistory(reservation, "Table renommée : " + previous.name + " → " + newTable.name + ".");
       }
@@ -2105,8 +2108,7 @@ function deleteSelectedFloorPlanItem() {
   let warning = "Supprimer cet élément du plan ?";
   if (item.type === "table") {
     const linked = reservationsData.filter(reservation =>
-      String(reservation.table || "").toLocaleLowerCase("fr-FR") ===
-      String(item.name).toLocaleLowerCase("fr-FR")
+      normalizeTableName(reservation.table) === normalizeTableName(item.name)
     ).length;
     warning = "Supprimer " + tableLabel(item.name) + " du plan ?" +
       (linked ? "\n\n" + linked + " réservation(s) existante(s) utilisent ce nom. Leur historique sera conservé." : "");
@@ -2482,7 +2484,7 @@ function deleteStockProduct(productId) {
 // ==========================================
 
 function resetAtlas() {
-  if (!confirm("ATTENTION : toutes les commandes, réservations, demandes, stocks, catégories et produits, notifications et messages seront supprimés. Continuer ?")) return;
+  if (!confirm("ATTENTION : toutes les commandes, réservations, demandes, plans de salle, tables, stocks, catégories et produits, notifications et messages seront supprimés. Continuer ?")) return;
 
   ordersData = [];
   tablesData = Array(20).fill(false);
