@@ -634,7 +634,7 @@ function inputField(label,name,value,type,placeholder){
 }
 
 function renderReservations(host){
-  host.append(pageHeading("CLIENTS","Réservations","Consulte, ajoute, modifie ou supprime les réservations de la copie de démonstration."));
+  host.append(pageHeading("CLIENTS","Réservations","Consulte, ajoute, modifie ou supprime les réservations partagées avec l’administration."));
   const formCard=makeNode("section","card");
   formCard.append(makeNode("h2","","Nouvelle réservation"));
   const form=makeNode("form","form-grid");
@@ -657,7 +657,7 @@ function renderReservations(host){
   formCard.appendChild(form);
   host.appendChild(formCard);
   host.appendChild(makeNode("h2","","Réservations enregistrées"));
-  if(!employeeState.reservations.length){host.appendChild(makeNode("div","empty-state","Aucune réservation dans cette invitation."));return;}
+  if(!employeeState.reservations.length){host.appendChild(makeNode("div","empty-state","Aucune réservation pour le moment."));return;}
   employeeState.reservations.slice().sort((a,b)=>new Date(a.date)-new Date(b.date)).forEach(reservation=>{
     const card=makeNode("article","card list-card");
     const main=makeNode("div","list-main");
@@ -783,7 +783,7 @@ function acceptEmployeeRequest(id){
 function renderPlan(host){
   host.append(pageHeading("CONSULTATION","Plan de salle","Appuie sur une table du plan pour ouvrir sa commande. Le plan reste non modifiable."));
   const rooms=employeeState.floorPlanRooms||[];
-  if(!employeeState.floorPlanConfigured){host.appendChild(makeNode("div","empty-state","Aucun plan personnalisé n'était enregistré lors de la création de cette invitation."));return;}
+  if(!employeeState.floorPlanConfigured){host.appendChild(makeNode("div","empty-state","Aucun plan personnalisé configuré pour le moment."));return;}
   if(!rooms.length){host.appendChild(makeNode("div","empty-state","Aucune salle configurée."));return;}
   const tabs=makeNode("div","room-tabs");
   if(!selectedRoomId||!rooms.some(r=>r.id===selectedRoomId))selectedRoomId=rooms[0].id;
