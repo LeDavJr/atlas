@@ -1766,3 +1766,5 @@ body.floor-plan-editing{overflow:hidden}
   .floor-plan-intro-icon{width:40px;height:40px;flex-basis:40px}
   .table-capacity-row input{width:85px;flex-basis:85px}
 }
+
+.floor-pen-item.selected .floor-pen-path { stroke: #5578e8; stroke-width: 6; }
