@@ -1141,9 +1141,11 @@ function acceptRequest(id) {
   const availableTableNames = getEffectiveTables().map(table => table.name).join(", ");
   const choice = prompt("Nom ou numéro de table à attribuer immédiatement (" + availableTableNames + "), ou laissez vide pour attribuer plus tard :");
   if (choice === null) return;
-  const table = choice.trim();
+  const enteredTable = choice.trim();
+  const matchedTable = enteredTable ? findEffectiveTable(enteredTable) : null;
+  const table = matchedTable ? matchedTable.name : "";
 
-  if (table && !findEffectiveTable(table)) {
+  if (enteredTable && !matchedTable) {
     alert("Cette table n'existe pas dans le plan de salle.");
     return;
   }
@@ -1191,8 +1193,10 @@ function assignRequestTable(id) {
 
   const table = prompt("Nom ou numéro de la table à attribuer :");
   if (table === null) return;
-  const normalizedTable = String(table).trim();
-  if (!findEffectiveTable(normalizedTable)) {
+  const enteredTable = String(table).trim();
+  const matchedTable = findEffectiveTable(enteredTable);
+  const normalizedTable = matchedTable ? matchedTable.name : "";
+  if (!matchedTable) {
     alert("Cette table n'existe pas dans le plan de salle.");
     return;
   }
@@ -2005,13 +2009,17 @@ function handleFloorPlanPointerMove(event) {
     } else if (interaction.mode === "resize" && item.type !== "path") {
       const newWidth = Math.max(28, Math.min(500, interaction.original.w + dx));
       const newHeight = Math.max(28, Math.min(500, interaction.original.h + dy));
-      if (item.shape === "square" || interaction.original.type === "square") {
-        item.w = item.h = Math.max(newWidth, newHeight);
-      } else if (item.shape === "circle" || interaction.original.type === "circle") {
-        item.w = item.h = Math.max(newWidth, newHeight);
+      if (item.shape === "square" || interaction.original.type === "square" ||
+          item.shape === "circle" || interaction.original.type === "circle") {
+        const side = Math.min(
+          Math.max(newWidth, newHeight),
+          1000 - item.x,
+          640 - item.y
+        );
+        item.w = item.h = Math.max(28, side);
       } else {
-        item.w = newWidth;
-        item.h = newHeight;
+        item.w = Math.min(newWidth, 1000 - item.x);
+        item.h = Math.min(newHeight, 640 - item.y);
       }
     }
   }
