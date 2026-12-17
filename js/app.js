@@ -492,67 +492,6 @@ function populateTableSelect(
 
   if (selectedTable) {
     const existing = [...select.options].find(
-      option => option.value === String(selectedTable)
-    );
-
-    if (existing && !existing.disabled) {
-      select.value = String(selectedTable);
-    }
-  }
-}
-
-function updateAllTableSelects() {
-  if (el("staffReservationTable")) {
-    populateTableSelect(
-      el("staffReservationTable"),
-      Number(el("staffReservationGuests")?.value),
-      el("staffReservationDate")?.value
-    );
-  }
-
-  if (el("editReservationTable")) {
-    const reservation = reservationsData.find(
-      item => item.id === editingReservationId
-    );
-
-    populateTableSelect(
-      el("editReservationTable"),
-      Number(el("editReservationGuests")?.value),
-      el("editReservationDate")?.value,
-      editingReservationId,
-      reservation?.table || ""
-    );
-  }
-}
-
-function populateTableSelect(select, guests, date, ignoredId = null, selectedTable = "") {
-  if (!select) return;
-  select.innerHTML = "";
-
-  const none = document.createElement("option");
-  none.value = "";
-  none.textContent = "Aucune table attribuée";
-  select.appendChild(none);
-
-  for (let i = 1; i <= 20; i++) {
-    const option = document.createElement("option");
-    option.value = String(i);
-    const capacity = tableCapacitiesData[i - 1];
-    const enough = !guests || guests <= capacity;
-    const available = !date || isTableAvailable(i, date, ignoredId);
-    option.textContent = "Table " + i + " — " + capacity + " places";
-
-    if (!enough) {
-      option.disabled = true;
-      option.textContent += " — Capacité insuffisante";
-    } else if (!available) {
-      option.disabled = true;
-      option.textContent += " — Indisponible";
-    }
-    select.appendChild(option);
-  }
-
-  if (selectedTable) {
     const existing = [...select.options].find(option => option.value === String(selectedTable));
     if (existing && !existing.disabled) select.value = String(selectedTable);
   }
