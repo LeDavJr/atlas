@@ -1197,12 +1197,12 @@ function assignRequestTable(id) {
     return;
   }
 
-  const error = validateBooking(reservation.guests, reservation.date, table, reservation.id);
+  const error = validateBooking(reservation.guests, reservation.date, normalizedTable, reservation.id);
   if (error) {
     alert(error);
     return;
   }
-  if (!confirmTableOverbooking(table, reservation.date, reservation.id)) return;
+  if (!confirmTableOverbooking(normalizedTable, reservation.date, reservation.id)) return;
 
   reservation.table = normalizedTable;
   reservation.status = "confirmed";
@@ -1648,6 +1648,20 @@ function saveFloorPlan() {
     }
   }
 
+  const previousTablesById = new Map(
+    floorPlanAllTables(floorPlansData).map(table => [table.id, table])
+  );
+  floorPlanAllTables().forEach(newTable => {
+    const previous = previousTablesById.get(newTable.id);
+    if (!previous || previous.name === newTable.name) return;
+    reservationsData.forEach(reservation => {
+      if (String(reservation.table || "").toLocaleLowerCase("fr-FR") ===
+          String(previous.name).toLocaleLowerCase("fr-FR")) {
+        reservation.table = newTable.name;
+        addHistory(reservation, "Table renommée : " + previous.name + " → " + newTable.name + ".");
+      }
+    });
+  });
   floorPlansData = cloneFloorPlans(floorPlanWorkingData);
   floorPlanTableStatesData = { ...(floorPlanWorkingTableStatesData || {}) };
   floorPlanConfiguredData = true;
