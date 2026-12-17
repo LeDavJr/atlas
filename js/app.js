@@ -525,18 +525,6 @@ function updateAllTableSelects() {
   }
 }
 
-    button.style.margin = "4px";
-    refresh();
-    button.onclick = () => {
-      tablesData[i] = !tablesData[i];
-      refresh();
-      saveData();
-      updateDashboard();
-    };
-    list.appendChild(button);
-  }
-}
-
 function populateTableSelect(select, guests, date, ignoredId = null, selectedTable = "") {
   if (!select) return;
   select.innerHTML = "";
