@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=15">
+  <link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
   <div class="app-shell">
@@ -208,10 +208,16 @@
 
           <div class="stock-area-switch" role="group" aria-label="Choisir un espace de stock">
             <button type="button" id="stockSalleTab" class="selected" onclick="setStockArea('salle')" aria-pressed="true">
-              <span>▣</span> Stock salle
+              <span>▣</span> Stock bar
             </button>
             <button type="button" id="stockCuisineTab" onclick="setStockArea('cuisine')" aria-pressed="false">
               <span>♨</span> Stock cuisine
+            </button>
+            <button type="button" id="stockDessertTab" onclick="setStockArea('dessert')" aria-pressed="false">
+              <span>◉</span> Dessert
+            </button>
+            <button type="button" id="stockMiniMoiTab" onclick="setStockArea('mini-moi')" aria-pressed="false">
+              <span>☺</span> Mini Moi
             </button>
           </div>
 
@@ -577,6 +583,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=21" defer></script>
+  <script src="js/app.js?v=22" defer></script>
 </body>
 </html>
