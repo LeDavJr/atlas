@@ -5,6 +5,7 @@
 
 let ordersData = [];
 let serviceOrdersData = [];
+let employeePadSessionsData = { activeTables: [], completedOrders: [], employee: null, updatedAt: "" };
 let serviceOrderDraftItems = [];
 let tablesData = Array(20).fill(false);
 let tableCapacitiesData = Array(20).fill(4);
@@ -102,6 +103,7 @@ function saveData() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       orders: ordersData,
       serviceOrders: serviceOrdersData,
+      employeePadSessions: employeePadSessionsData,
       tables: tablesData,
       capacities: tableCapacitiesData,
       reservations: reservationsData,
@@ -135,6 +137,14 @@ function loadData() {
 
     if (Array.isArray(saved.orders)) ordersData = saved.orders;
     if (Array.isArray(saved.serviceOrders)) serviceOrdersData = saved.serviceOrders;
+    employeePadSessionsData = saved.employeePadSessions && typeof saved.employeePadSessions === "object"
+      ? {
+          employee: saved.employeePadSessions.employee || null,
+          activeTables: Array.isArray(saved.employeePadSessions.activeTables) ? saved.employeePadSessions.activeTables : [],
+          completedOrders: Array.isArray(saved.employeePadSessions.completedOrders) ? saved.employeePadSessions.completedOrders : [],
+          updatedAt: saved.employeePadSessions.updatedAt || ""
+        }
+      : { activeTables: [], completedOrders: [], employee: null, updatedAt: "" };
 
     if (Array.isArray(saved.tables) && saved.tables.length === 20) {
       tablesData = saved.tables.map(Boolean);
@@ -897,6 +907,69 @@ function tableLabel(name) {
 
 function getTotalRestaurantSeats() {
   return getEffectiveTables().reduce((total, table) => total + table.seats, 0);
+}
+
+function renderEmployeePadSessions() {
+  const host = el("employeePadSessions");
+  if (!host) return;
+  host.innerHTML = "";
+  const active = Array.isArray(employeePadSessionsData.activeTables) ? employeePadSessionsData.activeTables : [];
+  const completed = Array.isArray(employeePadSessionsData.completedOrders) ? employeePadSessionsData.completedOrders : [];
+  const employee = employeePadSessionsData.employee;
+  if (employee && (employee.firstName || employee.lastName)) {
+    const who = [employee.firstName, employee.lastName].filter(Boolean).join(" ");
+    const role = employee.role ? " · " + employee.role : "";
+    const intro = document.createElement("p");
+    intro.className = "muted";
+    intro.textContent = "Pad de " + who + role;
+    host.appendChild(intro);
+  }
+  if (!active.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "Aucune table ouverte depuis le pad.";
+    host.appendChild(empty);
+  } else {
+    active.forEach(session => {
+      const card = document.createElement("article");
+      card.className = "panel-card";
+      card.style.marginBottom = "12px";
+      const title = document.createElement("h3");
+      title.textContent = "Table " + (session.tableName || "—") + " · " + (Number(session.guests) || 0) + " couverts";
+      const opened = document.createElement("small");
+      opened.className = "muted";
+      opened.textContent = session.openedAt ? "Ouverte à " + formatTimeOnly(session.openedAt) : "Table ouverte";
+      const lines = document.createElement("div");
+      if (!Array.isArray(session.items) || !session.items.length) {
+        const emptyLine = document.createElement("p");
+        emptyLine.className = "muted";
+        emptyLine.textContent = "Aucun article ajouté pour le moment.";
+        lines.appendChild(emptyLine);
+      } else {
+        session.items.forEach(item => {
+          const line = document.createElement("p");
+          const quantity = Number(item.quantity) || 0;
+          const unit = item.unit ? " " + item.unit : "";
+          line.textContent = quantity + " × " + (item.name || "Article") + unit;
+          lines.appendChild(line);
+        });
+      }
+      card.append(title, opened, lines);
+      host.appendChild(card);
+    });
+  }
+  if (completed.length) {
+    const heading = document.createElement("h3");
+    heading.textContent = "Dernières tables clôturées depuis le pad";
+    heading.style.marginTop = "18px";
+    host.appendChild(heading);
+    completed.slice(0, 5).forEach(session => {
+      const row = document.createElement("p");
+      const closed = session.closedAt ? " · clôturée à " + formatTimeOnly(session.closedAt) : "";
+      row.textContent = "Table " + (session.tableName || "—") + " · " + (Number(session.guests) || 0) + " couverts" + closed;
+      host.appendChild(row);
+    });
+  }
 }
 
 // ==========================================
@@ -3112,6 +3185,7 @@ function resetAtlas() {
 
   ordersData = [];
   serviceOrdersData = [];
+  employeePadSessionsData = { activeTables: [], completedOrders: [], employee: null, updatedAt: "" };
   serviceOrderDraftItems = [];
   tablesData = Array(20).fill(false);
   tableCapacitiesData = Array(20).fill(4);
@@ -3164,6 +3238,7 @@ document.addEventListener("DOMContentLoaded", function() {
   initializeTables();
   renderTableCapacities();
   renderOrders();
+  renderEmployeePadSessions();
   renderReservations();
   renderRequests();
   renderWeeklyPlanning();
@@ -3205,6 +3280,7 @@ document.addEventListener("DOMContentLoaded", function() {
     if (event.key !== STORAGE_KEY) return;
     loadData();
     renderOrders();
+    renderEmployeePadSessions();
     renderReservations();
     renderRequests();
     renderTableCapacities();
