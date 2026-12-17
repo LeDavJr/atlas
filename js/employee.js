@@ -167,7 +167,7 @@ function initializeEmployee(){
     ["salle","cuisine","dessert","mini-moi"].forEach(id=>{
       if(!employeeState.stockAreas.some(area=>area.id===id))employeeState.stockAreas.push({id,name:labels[id]});
     });
-    saveEmployeeState();
+    saveEmployeeState({syncShared:false});
   }
   // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
   syncEmployeeSharedFromAtlas(true);
@@ -231,7 +231,7 @@ function showEmployeeApp(){
 }
 function requestManagerAuthorization(onAuthorized){
   if(!employeeState.managerPinHash){
-    showToast("Aucun code responsable dans cette invitation. Le responsable doit configurer le code et créer un nouveau lien.");
+    showToast("Aucun code responsable configuré. Le responsable peut le définir directement dans l'administration de ce navigateur.");
     return;
   }
   document.querySelector(".manager-auth-overlay")?.remove();
@@ -325,7 +325,7 @@ function renderMore(host){
   }else{
     card.appendChild(makeNode("p","product-help",employeeState.managerPinHash
       ?"L’accès est protégé par le code responsable configuré dans l’administration."
-      :"Aucun code responsable n’a été transmis. Le responsable doit configurer le code et créer une nouvelle invitation."));
+      :"Aucun code responsable configuré. Le responsable peut le définir depuis l'administration sur ce navigateur."));
     card.appendChild(makeButton("Accéder au mode admin",()=>{
       requestManagerAuthorization(()=>{
         managerAdminMode=true;
