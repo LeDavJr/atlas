@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
   <div class="app-shell">
@@ -174,7 +174,7 @@
               <div class="floor-plan-intro-icon">⌘</div>
               <div>
                 <h2>Votre restaurant, votre plan</h2>
-                <p>Dessinez les espaces, ajoutez des formes et placez vos tables. Le plan intérieur et la terrasse sont indépendants, mais les noms de tables doivent rester uniques dans tout le restaurant.</p>
+                <p>Dessinez les espaces, ajoutez des formes et placez vos tables. Chaque salle, étage, salon privé ou terrasse possède son propre plan. Les noms de tables restent uniques dans tout le restaurant.</p>
                 <small id="floorPlanStatus">Aucun plan personnalisé enregistré</small>
               </div>
             </div>
@@ -187,28 +187,7 @@
             </div>
             <strong><span id="floorPlanTotalSeats">0</span><small> couverts</small></strong>
           </div>
-          <div class="floor-plan-overview-grid">
-            <article class="panel-card floor-plan-overview-card">
-              <div class="floor-plan-overview-heading">
-                <div><span class="floor-plan-overview-icon">⌂</span><h3>Intérieur</h3></div>
-                <span><strong id="floorPlanInteriorCount">0</strong> tables</span>
-              </div>
-              <p><strong id="floorPlanInteriorSeats">0</strong> couverts</p>
-              <div id="floorPlanInteriorPreview" class="floor-plan-preview-list">
-                <p class="floor-plan-empty">Aperçu disponible après la création du plan.</p>
-              </div>
-            </article>
-            <article class="panel-card floor-plan-overview-card">
-              <div class="floor-plan-overview-heading">
-                <div><span class="floor-plan-overview-icon">☀</span><h3>Terrasse</h3></div>
-                <span><strong id="floorPlanTerraceCount">0</strong> tables</span>
-              </div>
-              <p><strong id="floorPlanTerraceSeats">0</strong> couverts</p>
-              <div id="floorPlanTerracePreview" class="floor-plan-preview-list">
-                <p class="floor-plan-empty">Aperçu disponible après la création du plan.</p>
-              </div>
-            </article>
-          </div>
+          <div id="floorPlanOverviewGrid" class="floor-plan-overview-grid"></div>
           <div class="panel-card floor-plan-sync-note">
             <strong>Synchronisation automatique avec « Tables »</strong>
             <p>Chaque table créée sur le plan apparaîtra dans la gestion des tables et dans les formulaires de réservation, avec sa capacité réelle. Supprimer une table du plan la retire aussi de cette liste.</p>
@@ -484,10 +463,7 @@
         </div>
         <button type="button" class="floor-plan-close-button" onclick="closeFloorPlanEditor()" aria-label="Fermer l’éditeur">✕</button>
       </header>
-      <div class="floor-plan-editor-area-tabs" role="group" aria-label="Choisir le plan">
-        <button type="button" id="floorPlanInteriorTab" class="selected" onclick="setFloorPlanArea('interior')" aria-pressed="true">⌂ Intérieur</button>
-        <button type="button" id="floorPlanTerraceTab" onclick="setFloorPlanArea('terrace')" aria-pressed="false">☀ Terrasse</button>
-      </div>
+      <div id="floorPlanEditorAreaTabs" class="floor-plan-editor-area-tabs" role="group" aria-label="Choisir ou gérer les salles"></div>
       <div class="floor-plan-workspace">
         <aside class="floor-plan-tools-panel">
           <span class="floor-plan-tools-title">OUTILS</span>
@@ -552,6 +528,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=18" defer></script>
+  <script src="js/app.js?v=19" defer></script>
 </body>
 </html>
