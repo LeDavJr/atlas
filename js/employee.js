@@ -59,6 +59,7 @@ function importInvitation(payload){
     employee:payload.employee,
     restaurantName:payload.restaurantName||"Le restaurant",
     createdAt:payload.createdAt||new Date().toISOString(),
+    managerPinHash:typeof snap.managerPinHash==="string"?snap.managerPinHash:"",
     stockAreas:Array.isArray(snap.stockAreas)?clone(snap.stockAreas):[],
     stockCategories:Array.isArray(snap.stockCategories)?clone(snap.stockCategories):[],
     stockProducts:Array.isArray(snap.stockProducts)?clone(snap.stockProducts):[],
@@ -164,6 +165,59 @@ function showEmployeeApp(){
   byId("headerEmployeeName").textContent=employeeState.employee.firstName+" "+employeeState.employee.lastName;
   byId("headerEmployeeRole").textContent=employeeState.employee.role;
   showEmployeeView("home");
+}
+function requestManagerAuthorization(onAuthorized){
+  if(!employeeState.managerPinHash){
+    showToast("Aucun code responsable dans cette invitation. Le responsable doit configurer le code et créer un nouveau lien.");
+    return;
+  }
+  document.querySelector(".manager-auth-overlay")?.remove();
+  const overlay=makeNode("div","manager-auth-overlay");
+  const form=makeNode("form","manager-auth-card");
+  form.append(makeNode("p","kicker","AUTORISATION REQUISE"),makeNode("h2","","Accès responsable"));
+  form.appendChild(makeNode("p","product-help","Saisis le code administrateur pour modifier les espaces et les sous-catégories."));
+  const label=makeNode("label","","Code responsable");
+  label.htmlFor="managerAuthorizationPin";
+  const input=makeNode("input");
+  input.id="managerAuthorizationPin";
+  input.type="password";
+  input.inputMode="numeric";
+  input.autocomplete="off";
+  input.maxLength=6;
+  input.pattern="[0-9]{6}";
+  input.placeholder="••••••";
+  input.required=true;
+  const error=makeNode("p","manager-auth-error","");
+  error.setAttribute("aria-live","polite");
+  const actions=makeNode("div","manager-auth-actions");
+  const cancel=makeButton("Annuler",()=>overlay.remove(),"small-button");
+  const submit=makeNode("button","button button-primary","Valider");
+  submit.type="submit";
+  actions.append(cancel,submit);
+  form.append(label,input,error,actions);
+  form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const pin=input.value.trim();
+    if(!/^\\d{6}$/.test(pin)){
+      error.textContent="Le code doit contenir exactement 6 chiffres.";
+      return;
+    }
+    submit.disabled=true;
+    const candidate=await hashPin(pin);
+    if(candidate!==employeeState.managerPinHash){
+      error.textContent="Code administrateur incorrect.";
+      input.value="";
+      submit.disabled=false;
+      input.focus();
+      return;
+    }
+    overlay.remove();
+    onAuthorized();
+  });
+  overlay.appendChild(form);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+  input.focus();
 }
 function showToast(message){
   const old=document.querySelector(".toast");
@@ -703,9 +757,14 @@ function addEmployeeStockArea(event){
   if(employeeState.stockAreas.some(area=>area.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){
     showToast("Un espace porte déjà ce nom.");return;
   }
-  const id="employee-area-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  employeeState.stockAreas.push({id,name});
-  saveEmployeeState();selectedStockArea=null;showEmployeeView("service");showToast("Espace ajouté au pad.");
+  requestManagerAuthorization(()=>{
+    if(employeeState.stockAreas.some(area=>area.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){
+      showToast("Un espace porte déjà ce nom.");return;
+    }
+    const id="employee-area-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    employeeState.stockAreas.push({id,name});
+    saveEmployeeState();selectedStockArea=null;showEmployeeView("service");showToast("Espace ajouté au pad.");
+  });
 }
 function deleteEmployeeStockArea(areaId){
   const area=employeeState.stockAreas.find(item=>item.id===areaId);
@@ -713,15 +772,19 @@ function deleteEmployeeStockArea(areaId){
   if(employeeState.stockAreas.length<=1){showToast("Conserve au moins un espace.");return;}
   if(pendingEmployeeAreaDeleteId!==areaId){
     pendingEmployeeAreaDeleteId=areaId;showEmployeeView("service");
-    showToast("Appuie une seconde fois pour confirmer le retrait de "+area.name+".");return;
+    showToast("Appuie une seconde fois pour demander l’autorisation de retrait de "+area.name+".");return;
   }
-  const categoryIds=employeeState.stockCategories.filter(item=>item.area===areaId).map(item=>item.id);
-  employeeState.stockAreas=employeeState.stockAreas.filter(item=>item.id!==areaId);
-  employeeState.stockCategories=employeeState.stockCategories.filter(item=>item.area!==areaId);
-  employeeState.stockProducts=employeeState.stockProducts.filter(item=>!categoryIds.includes(item.categoryId));
-  if(selectedStockArea===areaId)selectedStockArea=null;
-  selectedCategoryId=null;pendingEmployeeAreaDeleteId=null;
-  saveEmployeeState();showEmployeeView("service");showToast("Espace et produits associés retirés de ce pad.");
+  requestManagerAuthorization(()=>{
+    const currentArea=employeeState.stockAreas.find(item=>item.id===areaId);
+    if(!currentArea)return;
+    const categoryIds=employeeState.stockCategories.filter(item=>item.area===areaId).map(item=>item.id);
+    employeeState.stockAreas=employeeState.stockAreas.filter(item=>item.id!==areaId);
+    employeeState.stockCategories=employeeState.stockCategories.filter(item=>item.area!==areaId);
+    employeeState.stockProducts=employeeState.stockProducts.filter(item=>!categoryIds.includes(item.categoryId));
+    if(selectedStockArea===areaId)selectedStockArea=null;
+    selectedCategoryId=null;pendingEmployeeAreaDeleteId=null;
+    saveEmployeeState();showEmployeeView("service");showToast("Espace et produits associés retirés de ce pad.");
+  });
 }
 function addEmployeeSubcategory(event,areaId){
   event.preventDefault();
@@ -731,11 +794,16 @@ function addEmployeeSubcategory(event,areaId){
   if(employeeState.stockCategories.some(item=>item.area===areaId&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){
     showToast("Cette sous-catégorie existe déjà.");return;
   }
-  employeeState.stockCategories.push({
-    id:"employee-category-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-    area:areaId,name
+  requestManagerAuthorization(()=>{
+    if(employeeState.stockCategories.some(item=>item.area===areaId&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){
+      showToast("Cette sous-catégorie existe déjà.");return;
+    }
+    employeeState.stockCategories.push({
+      id:"employee-category-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+      area:areaId,name
+    });
+    saveEmployeeState();showEmployeeView("service");showToast("Sous-catégorie ajoutée.");
   });
-  saveEmployeeState();showEmployeeView("service");showToast("Sous-catégorie ajoutée.");
 }
 function deleteEmployeeSubcategory(categoryId){
   const category=employeeState.stockCategories.find(item=>item.id===categoryId);
@@ -743,15 +811,18 @@ function deleteEmployeeSubcategory(categoryId){
   if(pendingEmployeeCategoryDeleteId!==categoryId){
     pendingEmployeeCategoryDeleteId=categoryId;
     showEmployeeView("service");
-    showToast("Appuie une seconde fois pour retirer "+category.name+".");
+    showToast("Appuie une seconde fois pour demander l’autorisation de retrait de "+category.name+".");
     return;
   }
-  const categoryProductIds=employeeState.stockProducts.filter(item=>item.categoryId===categoryId).map(item=>item.id);
-  employeeState.stockCategories=employeeState.stockCategories.filter(item=>item.id!==categoryId);
-  employeeState.stockProducts=employeeState.stockProducts.filter(item=>item.categoryId!==categoryId);
-  if(selectedCategoryId===categoryId)selectedCategoryId=null;
-  pendingEmployeeCategoryDeleteId=null;
-  saveEmployeeState();showEmployeeView("service");showToast("Sous-catégorie et produits associés retirés.");
+  requestManagerAuthorization(()=>{
+    const currentCategory=employeeState.stockCategories.find(item=>item.id===categoryId);
+    if(!currentCategory)return;
+    employeeState.stockCategories=employeeState.stockCategories.filter(item=>item.id!==categoryId);
+    employeeState.stockProducts=employeeState.stockProducts.filter(item=>item.categoryId!==categoryId);
+    if(selectedCategoryId===categoryId)selectedCategoryId=null;
+    pendingEmployeeCategoryDeleteId=null;
+    saveEmployeeState();showEmployeeView("service");showToast("Sous-catégorie et produits associés retirés.");
+  });
 }
 
 function addProductToEmployeeOrder(productId){
