@@ -1,9 +1,11 @@
+
 // ==========================================
 // ATLAS - APPLICATION PRINCIPALE
 // ==========================================
 
 let ordersData = [];
 let tablesData = Array(20).fill(false);
+let reservationsData = [];
 
 const STORAGE_KEY = "atlasDataV1";
 
@@ -14,7 +16,8 @@ const STORAGE_KEY = "atlasDataV1";
 function saveData() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
     orders: ordersData,
-    tables: tablesData
+    tables: tablesData,
+    reservations: reservationsData
   }));
 }
 
@@ -36,6 +39,16 @@ function loadData() {
 
       if (Array.isArray(data.tables) && data.tables.length === 20) {
         tablesData = data.tables.map(Boolean);
+      }
+
+      if (Array.isArray(data.reservations)) {
+        reservationsData = data.reservations.filter(reservation =>
+          reservation &&
+          typeof reservation.name === "string" &&
+          Number.isInteger(reservation.guests) &&
+          reservation.guests > 0 &&
+          typeof reservation.date === "string"
+        );
       }
     }
   } catch (error) {
@@ -134,10 +147,7 @@ function addOrder() {
     return;
   }
 
-  ordersData.push({
-    name: name,
-    price: price
-  });
+  ordersData.push({ name, price });
 
   saveData();
   renderOrders();
@@ -192,24 +202,116 @@ function initializeTables() {
 }
 
 // ==========================================
+// RÉSERVATIONS
+// ==========================================
+
+function renderReservations() {
+  const list = document.getElementById("reservationList");
+  list.innerHTML = "";
+
+  if (reservationsData.length === 0) {
+    list.textContent = "Aucune réservation enregistrée.";
+    return;
+  }
+
+  const sortedReservations = reservationsData
+    .map((reservation, index) => ({ ...reservation, index }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  sortedReservations.forEach(reservation => {
+    const item = document.createElement("div");
+
+    item.style.padding = "12px";
+    item.style.borderBottom = "1px solid #eee";
+
+    const details = document.createElement("p");
+
+    const date = new Date(reservation.date);
+
+    details.textContent =
+      reservation.name +
+      " — " + reservation.guests + " personne(s)" +
+      " — " + date.toLocaleString("fr-FR");
+
+    const deleteButton = document.createElement("button");
+
+    deleteButton.textContent = "Annuler";
+    deleteButton.style.background = "#fee2e2";
+    deleteButton.style.color = "#991b1b";
+
+    deleteButton.onclick = function() {
+      deleteReservation(reservation.index);
+    };
+
+    item.appendChild(details);
+    item.appendChild(deleteButton);
+    list.appendChild(item);
+  });
+}
+
+function addReservation() {
+  const name = document.getElementById("reservationName").value.trim();
+
+  const guests = Number(
+    document.getElementById("reservationGuests").value
+  );
+
+  const date = document.getElementById("reservationDate").value;
+
+  if (!name || !Number.isInteger(guests) || guests < 1 || !date) {
+    alert("Veuillez remplir tous les champs correctement.");
+    return;
+  }
+
+  if (new Date(date).getTime() <= Date.now()) {
+    alert("La réservation doit être dans le futur.");
+    return;
+  }
+
+  reservationsData.push({
+    name: name,
+    guests: guests,
+    date: date
+  });
+
+  saveData();
+  renderReservations();
+
+  document.getElementById("reservationName").value = "";
+  document.getElementById("reservationGuests").value = "";
+  document.getElementById("reservationDate").value = "";
+}
+
+function deleteReservation(index) {
+  if (!confirm("Voulez-vous annuler cette réservation ?")) {
+    return;
+  }
+
+  reservationsData.splice(index, 1);
+
+  saveData();
+  renderReservations();
+}
+
+// ==========================================
 // RÉINITIALISATION
 // ==========================================
 
 function resetAtlas() {
   const confirmed = confirm(
-    "ATTENTION : toutes les commandes seront supprimées et les 20 tables libérées. Continuer ?"
+    "ATTENTION : toutes les commandes, réservations seront supprimées et les 20 tables libérées. Continuer ?"
   );
 
-  if (!confirmed) {
-    return;
-  }
+  if (!confirmed) return;
 
   ordersData = [];
   tablesData = Array(20).fill(false);
+  reservationsData = [];
 
   saveData();
   renderOrders();
   initializeTables();
+  renderReservations();
   updateDashboard();
 
   alert("Atlas a été réinitialisé.");
@@ -223,5 +325,6 @@ document.addEventListener("DOMContentLoaded", function() {
   loadData();
   initializeTables();
   renderOrders();
+  renderReservations();
   updateDashboard();
 });
