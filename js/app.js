@@ -15,6 +15,7 @@ let messagesData = [];
 let employeesData = [];
 let editingReservationId = null;
 let restaurantPhoneData = "";
+let stockAreasData = defaultStockAreas();
 let stockCategoriesData = [];
 let stockProductsData = [];
 let stockActiveArea = "salle";
@@ -67,6 +68,15 @@ function defaultStockCategories() {
   ];
   return categories.map(([area, name], index) => ({ id: "stock-default-" + index, area, name }));
 }
+function defaultStockAreas() {
+  return [
+    { id: "salle", name: "Bar" },
+    { id: "cuisine", name: "Cuisine" },
+    { id: "dessert", name: "Dessert" },
+    { id: "mini-moi", name: "Mini Moi" }
+  ];
+}
+
 function emptyDay() {
   return {
     lunch: { enabled: false, start: "11:30", end: "14:30" },
@@ -98,6 +108,7 @@ function saveData() {
       messages: messagesData,
       employees: employeesData,
       restaurantPhone: restaurantPhoneData,
+      stockAreas: stockAreasData,
       stockCategories: stockCategoriesData,
       stockProducts: stockProductsData,
       floorPlans: floorPlansData,
@@ -148,23 +159,27 @@ function loadData() {
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
       : "";
-    const validStockAreas = ["salle", "cuisine", "dessert", "mini-moi"];
+    stockAreasData = Array.isArray(saved.stockAreas)
+      ? saved.stockAreas.filter(item => item && item.id && item.name)
+          .map(item => ({ id: String(item.id), name: String(item.name).trim() }))
+          .filter(item => item.name)
+      : defaultStockAreas();
+    if (!stockAreasData.length) stockAreasData = defaultStockAreas();
     stockCategoriesData = Array.isArray(saved.stockCategories)
-      ? saved.stockCategories.filter(item =>
-          item && item.id && item.name && validStockAreas.includes(item.area)
-        )
+      ? saved.stockCategories.filter(item => item && item.id && item.name && item.area)
+          .map(item => ({ ...item, area: String(item.area) }))
       : defaultStockCategories();
     stockCategoriesData.forEach(category => {
+      if (!stockAreasData.some(area => area.id === category.area)) {
+        const labels = { salle: "Bar", cuisine: "Cuisine", dessert: "Dessert", "mini-moi": "Mini Moi" };
+        stockAreasData.push({ id: category.area, name: labels[category.area] || category.area });
+      }
       if (category.area === "cuisine" && /dessert|pâtisserie|patisserie/i.test(category.name)) {
         category.area = "dessert";
+        if (!stockAreasData.some(area => area.id === "dessert")) stockAreasData.push({ id: "dessert", name: "Dessert" });
       }
     });
-    if (!stockCategoriesData.some(category => category.area === "dessert")) {
-      stockCategoriesData.push({ id: makeId(), area: "dessert", name: "Dessert" });
-    }
-    if (!stockCategoriesData.some(category => category.area === "mini-moi")) {
-      stockCategoriesData.push({ id: makeId(), area: "mini-moi", name: "Mini Moi" });
-    }
+    if (!stockAreasData.some(area => area.id === stockActiveArea)) stockActiveArea = stockAreasData[0].id;
     stockProductsData = Array.isArray(saved.stockProducts)
       ? saved.stockProducts.filter(item =>
           item && item.id && item.categoryId && item.name
@@ -2308,10 +2323,68 @@ function deleteSelectedFloorPlanItem() {
 // ==========================================
 
 
+
+function renderStockAreaTabs() {
+  const container = el("stockAreaTabs");
+  if (!container) return;
+  container.innerHTML = "";
+  stockAreasData.forEach(area => {
+    const group = document.createElement("div");
+    group.className = "stock-area-item";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "stock-area-tab" + (stockActiveArea === area.id ? " selected" : "");
+    button.setAttribute("aria-pressed", String(stockActiveArea === area.id));
+    button.textContent = area.name;
+    button.addEventListener("click", () => setStockArea(area.id));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "stock-area-remove";
+    remove.textContent = "×";
+    remove.title = "Retirer l'espace " + area.name;
+    remove.setAttribute("aria-label", "Retirer l'espace " + area.name);
+    remove.addEventListener("click", () => deleteStockArea(area.id));
+    group.append(button, remove);
+    container.appendChild(group);
+  });
+}
+
 function setStockArea(area) {
-  if (!["salle", "cuisine", "dessert", "mini-moi"].includes(area)) return;
+  if (!stockAreasData.some(item => item.id === area)) return;
   stockActiveArea = area;
   editingStockProductId = null;
+  renderStock();
+}
+
+function addStockArea() {
+  const input = el("newStockArea");
+  const name = input?.value.trim();
+  if (!name) { alert("Saisissez le nom du nouvel espace de stock."); return; }
+  if (stockAreasData.some(area => area.name.toLocaleLowerCase("fr-FR") === name.toLocaleLowerCase("fr-FR"))) {
+    alert("Un espace porte déjà ce nom."); return;
+  }
+  const id = "stock-area-" + makeId();
+  stockAreasData.push({ id, name });
+  stockActiveArea = id;
+  if (input) input.value = "";
+  saveData();
+  renderStock();
+}
+
+function deleteStockArea(areaId) {
+  const area = stockAreasData.find(item => item.id === areaId);
+  if (!area) return;
+  if (stockAreasData.length <= 1) { alert("Conservez au moins un espace de stock."); return; }
+  const categoryIds = stockCategoriesData.filter(item => item.area === areaId).map(item => item.id);
+  const productCount = stockProductsData.filter(item => categoryIds.includes(item.categoryId)).length;
+  if (!confirm("Retirer « " + area.name + " » ? " + categoryIds.length +
+      " sous-catégorie(s) et " + productCount + " produit(s) seront également supprimés.")) return;
+  stockAreasData = stockAreasData.filter(item => item.id !== areaId);
+  stockCategoriesData = stockCategoriesData.filter(item => item.area !== areaId);
+  stockProductsData = stockProductsData.filter(item => !categoryIds.includes(item.categoryId));
+  if (stockActiveArea === areaId) stockActiveArea = stockAreasData[0].id;
+  editingStockProductId = null;
+  saveData();
   renderStock();
 }
 function formatStockNumber(value) {
@@ -2342,18 +2415,7 @@ function renderStock() {
   if (!container || !categorySelect) return;
 
   const areaCategories = stockCategoriesData.filter(category => category.area === stockActiveArea);
-  [
-    ["stockSalleTab", "salle"],
-    ["stockCuisineTab", "cuisine"],
-    ["stockDessertTab", "dessert"],
-    ["stockMiniMoiTab", "mini-moi"]
-  ].forEach(([id, area]) => {
-    const button = el(id);
-    if (!button) return;
-    const active = stockActiveArea === area;
-    button.classList.toggle("selected", active);
-    button.setAttribute("aria-pressed", String(active));
-  });
+  renderStockAreaTabs();
 
   const previousCategory = categorySelect.value;
   categorySelect.innerHTML = "";
@@ -2683,6 +2745,7 @@ function employeeInviteSnapshot() {
     source: item.source || "website-simulation", createdAt: item.createdAt || ""
   }));
   return {
+    stockAreas: stockAreasData.map(item => ({ id: item.id, name: item.name })),
     stockCategories: stockCategoriesData.map(item => ({
       id: item.id, area: item.area, name: item.name
     })),
