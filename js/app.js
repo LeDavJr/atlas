@@ -722,8 +722,9 @@ function initializeTables() {
   tables.forEach(table => {
     const button = document.createElement("button");
     button.className = "managed-table-button";
-    button.textContent = tableLabel(table.name) + " : " +
-      (table.occupied ? "Occupée" : "Libre") +
+    button.textContent = tableLabel(table.name) +
+      (floorPlanConfiguredData && table.roomName ? " · " + table.roomName : "") +
+      " : " + (table.occupied ? "Occupée" : "Libre") +
       " (" + table.seats + " places)";
     button.classList.toggle("occupied", table.occupied);
     button.onclick = () => {
