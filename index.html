@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
   <div class="app-shell">
@@ -24,6 +24,7 @@
         <button class="active" onclick="showSection('dashboard',this)"><span>⌂</span>Accueil</button>
         <button onclick="showSection('ordersSection',this)"><span>▤</span>Commandes</button>
         <button onclick="showSection('tablesSection',this)"><span>▦</span>Tables</button>
+        <button onclick="showSection('stockSection',this)"><span>▤</span>Stocks</button>
         <button onclick="showSection('reservationsSection',this)"><span>▣</span>Réservations</button>
         <button onclick="showSection('requestsSection',this)"><span>↗</span>Demandes clients</button>
         <button onclick="showSection('planningSection',this)"><span>▦</span>Planning</button>
@@ -119,9 +120,9 @@
             </div>
             <div class="panel-card quick-card">
               <h3>Accès rapide</h3>
-              <button onclick="showSection('requestsSection',document.querySelectorAll('nav button')[4])">↗ Demandes clients</button>
-              <button onclick="showSection('reservationsSection',document.querySelectorAll('nav button')[3])">▣ Réservations</button>
-              <button onclick="showSection('planningSection',document.querySelectorAll('nav button')[5])">▦ Planning</button>
+              <button onclick="showSection('requestsSection',document.querySelectorAll('nav button')[5])">↗ Demandes clients</button>
+              <button onclick="showSection('reservationsSection',document.querySelectorAll('nav button')[4])">▣ Réservations</button>
+              <button onclick="showSection('planningSection',document.querySelectorAll('nav button')[6])">▦ Planning</button>
             </div>
           </div>
         </section>
@@ -155,6 +156,81 @@
             <p>Appuyez sur une table pour modifier son état.</p>
             <div id="tableList" class="table-grid"></div>
           </div>
+        </section>
+
+        <!-- STOCKS -->
+        <section id="stockSection" class="section">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">GESTION DES APPROVISIONNEMENTS</span>
+              <h1>Stocks</h1>
+              <p>Organisez librement les produits, les prix et les quantités de votre établissement.</p>
+            </div>
+          </div>
+
+          <div class="stock-area-switch" role="group" aria-label="Choisir un espace de stock">
+            <button type="button" id="stockSalleTab" class="selected" onclick="setStockArea('salle')" aria-pressed="true">
+              <span>▣</span> Stock salle
+            </button>
+            <button type="button" id="stockCuisineTab" onclick="setStockArea('cuisine')" aria-pressed="false">
+              <span>♨</span> Stock cuisine
+            </button>
+          </div>
+
+          <div class="stock-summary">
+            <div class="stock-summary-card">
+              <span>Catégories</span>
+              <strong id="stockCategoryCount">0</strong>
+            </div>
+            <div class="stock-summary-card">
+              <span>Produits enregistrés</span>
+              <strong id="stockProductCount">0</strong>
+            </div>
+            <div class="stock-summary-card">
+              <span>Valeur du stock saisi</span>
+              <strong id="stockValue">0 €</strong>
+            </div>
+          </div>
+
+          <div class="panel-card stock-setup-card">
+            <h3>Créer une catégorie</h3>
+            <p>Ajoutez uniquement les catégories utiles à votre restaurant. Toutes les catégories, y compris celles proposées au départ, peuvent être renommées ou supprimées.</p>
+            <div class="stock-inline-form">
+              <label for="newStockCategory">Nom de la catégorie</label>
+              <input id="newStockCategory" placeholder="Ex. Jus de fruits, Garnitures, Épicerie…">
+              <button type="button" class="primary" onclick="addStockCategory()">+ Ajouter la catégorie</button>
+            </div>
+          </div>
+
+          <div class="panel-card stock-setup-card">
+            <h3>Ajouter un produit</h3>
+            <p>Le nom du produit est libre : saisissez vos références comme vous les appelez dans votre établissement.</p>
+            <div class="stock-product-form">
+              <div>
+                <label for="stockProductCategory">Catégorie</label>
+                <select id="stockProductCategory"></select>
+              </div>
+              <div>
+                <label for="stockProductName">Nom du produit</label>
+                <input id="stockProductName" placeholder="Ex. Coca-Cola, tomates, farine…">
+              </div>
+              <div>
+                <label for="stockProductPrice">Prix unitaire (€)</label>
+                <input id="stockProductPrice" type="number" min="0" step="0.01" placeholder="Ex. 1,20">
+              </div>
+              <div>
+                <label for="stockProductQuantity">Quantité en stock</label>
+                <input id="stockProductQuantity" type="number" min="0" step="0.01" placeholder="Ex. 24">
+              </div>
+              <div>
+                <label for="stockProductUnit">Unité</label>
+                <input id="stockProductUnit" value="unité" placeholder="Ex. bouteille, kg, L, carton…">
+              </div>
+            </div>
+            <button type="button" class="primary stock-add-product-button" onclick="addStockProduct()">+ Enregistrer le produit</button>
+          </div>
+
+          <div id="stockCategoryList" class="stock-category-list"></div>
         </section>
 
         <!-- RESERVATIONS -->
@@ -339,6 +415,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=11" defer></script>
+  <script src="js/app.js?v=12" defer></script>
 </body>
 </html>
