@@ -783,6 +783,11 @@ function sendServiceOrder() {
       bar: items.some(item => item.station === "bar") ? "pending" : "none",
       cuisine: items.some(item => item.station === "cuisine") ? "pending" : "none"
     },
+    stationReceivedAt: {
+      bar: items.some(item => item.station === "bar") ? now : null,
+      cuisine: items.some(item => item.station === "cuisine") ? now : null
+    },
+    stationCompletedAt: {},
     closed: false
   };
   serviceOrdersData.unshift(order);
