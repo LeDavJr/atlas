@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fr-FR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <title>Atlas — Écran de préparation</title>
+  <link rel="stylesheet" href="css/kds.css?v=1">
+  <script src="js/kds.js?v=1" defer></script>
+</head>
+<body>
+  <header class="kds-header">
+    <div><span class="kds-brand-mark">A</span><div><strong>ATLAS</strong><small>ÉCRAN DE PRÉPARATION</small></div></div>
+    <div class="kds-head-right"><span id="kdsConnection">Mode test local</span><a href="index.html">Administration ↗</a></div>
+  </header>
+  <main class="kds-main">
+    <div class="kds-title-row">
+      <div><p id="kdsEyebrow">POSTE</p><h1 id="kdsTitle">Écran</h1></div>
+      <div class="kds-count"><strong id="kdsCount">0</strong><span>tickets en attente</span></div>
+    </div>
+    <p class="kds-explainer">Les commandes envoyées depuis Atlas apparaissent ici automatiquement. Les tickets les plus anciens sont affichés en premier.</p>
+    <section id="kdsTickets" class="kds-grid" aria-live="polite"></section>
+  </main>
+</body>
+</html>
