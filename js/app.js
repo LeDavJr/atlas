@@ -9,6 +9,7 @@ let tableCapacitiesData = Array(20).fill(4);
 let reservationsData = [];
 let weeklyData = {};
 let exceptionsData = {};
+let notificationsData = [];
 
 const STORAGE_KEY = "atlasDataV1";
 
@@ -30,9 +31,11 @@ function emptyDay() {
 
 function defaultWeek() {
   const week = {};
+
   DAYS.forEach((day, index) => {
     week[index] = emptyDay();
   });
+
   return week;
 }
 
@@ -47,7 +50,8 @@ function saveData() {
     capacities: tableCapacitiesData,
     reservations: reservationsData,
     weekly: weeklyData,
-    exceptions: exceptionsData
+    exceptions: exceptionsData,
+    notifications: notificationsData
   }));
 }
 
@@ -71,6 +75,7 @@ function loadData() {
     ) {
       tableCapacitiesData = saved.capacities.map(value => {
         const capacity = Number(value);
+
         return Number.isInteger(capacity) &&
           capacity >= 1 && capacity <= 30
           ? capacity
@@ -80,6 +85,10 @@ function loadData() {
 
     if (Array.isArray(saved.reservations)) {
       reservationsData = saved.reservations;
+    }
+
+    if (Array.isArray(saved.notifications)) {
+      notificationsData = saved.notifications;
     }
 
     weeklyData = saved.weekly || defaultWeek();
@@ -109,7 +118,8 @@ function loadData() {
 
 function updateDashboard() {
   const revenue = ordersData.reduce(
-    (total, order) => total + Number(order.price || 0), 0
+    (total, order) => total + Number(order.price || 0),
+    0
   );
 
   const occupied = tablesData.filter(Boolean).length;
@@ -250,6 +260,7 @@ function renderTableCapacities() {
       tableCapacitiesData[i] = capacity;
 
       saveData();
+      initializeTables();
       updateTableChoices();
     });
 
@@ -292,6 +303,110 @@ function initializeTables() {
 
     list.appendChild(button);
   }
+}
+
+// ==========================================
+// NOTIFICATIONS
+// ==========================================
+
+function addNotification(title, message, reservationIndex = null) {
+  notificationsData.unshift({
+    id: Date.now() + Math.random(),
+    title,
+    message,
+    date: new Date().toISOString(),
+    read: false,
+    reservationIndex
+  });
+
+  saveData();
+  renderNotifications();
+}
+
+function renderNotifications() {
+  const list = document.getElementById("notificationList");
+  const count = document.getElementById("notificationCount");
+
+  if (!list || !count) return;
+
+  list.innerHTML = "";
+
+  const unread = notificationsData.filter(
+    notification => !notification.read
+  ).length;
+
+  count.textContent = unread;
+  count.hidden = unread === 0;
+
+  if (!notificationsData.length) {
+    list.textContent = "Aucune notification pour le moment.";
+    return;
+  }
+
+  notificationsData.forEach(notification => {
+    const item = document.createElement("div");
+    item.className = "notification-item";
+
+    if (!notification.read) {
+      item.classList.add("unread");
+    }
+
+    const title = document.createElement("strong");
+    title.textContent = notification.title;
+
+    const message = document.createElement("p");
+    message.textContent = notification.message;
+
+    const date = document.createElement("small");
+    date.textContent = new Date(notification.date)
+      .toLocaleString("fr-FR");
+
+    const button = document.createElement("button");
+    button.textContent = notification.read
+      ? "Déjà lue"
+      : "Marquer comme lue";
+
+    button.disabled = notification.read;
+
+    button.onclick = () => {
+      notification.read = true;
+      saveData();
+      renderNotifications();
+    };
+
+    item.append(title, message, date, button);
+    list.appendChild(item);
+  });
+}
+
+function toggleNotifications() {
+  const panel = document.getElementById("notificationPanel");
+
+  if (!panel) return;
+
+  panel.hidden = !panel.hidden;
+
+  if (!panel.hidden) {
+    renderNotifications();
+  }
+}
+
+function markAllNotificationsRead() {
+  notificationsData.forEach(notification => {
+    notification.read = true;
+  });
+
+  saveData();
+  renderNotifications();
+}
+
+function clearNotifications() {
+  if (!confirm("Effacer toutes les notifications ?")) return;
+
+  notificationsData = [];
+
+  saveData();
+  renderNotifications();
 }
 
 // ==========================================
@@ -754,6 +869,13 @@ function addReservation() {
     table
   });
 
+  const message =
+    name + " — " + guests + " personne(s) — " +
+    new Date(date).toLocaleString("fr-FR") +
+    (table ? " — Table " + table : " — Sans table");
+
+  addNotification("Nouvelle réservation", message);
+
   saveData();
   renderReservations();
   updateTableChoices();
@@ -771,6 +893,16 @@ function deleteReservation(index) {
     return;
   }
 
+  const reservation = reservationsData[index];
+
+  if (reservation) {
+    addNotification(
+      "Réservation annulée",
+      reservation.name + " — " +
+      reservation.guests + " personne(s)"
+    );
+  }
+
   reservationsData.splice(index, 1);
 
   saveData();
@@ -784,7 +916,7 @@ function deleteReservation(index) {
 
 function resetAtlas() {
   if (!confirm(
-    "ATTENTION : toutes les commandes et réservations seront supprimées, les tables libérées, les capacités remises à 4 et les horaires remis à zéro. Continuer ?"
+    "ATTENTION : toutes les commandes, réservations et notifications seront supprimées, les tables libérées, les capacités remises à 4 et les horaires remis à zéro. Continuer ?"
   )) return;
 
   ordersData = [];
@@ -793,6 +925,7 @@ function resetAtlas() {
   reservationsData = [];
   weeklyData = defaultWeek();
   exceptionsData = {};
+  notificationsData = [];
 
   saveData();
 
@@ -802,6 +935,7 @@ function resetAtlas() {
   renderReservations();
   renderWeeklyPlanning();
   renderExceptionList();
+  renderNotifications();
   updateTableChoices();
   updateDashboard();
 
@@ -822,6 +956,7 @@ document.addEventListener("DOMContentLoaded", function() {
   renderWeeklyPlanning();
   renderExceptionList();
   renderExceptionServices();
+  renderNotifications();
   updateTableChoices();
   updateDashboard();
 
