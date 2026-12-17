@@ -2027,7 +2027,7 @@ function handleFloorPlanPointerUp(event) {
     }
     floorPlanDraftData = null;
   } else if (floorPlanInteractionData.mode === "draw-path" && floorPlanDraftData) {
-    if ((floorPlanDraftData.d.match(/ L /g) || []).length > 1) {
+    if ((floorPlanDraftData.d.match(/ L /g) || []).length >= 1) {
       floorPlanItems().push(floorPlanDraftData);
       floorPlanSelectedItemId = floorPlanDraftData.id;
     }
