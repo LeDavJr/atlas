@@ -1817,3 +1817,45 @@ body.floor-plan-editing{overflow:hidden}
 .stock-area-create input{flex:1;min-width:0}
 .stock-area-create p{margin:8px 0 0;color:var(--muted);font-size:11px}
 @media(max-width:600px){.stock-area-create .stock-inline-form{flex-direction:column}.stock-area-tab{min-width:80px}}
+
+/* KDS prototype: commande table -> écran Bar / Cuisine */
+.service-order-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,.8fr);gap:16px;align-items:start}
+.service-order-composer{padding:22px}
+.service-order-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.service-order-panel-heading h2,.service-order-screens h2{margin:0;font-size:19px}
+.service-order-table-fields,.service-order-product-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,.5fr);gap:12px;align-items:end;margin:12px 0}
+.service-order-composer label{display:block;margin-bottom:6px;color:var(--muted);font-size:12px;font-weight:700}
+.service-order-composer input,.service-order-composer select{width:100%;min-height:43px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--text)}
+.service-order-product-fields{grid-template-columns:minmax(0,1fr) 120px}
+.service-order-product-fields button{grid-column:1/-1;width:100%}
+.service-order-draft-wrap{margin-top:22px;padding-top:16px;border-top:1px solid var(--border)}
+.service-order-draft-wrap h3{margin:0 0 10px;font-size:14px}
+.service-order-empty{padding:14px 0;color:var(--muted);font-size:12px}
+.service-order-draft-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)}
+.service-order-draft-info strong,.service-order-draft-info small{display:block}
+.service-order-draft-info small{margin-top:3px;color:var(--muted);font-size:10px}
+.service-order-remove{flex:0 0 auto}
+.service-order-send{width:100%;margin-top:16px;min-height:52px;font-weight:800}
+.service-order-note,.service-order-screens p,.service-order-history-panel>p{margin-top:9px;color:var(--muted);font-size:11px;line-height:1.55}
+.service-order-screens{padding:22px}
+.service-order-screens h2{margin:3px 0 14px}
+.service-order-screen-link{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0;padding:16px;border:1px solid var(--border);border-radius:12px;text-decoration:none;font-weight:800}
+.service-order-screen-link span{font-size:20px}
+.service-order-screen-link.bar{background:linear-gradient(120deg,#4c2b21,#30252a);color:#ffd7bd;border-color:#80523f}
+.service-order-screen-link.kitchen{background:linear-gradient(120deg,#203b36,#1d2e35);color:#c3f1df;border-color:#38695d}
+.service-order-history-panel{margin-top:16px}
+.service-order-history{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.service-order-history-card{padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2)}
+.service-order-history-heading{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.service-order-history-heading strong{font-size:13px}
+.service-order-history-heading small{color:var(--muted);white-space:nowrap;font-size:10px}
+.service-order-history-card>p{margin:8px 0;color:var(--muted);font-size:11px;line-height:1.5}
+.service-order-statuses{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.service-order-status{display:inline-flex;padding:5px 8px;border-radius:20px;background:#29364b;color:#c3d1eb;font-size:9px;font-weight:750}
+.service-order-status.pending{background:#52381f;color:#ffd69c}
+.service-order-status.preparing{background:#293b61;color:#c1d2ff}
+.service-order-status.done{background:#1d4739;color:#a8ebce}
+.service-order-status.none{background:#303644;color:#98a1b3}
+.service-order-close{min-height:33px;padding:7px 10px;font-size:10px}
+@media(max-width:850px){.service-order-layout{grid-template-columns:1fr}.service-order-history{grid-template-columns:1fr}}
+@media(max-width:560px){.service-order-table-fields,.service-order-product-fields{grid-template-columns:1fr}.service-order-product-fields button{grid-column:1}.service-order-panel-heading{align-items:flex-start;flex-direction:column}}
