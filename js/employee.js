@@ -1,4 +1,5 @@
 const EMPLOYEE_DEMO_KEY = "atlasEmployeeDemoV1";
+const ATLAS_SHARED_STORAGE_KEY = "atlasDataV1";
 let employeeState = null;
 let employeeView = "home";
 let selectedRoomId = null;
@@ -32,10 +33,62 @@ function escapeHtml(value){
   return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
 }
 function clone(value){return JSON.parse(JSON.stringify(value));}
-function saveEmployeeState(){
+function mergeSharedRecords(existing,incoming){
+  const previous=new Map((Array.isArray(existing)?existing:[]).filter(item=>item&&item.id).map(item=>[String(item.id),item]));
+  return (Array.isArray(incoming)?incoming:[]).map(item=>({
+    ...(previous.get(String(item.id))||{}),
+    ...clone(item)
+  }));
+}
+function writeEmployeeSharedToAtlas(){
   if(!employeeState)return;
-  try{localStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));}
-  catch(error){showToast("Impossible de sauvegarder cette simulation sur l'appareil.");}
+  let shared={};
+  try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){shared={};}
+  shared.stockAreas=mergeSharedRecords(shared.stockAreas,employeeState.stockAreas);
+  shared.stockCategories=mergeSharedRecords(shared.stockCategories,employeeState.stockCategories);
+  shared.stockProducts=mergeSharedRecords(shared.stockProducts,employeeState.stockProducts);
+  shared.floorPlans=clone(employeeState.floorPlans||{});
+  shared.floorPlanRooms=clone(employeeState.floorPlanRooms||[]);
+  shared.floorPlanConfigured=Boolean(employeeState.floorPlanConfigured);
+  shared.floorPlanTableStates=clone(employeeState.floorPlanTableStates||{});
+  shared.reservations=mergeSharedRecords(shared.reservations,employeeState.reservations);
+  shared.requests=mergeSharedRecords(shared.requests,employeeState.requests);
+  shared.managerPinHash=employeeState.managerPinHash||"";
+  shared.restaurantPhone=employeeState.restaurantPhone||"";
+  const serialized=JSON.stringify(shared);
+  if(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)!==serialized){
+    localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,serialized);
+  }
+}
+function syncEmployeeSharedFromAtlas(seedIfMissing=true){
+  if(!employeeState)return false;
+  let shared=null;
+  try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
+  const fields=["stockAreas","stockCategories","stockProducts","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","managerPinHash","restaurantPhone"];
+  const hasShared=Boolean(shared&&fields.some(field=>Object.prototype.hasOwnProperty.call(shared,field)));
+  if(!hasShared){
+    if(seedIfMissing)writeEmployeeSharedToAtlas();
+    return false;
+  }
+  if(Array.isArray(shared.stockAreas))employeeState.stockAreas=clone(shared.stockAreas);
+  if(Array.isArray(shared.stockCategories))employeeState.stockCategories=clone(shared.stockCategories);
+  if(Array.isArray(shared.stockProducts))employeeState.stockProducts=clone(shared.stockProducts);
+  if(shared.floorPlans&&typeof shared.floorPlans==="object")employeeState.floorPlans=clone(shared.floorPlans);
+  if(Array.isArray(shared.floorPlanRooms))employeeState.floorPlanRooms=clone(shared.floorPlanRooms);
+  if(Object.prototype.hasOwnProperty.call(shared,"floorPlanConfigured"))employeeState.floorPlanConfigured=Boolean(shared.floorPlanConfigured);
+  if(shared.floorPlanTableStates&&typeof shared.floorPlanTableStates==="object")employeeState.floorPlanTableStates=clone(shared.floorPlanTableStates);
+  if(Array.isArray(shared.reservations))employeeState.reservations=clone(shared.reservations);
+  if(Array.isArray(shared.requests))employeeState.requests=clone(shared.requests);
+  if(typeof shared.managerPinHash==="string")employeeState.managerPinHash=shared.managerPinHash;
+  if(typeof shared.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
+  return true;
+}
+function saveEmployeeState(options={}){
+  if(!employeeState)return;
+  try{
+    if(options.syncShared!==false)writeEmployeeSharedToAtlas();
+    localStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
+  }catch(error){showToast("Impossible de sauvegarder les données sur cet appareil.");}
 }
 function parseInvite(){
   try{
@@ -80,7 +133,7 @@ function importInvitation(payload){
     pinHash:"",
     isLocked:false
   };
-  saveEmployeeState();
+  saveEmployeeState({syncShared:false});
   try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
 }
 async function hashPin(pin){
@@ -116,6 +169,8 @@ function initializeEmployee(){
     });
     saveEmployeeState();
   }
+  // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
+  syncEmployeeSharedFromAtlas(true);
   if(employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
@@ -675,8 +730,8 @@ function deleteReservation(id){
 }
 function renderRequests(host){
   const pending=employeeState.requests.filter(r=>r.status==="pending"||r.status==="later").length;
-  host.append(pageHeading("RÉSERVATIONS ENTRANTES","Demandes clients",pending+" demande(s) à traiter dans les données reçues avec l'invitation."));
-  if(!employeeState.requests.length){host.appendChild(makeNode("div","empty-state","Aucune demande client n'était présente lors de la création de cette invitation."));return;}
+  host.append(pageHeading("RÉSERVATIONS ENTRANTES","Demandes clients",pending+" demande(s) à traiter · synchronisation locale avec l'administration."));
+  if(!employeeState.requests.length){host.appendChild(makeNode("div","empty-state","Aucune demande client pour le moment."));return;}
   employeeState.requests.forEach(request=>{
     const card=makeNode("article","card list-card");
     const main=makeNode("div","list-main");
@@ -992,6 +1047,27 @@ function closeEmployeeTable(sessionId){
   activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
   saveEmployeeState();showEmployeeView("home");showToast("Table clôturée et commande archivée.");
 }
+window.addEventListener("storage",event=>{
+  if(event.key===ATLAS_SHARED_STORAGE_KEY&&employeeState){
+    syncEmployeeSharedFromAtlas(false);
+    if(!byId("employeeApp").hidden&&!employeeState.isLocked)showEmployeeView(employeeView);
+    return;
+  }
+  if(event.key===EMPLOYEE_DEMO_KEY&&event.newValue&&employeeState){
+    try{
+      const latest=JSON.parse(event.newValue);
+      if(!latest||latest.inviteId!==employeeState.inviteId)return;
+      employeeState=latest;
+      if(employeeState.isLocked&&employeeState.pinHash){
+        managerAdminMode=false;
+        byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+        showAuthScreen("lock");
+      }else if(!byId("employeeApp").hidden){
+        showEmployeeView(employeeView);
+      }
+    }catch(error){}
+  }
+});
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"&&employeeState&&employeeState.pinHash){
