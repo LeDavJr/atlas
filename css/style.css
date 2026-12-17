@@ -1804,3 +1804,16 @@ body.floor-plan-editing{overflow:hidden}
   .stock-area-switch { width: 100%; }
   .stock-area-switch button { flex: 1 1 calc(50% - 8px); min-width: 0; }
 }
+
+.stock-area-switch{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;padding:0;width:100%;border:0;background:transparent}
+.stock-area-item{display:flex;align-items:stretch;gap:3px;padding:3px;border:1px solid var(--border);border-radius:11px;background:var(--surface)}
+.stock-area-tab{min-width:100px;padding:10px 14px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:700}
+.stock-area-tab.selected{background:color-mix(in srgb,var(--accent) 15%,var(--surface));color:var(--text);outline:1px solid var(--accent)}
+.stock-area-remove{width:30px;border:0;border-radius:7px;background:transparent;color:var(--muted);font-size:20px}
+.stock-area-remove:hover{background:#572b34;color:#ffc1c8}
+.stock-area-create{margin:0 0 18px;padding:13px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.stock-area-create label{display:block;margin-bottom:8px;font-size:12px;font-weight:700}
+.stock-area-create .stock-inline-form{display:flex;gap:9px}
+.stock-area-create input{flex:1;min-width:0}
+.stock-area-create p{margin:8px 0 0;color:var(--muted);font-size:11px}
+@media(max-width:600px){.stock-area-create .stock-inline-form{flex-direction:column}.stock-area-tab{min-width:80px}}
