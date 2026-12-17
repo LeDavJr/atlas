@@ -492,8 +492,11 @@ function populateTableSelect(
 
   if (selectedTable) {
     const existing = [...select.options].find(
-    const existing = [...select.options].find(option => option.value === String(selectedTable));
-    if (existing && !existing.disabled) select.value = String(selectedTable);
+      option => option.value === String(selectedTable)
+    );
+    if (existing && !existing.disabled) {
+      select.value = String(selectedTable);
+    }
   }
 }
 
