@@ -542,7 +542,10 @@ function renderActiveService(host,session){
   heading.appendChild(makeNode("p","service-edit-hint","Appuie sur le numéro de table ou le nombre de couverts pour le modifier."));
   if(session.roomName)heading.appendChild(makeNode("p","",session.roomName));
   const tableActions=makeNode("div","button-row");
-  tableActions.append(makeButton("← Tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"));
+  tableActions.append(
+    makeButton("← Tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
+    makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger")
+  );
   section.append(heading,tableActions);
   host.appendChild(section);
 
@@ -635,9 +638,6 @@ function renderActiveService(host,session){
   }
   host.appendChild(areaSection);
 
-  const closeRow=makeNode("section","employee-close-table");
-  closeRow.appendChild(makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"));
-  host.appendChild(closeRow);
 }
 function appendEditableTableField(host,session,field,value){
   if(editingEmployeeTableField&&editingEmployeeTableField.sessionId===session.id&&editingEmployeeTableField.field===field){
