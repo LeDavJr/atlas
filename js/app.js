@@ -13,6 +13,7 @@ let exceptionsData = {};
 let notificationsData = [];
 let messagesData = [];
 let editingReservationId = null;
+let restaurantPhoneData = "";
 
 const STORAGE_KEY = "atlasDataV1";
 const ATLAS_THEME_KEY = "atlasTheme";
@@ -55,7 +56,8 @@ function saveData() {
       weekly: weeklyData,
       exceptions: exceptionsData,
       notifications: notificationsData,
-      messages: messagesData
+      messages: messagesData,
+      restaurantPhone: restaurantPhoneData
     }));
   } catch (error) {
     console.error("Erreur de sauvegarde Atlas :", error);
@@ -96,6 +98,9 @@ function loadData() {
     if (Array.isArray(saved.requests)) reservationRequests = saved.requests;
     if (Array.isArray(saved.notifications)) notificationsData = saved.notifications;
     if (Array.isArray(saved.messages)) messagesData = saved.messages;
+    restaurantPhoneData = typeof saved.restaurantPhone === "string"
+      ? saved.restaurantPhone
+      : "";
 
     weeklyData = saved.weekly || defaultWeek();
     exceptionsData = saved.exceptions || {};
@@ -131,9 +136,83 @@ function escapeHTML(value) {
 
 function formatDate(value) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? String(value || "")
-    : date.toLocaleString("fr-FR");
+  if (Number.isNaN(date.getTime())) return String(value || "");
+
+  const dateLabel = new Intl.DateTimeFormat("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  }).format(date);
+
+  const timeParts = new Intl.DateTimeFormat("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+
+  const hour = timeParts.find(part => part.type === "hour")?.value || "00";
+  const minute = timeParts.find(part => part.type === "minute")?.value || "00";
+  return dateLabel + " à " + hour + "h" + minute;
+}
+
+function localDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return year + "-" + month + "-" + day;
+}
+
+function localTimeKey(date = new Date()) {
+  const hour = String(date.getHours()).padStart(2, "0");
+  const minute = String(date.getMinutes()).padStart(2, "0");
+  return hour + ":" + minute;
+}
+
+function getServiceForDateTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const dayKey = localDateKey(date);
+  const timeKey = localTimeKey(date);
+  return getServicesForDate(dayKey).find(service =>
+    timeKey >= service.start && timeKey < service.end
+  ) || null;
+}
+
+function isRequestedServiceInProgress(value, now = new Date()) {
+  const requestedDate = new Date(value);
+  if (Number.isNaN(requestedDate.getTime())) return false;
+  if (localDateKey(requestedDate) !== localDateKey(now)) return false;
+
+  const service = getServiceForDateTime(value);
+  if (!service) return false;
+
+  const currentTime = localTimeKey(now);
+  return currentTime >= service.start && currentTime < service.end;
+}
+
+function showRestaurantContactNotice(message) {
+  const phone = String(restaurantPhoneData || "").trim();
+  const contact = phone
+    ? "\n\nTéléphone du restaurant : " + phone
+    : "\n\nLe numéro du restaurant n'est pas encore renseigné. Ajoutez-le dans Paramètres > Coordonnées du restaurant.";
+  alert(message + contact);
+}
+
+function confirmTableOverbooking(table, date, ignoredId = null) {
+  if (!table || isTableAvailable(table, date, ignoredId)) return true;
+
+  return confirm(
+    "Attention : la table " + table + " est déjà réservée sur ce créneau.\n\n" +
+    "Voulez-vous quand même confirmer cette réservation (surbooking) ?"
+  );
+}
+
+function saveRestaurantPhone() {
+  const input = el("restaurantPhone");
+  if (!input) return;
+  restaurantPhoneData = input.value.trim();
+  saveData();
 }
 
 function addHistory(reservation, action) {
@@ -329,14 +408,15 @@ function renderOrders() {
 
   ordersData.forEach((order, index) => {
     const item = document.createElement("div");
-    item.style.padding = "10px";
-    item.style.borderBottom = "1px solid var(--border, #eee)";
+    item.className = "order-row";
 
     const details = document.createElement("span");
+    details.className = "order-details";
     details.textContent =
       order.name + " — " + Number(order.price).toFixed(2) + " €";
 
     const button = document.createElement("button");
+    button.className = "danger-button order-delete";
     button.textContent = "Supprimer";
     button.onclick = () => deleteOrder(index);
 
@@ -483,8 +563,8 @@ function populateTableSelect(
       option.disabled = true;
       option.textContent += " — Capacité insuffisante";
     } else if (!available) {
-      option.disabled = true;
-      option.textContent += " — Indisponible";
+      option.textContent += " — Déjà réservée (surbooking possible)";
+      option.dataset.overbooked = "true";
     }
 
     select.appendChild(option);
@@ -713,7 +793,6 @@ function validateBooking(guests, date, table, ignoredId = null) {
     const index = Number(table) - 1;
     if (!Number.isInteger(index) || index < 0 || index >= 20) return "La table sélectionnée est invalide.";
     if (guests > tableCapacitiesData[index]) return "Cette table ne peut pas accueillir autant de personnes.";
-    if (!isTableAvailable(table, date, ignoredId)) return "Cette table est déjà réservée sur ce créneau.";
   }
   return "";
 }
@@ -740,6 +819,7 @@ function addStaffReservation() {
     alert(error);
     return;
   }
+  if (!confirmTableOverbooking(table, date)) return;
 
   const reservation = {
     id: makeId(), name, phone, email, guests, date, table, notes,
@@ -778,10 +858,21 @@ function simulateClientRequest() {
     alert("Remplissez le nom, le nombre de personnes et la date.");
     return;
   }
-  if (new Date(date).getTime() <= Date.now()) {
+
+  const requestedDate = new Date(date);
+  if (!Number.isFinite(requestedDate.getTime()) || requestedDate.getTime() <= Date.now()) {
     alert("La date de la demande doit être dans le futur.");
     return;
   }
+
+  if (isRequestedServiceInProgress(date)) {
+    showRestaurantContactNotice(
+      "Le service a déjà commencé. Pour connaître les disponibilités restantes, appelez le restaurant avant de faire votre demande."
+    );
+    return;
+  }
+
+  const isSameDay = localDateKey(requestedDate) === localDateKey(new Date());
 
   const request = {
     id: makeId(), name, phone, email, guests, date, notes,
@@ -800,7 +891,13 @@ function simulateClientRequest() {
    "simulationGuests", "simulationDate", "simulationNotes"]
     .forEach(id => { if (el(id)) el(id).value = ""; });
 
-  alert("Demande client simulée. Elle est maintenant en attente.");
+  if (isSameDay) {
+    showRestaurantContactNotice(
+      "Votre demande de réservation a bien été envoyée. Comme elle concerne aujourd'hui, elle pourrait ne pas être prise en compte à temps. Nous vous conseillons d'appeler le restaurant pour confirmer sa bonne réception."
+    );
+  } else {
+    alert("Votre demande de réservation a bien été envoyée au restaurant.");
+  }
 }
 
 function renderRequests() {
@@ -890,6 +987,7 @@ function acceptRequest(id) {
     alert(error);
     return;
   }
+  if (!confirmTableOverbooking(table, request.date)) return;
 
   const reservation = {
     id: makeId(), requestId: request.id, name: request.name,
@@ -938,6 +1036,7 @@ function assignRequestTable(id) {
     alert(error);
     return;
   }
+  if (!confirmTableOverbooking(table, reservation.date, reservation.id)) return;
 
   reservation.table = table;
   reservation.status = "confirmed";
@@ -1066,6 +1165,7 @@ function saveReservationEdit() {
     alert(error);
     return;
   }
+  if (!confirmTableOverbooking(table, date, reservation.id)) return;
 
   const changes = [];
   if (reservation.name !== name) changes.push("Nom modifié");
@@ -1290,5 +1390,10 @@ document.addEventListener("DOMContentLoaded", function() {
   }
   if (el("exceptionType")) {
     el("exceptionType").addEventListener("change", renderExceptionServices);
+  }
+
+  if (el("restaurantPhone")) {
+    el("restaurantPhone").value = restaurantPhoneData;
+    el("restaurantPhone").addEventListener("change", saveRestaurantPhone);
   }
 });
