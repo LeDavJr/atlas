@@ -5,6 +5,7 @@
 
 let ordersData = [];
 let tablesData = Array(20).fill(false);
+let tableCapacitiesData = Array(20).fill(4);
 let reservationsData = [];
 let weeklyData = {};
 let exceptionsData = {};
@@ -35,6 +36,7 @@ function saveData() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
     orders: ordersData,
     tables: tablesData,
+    capacities: tableCapacitiesData,
     reservations: reservationsData,
     weekly: weeklyData,
     exceptions: exceptionsData
@@ -44,7 +46,13 @@ function saveData() {
 function loadData() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-
+    if (Array.isArray(saved.capacities) && saved.capacities.length === 20) {
+  tableCapacitiesData = saved.capacities.map(value =>
+    Number.isInteger(Number(value)) && Number(value) >= 1
+      ? Number(value)
+      : 4
+  );
+}
     if (Array.isArray(saved.orders)) ordersData = saved.orders;
     if (Array.isArray(saved.tables) && saved.tables.length === 20) {
       tablesData = saved.tables.map(Boolean);
