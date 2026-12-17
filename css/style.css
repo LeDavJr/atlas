@@ -1124,3 +1124,38 @@ button:active {
     flex-basis: 52px;
   }
 }
+
+/* =================================
+   COMMANDES — LIGNES PLUS AEREES
+================================= */
+.order-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.order-details {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.order-delete {
+  flex: 0 0 auto;
+  min-width: 104px;
+  margin: 0 0 0 auto !important;
+}
+
+@media (max-width: 480px) {
+  .order-row {
+    gap: 14px;
+  }
+
+  .order-delete {
+    min-width: 100px;
+    padding: 9px 11px;
+  }
+}
