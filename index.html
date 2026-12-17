@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=11">
+  <link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body>
   <div class="app-shell">
@@ -24,6 +24,7 @@
         <button class="active" onclick="showSection('dashboard',this)"><span>⌂</span>Accueil</button>
         <button onclick="showSection('ordersSection',this)"><span>▤</span>Commandes</button>
         <button onclick="showSection('tablesSection',this)"><span>▦</span>Tables</button>
+        <button onclick="showSection('floorPlanSection',this)"><span>⌘</span>Plan de salle</button>
         <button onclick="showSection('stockSection',this)"><span>▤</span>Stocks</button>
         <button onclick="showSection('reservationsSection',this)"><span>▣</span>Réservations</button>
         <button onclick="showSection('requestsSection',this)"><span>↗</span>Demandes clients</button>
@@ -120,9 +121,9 @@
             </div>
             <div class="panel-card quick-card">
               <h3>Accès rapide</h3>
-              <button onclick="showSection('requestsSection',document.querySelectorAll('nav button')[5])">↗ Demandes clients</button>
-              <button onclick="showSection('reservationsSection',document.querySelectorAll('nav button')[4])">▣ Réservations</button>
-              <button onclick="showSection('planningSection',document.querySelectorAll('nav button')[6])">▦ Planning</button>
+              <button onclick="showSection('requestsSection',document.querySelectorAll('nav button')[6])">↗ Demandes clients</button>
+              <button onclick="showSection('reservationsSection',document.querySelectorAll('nav button')[5])">▣ Réservations</button>
+              <button onclick="showSection('planningSection',document.querySelectorAll('nav button')[7])">▦ Planning</button>
             </div>
           </div>
         </section>
@@ -155,6 +156,63 @@
             <h3>État des tables</h3>
             <p>Appuyez sur une table pour modifier son état.</p>
             <div id="tableList" class="table-grid"></div>
+          </div>
+        </section>
+
+        <!-- PLAN DE SALLE -->
+        <section id="floorPlanSection" class="section">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">ORGANISATION DE LA SALLE</span>
+              <h1>Plan de salle</h1>
+              <p>Créez l’agencement de votre restaurant et placez chaque table à son emplacement réel.</p>
+            </div>
+            <span class="beta-tag">ÉDITEUR VISUEL</span>
+          </div>
+          <div class="panel-card floor-plan-intro-card">
+            <div class="floor-plan-intro-copy">
+              <div class="floor-plan-intro-icon">⌘</div>
+              <div>
+                <h2>Votre restaurant, votre plan</h2>
+                <p>Dessinez les espaces, ajoutez des formes et placez vos tables. Le plan intérieur et la terrasse sont indépendants, mais les noms de tables doivent rester uniques dans tout le restaurant.</p>
+                <small id="floorPlanStatus">Aucun plan personnalisé enregistré</small>
+              </div>
+            </div>
+            <button type="button" class="primary floor-plan-create-button" id="createFloorPlanButton" onclick="openFloorPlanEditor()">Créer le plan de salle</button>
+          </div>
+          <div class="floor-plan-total-card">
+            <div>
+              <span>Capacité totale du restaurant</span>
+              <p>Nombre maximum de couverts, intérieur et terrasse réunis.</p>
+            </div>
+            <strong><span id="floorPlanTotalSeats">0</span><small> couverts</small></strong>
+          </div>
+          <div class="floor-plan-overview-grid">
+            <article class="panel-card floor-plan-overview-card">
+              <div class="floor-plan-overview-heading">
+                <div><span class="floor-plan-overview-icon">⌂</span><h3>Intérieur</h3></div>
+                <span><strong id="floorPlanInteriorCount">0</strong> tables</span>
+              </div>
+              <p><strong id="floorPlanInteriorSeats">0</strong> couverts</p>
+              <div id="floorPlanInteriorPreview" class="floor-plan-preview-list">
+                <p class="floor-plan-empty">Aperçu disponible après la création du plan.</p>
+              </div>
+            </article>
+            <article class="panel-card floor-plan-overview-card">
+              <div class="floor-plan-overview-heading">
+                <div><span class="floor-plan-overview-icon">☀</span><h3>Terrasse</h3></div>
+                <span><strong id="floorPlanTerraceCount">0</strong> tables</span>
+              </div>
+              <p><strong id="floorPlanTerraceSeats">0</strong> couverts</p>
+              <div id="floorPlanTerracePreview" class="floor-plan-preview-list">
+                <p class="floor-plan-empty">Aperçu disponible après la création du plan.</p>
+              </div>
+            </article>
+          </div>
+          <div class="panel-card floor-plan-sync-note">
+            <strong>Synchronisation automatique avec « Tables »</strong>
+            <p>Chaque table créée sur le plan apparaîtra dans la gestion des tables et dans les formulaires de réservation, avec sa capacité réelle. Supprimer une table du plan la retire aussi de cette liste.</p>
+            <button type="button" onclick="showSection('tablesSection',document.querySelectorAll('nav button')[2])">Ouvrir la gestion des tables →</button>
           </div>
         </section>
 
@@ -415,6 +473,85 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=13" defer></script>
+  <!-- EDITEUR DU PLAN DE SALLE -->
+  <div id="floorPlanEditor" class="floor-plan-editor-overlay" hidden>
+    <div class="floor-plan-editor-window">
+      <header class="floor-plan-editor-header">
+        <div>
+          <span class="eyebrow">ATLAS · ÉDITEUR DE PLAN</span>
+          <h2 id="floorPlanEditorAreaTitle">Plan intérieur</h2>
+          <p>Construisez votre espace puis enregistrez pour synchroniser les tables.</p>
+        </div>
+        <button type="button" class="floor-plan-close-button" onclick="closeFloorPlanEditor()" aria-label="Fermer l’éditeur">✕</button>
+      </header>
+      <div class="floor-plan-editor-area-tabs" role="group" aria-label="Choisir le plan">
+        <button type="button" id="floorPlanInteriorTab" class="selected" onclick="setFloorPlanArea('interior')" aria-pressed="true">⌂ Intérieur</button>
+        <button type="button" id="floorPlanTerraceTab" onclick="setFloorPlanArea('terrace')" aria-pressed="false">☀ Terrasse</button>
+      </div>
+      <div class="floor-plan-workspace">
+        <aside class="floor-plan-tools-panel">
+          <span class="floor-plan-tools-title">OUTILS</span>
+          <button type="button" data-floor-tool="select" class="selected" onclick="setFloorPlanTool('select')" aria-pressed="true"><span>↖</span><small>Sélection</small></button>
+          <button type="button" data-floor-tool="pen" onclick="setFloorPlanTool('pen')" aria-pressed="false"><span>✎</span><small>Stylo</small></button>
+          <div class="floor-plan-tool-divider"></div>
+          <button type="button" data-floor-tool="rect" onclick="setFloorPlanTool('rect')" aria-pressed="false"><span>▱</span><small>Rectangle</small></button>
+          <button type="button" data-floor-tool="square" onclick="setFloorPlanTool('square')" aria-pressed="false"><span>□</span><small>Carré</small></button>
+          <button type="button" data-floor-tool="circle" onclick="setFloorPlanTool('circle')" aria-pressed="false"><span>◯</span><small>Cercle</small></button>
+          <div class="floor-plan-tool-divider"></div>
+          <button type="button" class="floor-plan-table-tool" data-floor-tool="table" onclick="openFloorPlanTableForm()" aria-pressed="false"><span>▦</span><small>Table</small></button>
+        </aside>
+        <div class="floor-plan-canvas-column">
+          <div class="floor-plan-canvas-toolbar">
+            <p id="floorPlanToolHelp">Sélectionnez un élément pour le déplacer ou le redimensionner.</p>
+            <span>Glisser-déposer · Redimensionnement par la poignée</span>
+          </div>
+          <div class="floor-plan-canvas-frame">
+            <svg id="floorPlanCanvas" viewBox="0 0 1000 640" role="img" aria-label="Plan de salle modifiable"></svg>
+          </div>
+          <div id="floorPlanTableForm" class="floor-plan-table-form" hidden>
+            <div class="floor-plan-form-heading">
+              <div><strong>Ajouter une table</strong><small>Définissez ses informations avant de la placer.</small></div>
+              <button type="button" class="floor-plan-form-close" onclick="cancelFloorPlanTablePlacement()">✕</button>
+            </div>
+            <div class="floor-plan-table-fields">
+              <label for="floorPlanTableName">Nom ou numéro de la table
+                <input id="floorPlanTableName" placeholder="Ex. 1, T1, Banquette A…">
+              </label>
+              <label for="floorPlanTableSeats">Nombre de couverts maximum
+                <input id="floorPlanTableSeats" type="number" min="1" max="50" value="2">
+              </label>
+              <label for="floorPlanTableShape">Forme de la table
+                <select id="floorPlanTableShape">
+                  <option value="square">Carrée</option>
+                  <option value="circle">Ronde</option>
+                  <option value="rectangle">Rectangulaire</option>
+                </select>
+              </label>
+            </div>
+            <div class="floor-plan-form-actions">
+              <button type="button" class="primary" onclick="beginFloorPlanTablePlacement()">Choisir l’emplacement</button>
+              <button type="button" onclick="cancelFloorPlanTablePlacement()">Annuler</button>
+            </div>
+          </div>
+          <div class="floor-plan-selection-bar">
+            <div><span>ÉLÉMENT SÉLECTIONNÉ</span><p id="floorPlanSelectionInfo">Aucun élément sélectionné.</p></div>
+            <div class="floor-plan-selection-actions">
+              <button type="button" id="floorPlanEditSelected" onclick="editSelectedFloorPlanTable()" hidden>Modifier la table</button>
+              <button type="button" class="danger-button" id="floorPlanDeleteSelected" onclick="deleteSelectedFloorPlanItem()" disabled>Supprimer l’élément</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="floor-plan-editor-footer">
+        <div class="floor-plan-editor-capacity">Capacité configurée : <strong id="floorPlanEditorSeats">0</strong> couverts</div>
+        <div class="floor-plan-editor-actions">
+          <button type="button" onclick="closeFloorPlanEditor()">Fermer</button>
+          <button type="button" class="primary" onclick="saveFloorPlan()">Enregistrer le plan</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="js/app.js?v=14" defer></script>
 </body>
 </html>
