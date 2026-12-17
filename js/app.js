@@ -1887,7 +1887,6 @@ function floorPlanItemMarkup(item) {
     const ty = Number(item.offsetY) || 0;
     return '<g data-item-id="' + escapeHTML(item.id) + '" class="floor-plan-item floor-pen-item' + (selected ? ' selected' : '') + '">' +
       '<path d="' + escapeHTML(item.d || "") + '" transform="translate(' + tx + ' ' + ty + ')" class="floor-pen-path"/>' +
-      (selected ? '<rect class="floor-path-selection" x="0" y="0" width="1000" height="640"/>' : '') +
       '</g>';
   }
   return floorPlanShapeMarkup(item);
