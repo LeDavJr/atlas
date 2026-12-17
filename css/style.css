@@ -1770,3 +1770,30 @@ body.floor-plan-editing{overflow:hidden}
 }
 
 .floor-pen-item.selected .floor-pen-path { stroke: #5578e8; stroke-width: 6; }
+
+
+/* EQUIPE — INVITATIONS DE DEMONSTRATION */
+.employee-setup-card h2{margin-bottom:7px}
+.employee-setup-card>p{margin-bottom:18px;color:var(--muted);font-size:13px;line-height:1.55}
+.employee-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 15px;margin-bottom:16px}
+.employee-form-grid label{min-width:0}
+.employee-form-wide{grid-column:1/-1}
+.employee-invite-result{margin-top:16px;padding:13px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2)}
+.employee-invite-result p{font-size:12px;color:var(--muted);line-height:1.5}
+.employee-invite-copy-row{display:flex;gap:8px;margin-top:8px}
+.employee-invite-copy-row input{min-width:0;margin:0;font-size:11px}
+.employee-invite-copy-row button{flex:0 0 auto;margin:0}
+.employee-demo-warning{margin:0 0 16px;line-height:1.55}
+.employee-invite-list{display:grid;gap:10px}
+.employee-invite-card{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0}
+.employee-invite-card strong{font-size:14px}
+.employee-invite-card p{margin:4px 0;color:var(--muted);font-size:12px}
+.employee-invite-card small{color:var(--muted);font-size:10px}
+.employee-demo-label{flex:0 0 auto;padding:6px 9px;border-radius:20px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent);font-size:10px;font-weight:700}
+@media(max-width:600px){
+  .employee-form-grid{grid-template-columns:1fr}
+  .employee-form-wide{grid-column:1}
+  .employee-invite-copy-row{flex-direction:column}
+  .employee-invite-copy-row button{width:100%}
+  .employee-invite-card{align-items:flex-start;flex-direction:column}
+}
