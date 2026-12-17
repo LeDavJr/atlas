@@ -3,6 +3,7 @@ let employeeState = null;
 let employeeView = "home";
 let selectedRoomId = null;
 let selectedCategoryId = null;
+let selectedStockArea = null;
 let activeSessionId = null;
 let employeeWasHidden = false;
 
@@ -187,30 +188,64 @@ function pageHeading(kicker,title,subtitle){
   wrap.appendChild(inner);
   return wrap;
 }
+function getConfiguredEmployeeTables(){
+  const rooms=employeeState.floorPlanRooms||[];
+  const result=[];
+  rooms.forEach(room=>{
+    (employeeState.floorPlans[room.id]||[]).forEach(item=>{
+      if(item.type!=="table")return;
+      result.push({
+        id:item.id||room.id+"-"+item.name,
+        name:String(item.name||"Table"),
+        seats:Math.max(1,Number(item.seats)||2),
+        roomId:room.id,
+        roomName:room.name||"Salle"
+      });
+    });
+  });
+  const collator=new Intl.Collator("fr",{numeric:true,sensitivity:"base"});
+  result.sort((a,b)=>collator.compare(a.name,b.name)||collator.compare(a.roomName,b.roomName));
+  return result;
+}
 function renderHome(host){
-  const pending=employeeState.requests.filter(r=>r.status==="pending"||r.status==="later").length;
-  const active=employeeState.activeTables.length;
-  const welcome=makeNode("section","card welcome-card");
-  welcome.append(makeNode("p","kicker","ESPACE DE SERVICE"),makeNode("h1","", "Bonjour "+employeeState.employee.firstName+" !"));
-  welcome.append(makeNode("p","", "Bienvenue chez "+employeeState.restaurantName+". Ton espace "+employeeState.employee.role+" est prêt."));
-  host.append(pageHeading("ATLAS COLLABORATEUR","Accueil","Retrouve les informations utiles à ton service."),welcome);
-  const stats=makeNode("div","stat-grid");
-  [[ "Tables ouvertes",active ],["Réservations",employeeState.reservations.length],["Demandes en attente",pending]].forEach(([label,value])=>{
-    const card=makeNode("div","stat");
-    card.append(makeNode("small","",label),makeNode("strong","",value));
-    stats.appendChild(card);
+  const tables=getConfiguredEmployeeTables();
+  host.append(pageHeading("ATLAS COLLABORATEUR","Tables","Sélectionne une table pour commencer ou reprendre le service."));
+  if(!employeeState.floorPlanConfigured||!tables.length){
+    const empty=makeNode("div","empty-state","Aucune table n'a été trouvée dans le plan transmis avec cette invitation.");
+    host.appendChild(empty);
+    host.appendChild(makeButton("Ouvrir une table manuellement",()=>{activeSessionId=null;showEmployeeView("service");},"button button-primary"));
+    return;
+  }
+  const grid=makeNode("div","employee-table-grid");
+  tables.forEach(table=>{
+    const active=employeeState.activeTables.find(session=>session.tableName===table.name&&(!session.roomId||session.roomId===table.roomId));
+    const button=makeButton("",()=>openConfiguredEmployeeTable(table),"employee-table-button"+(active?" is-open":""));
+    button.setAttribute("aria-label","Table "+table.name+", "+table.seats+" couverts"+(active?", déjà ouverte":""));
+    const top=makeNode("div","employee-table-top");
+    top.append(makeNode("strong","employee-table-number",table.name),makeNode("span","employee-table-status",active?"Ouverte":"Disponible"));
+    button.append(top,makeNode("small","employee-table-room",table.roomName),makeNode("span","employee-table-seats",(active?active.guests:table.seats)+" couverts"));
+    grid.appendChild(button);
   });
-  host.appendChild(stats);
-  const shortcuts=makeNode("div","action-grid");
-  [["▣","Réservations","reservations"],["↗","Demandes clients","requests"],["⌘","Plan de salle","plan"],["＋","Ouvrir une table","service"]].forEach(([icon,label,view])=>{
-    const button=makeButton("",()=>showEmployeeView(view),"action-tile");
-    button.append(makeNode("span","",icon),makeNode("strong","",label));
-    shortcuts.appendChild(button);
-  });
-  host.appendChild(shortcuts);
-  const info=makeNode("div","card");
-  info.append(makeNode("h3","","Mode démonstration"),makeNode("p","","Les stocks de cet espace sont une copie indépendante. Les quantités consommées ici ne changent pas celles de l'administration."));
-  host.appendChild(info);
+  host.appendChild(grid);
+  const manual=makeNode("div","employee-table-footer");
+  manual.append(makeNode("p","","Une table temporaire peut aussi être ouverte depuis le service."),makeButton("Ouvrir une table manuellement",()=>{activeSessionId=null;showEmployeeView("service");},"small-button"));
+  host.appendChild(manual);
+}
+function openConfiguredEmployeeTable(table){
+  let session=employeeState.activeTables.find(item=>item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId));
+  if(!session){
+    session={
+      id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+      tableName:table.name,guests:table.seats,roomId:table.roomId,roomName:table.roomName,
+      floorTableId:table.id,openedAt:new Date().toISOString(),items:[]
+    };
+    employeeState.activeTables.unshift(session);
+    saveEmployeeState();
+  }
+  activeSessionId=session.id;
+  selectedStockArea=null;
+  selectedCategoryId=null;
+  showEmployeeView("service");
 }
 function inputField(label,name,value,type,placeholder){
   const wrap=makeNode("label","field");
@@ -376,8 +411,10 @@ function renderPlan(host){
   host.appendChild(makeNode("p","product-help","Les tables affichées sont celles du plan initial. Pendant le service, tu peux aussi ouvrir une table temporaire qui n'apparaît pas sur le plan."));
 }
 function renderService(host){
-  host.append(pageHeading("SERVICE","Tables et commandes","Ouvre une table avec le numéro et le nombre de couverts souhaités."));
+  host.append(pageHeading("SERVICE","Tables et commandes","Ouvre une table depuis l'accueil ou crée une table temporaire."));
   const active=employeeState.activeTables||[];
+  const selected=active.find(item=>item.id===activeSessionId);
+  if(selected){renderActiveService(host,selected);return;}
   const list=makeNode("section","card");
   list.append(makeNode("h2","","Tables actuellement ouvertes"));
   if(!active.length)list.appendChild(makeNode("p","","Aucune table ouverte."));
@@ -385,12 +422,12 @@ function renderService(host){
     const row=makeNode("div","cart-line");
     const label=makeNode("div");
     label.append(makeNode("strong","", "Table "+session.tableName+" · "+session.guests+" couverts"),makeNode("small","",session.items.length+" ligne(s) de commande"));
-    row.append(label,makeButton("Ouvrir",()=>{activeSessionId=session.id;showEmployeeView("service");},"small-button"));
+    row.append(label,makeButton("Reprendre",()=>{activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");},"small-button"));
     list.appendChild(row);
   });
-  const form=makeNode("form","form-grid");
+  const form=makeNode("form","form-grid card");
   form.id="openTableForm";
-  form.append(makeNode("h2","field-wide","＋ Ouvrir une table"));
+  form.append(makeNode("h2","field-wide","＋ Ouvrir une table temporaire"));
   form.append(inputField("N° de table","tableName","","text","Ex. 1, 1.1, 1.23, VIP"));
   form.append(inputField("Nombre de couverts","guests","2","number","Nombre de personnes"));
   const submit=makeNode("button","button button-primary","Ouvrir la table");
@@ -399,8 +436,6 @@ function renderService(host){
   form.addEventListener("submit",openEmployeeTable);
   host.appendChild(list);
   host.appendChild(form);
-  const session=active.find(item=>item.id===activeSessionId);
-  if(session)renderActiveService(host,session);
 }
 function openEmployeeTable(event){
   event.preventDefault();
@@ -413,33 +448,69 @@ function openEmployeeTable(event){
     tableName,guests,openedAt:new Date().toISOString(),items:[]
   };
   employeeState.activeTables.unshift(session);
-  activeSessionId=session.id;
+  activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;
   saveEmployeeState();showEmployeeView("service");showToast("Table "+tableName+" ouverte.");
 }
 function renderActiveService(host,session){
-  const section=makeNode("section","card");
-  section.append(makeNode("h2","","Table "+session.tableName+" · "+session.guests+" couverts"));
-  section.append(makeNode("p","","Commande en cours — les articles sélectionnés diminuent le stock de cette simulation uniquement."));
+  const section=makeNode("section","card service-session-heading");
+  const heading=makeNode("div");
+  heading.append(makeNode("h2","","Table "+session.tableName+" · "+session.guests+" couverts"));
+  if(session.roomName)heading.appendChild(makeNode("p","",session.roomName));
+  section.append(heading,makeButton("← Retour aux tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("home");},"small-button"));
+  host.appendChild(section);
+
   const cats=employeeState.stockCategories||[];
-  if(!cats.length){section.appendChild(makeNode("div","empty-state","Aucune catégorie de stock n'est disponible dans cette invitation."));host.appendChild(section);return;}
-  if(!selectedCategoryId||!cats.some(c=>c.id===selectedCategoryId))selectedCategoryId=cats[0].id;
-  const tabs=makeNode("div","category-tabs");
-  cats.forEach(category=>{
-    tabs.appendChild(makeButton(category.name,()=>{selectedCategoryId=category.id;showEmployeeView("service");},"category-tab"+(category.id===selectedCategoryId?" active":"")));
-  });
-  section.appendChild(tabs);
-  const products=employeeState.stockProducts.filter(p=>p.categoryId===selectedCategoryId);
-  const grid=makeNode("div","product-grid");
-  if(!products.length)grid.appendChild(makeNode("div","empty-state","Aucun produit dans cette catégorie."));
-  products.forEach(product=>{
-    const qty=Number(product.quantity)||0;
-    let cls=qty>=15?"product-rose":qty>=10?"product-violet":qty>0?"product-red":"product-black product-unavailable";
-    const label=qty===0?"Victime de son succès":"Restant : "+qty+" "+(product.unit||"unité");
-    const button=makeButton("",()=>addProductToEmployeeOrder(product.id),"product-button "+cls);
-    button.append(makeNode("strong","",product.name),makeNode("small","",label),makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
-    grid.appendChild(button);
-  });
-  section.appendChild(grid);
+  const barCategories=cats.filter(category=>category.area==="salle");
+  const kitchenCategories=cats.filter(category=>category.area==="cuisine");
+  const areaSection=makeNode("section","card service-catalogue");
+  areaSection.append(makeNode("p","kicker","CATALOGUE"),makeNode("h2","",selectedStockArea?(selectedStockArea==="salle"?"Bar":"Cuisine"):"Choisir un espace"));
+  if(!selectedStockArea){
+    const choices=makeNode("div","service-choice-grid");
+    [
+      {area:"salle",label:"Bar",count:barCategories.length,description:"Softs, alcools, bières, cafés…"},
+      {area:"cuisine",label:"Cuisine",count:kitchenCategories.length,description:"Produits frais, épicerie, desserts…"}
+    ].forEach(choice=>{
+      const button=makeButton("",()=>{
+        selectedStockArea=choice.area;selectedCategoryId=null;showEmployeeView("service");
+      },"service-choice-button");
+      button.append(makeNode("strong","",choice.label),makeNode("small","",choice.description),makeNode("span","",choice.count+" sous-catégorie(s)"));
+      choices.appendChild(button);
+    });
+    areaSection.appendChild(choices);
+  }else if(!selectedCategoryId){
+    const back=makeButton("← Bar et Cuisine",()=>{selectedStockArea=null;showEmployeeView("service");},"small-button");
+    areaSection.appendChild(back);
+    const categories=cats.filter(category=>category.area===selectedStockArea);
+    if(!categories.length)areaSection.appendChild(makeNode("div","empty-state","Aucune sous-catégorie dans cet espace."));
+    else{
+      const grid=makeNode("div","service-subcategory-grid");
+      categories.forEach(category=>{
+        const count=employeeState.stockProducts.filter(product=>product.categoryId===category.id).length;
+        const button=makeButton("",()=>{selectedCategoryId=category.id;showEmployeeView("service");},"service-subcategory-button");
+        button.append(makeNode("strong","",category.name),makeNode("small","",count+" produit(s)"));
+        grid.appendChild(button);
+      });
+      areaSection.appendChild(grid);
+    }
+  }else{
+    const category=cats.find(item=>item.id===selectedCategoryId);
+    areaSection.appendChild(makeButton("← Sous-catégories",()=>{selectedCategoryId=null;showEmployeeView("service");},"small-button"));
+    if(category)areaSection.appendChild(makeNode("h3","",""+category.name));
+    const products=employeeState.stockProducts.filter(product=>product.categoryId===selectedCategoryId);
+    const grid=makeNode("div","product-grid");
+    if(!products.length)grid.appendChild(makeNode("div","empty-state","Aucun produit dans cette catégorie."));
+    products.forEach(product=>{
+      const qty=Number(product.quantity)||0;
+      const cls=qty>=15?"product-rose":qty>=10?"product-violet":qty>0?"product-red":"product-black product-unavailable";
+      const label=qty===0?"Victime de son succès":"Restant : "+qty+" "+(product.unit||"unité");
+      const button=makeButton("",()=>addProductToEmployeeOrder(product.id),"product-button "+cls);
+      button.append(makeNode("strong","",product.name),makeNode("small","",label),makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
+      grid.appendChild(button);
+    });
+    areaSection.appendChild(grid);
+  }
+  host.appendChild(areaSection);
+
   const cart=makeNode("section","card");
   cart.append(makeNode("h2","","Commande de la table"));
   let total=0;
@@ -457,11 +528,10 @@ function renderActiveService(host,session){
   cart.appendChild(totalRow);
   const actions=makeNode("div","button-row");
   actions.append(
-    makeButton("Quitter cette table",()=>{activeSessionId=null;showEmployeeView("service");},"button button-secondary"),
+    makeButton("Retour aux tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("home");},"button button-secondary"),
     makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger")
   );
   cart.append(actions);
-  host.append(section,cart);
 }
 function addProductToEmployeeOrder(productId){
   const session=employeeState.activeTables.find(s=>s.id===activeSessionId);
