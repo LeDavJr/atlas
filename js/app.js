@@ -15,6 +15,7 @@ let messagesData = [];
 let employeesData = [];
 let editingReservationId = null;
 let restaurantPhoneData = "";
+let managerPinHashData = "";
 let stockAreasData = defaultStockAreas();
 let stockCategoriesData = [];
 let stockProductsData = [];
@@ -108,6 +109,7 @@ function saveData() {
       messages: messagesData,
       employees: employeesData,
       restaurantPhone: restaurantPhoneData,
+      managerPinHash: managerPinHashData,
       stockAreas: stockAreasData,
       stockCategories: stockCategoriesData,
       stockProducts: stockProductsData,
@@ -159,6 +161,7 @@ function loadData() {
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
       : "";
+    managerPinHashData = typeof saved.managerPinHash === "string" ? saved.managerPinHash : "";
     stockAreasData = Array.isArray(saved.stockAreas)
       ? saved.stockAreas.filter(item => item && item.id && item.name)
           .map(item => ({ id: String(item.id), name: String(item.name).trim() }))
@@ -2724,6 +2727,36 @@ function deleteStockProduct(productId) {
 }
 
 
+async function hashManagerPin(pin) {
+  if (!window.crypto || !crypto.subtle) {
+    alert("Ce navigateur ne permet pas de sécuriser le code administrateur. Ouvrez Atlas avec une connexion HTTPS récente.");
+    return "";
+  }
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pin));
+  return Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, "0")).join("");
+}
+
+async function saveManagerPin() {
+  const pin = el("managerPin")?.value.trim() || "";
+  const confirmation = el("managerPinConfirm")?.value.trim() || "";
+  const status = el("managerPinStatus");
+  if (!/^\\d{6}$/.test(pin)) {
+    if (status) status.textContent = "Le code doit contenir exactement 6 chiffres.";
+    return;
+  }
+  if (pin !== confirmation) {
+    if (status) status.textContent = "Les deux codes ne correspondent pas.";
+    return;
+  }
+  const hash = await hashManagerPin(pin);
+  if (!hash) return;
+  managerPinHashData = hash;
+  saveData();
+  el("managerPin").value = "";
+  el("managerPinConfirm").value = "";
+  if (status) status.textContent = "Code administrateur enregistré. Les prochains liens d’invitation intégreront cette autorisation.";
+}
+
 function encodeEmployeeInvitePayload(payload) {
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   let binary = "";
@@ -2745,6 +2778,7 @@ function employeeInviteSnapshot() {
     source: item.source || "website-simulation", createdAt: item.createdAt || ""
   }));
   return {
+    managerPinHash: managerPinHashData,
     stockAreas: stockAreasData.map(item => ({ id: item.id, name: item.name })),
     stockCategories: stockCategoriesData.map(item => ({
       id: item.id, area: item.area, name: item.name
@@ -2765,6 +2799,11 @@ function employeeInviteSnapshot() {
 }
 
 function createEmployeeInvite() {
+  if (!managerPinHashData) {
+    alert("Configurez d’abord un code administrateur dans Paramètres avant de créer un lien employé.");
+    showSection("settingsSection", document.querySelector(".settings-nav"));
+    return;
+  }
   const firstName = el("employeeFirstName")?.value.trim() || "";
   const lastName = el("employeeLastName")?.value.trim() || "";
   const role = el("employeeRole")?.value.trim() || "";
@@ -2942,5 +2981,10 @@ document.addEventListener("DOMContentLoaded", function() {
   if (el("restaurantPhone")) {
     el("restaurantPhone").value = restaurantPhoneData;
     el("restaurantPhone").addEventListener("change", saveRestaurantPhone);
+  }
+  if (el("managerPinStatus")) {
+    el("managerPinStatus").textContent = managerPinHashData
+      ? "Un code administrateur est déjà configuré. Vous pouvez le remplacer ci-dessus."
+      : "Aucun code administrateur configuré pour le moment.";
   }
 });
