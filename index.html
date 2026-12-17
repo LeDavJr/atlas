@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=17">
+  <link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
   <div class="app-shell">
@@ -134,12 +134,58 @@
           <div class="page-heading">
             <div><span class="eyebrow">GESTION</span><h1>Commandes</h1><p>Suivez les commandes et les montants enregistrés.</p></div>
           </div>
-          <div class="panel-card">
-            <h3>Nouvelle commande</h3>
-            <input id="orderName" placeholder="Nom de la commande">
-            <input id="orderPrice" type="number" placeholder="Montant en euros">
-            <button class="primary" onclick="addOrder()">+ Ajouter une commande</button>
-            <div id="orderList" class="data-list"></div>
+          <div class="service-order-layout">
+            <div class="panel-card service-order-composer">
+              <div class="service-order-panel-heading">
+                <div><span class="eyebrow">PRISE DE COMMANDE</span><h2>Ouvrir une table</h2></div>
+                <span class="beta-tag">TEST KDS</span>
+              </div>
+              <div class="service-order-table-fields">
+                <div>
+                  <label for="serviceOrderTable">Table</label>
+                  <select id="serviceOrderTable" onchange="toggleManualOrderTable()">
+                    <option value="">Choisir une table…</option>
+                  </select>
+                  <div id="serviceOrderManual" hidden>
+                    <label for="serviceOrderManualName">Numéro ou nom de table</label>
+                    <input id="serviceOrderManualName" placeholder="Ex. 12, Terrasse 3, VIP">
+                  </div>
+                </div>
+                <div>
+                  <label for="serviceOrderGuests">Couverts</label>
+                  <input id="serviceOrderGuests" type="number" min="1" step="1" value="2">
+                </div>
+              </div>
+              <div class="service-order-product-fields">
+                <div>
+                  <label for="serviceOrderProduct">Produit</label>
+                  <select id="serviceOrderProduct"><option value="">Choisir un produit…</option></select>
+                </div>
+                <div>
+                  <label for="serviceOrderQuantity">Quantité</label>
+                  <input id="serviceOrderQuantity" type="number" min="0.001" step="1" value="1">
+                </div>
+                <button type="button" class="primary" onclick="addServiceOrderLine()">＋ Ajouter à la commande</button>
+              </div>
+              <div class="service-order-draft-wrap">
+                <h3>Commande à envoyer</h3>
+                <div id="serviceOrderDraft" class="service-order-draft"></div>
+              </div>
+              <button type="button" class="primary service-order-send" onclick="sendServiceOrder()">Envoyer la commande aux écrans</button>
+              <p class="service-order-note">Test : l’envoi répartit les articles par poste, sans déduire le stock pour le moment.</p>
+            </div>
+            <div class="panel-card service-order-screens">
+              <span class="eyebrow">ÉCRANS DE PRÉPARATION</span>
+              <h2>Ouvrir les écrans</h2>
+              <a class="service-order-screen-link bar" href="kds.html?station=bar" target="_blank" rel="noopener">Écran Bar <span>↗</span></a>
+              <a class="service-order-screen-link kitchen" href="kds.html?station=cuisine" target="_blank" rel="noopener">Écran Cuisine <span>↗</span></a>
+              <p>Ouvre chaque écran dans son propre onglet. Ils recevront automatiquement les tickets envoyés depuis cette administration.</p>
+            </div>
+          </div>
+          <div class="panel-card service-order-history-panel">
+            <h2>Commandes envoyées</h2>
+            <p>Retrouve les tickets en cours et clôture la table une fois le service terminé.</p>
+            <div id="serviceOrderHistory" class="service-order-history"></div>
           </div>
         </section>
 
@@ -589,6 +635,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=24" defer></script>
+  <script src="js/app.js?v=25" defer></script>
 </body>
 </html>
