@@ -1,1 +1,123 @@
-ok
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f6fa;
+  color: #172033;
+}
+
+header {
+  background: #111827;
+  color: white;
+  padding: 22px;
+}
+
+header h1 {
+  font-size: 27px;
+}
+
+header p {
+  color: #aab4c5;
+  margin-top: 5px;
+}
+
+main {
+  padding: 20px;
+  max-width: 1100px;
+  margin: auto;
+}
+
+h2 {
+  margin: 25px 0 15px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  background: white;
+  padding: 20px;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px #0000000a;
+}
+
+.card p {
+  color: #697386;
+  font-size: 14px;
+}
+
+.card strong {
+  display: block;
+  font-size: 25px;
+  margin-top: 12px;
+}
+
+nav {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  margin: 20px 0;
+}
+
+button {
+  border: 0;
+  padding: 13px 17px;
+  border-radius: 9px;
+  background: #e4e9f2;
+  color: #172033;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+button.active,
+.primary {
+  background: #2563eb;
+  color: white;
+}
+
+.section {
+  display: none;
+}
+
+.section.active {
+  display: block;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+}
+
+td, th {
+  padding: 14px 10px;
+  text-align: left;
+  border-bottom: 1px solid #eee;
+}
+
+input {
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  width: 100%;
+  margin: 8px 0;
+}
+
+@media (max-width: 600px) {
+  main {
+    padding: 14px;
+  }
+
+  td, th {
+    padding: 10px 5px;
+    font-size: 13px;
+  }
+}
