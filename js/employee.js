@@ -42,6 +42,13 @@ function parseInvite(){
   }catch(error){return null;}
 }
 function importInvitation(payload){
+  try{
+    const previous=JSON.parse(localStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");
+    if(previous&&previous.inviteId===payload.inviteId){
+      employeeState=previous;
+      return;
+    }
+  }catch(error){}
   const snap=payload.snapshot||{};
   employeeState={
     inviteId:payload.inviteId||"",
