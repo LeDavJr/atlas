@@ -1635,3 +1635,134 @@ button:active {
   }
   .stock-product-actions button { min-width: 82px; }
 }
+
+
+/* PLAN DE SALLE */
+.floor-plan-intro-card{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:24px}
+.floor-plan-intro-copy{display:flex;align-items:center;gap:17px;min-width:0}
+.floor-plan-intro-icon,.floor-plan-overview-icon{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:14px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent);font-size:24px}
+.floor-plan-intro-copy h2{margin-bottom:5px;font-size:18px}
+.floor-plan-intro-copy p{max-width:760px;color:var(--muted);font-size:13px;line-height:1.55}
+.floor-plan-intro-copy small{display:block;margin-top:9px;color:var(--accent);font-size:11px;font-weight:700}
+.floor-plan-create-button{flex:0 0 auto;min-width:190px;min-height:48px}
+.floor-plan-total-card{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px;padding:22px 25px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--border));border-radius:15px;background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.floor-plan-total-card span{font-size:15px;font-weight:750}
+.floor-plan-total-card p{margin-top:5px;color:var(--muted);font-size:12px}
+.floor-plan-total-card>strong{color:var(--accent);font-size:32px;white-space:nowrap}
+.floor-plan-total-card>strong small{font-size:13px;font-weight:650}
+.floor-plan-overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.floor-plan-overview-card{min-width:0}
+.floor-plan-overview-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.floor-plan-overview-heading>div{display:flex;align-items:center;gap:10px}
+.floor-plan-overview-heading .floor-plan-overview-icon{width:36px;height:36px;flex-basis:36px;border-radius:10px;font-size:18px}
+.floor-plan-overview-heading h3{margin:0}
+.floor-plan-overview-heading>span{color:var(--muted);font-size:11px}
+.floor-plan-overview-card>p{margin:13px 0;color:var(--muted);font-size:13px}
+.floor-plan-overview-card>p strong{color:var(--text);font-size:20px}
+.floor-plan-preview-list{display:flex;flex-wrap:wrap;gap:7px;min-height:25px}
+.floor-plan-table-chip{padding:6px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);font-size:11px}
+.floor-plan-empty{color:var(--muted);font-size:12px}
+.floor-plan-sync-note{max-width:850px;margin-top:17px}
+.floor-plan-sync-note strong{display:block;margin-bottom:7px;font-size:14px}
+.floor-plan-sync-note p{color:var(--muted);font-size:12px;line-height:1.5}
+.floor-plan-sync-note button{margin-top:9px;color:var(--accent)}
+
+/* EDITEUR DE PLAN */
+.floor-plan-editor-overlay{position:fixed;z-index:200;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:#070b13d9}
+.floor-plan-editor-overlay[hidden],.floor-plan-table-form[hidden]{display:none!important}
+.floor-plan-editor-window{width:min(1500px,100%);max-height:calc(100vh - 36px);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:0 25px 90px #00000055}
+.floor-plan-editor-header{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:18px 24px;border-bottom:1px solid var(--border)}
+.floor-plan-editor-header h2{margin-top:4px;font-size:21px}
+.floor-plan-editor-header p{margin-top:4px;color:var(--muted);font-size:12px}
+.floor-plan-close-button{width:42px;height:42px;flex:0 0 42px;padding:0;border-radius:12px;font-size:18px}
+.floor-plan-editor-area-tabs{display:flex;gap:8px;padding:12px 20px 0;background:var(--surface)}
+.floor-plan-editor-area-tabs button{min-width:140px;padding:10px 15px;border-color:transparent;background:var(--surface-2);color:var(--muted)}
+.floor-plan-editor-area-tabs button.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--text)}
+.floor-plan-workspace{min-height:0;flex:1 1 auto;display:grid;grid-template-columns:90px minmax(0,1fr);overflow:auto}
+.floor-plan-tools-panel{display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:15px 10px;border-right:1px solid var(--border);background:var(--surface-2)}
+.floor-plan-tools-title{margin:1px 0 6px;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:1px;text-align:center}
+.floor-plan-tools-panel button{min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 3px;border:1px solid transparent;background:transparent;color:var(--muted)}
+.floor-plan-tools-panel button>span{font-size:23px;line-height:1}
+.floor-plan-tools-panel button small{font-size:10px;font-weight:650}
+.floor-plan-tools-panel button.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,var(--surface));color:var(--accent)}
+.floor-plan-tools-panel .floor-plan-table-tool{border-color:color-mix(in srgb,var(--accent) 25%,var(--border));background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.floor-plan-tool-divider{height:1px;margin:3px 4px;background:var(--border)}
+.floor-plan-canvas-column{min-width:0;display:flex;flex-direction:column;gap:10px;padding:15px 18px}
+.floor-plan-canvas-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.floor-plan-canvas-toolbar p{color:var(--text);font-size:12px;font-weight:650}
+.floor-plan-canvas-toolbar>span{color:var(--muted);font-size:10px}
+.floor-plan-canvas-frame{min-height:280px;max-height:min(55vh,620px);aspect-ratio:1000/640;overflow:hidden;border:1px solid var(--border);border-radius:12px;background:#f7f8fb}
+#floorPlanCanvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#floorPlanCanvas[data-tool="select"]{cursor:default}
+.floor-board-background{fill:#f7f8fb}
+.floor-grid-line{stroke:#dce1ea;stroke-width:1}
+.floor-plan-item{cursor:grab}
+.floor-plan-item:active{cursor:grabbing}
+.floor-room-shape{fill:#8d9cb31a;stroke:#8290a8;stroke-width:3;stroke-dasharray:8 5}
+.floor-table-shape{fill:#fff;stroke:#50617d;stroke-width:3}
+.floor-table-item.selected .floor-table-shape{fill:#e8edff;stroke:#5578e8}
+.floor-table-name{fill:#1c2637;font-size:18px;font-weight:800;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+.floor-table-seats{fill:#667085;font-size:12px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+.floor-pen-path{fill:none;stroke:#4b5e7d;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.floor-selection-box{fill:#5b7df410;stroke:#5578e8;stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
+.floor-resize-handle{fill:#5578e8;stroke:#fff;stroke-width:3;cursor:nwse-resize}
+.floor-plan-table-form{padding:15px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2)}
+.floor-plan-form-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.floor-plan-form-heading strong,.floor-plan-form-heading small{display:block}
+.floor-plan-form-heading strong{font-size:14px}
+.floor-plan-form-heading small{margin-top:4px;color:var(--muted);font-size:11px}
+.floor-plan-form-close{min-height:30px;width:30px;padding:0}
+.floor-plan-table-fields{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:0 12px}
+.floor-plan-table-fields label{min-width:0;margin-top:9px}
+.floor-plan-table-fields input,.floor-plan-table-fields select{margin-bottom:6px}
+.floor-plan-form-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:5px}
+.floor-plan-selection-bar{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)}
+.floor-plan-selection-bar>div:first-child>span{color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.8px}
+.floor-plan-selection-bar p{margin-top:3px;font-size:12px;font-weight:650}
+.floor-plan-selection-actions{display:flex;flex-wrap:wrap;gap:6px}
+.floor-plan-selection-actions button{min-height:34px;padding:7px 10px;margin:0;font-size:11px}
+.floor-plan-selection-actions button:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.floor-plan-editor-footer{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 20px;border-top:1px solid var(--border);background:var(--surface)}
+.floor-plan-editor-capacity{color:var(--muted);font-size:12px}
+.floor-plan-editor-capacity strong{color:var(--text);font-size:16px}
+.floor-plan-editor-actions{display:flex;flex-wrap:wrap;gap:8px}
+body.floor-plan-editing{overflow:hidden}
+.table-capacity-row{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:10px 0;border-bottom:1px solid var(--border)}
+.table-capacity-row label{flex:1 1 auto;margin:0}
+.table-capacity-row input{width:100px;flex:0 0 100px;margin:0}
+.managed-table-button.occupied{border-color:#ef737b66;background:#ef737b18;color:var(--red)}
+
+@media(max-width:850px){
+  .floor-plan-workspace{grid-template-columns:72px minmax(0,1fr)}
+  .floor-plan-tools-panel{padding:12px 6px}
+  .floor-plan-canvas-column{padding:12px}
+  .floor-plan-intro-card{align-items:flex-start;flex-direction:column}
+  .floor-plan-create-button{width:100%}
+}
+@media(max-width:600px){
+  .floor-plan-overview-grid{grid-template-columns:1fr}
+  .floor-plan-total-card{align-items:flex-start;padding:17px}
+  .floor-plan-total-card>strong{font-size:27px}
+  .floor-plan-editor-overlay{padding:0}
+  .floor-plan-editor-window{width:100%;max-height:100vh;height:100dvh;border:0;border-radius:0}
+  .floor-plan-editor-header{padding:13px 15px}
+  .floor-plan-editor-header h2{font-size:18px}
+  .floor-plan-editor-area-tabs{padding:10px 12px 0}
+  .floor-plan-editor-area-tabs button{flex:1 1 0;min-width:0;padding:9px;font-size:12px}
+  .floor-plan-workspace{grid-template-columns:60px minmax(0,1fr);overflow:auto}
+  .floor-plan-tools-panel{gap:5px;padding:9px 4px}
+  .floor-plan-tools-panel button{min-height:55px;padding:4px 1px}
+  .floor-plan-tools-panel button>span{font-size:20px}
+  .floor-plan-tools-panel button small{font-size:9px}
+  .floor-plan-canvas-column{padding:9px}
+  .floor-plan-canvas-toolbar{align-items:flex-start;flex-direction:column;gap:3px}
+  .floor-plan-canvas-frame{min-height:240px;max-height:48vh}
+  .floor-plan-table-fields{grid-template-columns:1fr}
+  .floor-plan-selection-bar{align-items:flex-start;flex-direction:column}
+  .floor-plan-editor-footer{align-items:flex-start;flex-direction:column;padding:11px 13px calc(11px + env(safe-area-inset-bottom))}
+  .floor-plan-editor-actions{width:100%}
+  .floor-plan-editor-actions button{flex:1 1 0}
+  .floor-plan-intro-copy{align-items:flex-start}
+  .floor-plan-intro-icon{width:40px;height:40px;flex-basis:40px}
+  .table-capacity-row input{width:85px;flex-basis:85px}
+}
