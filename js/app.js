@@ -14,6 +14,10 @@ let notificationsData = [];
 let messagesData = [];
 let editingReservationId = null;
 let restaurantPhoneData = "";
+let stockCategoriesData = [];
+let stockProductsData = [];
+let stockActiveArea = "salle";
+let editingStockProductId = null;
 
 const STORAGE_KEY = "atlasDataV1";
 const ATLAS_THEME_KEY = "atlasTheme";
@@ -26,6 +30,24 @@ const DAYS = [
 function makeId() {
   return Date.now().toString(36) +
     Math.random().toString(36).slice(2, 8);
+}
+
+function defaultStockCategories() {
+  const categories = [
+    ["salle", "Softs"], ["salle", "Alcools"], ["salle", "Sirops"],
+    ["salle", "Bières"], ["salle", "Eaux"], ["salle", "Vins rosés"],
+    ["salle", "Vins rouges"], ["salle", "Vins blancs"],
+    ["salle", "Champagnes & effervescents"], ["salle", "Cafés & thés"],
+    ["cuisine", "Fruits & légumes"], ["cuisine", "Viandes"],
+    ["cuisine", "Poissons & fruits de mer"], ["cuisine", "Produits laitiers"],
+    ["cuisine", "Fromages"], ["cuisine", "Épicerie sèche"],
+    ["cuisine", "Féculents"], ["cuisine", "Surgelés"],
+    ["cuisine", "Boulangerie"], ["cuisine", "Huiles & condiments"],
+    ["cuisine", "Épices & aromates"], ["cuisine", "Desserts & pâtisserie"]
+  ];
+  return categories.map(([area, name], index) => ({
+    id: "stock-default-" + index, area, name
+  }));
 }
 
 function emptyDay() {
@@ -57,7 +79,9 @@ function saveData() {
       exceptions: exceptionsData,
       notifications: notificationsData,
       messages: messagesData,
-      restaurantPhone: restaurantPhoneData
+      restaurantPhone: restaurantPhoneData,
+      stockCategories: stockCategoriesData,
+      stockProducts: stockProductsData
     }));
   } catch (error) {
     console.error("Erreur de sauvegarde Atlas :", error);
@@ -101,6 +125,16 @@ function loadData() {
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
       : "";
+    stockCategoriesData = Array.isArray(saved.stockCategories)
+      ? saved.stockCategories.filter(item =>
+          item && item.id && item.name && (item.area === "salle" || item.area === "cuisine")
+        )
+      : defaultStockCategories();
+    stockProductsData = Array.isArray(saved.stockProducts)
+      ? saved.stockProducts.filter(item =>
+          item && item.id && item.categoryId && item.name
+        )
+      : [];
 
     weeklyData = saved.weekly || defaultWeek();
     exceptionsData = saved.exceptions || {};
@@ -1411,6 +1445,354 @@ function renderMessages() {
 }
 
 // ==========================================
+// GESTION DES STOCKS
+// ==========================================
+
+function setStockArea(area) {
+  if (area !== "salle" && area !== "cuisine") return;
+  stockActiveArea = area;
+  editingStockProductId = null;
+  renderStock();
+}
+
+function formatStockNumber(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "0";
+  return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(number);
+}
+
+function stockField(labelText, fieldName, value, type = "text", step = "") {
+  const label = document.createElement("label");
+  label.className = "stock-edit-field";
+  label.textContent = labelText;
+  const input = document.createElement("input");
+  input.type = type;
+  input.dataset.stockField = fieldName;
+  input.value = value ?? "";
+  if (type === "number") {
+    input.min = "0";
+    if (step) input.step = step;
+  }
+  label.appendChild(input);
+  return label;
+}
+
+function renderStock() {
+  const container = el("stockCategoryList");
+  const categorySelect = el("stockProductCategory");
+  if (!container || !categorySelect) return;
+
+  const areaCategories = stockCategoriesData.filter(category => category.area === stockActiveArea);
+  ["stockSalleTab", "stockCuisineTab"].forEach(id => {
+    const button = el(id);
+    if (!button) return;
+    const active = (id === "stockSalleTab" && stockActiveArea === "salle") ||
+      (id === "stockCuisineTab" && stockActiveArea === "cuisine");
+    button.classList.toggle("selected", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+
+  const previousCategory = categorySelect.value;
+  categorySelect.innerHTML = "";
+  areaCategories.forEach(category => {
+    const option = document.createElement("option");
+    option.value = category.id;
+    option.textContent = category.name;
+    categorySelect.appendChild(option);
+  });
+  if (areaCategories.some(category => category.id === previousCategory)) {
+    categorySelect.value = previousCategory;
+  }
+  categorySelect.disabled = areaCategories.length === 0;
+  if (!areaCategories.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Créez d'abord une catégorie";
+    categorySelect.appendChild(option);
+  }
+
+  const areaProducts = stockProductsData.filter(product =>
+    areaCategories.some(category => category.id === product.categoryId)
+  );
+  const totalValue = areaProducts.reduce((total, product) =>
+    total + (Number(product.price) || 0) * (Number(product.quantity) || 0), 0
+  );
+  if (el("stockCategoryCount")) el("stockCategoryCount").textContent = String(areaCategories.length);
+  if (el("stockProductCount")) el("stockProductCount").textContent = String(areaProducts.length);
+  if (el("stockValue")) el("stockValue").textContent = formatStockNumber(totalValue) + " €";
+
+  container.innerHTML = "";
+  if (!areaCategories.length) {
+    const empty = document.createElement("div");
+    empty.className = "stock-empty-state";
+    empty.textContent = "Aucune catégorie pour le moment. Créez votre première catégorie ci-dessus.";
+    container.appendChild(empty);
+    return;
+  }
+
+  areaCategories.forEach(category => {
+    const card = document.createElement("article");
+    card.className = "stock-category-card";
+    const heading = document.createElement("div");
+    heading.className = "stock-category-heading";
+    const titleGroup = document.createElement("div");
+    titleGroup.className = "stock-category-title";
+    const title = document.createElement("h3");
+    title.textContent = category.name;
+    const products = stockProductsData.filter(product => product.categoryId === category.id);
+    const count = document.createElement("small");
+    count.textContent = products.length + (products.length > 1 ? " produits" : " produit");
+    titleGroup.append(title, count);
+
+    const actions = document.createElement("div");
+    actions.className = "stock-category-actions";
+    const rename = document.createElement("button");
+    rename.type = "button";
+    rename.className = "stock-secondary-button";
+    rename.textContent = "Renommer";
+    rename.addEventListener("click", () => renameStockCategory(category.id));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "danger-button stock-secondary-button";
+    remove.textContent = "Supprimer";
+    remove.addEventListener("click", () => deleteStockCategory(category.id));
+    actions.append(rename, remove);
+    heading.append(titleGroup, actions);
+    card.appendChild(heading);
+
+    if (!products.length) {
+      const empty = document.createElement("p");
+      empty.className = "stock-category-empty";
+      empty.textContent = "Aucun produit dans cette catégorie.";
+      card.appendChild(empty);
+    } else {
+      products.forEach(product => {
+        card.appendChild(product.id === editingStockProductId
+          ? renderStockProductEditor(product)
+          : renderStockProductRow(product));
+      });
+    }
+    container.appendChild(card);
+  });
+}
+
+function renderStockProductRow(product) {
+  const row = document.createElement("div");
+  row.className = "stock-product-row";
+  const info = document.createElement("div");
+  info.className = "stock-product-info";
+  const name = document.createElement("strong");
+  name.textContent = product.name;
+  const quantity = document.createElement("span");
+  quantity.className = "stock-product-quantity";
+  quantity.textContent = "Quantité : " + formatStockNumber(product.quantity) + " " + (product.unit || "unité");
+  info.append(name, quantity);
+
+  const price = document.createElement("div");
+  price.className = "stock-product-price";
+  const unitPrice = document.createElement("strong");
+  unitPrice.textContent = formatStockNumber(product.price) + " € / " + (product.unit || "unité");
+  const total = document.createElement("small");
+  total.textContent = "Valeur : " + formatStockNumber(
+    (Number(product.price) || 0) * (Number(product.quantity) || 0)
+  ) + " €";
+  price.append(unitPrice, total);
+
+  const actions = document.createElement("div");
+  actions.className = "stock-product-actions";
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "stock-secondary-button";
+  edit.textContent = "Modifier";
+  edit.addEventListener("click", () => {
+    editingStockProductId = product.id;
+    renderStock();
+  });
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "danger-button stock-secondary-button";
+  remove.textContent = "Supprimer";
+  remove.addEventListener("click", () => deleteStockProduct(product.id));
+  actions.append(edit, remove);
+  row.append(info, price, actions);
+  return row;
+}
+
+function renderStockProductEditor(product) {
+  const editor = document.createElement("div");
+  editor.className = "stock-product-editor";
+  const title = document.createElement("strong");
+  title.className = "stock-editor-title";
+  title.textContent = "Modifier le produit";
+  editor.appendChild(title);
+  editor.appendChild(stockField("Nom du produit", "name", product.name));
+  editor.appendChild(stockField("Prix unitaire (€)", "price", product.price, "number", "0.01"));
+  editor.appendChild(stockField("Quantité en stock", "quantity", product.quantity, "number", "0.01"));
+  editor.appendChild(stockField("Unité (kg, L, bouteille, carton…)", "unit", product.unit || "unité"));
+
+  const categoryLabel = document.createElement("label");
+  categoryLabel.className = "stock-edit-field";
+  categoryLabel.textContent = "Catégorie";
+  const categorySelect = document.createElement("select");
+  categorySelect.dataset.stockField = "categoryId";
+  stockCategoriesData.filter(category => category.area === stockActiveArea).forEach(category => {
+    const option = document.createElement("option");
+    option.value = category.id;
+    option.textContent = category.name;
+    categorySelect.appendChild(option);
+  });
+  categorySelect.value = product.categoryId;
+  categoryLabel.appendChild(categorySelect);
+  editor.appendChild(categoryLabel);
+
+  const actions = document.createElement("div");
+  actions.className = "stock-editor-actions";
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "primary";
+  save.textContent = "Enregistrer";
+  save.addEventListener("click", () => {
+    const name = editor.querySelector('[data-stock-field="name"]').value.trim();
+    const price = Number(editor.querySelector('[data-stock-field="price"]').value);
+    const quantity = Number(editor.querySelector('[data-stock-field="quantity"]').value);
+    const unit = editor.querySelector('[data-stock-field="unit"]').value.trim() || "unité";
+    const categoryId = editor.querySelector('[data-stock-field="categoryId"]').value;
+    if (!name || !Number.isFinite(price) || price < 0 ||
+        !Number.isFinite(quantity) || quantity < 0) {
+      alert("Vérifiez le nom, le prix et la quantité du produit.");
+      return;
+    }
+    const category = stockCategoriesData.find(item =>
+      item.id === categoryId && item.area === stockActiveArea
+    );
+    if (!category) {
+      alert("Choisissez une catégorie valide.");
+      return;
+    }
+    Object.assign(product, {
+      name, price, quantity, unit, categoryId,
+      updatedAt: new Date().toISOString()
+    });
+    editingStockProductId = null;
+    saveData();
+    renderStock();
+  });
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "Annuler";
+  cancel.addEventListener("click", () => {
+    editingStockProductId = null;
+    renderStock();
+  });
+  actions.append(save, cancel);
+  editor.appendChild(actions);
+  return editor;
+}
+
+function addStockCategory() {
+  const input = el("newStockCategory");
+  const name = input?.value.trim();
+  if (!name) {
+    alert("Saisissez un nom de catégorie.");
+    return;
+  }
+  const duplicate = stockCategoriesData.some(category =>
+    category.area === stockActiveArea &&
+    category.name.toLocaleLowerCase("fr-FR") === name.toLocaleLowerCase("fr-FR")
+  );
+  if (duplicate) {
+    alert("Cette catégorie existe déjà dans cet espace.");
+    return;
+  }
+  stockCategoriesData.push({ id: makeId(), area: stockActiveArea, name });
+  input.value = "";
+  saveData();
+  renderStock();
+}
+
+function renameStockCategory(categoryId) {
+  const category = stockCategoriesData.find(item => item.id === categoryId);
+  if (!category) return;
+  const answer = prompt("Nouveau nom de la catégorie :", category.name);
+  if (answer === null) return;
+  const name = answer.trim();
+  if (!name) {
+    alert("Le nom de la catégorie ne peut pas être vide.");
+    return;
+  }
+  const duplicate = stockCategoriesData.some(item =>
+    item.id !== categoryId && item.area === category.area &&
+    item.name.toLocaleLowerCase("fr-FR") === name.toLocaleLowerCase("fr-FR")
+  );
+  if (duplicate) {
+    alert("Une catégorie porte déjà ce nom.");
+    return;
+  }
+  category.name = name;
+  saveData();
+  renderStock();
+}
+
+function deleteStockCategory(categoryId) {
+  const category = stockCategoriesData.find(item => item.id === categoryId);
+  if (!category) return;
+  const count = stockProductsData.filter(product => product.categoryId === categoryId).length;
+  const warning = count
+    ? " Cette suppression supprimera également les " + count + " produit(s) qu'elle contient."
+    : "";
+  if (!confirm("Supprimer la catégorie « " + category.name + " » ?" + warning)) return;
+  stockCategoriesData = stockCategoriesData.filter(item => item.id !== categoryId);
+  stockProductsData = stockProductsData.filter(product => product.categoryId !== categoryId);
+  editingStockProductId = null;
+  saveData();
+  renderStock();
+}
+
+function addStockProduct() {
+  const categoryId = el("stockProductCategory")?.value;
+  const name = el("stockProductName")?.value.trim();
+  const price = Number(el("stockProductPrice")?.value);
+  const quantity = Number(el("stockProductQuantity")?.value);
+  const unit = el("stockProductUnit")?.value.trim() || "unité";
+  if (!categoryId) {
+    alert("Créez ou sélectionnez d'abord une catégorie.");
+    return;
+  }
+  if (!name || !Number.isFinite(price) || price < 0 ||
+      !Number.isFinite(quantity) || quantity < 0) {
+    alert("Saisissez un nom, un prix et une quantité valides.");
+    return;
+  }
+  const category = stockCategoriesData.find(item =>
+    item.id === categoryId && item.area === stockActiveArea
+  );
+  if (!category) {
+    alert("La catégorie sélectionnée n'est pas valide.");
+    return;
+  }
+  stockProductsData.push({
+    id: makeId(), categoryId, name, price, quantity, unit,
+    updatedAt: new Date().toISOString()
+  });
+  ["stockProductName", "stockProductPrice", "stockProductQuantity"].forEach(id => {
+    if (el(id)) el(id).value = "";
+  });
+  if (el("stockProductUnit")) el("stockProductUnit").value = "unité";
+  saveData();
+  renderStock();
+}
+
+function deleteStockProduct(productId) {
+  const product = stockProductsData.find(item => item.id === productId);
+  if (!product) return;
+  if (!confirm("Supprimer le produit « " + product.name + " » ?")) return;
+  stockProductsData = stockProductsData.filter(item => item.id !== productId);
+  if (editingStockProductId === productId) editingStockProductId = null;
+  saveData();
+  renderStock();
+}
+
+// ==========================================
 // REINITIALISATION
 // ==========================================
 
@@ -1426,6 +1808,9 @@ function resetAtlas() {
   exceptionsData = {};
   notificationsData = [];
   messagesData = [];
+  stockCategoriesData = defaultStockCategories();
+  stockProductsData = [];
+  editingStockProductId = null;
 
   saveData();
   renderOrders();
@@ -1437,6 +1822,7 @@ function resetAtlas() {
   renderExceptionList();
   renderNotifications();
   renderMessages();
+  renderStock();
   updateDashboard();
   alert("Atlas a été réinitialisé.");
 }
@@ -1459,6 +1845,7 @@ document.addEventListener("DOMContentLoaded", function() {
   renderExceptionServices();
   renderNotifications();
   renderMessages();
+  renderStock();
   updateDashboard();
 
   if (el("staffReservationGuests")) {
