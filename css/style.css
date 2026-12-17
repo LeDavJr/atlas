@@ -1675,9 +1675,11 @@ button:active {
 .floor-plan-editor-header h2{margin-top:4px;font-size:21px}
 .floor-plan-editor-header p{margin-top:4px;color:var(--muted);font-size:12px}
 .floor-plan-close-button{width:42px;height:42px;flex:0 0 42px;padding:0;border-radius:12px;font-size:18px}
-.floor-plan-editor-area-tabs{display:flex;gap:8px;padding:12px 20px 0;background:var(--surface)}
-.floor-plan-editor-area-tabs button{min-width:140px;padding:10px 15px;border-color:transparent;background:var(--surface-2);color:var(--muted)}
+.floor-plan-editor-area-tabs{display:flex;align-items:center;gap:8px;padding:12px 20px 0;background:var(--surface);overflow-x:auto}
+.floor-plan-editor-area-tabs button{flex:0 0 auto;min-width:110px;padding:10px 13px;border-color:transparent;background:var(--surface-2);color:var(--muted)}
 .floor-plan-editor-area-tabs button.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--text)}
+.floor-plan-editor-area-tabs .floor-plan-room-action{min-width:0;padding:9px 11px;font-size:11px;white-space:nowrap}
+.floor-plan-editor-area-tabs .floor-plan-room-action.danger-button{border-color:#ef737b55;background:transparent;color:var(--red)}
 .floor-plan-workspace{min-height:0;flex:1 1 auto;display:grid;grid-template-columns:90px minmax(0,1fr);overflow:auto}
 .floor-plan-tools-panel{display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:15px 10px;border-right:1px solid var(--border);background:var(--surface-2)}
 .floor-plan-tools-title{margin:1px 0 6px;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:1px;text-align:center}
@@ -1701,7 +1703,7 @@ button:active {
 .floor-room-shape{fill:#8d9cb31a;stroke:#8290a8;stroke-width:3;stroke-dasharray:8 5}
 .floor-table-shape{fill:#fff;stroke:#50617d;stroke-width:3}
 .floor-table-item.selected .floor-table-shape{fill:#e8edff;stroke:#5578e8}
-.floor-table-name{fill:#1c2637;font-size:18px;font-weight:800;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
+.floor-table-name{fill:#1c2637;font-size:14px;font-weight:500;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
 .floor-table-seats{fill:#667085;font-size:12px;text-anchor:middle;dominant-baseline:middle;pointer-events:none}
 .floor-pen-path{fill:none;stroke:#4b5e7d;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
 .floor-selection-box{fill:#5b7df410;stroke:#5578e8;stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
@@ -1748,7 +1750,7 @@ body.floor-plan-editing{overflow:hidden}
   .floor-plan-editor-header{padding:13px 15px}
   .floor-plan-editor-header h2{font-size:18px}
   .floor-plan-editor-area-tabs{padding:10px 12px 0}
-  .floor-plan-editor-area-tabs button{flex:1 1 0;min-width:0;padding:9px;font-size:12px}
+  .floor-plan-editor-area-tabs button{flex:0 0 auto;min-width:max-content;padding:9px 11px;font-size:11px}
   .floor-plan-workspace{grid-template-columns:60px minmax(0,1fr);overflow:auto}
   .floor-plan-tools-panel{gap:5px;padding:9px 4px}
   .floor-plan-tools-panel button{min-height:55px;padding:4px 1px}
