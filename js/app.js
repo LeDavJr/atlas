@@ -199,13 +199,77 @@ function showRestaurantContactNotice(message) {
   alert(message + contact);
 }
 
+function formatTimeOnly(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  const hour = parts.find(part => part.type === "hour")?.value || "00";
+  const minute = parts.find(part => part.type === "minute")?.value || "00";
+  return hour + "h" + minute;
+}
+
+function getReservationsForTableService(table, date, ignoredId = null) {
+  if (!table || !date) return [];
+
+  const targetDate = new Date(date);
+  if (Number.isNaN(targetDate.getTime())) return [];
+  const targetDay = localDateKey(targetDate);
+  const targetService = getServiceForDateTime(date);
+  if (!targetService) return [];
+
+  return reservationsData
+    .filter(reservation => {
+      if (reservation.id === ignoredId) return false;
+      if (reservation.status === "cancelled") return false;
+      if (String(reservation.table || "") !== String(table)) return false;
+
+      const existingDate = new Date(reservation.date);
+      if (Number.isNaN(existingDate.getTime())) return false;
+      if (localDateKey(existingDate) !== targetDay) return false;
+
+      const existingService = getServiceForDateTime(reservation.date);
+      return Boolean(existingService) &&
+        existingService.start === targetService.start &&
+        existingService.end === targetService.end;
+    })
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+}
+
 function confirmTableOverbooking(table, date, ignoredId = null) {
-  if (!table || isTableAvailable(table, date, ignoredId)) return true;
+  if (!table) return true;
+
+  const existingReservations = getReservationsForTableService(
+    table,
+    date,
+    ignoredId
+  );
+  if (!existingReservations.length) return true;
+
+  const details = existingReservations.map(reservation =>
+    "• " + reservation.name + " à " + formatTimeOnly(reservation.date)
+  ).join("\n");
 
   return confirm(
-    "Attention : la table " + table + " est déjà réservée sur ce créneau.\n\n" +
-    "Voulez-vous quand même confirmer cette réservation (surbooking) ?"
+    "Attention : la table " + table +
+    " possède déjà une ou plusieurs réservations sur ce service :\n\n" +
+    details +
+    "\n\nVoulez-vous quand même confirmer cette réservation ?"
   );
+}
+
+function toggleRestaurantDetails() {
+  const panel = el("restaurantDetails");
+  const button = el("restaurantDetailsToggle");
+  const chevron = el("restaurantDetailsChevron");
+  if (!panel || !button) return;
+
+  panel.hidden = !panel.hidden;
+  button.setAttribute("aria-expanded", String(!panel.hidden));
+  if (chevron) chevron.textContent = panel.hidden ? "⌄" : "⌃";
 }
 
 function saveRestaurantPhone() {
@@ -893,7 +957,7 @@ function simulateClientRequest() {
 
   if (isSameDay) {
     showRestaurantContactNotice(
-      "Votre demande de réservation a bien été envoyée. Comme elle concerne aujourd'hui, elle pourrait ne pas être prise en compte à temps. Nous vous conseillons d'appeler le restaurant pour confirmer sa bonne réception."
+      "Votre demande a bien été transmise au restaurant. Comme votre réservation est prévue aujourd’hui, nous vous conseillons de téléphoner directement à l’établissement afin de vérifier ses disponibilités et de vous assurer que votre demande pourra être prise en compte à temps."
     );
   } else {
     alert("Votre demande de réservation a bien été envoyée au restaurant.");
@@ -1101,6 +1165,26 @@ function renderReservations() {
     details.textContent = reservation.guests + " personne(s) — " +
       formatDate(reservation.date) + " — " +
       (reservation.table ? "Table " + reservation.table : "Table à attribuer");
+
+    const tableConflicts = reservation.table
+      ? getReservationsForTableService(
+          reservation.table,
+          reservation.date,
+          reservation.id
+        )
+      : [];
+
+    if (tableConflicts.length) {
+      const conflictNote = document.createElement("p");
+      conflictNote.className = "table-conflict-note";
+      conflictNote.textContent =
+        "Également réservée ce service : " +
+        tableConflicts.map(item =>
+          item.name + " à " + formatTimeOnly(item.date)
+        ).join(" · ");
+      card.append(title, details, conflictNote);
+    }
+
     const status = document.createElement("p");
     status.textContent = statusLabel(reservation.status);
 
@@ -1114,7 +1198,8 @@ function renderReservations() {
     cancel.textContent = "Annuler";
     cancel.onclick = () => cancelReservation(reservation.id);
 
-    card.append(title, details, status, edit, history, cancel);
+    if (!tableConflicts.length) card.append(title, details);
+    card.append(status, edit, history, cancel);
     list.appendChild(card);
   });
 }
