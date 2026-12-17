@@ -4,6 +4,8 @@
 // ==========================================
 
 let ordersData = [];
+let serviceOrdersData = [];
+let serviceOrderDraftItems = [];
 let tablesData = Array(20).fill(false);
 let tableCapacitiesData = Array(20).fill(4);
 let reservationsData = [];
@@ -99,6 +101,7 @@ function saveData() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       orders: ordersData,
+      serviceOrders: serviceOrdersData,
       tables: tablesData,
       capacities: tableCapacitiesData,
       reservations: reservationsData,
@@ -131,6 +134,7 @@ function loadData() {
     );
 
     if (Array.isArray(saved.orders)) ordersData = saved.orders;
+    if (Array.isArray(saved.serviceOrders)) serviceOrdersData = saved.serviceOrders;
 
     if (Array.isArray(saved.tables) && saved.tables.length === 20) {
       tablesData = saved.tables.map(Boolean);
@@ -527,7 +531,7 @@ function updateDashboard() {
   }
 
   if (el("orders")) {
-    el("orders").textContent = ordersData.length;
+    el("orders").textContent = ordersData.length + serviceOrdersData.length;
   }
 
   if (el("tables")) {
@@ -583,33 +587,236 @@ function showSection(id, button) {
 // ==========================================
 
 function renderOrders() {
-  const list = el("orderList");
-  if (!list) return;
+  const tableSelect = el("serviceOrderTable");
+  const productSelect = el("serviceOrderProduct");
+  const draftList = el("serviceOrderDraft");
+  const historyList = el("serviceOrderHistory");
+  if (!tableSelect || !productSelect || !draftList || !historyList) return;
 
-  list.innerHTML = "";
+  const previousTable = tableSelect.value;
+  tableSelect.innerHTML = '<option value="">Choisir une table…</option>';
+  getEffectiveTables().forEach(table => {
+    const option = document.createElement("option");
+    option.value = table.id;
+    option.textContent = "Table " + table.name + " · " + table.seats + " places" +
+      (table.occupied ? " · déjà ouverte" : "");
+    tableSelect.appendChild(option);
+  });
+  const manualOption = document.createElement("option");
+  manualOption.value = "manual";
+  manualOption.textContent = "Autre table…";
+  tableSelect.appendChild(manualOption);
+  if ([...tableSelect.options].some(option => option.value === previousTable)) tableSelect.value = previousTable;
+  toggleManualOrderTable();
 
-  if (!ordersData.length) {
-    list.textContent = "Aucune commande enregistrée.";
-    return;
+  productSelect.innerHTML = '<option value="">Choisir un produit…</option>';
+  stockProductsData.forEach(product => {
+    const category = stockCategoriesData.find(item => item.id === product.categoryId);
+    const area = category ? stockAreasData.find(item => item.id === category.area) : null;
+    const option = document.createElement("option");
+    option.value = product.id;
+    option.textContent = product.name + " · " + (category?.name || "Sans catégorie") +
+      " · " + (area?.name || "Espace inconnu");
+    productSelect.appendChild(option);
+  });
+  productSelect.disabled = stockProductsData.length === 0;
+  if (!stockProductsData.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Ajoutez d’abord des produits dans Stocks";
+    productSelect.appendChild(option);
   }
 
-  ordersData.forEach((order, index) => {
-    const item = document.createElement("div");
-    item.className = "order-row";
+  draftList.innerHTML = "";
+  if (!serviceOrderDraftItems.length) {
+    const empty = document.createElement("p");
+    empty.className = "service-order-empty";
+    empty.textContent = "Aucun article dans cette commande pour le moment.";
+    draftList.appendChild(empty);
+  } else {
+    serviceOrderDraftItems.forEach(line => {
+      const product = stockProductsData.find(item => item.id === line.productId);
+      if (!product) return;
+      const category = stockCategoriesData.find(item => item.id === product.categoryId);
+      const station = getOrderStationForProduct(product);
+      const row = document.createElement("div");
+      row.className = "service-order-draft-line";
+      const info = document.createElement("div");
+      info.className = "service-order-draft-info";
+      const name = document.createElement("strong");
+      name.textContent = line.quantity + " × " + product.name;
+      const detail = document.createElement("small");
+      detail.textContent = (category?.name || "Sans catégorie") + " · " +
+        (station === "bar" ? "Envoyé au bar" : "Envoyé en cuisine");
+      info.append(name, detail);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "danger-button service-order-remove";
+      remove.textContent = "Retirer";
+      remove.addEventListener("click", () => removeServiceOrderLine(line.productId));
+      row.append(info, remove);
+      draftList.appendChild(row);
+    });
+  }
 
-    const details = document.createElement("span");
-    details.className = "order-details";
-    details.textContent =
-      order.name + " — " + Number(order.price).toFixed(2) + " €";
-
-    const button = document.createElement("button");
-    button.className = "danger-button order-delete";
-    button.textContent = "Supprimer";
-    button.onclick = () => deleteOrder(index);
-
-    item.append(details, button);
-    list.appendChild(item);
-  });
+  historyList.innerHTML = "";
+  const visibleOrders = serviceOrdersData.filter(order => !order.closed)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  if (!visibleOrders.length) {
+    historyList.textContent = "Aucun ticket envoyé pour le moment.";
+  } else {
+    visibleOrders.forEach(order => {
+      const card = document.createElement("article");
+      card.className = "service-order-history-card";
+      const heading = document.createElement("div");
+      heading.className = "service-order-history-heading";
+      const title = document.createElement("strong");
+      title.textContent = "Table " + order.tableName + " — " + order.guests + " couverts";
+      const time = document.createElement("small");
+      time.textContent = formatOrderTime(order.createdAt);
+      heading.append(title, time);
+      const lines = document.createElement("p");
+      lines.textContent = order.items.map(item => item.quantity + " " + item.name).join(" · ");
+      const statuses = document.createElement("div");
+      statuses.className = "service-order-statuses";
+      statuses.append(
+        makeOrderStatusBadge("Bar", order.stationStatus.bar),
+        makeOrderStatusBadge("Cuisine", order.stationStatus.cuisine)
+      );
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "danger-button service-order-close";
+      close.textContent = "Clôturer la table";
+      close.addEventListener("click", () => closeServiceOrder(order.id));
+      card.append(heading, lines, statuses, close);
+      historyList.appendChild(card);
+    });
+  }
+}
+function formatOrderTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(date);
+}
+function makeOrderStatusBadge(label, status) {
+  const badge = document.createElement("span");
+  badge.className = "service-order-status " + (status || "none");
+  const labels = { pending: "À préparer", preparing: "En préparation", done: "Terminé", none: "Aucun article" };
+  badge.textContent = label + " : " + (labels[status] || "À préparer");
+  return badge;
+}
+function toggleManualOrderTable() {
+  const select = el("serviceOrderTable");
+  const manual = el("serviceOrderManual");
+  if (manual) manual.hidden = select?.value !== "manual";
+}
+function getOrderStationForProduct(product) {
+  const category = stockCategoriesData.find(item => item.id === product.categoryId);
+  const area = category ? stockAreasData.find(item => item.id === category.area) : null;
+  const areaName = String(area?.name || "").toLocaleLowerCase("fr-FR");
+  const areaId = String(area?.id || category?.area || "").toLocaleLowerCase("fr-FR");
+  return areaId === "salle" || areaId === "bar" || areaName.includes("bar") ? "bar" : "cuisine";
+}
+function addServiceOrderLine() {
+  const productId = el("serviceOrderProduct")?.value;
+  const quantityRaw = el("serviceOrderQuantity")?.value.trim();
+  const quantity = Number(quantityRaw);
+  const product = stockProductsData.find(item => item.id === productId);
+  if (!product || quantityRaw === "" || !Number.isFinite(quantity) || quantity <= 0) {
+    alert("Choisissez un produit et une quantité valide.");
+    return;
+  }
+  const existing = serviceOrderDraftItems.find(item => item.productId === productId);
+  if (existing) existing.quantity = Number((existing.quantity + quantity).toFixed(3));
+  else serviceOrderDraftItems.push({ productId, quantity });
+  if (el("serviceOrderQuantity")) el("serviceOrderQuantity").value = "1";
+  renderOrders();
+}
+function removeServiceOrderLine(productId) {
+  serviceOrderDraftItems = serviceOrderDraftItems.filter(item => item.productId !== productId);
+  renderOrders();
+}
+function sendServiceOrder() {
+  const tableId = el("serviceOrderTable")?.value || "";
+  const guestsRaw = el("serviceOrderGuests")?.value.trim() || "";
+  const guests = Number(guestsRaw);
+  if (!tableId) { alert("Choisissez une table."); return; }
+  if (!Number.isInteger(guests) || guests < 1) { alert("Indiquez un nombre de couverts valide."); return; }
+  let table = null;
+  let tableName = "";
+  if (tableId === "manual") {
+    tableName = el("serviceOrderManualName")?.value.trim() || "";
+    if (!tableName) { alert("Saisissez le numéro ou le nom de la table."); return; }
+  } else {
+    table = getEffectiveTables().find(item => item.id === tableId) || null;
+    if (!table) { alert("La table sélectionnée n’est plus disponible."); return; }
+    tableName = String(table.name);
+  }
+  if (!serviceOrderDraftItems.length) { alert("Ajoutez au moins un article à la commande."); return; }
+  const items = serviceOrderDraftItems.map(line => {
+    const product = stockProductsData.find(item => item.id === line.productId);
+    if (!product) return null;
+    const category = stockCategoriesData.find(item => item.id === product.categoryId);
+    const area = category ? stockAreasData.find(item => item.id === category.area) : null;
+    return {
+      productId: product.id,
+      name: product.name,
+      quantity: line.quantity,
+      unit: product.unit || "unité",
+      price: Number(product.price) || 0,
+      categoryName: category?.name || "",
+      areaId: area?.id || category?.area || "",
+      areaName: area?.name || "",
+      station: getOrderStationForProduct(product)
+    };
+  }).filter(Boolean);
+  if (!items.length) { alert("Les produits de cette commande ne sont plus disponibles."); return; }
+  const now = new Date().toISOString();
+  const order = {
+    id: "ticket-" + makeId(),
+    tableName,
+    guests,
+    roomName: table?.roomName || "",
+    createdAt: now,
+    items,
+    stationStatus: {
+      bar: items.some(item => item.station === "bar") ? "pending" : "none",
+      cuisine: items.some(item => item.station === "cuisine") ? "pending" : "none"
+    },
+    closed: false
+  };
+  serviceOrdersData.unshift(order);
+  if (table) {
+    if (floorPlanConfiguredData) floorPlanTableStatesData[table.id] = true;
+    else if (Number.isInteger(table.legacyIndex)) tablesData[table.legacyIndex] = true;
+  }
+  serviceOrderDraftItems = [];
+  saveData();
+  renderOrders();
+  renderTableCapacities();
+  initializeTables();
+  updateDashboard();
+}
+function closeServiceOrder(orderId) {
+  const order = serviceOrdersData.find(item => item.id === orderId && !item.closed);
+  if (!order) return;
+  const unfinished = Object.values(order.stationStatus || {}).some(status => status === "pending" || status === "preparing");
+  if (unfinished && !confirm("Des préparations sont encore en cours. Clôturer quand même la table ?")) return;
+  order.closed = true;
+  const anotherOpenTicket = serviceOrdersData.some(item => item.id !== orderId && !item.closed &&
+    normalizeTableName(item.tableName) === normalizeTableName(order.tableName));
+  if (!anotherOpenTicket) {
+    const table = findEffectiveTable(order.tableName);
+    if (table) {
+      if (floorPlanConfiguredData) floorPlanTableStatesData[table.id] = false;
+      else if (Number.isInteger(table.legacyIndex)) tablesData[table.legacyIndex] = false;
+    }
+  }
+  saveData();
+  renderOrders();
+  renderTableCapacities();
+  initializeTables();
+  updateDashboard();
 }
 
 function addOrder() {
@@ -2899,6 +3106,8 @@ function resetAtlas() {
   if (!confirm("ATTENTION : toutes les commandes, réservations, demandes, plans de salle, tables, stocks, catégories et produits, notifications et messages seront supprimés. Continuer ?")) return;
 
   ordersData = [];
+  serviceOrdersData = [];
+  serviceOrderDraftItems = [];
   tablesData = Array(20).fill(false);
   tableCapacitiesData = Array(20).fill(4);
   reservationsData = [];
@@ -2987,4 +3196,12 @@ document.addEventListener("DOMContentLoaded", function() {
       ? "Un code administrateur est déjà configuré. Vous pouvez le remplacer ci-dessus."
       : "Aucun code administrateur configuré pour le moment.";
   }
+  window.addEventListener("storage", event => {
+    if (event.key !== STORAGE_KEY) return;
+    loadData();
+    renderOrders();
+    renderTableCapacities();
+    initializeTables();
+    updateDashboard();
+  });
 });
