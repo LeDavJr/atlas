@@ -100,6 +100,20 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   }
   return true;
 }
+function migrateLegacyDraftStockFlags(){
+  if(!employeeState||!Array.isArray(employeeState.activeTables))return false;
+  let changed=false;
+  employeeState.activeTables.forEach(session=>{
+    (session.items||[]).forEach(line=>{
+      // Before explicit sending was introduced, adding an item already deducted it.
+      if(typeof line.stockDeducted!=="boolean"){
+        line.stockDeducted=true;
+        changed=true;
+      }
+    });
+  });
+  return changed;
+}
 function saveEmployeeState(options={}){
   if(!employeeState)return false;
   try{
@@ -192,6 +206,7 @@ function initializeEmployee(){
   }
   // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
   syncEmployeeSharedFromAtlas(true);
+  if(migrateLegacyDraftStockFlags())saveEmployeeState();
   if(employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
@@ -1024,8 +1039,8 @@ function addProductToEmployeeOrder(productId){
   const product=employeeState.stockProducts.find(p=>p.id===productId);
   if(!session||!product)return;
   const available=Number(product.quantity)||0;
-  const existing=session.items.find(item=>item.productId===productId);
-  const alreadyInDraft=Number(existing?.quantity)||0;
+  const pendingLines=session.items.filter(item=>item.productId===productId&&item.stockDeducted!==true);
+  const alreadyInDraft=pendingLines.reduce((sum,item)=>sum+(Number(item.quantity)||0),0);
   const remaining=Number((available-alreadyInDraft).toFixed(3));
   if(remaining<=0){alert(product.name+" : stock insuffisant pour ajouter un article supplémentaire. Envoie ou retire d’abord un article du panier.");return;}
   let quantity=1;
@@ -1035,14 +1050,21 @@ function addProductToEmployeeOrder(productId){
     quantity=Number(answer);
     if(!Number.isFinite(quantity)||quantity<=0||quantity>remaining){alert("Quantité invalide. Il reste "+remaining+" "+(product.unit||"unité")+" disponibles.");return;}
   }
-  if(existing)existing.quantity=Number((alreadyInDraft+quantity).toFixed(3));
-  else session.items.push({productId,name:product.name,price:Number(product.price)||0,quantity,unit:product.unit||"unité"});
+  const pendingLine=pendingLines[0];
+  if(pendingLine)pendingLine.quantity=Number((alreadyInDraft+quantity).toFixed(3));
+  else session.items.push({productId,name:product.name,price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:false});
   saveEmployeeState();showEmployeeView("service");
   showToast(product.name+" ajouté au panier. Le stock sera déduit à l’envoi.");
 }
 function removeEmployeeOrderLine(sessionId,index){
+  syncEmployeeSharedFromAtlas(false);
   const session=employeeState.activeTables.find(s=>s.id===sessionId);
   if(!session||!session.items[index])return;
+  const line=session.items[index];
+  if(line.stockDeducted===true){
+    const product=employeeState.stockProducts.find(p=>p.id===line.productId);
+    if(product)product.quantity=Number(((Number(product.quantity)||0)+(Number(line.quantity)||0)).toFixed(3));
+  }
   session.items.splice(index,1);
   saveEmployeeState();showEmployeeView("service");
 }
@@ -1059,13 +1081,19 @@ function sendEmployeeOrder(sessionId){
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
   if(!Array.isArray(session.items)||!session.items.length){showToast("Ajoute au moins un article avant d’envoyer.");return;}
 
-  const aggregated=new Map();
+  const allQuantities=new Map();
+  const pendingDeductions=new Map();
   session.items.forEach(line=>{
     const id=String(line.productId||"");
-    aggregated.set(id,(aggregated.get(id)||0)+(Number(line.quantity)||0));
+    const quantity=Number(line.quantity)||0;
+    allQuantities.set(id,(allQuantities.get(id)||0)+quantity);
+    if(line.stockDeducted!==true){
+      pendingDeductions.set(id,(pendingDeductions.get(id)||0)+quantity);
+    }
   });
-  const products=[];
-  for(const [productId,quantity] of aggregated){
+
+  const productsToDeduct=[];
+  for(const [productId,quantity] of pendingDeductions){
     const product=employeeState.stockProducts.find(item=>item.id===productId);
     if(!product){alert("Un produit du panier n’existe plus dans le catalogue. Retire-le puis recommence.");return;}
     const available=Number(product.quantity)||0;
@@ -1073,11 +1101,13 @@ function sendEmployeeOrder(sessionId){
       alert("Stock insuffisant pour "+product.name+". Disponible : "+available+" "+(product.unit||"unité")+". Le panier n’a pas été envoyé.");
       return;
     }
-    products.push({product,quantity});
+    productsToDeduct.push({product,quantity});
   }
 
   const orderItems=[];
-  products.forEach(({product,quantity})=>{
+  for(const [productId,quantity] of allQuantities){
+    const product=employeeState.stockProducts.find(item=>item.id===productId);
+    if(!product){alert("Un produit du panier n’existe plus dans le catalogue. Retire-le puis recommence.");return;}
     const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
     const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
     orderItems.push({
@@ -1091,7 +1121,8 @@ function sendEmployeeOrder(sessionId){
       areaName:area?.name||"",
       station:getEmployeeOrderStation(product)
     });
-  });
+  }
+
   const now=new Date().toISOString();
   const order={
     id:"ticket-"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),
@@ -1114,7 +1145,7 @@ function sendEmployeeOrder(sessionId){
     employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")
   };
 
-  products.forEach(({product,quantity})=>{
+  productsToDeduct.forEach(({product,quantity})=>{
     product.quantity=Number(((Number(product.quantity)||0)-quantity).toFixed(3));
     product.updatedAt=now;
   });
@@ -1122,7 +1153,7 @@ function sendEmployeeOrder(sessionId){
   session.items=[];
   const saved=saveEmployeeState({serviceOrder:order});
   if(!saved){
-    products.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
+    productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
     session.items=previousDraft;
     return;
   }
