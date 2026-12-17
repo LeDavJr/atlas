@@ -1653,11 +1653,14 @@ function renderStockProductEditor(product) {
   save.textContent = "Enregistrer";
   save.addEventListener("click", () => {
     const name = editor.querySelector('[data-stock-field="name"]').value.trim();
-    const price = Number(editor.querySelector('[data-stock-field="price"]').value);
-    const quantity = Number(editor.querySelector('[data-stock-field="quantity"]').value);
+    const priceRaw = editor.querySelector('[data-stock-field="price"]').value.trim();
+    const quantityRaw = editor.querySelector('[data-stock-field="quantity"]').value.trim();
+    const price = Number(priceRaw);
+    const quantity = Number(quantityRaw);
     const unit = editor.querySelector('[data-stock-field="unit"]').value.trim() || "unité";
     const categoryId = editor.querySelector('[data-stock-field="categoryId"]').value;
-    if (!name || !Number.isFinite(price) || price < 0 ||
+    if (!name || priceRaw === "" || quantityRaw === "" ||
+        !Number.isFinite(price) || price < 0 ||
         !Number.isFinite(quantity) || quantity < 0) {
       alert("Vérifiez le nom, le prix et la quantité du produit.");
       return;
@@ -1751,14 +1754,17 @@ function deleteStockCategory(categoryId) {
 function addStockProduct() {
   const categoryId = el("stockProductCategory")?.value;
   const name = el("stockProductName")?.value.trim();
-  const price = Number(el("stockProductPrice")?.value);
-  const quantity = Number(el("stockProductQuantity")?.value);
+  const priceRaw = el("stockProductPrice")?.value.trim();
+  const quantityRaw = el("stockProductQuantity")?.value.trim();
+  const price = Number(priceRaw);
+  const quantity = Number(quantityRaw);
   const unit = el("stockProductUnit")?.value.trim() || "unité";
   if (!categoryId) {
     alert("Créez ou sélectionnez d'abord une catégorie.");
     return;
   }
-  if (!name || !Number.isFinite(price) || price < 0 ||
+  if (!name || priceRaw === "" || quantityRaw === "" ||
+      !Number.isFinite(price) || price < 0 ||
       !Number.isFinite(quantity) || quantity < 0) {
     alert("Saisissez un nom, un prix et une quantité valides.");
     return;
@@ -1797,7 +1803,7 @@ function deleteStockProduct(productId) {
 // ==========================================
 
 function resetAtlas() {
-  if (!confirm("ATTENTION : toutes les commandes, réservations, demandes, notifications et messages seront supprimés. Continuer ?")) return;
+  if (!confirm("ATTENTION : toutes les commandes, réservations, demandes, stocks, catégories et produits, notifications et messages seront supprimés. Continuer ?")) return;
 
   ordersData = [];
   tablesData = Array(20).fill(false);
