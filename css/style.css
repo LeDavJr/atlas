@@ -1159,3 +1159,210 @@ button:active {
     padding: 9px 11px;
   }
 }
+
+
+/* =================================
+   SURBOOKING — INDICATION DES AUTRES RESERVATIONS
+================================= */
+.table-conflict-note {
+  margin: 8px 0 12px !important;
+  padding: 9px 11px;
+  border-left: 3px solid var(--orange);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--orange) 9%, transparent);
+  color: var(--orange) !important;
+  font-size: 12px;
+}
+
+/* =================================
+   PARAMETRES — APPARENCE COMPACTE
+================================= */
+.appearance-card {
+  max-width: 900px;
+  padding: 18px 22px;
+}
+
+.appearance-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.appearance-heading .settings-icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  margin: 0;
+  border-radius: 12px;
+  font-size: 20px;
+}
+
+.appearance-copy {
+  flex: 1 1 auto;
+  min-width: 130px;
+}
+
+.appearance-copy h2 {
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.appearance-copy p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.appearance-card .theme-options {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.appearance-card .theme-choice {
+  position: relative;
+  min-height: 40px;
+  min-width: 88px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.appearance-card .theme-choice.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--text);
+}
+
+.theme-choice-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.appearance-card .theme-check {
+  position: static;
+  display: none;
+  margin-left: 1px;
+  font-size: 12px;
+}
+
+.appearance-card .theme-choice.selected .theme-check {
+  display: inline;
+}
+
+.settings-subcategory {
+  max-width: 900px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.settings-subcategory-trigger {
+  width: 100%;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 20px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.settings-subcategory-trigger:hover {
+  background: var(--surface-2);
+  transform: none;
+  filter: none;
+}
+
+.settings-subcategory-icon {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--accent);
+  font-size: 21px;
+}
+
+.settings-subcategory-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-subcategory-copy strong {
+  font-size: 14px;
+}
+
+.settings-subcategory-copy small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.settings-subcategory-chevron {
+  color: var(--muted);
+  font-size: 20px;
+  transition: transform .18s ease;
+}
+
+.settings-subcategory-content {
+  padding: 0 22px 18px 74px;
+}
+
+.settings-subcategory-content[hidden] {
+  display: none;
+}
+
+.settings-subcategory-content .settings-hint {
+  margin-top: 4px;
+}
+
+@media (max-width: 600px) {
+  .appearance-card {
+    padding: 15px;
+  }
+
+  .appearance-heading {
+    flex-wrap: wrap;
+  }
+
+  .appearance-copy {
+    flex: 1 1 calc(100% - 60px);
+  }
+
+  .appearance-card .theme-options {
+    width: 100%;
+    padding-left: 56px;
+  }
+
+  .appearance-card .theme-choice {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .settings-subcategory-trigger {
+    gap: 11px;
+    padding: 13px 15px;
+  }
+
+  .settings-subcategory-content {
+    padding: 0 15px 16px;
+  }
+
+  .table-conflict-note {
+    overflow-wrap: anywhere;
+  }
+}
