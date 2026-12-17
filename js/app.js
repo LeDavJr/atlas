@@ -1,4 +1,3 @@
-
 // ==========================================
 // ATLAS - APPLICATION PRINCIPALE
 // ==========================================
@@ -9,16 +8,14 @@ let tablesData = Array(20).fill(false);
 const STORAGE_KEY = "atlasDataV1";
 
 // ==========================================
-// SAUVEGARDE ET CHARGEMENT
+// SAUVEGARDE
 // ==========================================
 
 function saveData() {
-  const data = {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
     orders: ordersData,
     tables: tablesData
-  };
-
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }));
 }
 
 function loadData() {
@@ -29,7 +26,12 @@ function loadData() {
       const data = JSON.parse(saved);
 
       if (Array.isArray(data.orders)) {
-        ordersData = data.orders;
+        ordersData = data.orders.filter(order =>
+          order &&
+          typeof order.name === "string" &&
+          Number.isFinite(order.price) &&
+          order.price > 0
+        );
       }
 
       if (Array.isArray(data.tables) && data.tables.length === 20) {
@@ -37,7 +39,7 @@ function loadData() {
       }
     }
   } catch (error) {
-    console.error("Erreur de chargement des données :", error);
+    console.error("Erreur de chargement :", error);
   }
 }
 
@@ -87,17 +89,38 @@ function showSection(id, button) {
 
 function renderOrders() {
   const orderList = document.getElementById("orderList");
-
   orderList.innerHTML = "";
 
-  ordersData.forEach(order => {
-    const item = document.createElement("p");
+  if (ordersData.length === 0) {
+    orderList.textContent = "Aucune commande enregistrée.";
+    return;
+  }
 
+  ordersData.forEach((order, index) => {
+    const item = document.createElement("div");
+
+    item.style.display = "flex";
+    item.style.justifyContent = "space-between";
+    item.style.alignItems = "center";
+    item.style.gap = "10px";
     item.style.padding = "10px";
     item.style.borderBottom = "1px solid #eee";
-    item.textContent =
+
+    const details = document.createElement("span");
+    details.textContent =
       order.name + " — " + order.price.toFixed(2) + " €";
 
+    const deleteButton = document.createElement("button");
+    deleteButton.textContent = "Supprimer";
+    deleteButton.style.background = "#fee2e2";
+    deleteButton.style.color = "#991b1b";
+
+    deleteButton.onclick = function() {
+      deleteOrder(index);
+    };
+
+    item.appendChild(details);
+    item.appendChild(deleteButton);
     orderList.appendChild(item);
   });
 }
@@ -124,13 +147,24 @@ function addOrder() {
   document.getElementById("orderPrice").value = "";
 }
 
+function deleteOrder(index) {
+  if (!confirm("Voulez-vous vraiment supprimer cette commande ?")) {
+    return;
+  }
+
+  ordersData.splice(index, 1);
+
+  saveData();
+  renderOrders();
+  updateDashboard();
+}
+
 // ==========================================
 // GESTION DES TABLES
 // ==========================================
 
 function initializeTables() {
   const tableList = document.getElementById("tableList");
-
   tableList.innerHTML = "";
 
   for (let i = 0; i < 20; i++) {
@@ -158,7 +192,31 @@ function initializeTables() {
 }
 
 // ==========================================
-// DÉMARRAGE DE L'APPLICATION
+// RÉINITIALISATION
+// ==========================================
+
+function resetAtlas() {
+  const confirmed = confirm(
+    "ATTENTION : toutes les commandes seront supprimées et les 20 tables libérées. Continuer ?"
+  );
+
+  if (!confirmed) {
+    return;
+  }
+
+  ordersData = [];
+  tablesData = Array(20).fill(false);
+
+  saveData();
+  renderOrders();
+  initializeTables();
+  updateDashboard();
+
+  alert("Atlas a été réinitialisé.");
+}
+
+// ==========================================
+// DÉMARRAGE
 // ==========================================
 
 document.addEventListener("DOMContentLoaded", function() {
