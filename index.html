@@ -63,55 +63,6 @@
     </div>
   </section>
 </main>
-
-<script>
-let revenue = 0;
-let orders = 0;
-let occupied = 0;
-
-function showSection(id,button) {
-  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
-  document.getElementById(id).classList.add('active');
-  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
-  button.classList.add('active');
-}
-
-function addOrder() {
-  const name = document.getElementById('orderName').value.trim();
-  const price = Number(document.getElementById('orderPrice').value);
-  if(!name || !Number.isFinite(price) || price <= 0) {
-    alert('Remplissez correctement les deux champs.');
-    return;
-  }
-  revenue += price;
-  orders++;
-  document.getElementById('revenue').textContent = revenue.toFixed(2)+' €';
-  document.getElementById('orders').textContent = orders;
-  document.getElementById('orderList').innerHTML +=
-    '<p style="padding:10px;border-bottom:1px solid #eee"></p>';
-  const p = document.createElement('p');
-  p.style.padding = '10px';
-  p.textContent = name + ' — ' + price.toFixed(2) + ' €';
-  document.getElementById('orderList').appendChild(p);
-  document.getElementById('orderName').value='';
-  document.getElementById('orderPrice').value='';
-}
-
-const tableList = document.getElementById('tableList');
-for(let i=1;i<=20;i++) {
-  const button = document.createElement('button');
-  button.textContent = 'Table '+i+' : Libre';
-  button.style.margin='4px';
-  button.onclick = () => {
-    const isOccupied = button.dataset.occupied === 'true';
-    button.dataset.occupied = String(!isOccupied);
-    button.textContent = 'Table '+i+' : '+(!isOccupied?'Occupée':'Libre');
-    occupied += isOccupied ? -1 : 1;
-    document.getElementById('tables').textContent = occupied+' / 20';
-  };
-  tableList.appendChild(button);
-}
-</script>
 <script src="js/app.js" defer></script>
 </body>
 </html>
