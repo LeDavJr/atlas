@@ -460,6 +460,17 @@
               <p class="settings-hint">Ce numéro sera proposé aux clients dans les messages qui les invitent à contacter le restaurant.</p>
             </div>
           </div>
+          <div class="panel-card settings-subcategory">
+            <h3>Autorisation administrateur sur le pad</h3>
+            <p>Ce code distinct du code personnel des employés sera demandé avant toute création ou suppression d’un espace ou d’une sous-catégorie depuis le pad.</p>
+            <label for="managerPin">Code responsable à 6 chiffres</label>
+            <input id="managerPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6}" maxlength="6" placeholder="••••••">
+            <label for="managerPinConfirm">Confirmer le code responsable</label>
+            <input id="managerPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6}" maxlength="6" placeholder="••••••">
+            <p id="managerPinStatus" class="settings-hint" aria-live="polite"></p>
+            <button type="button" class="primary" onclick="saveManagerPin()">Enregistrer le code administrateur</button>
+            <p class="settings-hint">Après avoir défini ou changé ce code, créez un nouveau lien d’invitation pour le transmettre au pad.</p>
+          </div>
           <div class="panel-card">
             <h3>Zone de maintenance</h3>
             <p>Cette action supprime les données locales de démonstration de cet appareil.</p>
@@ -578,6 +589,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=23" defer></script>
+  <script src="js/app.js?v=24" defer></script>
 </body>
 </html>
