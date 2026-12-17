@@ -6,7 +6,6 @@
   <title>Atlas - Gestion Restaurant</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
-
 <body>
   <header>
     <h1>ATLAS</h1>
@@ -21,12 +20,10 @@
         <p>Chiffre d'affaires</p>
         <strong id="revenue">0 €</strong>
       </div>
-
       <div class="card">
         <p>Commandes</p>
         <strong id="orders">0</strong>
       </div>
-
       <div class="card">
         <p>Tables occupées</p>
         <strong id="tables">0 / 20</strong>
@@ -37,15 +34,16 @@
       <button class="active" onclick="showSection('dashboard',this)">Accueil</button>
       <button onclick="showSection('ordersSection',this)">Commandes</button>
       <button onclick="showSection('tablesSection',this)">Tables</button>
-      <button onclick="showSection('reservationsSection',this)">
-  Réservations
-</button>
+      <button onclick="showSection('reservationsSection',this)">Réservations</button>
+      <button onclick="showSection('planningSection',this)">Planning</button>
     </nav>
-<div style="margin-bottom:20px">
-  <button onclick="resetAtlas()" style="background:#fee2e2;color:#991b1b">
-    Réinitialiser Atlas
-  </button>
-</div>
+
+    <div style="margin-bottom:20px">
+      <button onclick="resetAtlas()" style="background:#fee2e2;color:#991b1b">
+        Réinitialiser Atlas
+      </button>
+    </div>
+
     <section id="dashboard" class="section active">
       <div class="card">
         <h3>Bienvenue sur Atlas</h3>
@@ -70,38 +68,71 @@
         <div id="tableList" style="margin-top:15px"></div>
       </div>
     </section>
+
     <section id="reservationsSection" class="section">
-  <h2>Gestion des réservations</h2>
+      <h2>Gestion des réservations</h2>
+      <div class="card">
+        <h3>Nouvelle réservation</h3>
 
-  <div class="card">
-    <h3>Nouvelle réservation</h3>
+        <input id="reservationName" placeholder="Nom du client">
+        <input id="reservationGuests" type="number" min="1"
+          placeholder="Nombre de personnes">
 
-    <input
-      id="reservationName"
-      type="text"
-      placeholder="Nom du client"
-    >
+        <label for="reservationDate">Date et heure</label>
+        <input id="reservationDate" type="datetime-local">
 
-    <input
-      id="reservationGuests"
-      type="number"
-      min="1"
-      placeholder="Nombre de personnes"
-    >
+        <label for="reservationTable">Table (facultatif)</label>
+        <select id="reservationTable">
+          <option value="">Aucune table attribuée</option>
+        </select>
 
-    <label for="reservationDate">Date et heure</label>
-    <input id="reservationDate" type="datetime-local">
+        <p id="reservationAvailability" style="margin:10px 0"></p>
 
-    <button class="primary" onclick="addReservation()">
-      Ajouter la réservation
-    </button>
-  </div>
-  <div class="card">
-    <h3>Réservations enregistrées</h3>
-    <div id="reservationList"></div>
-  </div>
-</section>
+        <button class="primary" onclick="addReservation()">
+          Ajouter la réservation
+        </button>
+      </div>
+
+      <div class="card">
+        <h3>Réservations enregistrées</h3>
+        <div id="reservationList"></div>
+      </div>
+    </section>
+
+    <section id="planningSection" class="section">
+      <h2>Planning du restaurant</h2>
+
+      <div class="card">
+        <h3>Horaires habituels</h3>
+        <p>Configure les services habituels pour chaque jour de la semaine.</p>
+        <div id="weeklyPlanning"></div>
+      </div>
+
+      <div class="card">
+        <h3>Exception pour une date</h3>
+        <p>Permet de fermer, ouvrir ou modifier les horaires d'une journée particulière.</p>
+
+        <label for="exceptionDate">Date concernée</label>
+        <input type="date" id="exceptionDate">
+
+        <label for="exceptionType">Type d'exception</label>
+        <select id="exceptionType">
+          <option value="closed">Restaurant fermé</option>
+          <option value="custom">Horaires personnalisés</option>
+          <option value="open">Utiliser les horaires habituels</option>
+        </select>
+
+        <div id="exceptionServices"></div>
+
+        <button class="primary" onclick="saveException()">
+          Enregistrer l'exception
+        </button>
+
+        <div id="exceptionList" style="margin-top:20px"></div>
+      </div>
+    </section>
   </main>
-<script src="js/app.js?v=3" defer></script>
+
+  <script src="js/app.js?v=4" defer></script>
 </body>
 </html>
