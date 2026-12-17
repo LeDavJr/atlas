@@ -1,0 +1,177 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Atlas - Gestion Restaurant</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f6fa;
+  color: #172033;
+}
+header {
+  background: #111827;
+  color: white;
+  padding: 22px;
+}
+header h1 { font-size: 27px; }
+header p { color: #aab4c5; margin-top: 5px; }
+main { padding: 20px; max-width: 1100px; margin: auto; }
+h2 { margin: 25px 0 15px; }
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(140px,1fr));
+  gap: 12px;
+}
+.card {
+  background: white;
+  padding: 20px;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px #0000000a;
+}
+.card p { color: #697386; font-size: 14px; }
+.card strong { display: block; font-size: 25px; margin-top: 12px; }
+nav {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  margin: 20px 0;
+}
+button {
+  border: 0;
+  padding: 13px 17px;
+  border-radius: 9px;
+  background: #e4e9f2;
+  color: #172033;
+  font-weight: bold;
+  white-space: nowrap;
+}
+button.active, .primary { background: #2563eb; color: white; }
+.section { display: none; }
+.section.active { display: block; }
+table { width: 100%; border-collapse: collapse; background: white; }
+td, th { padding: 14px 10px; text-align: left; border-bottom: 1px solid #eee; }
+input {
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  width: 100%;
+  margin: 8px 0;
+}
+@media(max-width:600px) {
+  main { padding: 14px; }
+  td, th { padding: 10px 5px; font-size: 13px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ATLAS</h1>
+  <p>Restaurant Management System</p>
+</header>
+
+<main>
+  <h2>Tableau de bord</h2>
+
+  <div class="stats">
+    <div class="card">
+      <p>Chiffre d'affaires</p>
+      <strong id="revenue">0 €</strong>
+    </div>
+    <div class="card">
+      <p>Commandes</p>
+      <strong id="orders">0</strong>
+    </div>
+    <div class="card">
+      <p>Tables occupées</p>
+      <strong id="tables">0 / 20</strong>
+    </div>
+  </div>
+
+  <nav>
+    <button class="active" onclick="showSection('dashboard',this)">Accueil</button>
+    <button onclick="showSection('ordersSection',this)">Commandes</button>
+    <button onclick="showSection('tablesSection',this)">Tables</button>
+  </nav>
+
+  <section id="dashboard" class="section active">
+    <div class="card">
+      <h3>Bienvenue sur Atlas</h3>
+      <p style="margin-top:10px">Votre espace de gestion restaurant.</p>
+    </div>
+  </section>
+
+  <section id="ordersSection" class="section">
+    <h2>Gestion des commandes</h2>
+    <div class="card">
+      <input id="orderName" placeholder="Nom de la commande">
+      <input id="orderPrice" type="number" placeholder="Montant en euros">
+      <button class="primary" onclick="addOrder()">Ajouter une commande</button>
+      <div id="orderList" style="margin-top:20px"></div>
+    </div>
+  </section>
+
+  <section id="tablesSection" class="section">
+    <h2>Gestion des tables</h2>
+    <div class="card">
+      <p>20 tables disponibles dans cet exemple.</p>
+      <div id="tableList" style="margin-top:15px"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+let revenue = 0;
+let orders = 0;
+let occupied = 0;
+
+function showSection(id,button) {
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  button.classList.add('active');
+}
+
+function addOrder() {
+  const name = document.getElementById('orderName').value.trim();
+  const price = Number(document.getElementById('orderPrice').value);
+  if(!name || !Number.isFinite(price) || price <= 0) {
+    alert('Remplissez correctement les deux champs.');
+    return;
+  }
+  revenue += price;
+  orders++;
+  document.getElementById('revenue').textContent = revenue.toFixed(2)+' €';
+  document.getElementById('orders').textContent = orders;
+  document.getElementById('orderList').innerHTML +=
+    '<p style="padding:10px;border-bottom:1px solid #eee"></p>';
+  const p = document.createElement('p');
+  p.style.padding = '10px';
+  p.textContent = name + ' — ' + price.toFixed(2) + ' €';
+  document.getElementById('orderList').appendChild(p);
+  document.getElementById('orderName').value='';
+  document.getElementById('orderPrice').value='';
+}
+
+const tableList = document.getElementById('tableList');
+for(let i=1;i<=20;i++) {
+  const button = document.createElement('button');
+  button.textContent = 'Table '+i+' : Libre';
+  button.style.margin='4px';
+  button.onclick = () => {
+    const isOccupied = button.dataset.occupied === 'true';
+    button.dataset.occupied = String(!isOccupied);
+    button.textContent = 'Table '+i+' : '+(!isOccupied?'Occupée':'Libre');
+    occupied += isOccupied ? -1 : 1;
+    document.getElementById('tables').textContent = occupied+' / 20';
+  };
+  tableList.appendChild(button);
+}
+</script>
+
+</body>
+</html>
