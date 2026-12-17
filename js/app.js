@@ -50,6 +50,7 @@ function makeId() {
     Math.random().toString(36).slice(2, 8);
 }
 
+
 function defaultStockCategories() {
   const categories = [
     ["salle", "Softs"], ["salle", "Alcools"], ["salle", "Sirops"],
@@ -61,13 +62,11 @@ function defaultStockCategories() {
     ["cuisine", "Fromages"], ["cuisine", "Épicerie sèche"],
     ["cuisine", "Féculents"], ["cuisine", "Surgelés"],
     ["cuisine", "Boulangerie"], ["cuisine", "Huiles & condiments"],
-    ["cuisine", "Épices & aromates"], ["cuisine", "Desserts & pâtisserie"]
+    ["cuisine", "Épices & aromates"], ["dessert", "Dessert"],
+    ["mini-moi", "Mini Moi"]
   ];
-  return categories.map(([area, name], index) => ({
-    id: "stock-default-" + index, area, name
-  }));
+  return categories.map(([area, name], index) => ({ id: "stock-default-" + index, area, name }));
 }
-
 function emptyDay() {
   return {
     lunch: { enabled: false, start: "11:30", end: "14:30" },
@@ -149,11 +148,23 @@ function loadData() {
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
       : "";
+    const validStockAreas = ["salle", "cuisine", "dessert", "mini-moi"];
     stockCategoriesData = Array.isArray(saved.stockCategories)
       ? saved.stockCategories.filter(item =>
-          item && item.id && item.name && (item.area === "salle" || item.area === "cuisine")
+          item && item.id && item.name && validStockAreas.includes(item.area)
         )
       : defaultStockCategories();
+    stockCategoriesData.forEach(category => {
+      if (category.area === "cuisine" && /dessert|pâtisserie|patisserie/i.test(category.name)) {
+        category.area = "dessert";
+      }
+    });
+    if (!stockCategoriesData.some(category => category.area === "dessert")) {
+      stockCategoriesData.push({ id: makeId(), area: "dessert", name: "Dessert" });
+    }
+    if (!stockCategoriesData.some(category => category.area === "mini-moi")) {
+      stockCategoriesData.push({ id: makeId(), area: "mini-moi", name: "Mini Moi" });
+    }
     stockProductsData = Array.isArray(saved.stockProducts)
       ? saved.stockProducts.filter(item =>
           item && item.id && item.categoryId && item.name
@@ -1290,51 +1301,39 @@ function rejectRequest(id) {
 // LISTE ET MODIFICATION DES RESERVATIONS
 // ==========================================
 
+
 function renderReservations() {
   const list = el("reservationList");
   if (!list) return;
   list.innerHTML = "";
-
   if (!reservationsData.length) {
     list.textContent = "Aucune réservation confirmée.";
     return;
   }
 
-  const sorted = [...reservationsData].sort((a, b) => a.date.localeCompare(b.date));
-  sorted.forEach(reservation => {
+  [...reservationsData].sort((a, b) => a.date.localeCompare(b.date)).forEach(reservation => {
     const card = document.createElement("div");
     card.className = "card";
     card.style.marginBottom = "15px";
-
     const title = document.createElement("h3");
     title.textContent = reservation.name;
     const details = document.createElement("p");
-    details.textContent = reservation.guests + " personne(s) — " +
-      formatDate(reservation.date) + " — " +
-      (reservation.table ? "Table " + reservation.table : "Table à attribuer");
+    details.textContent = reservation.guests + " personne(s) — " + formatDate(reservation.date) +
+      " — " + (reservation.table ? "Table " + reservation.table : "Table à attribuer");
+    const phone = document.createElement("p");
+    phone.textContent = reservation.phone || "Téléphone non renseigné";
+    const notes = document.createElement("p");
+    notes.className = "reservation-note";
+    notes.textContent = reservation.notes ? "Note : " + reservation.notes : "";
 
-    const tableConflicts = reservation.table
-      ? getReservationsForTableService(
-          reservation.table,
-          reservation.date,
-          reservation.id
-        )
-      : [];
-
-    if (tableConflicts.length) {
-      const conflictNote = document.createElement("p");
-      conflictNote.className = "table-conflict-note";
-      conflictNote.textContent =
-        "Également réservée ce service : " +
-        tableConflicts.map(item =>
-          item.name + " à " + formatTimeOnly(item.date)
-        ).join(" · ");
-      card.append(title, details, conflictNote);
-    }
-
+    const conflicts = reservation.table
+      ? getReservationsForTableService(reservation.table, reservation.date, reservation.id) : [];
     const status = document.createElement("p");
     status.textContent = statusLabel(reservation.status);
-
+    const arrived = document.createElement("button");
+    arrived.textContent = "Réservation arrivée";
+    arrived.className = "primary";
+    arrived.onclick = () => markReservationArrived(reservation.id);
     const edit = document.createElement("button");
     edit.textContent = "Modifier";
     edit.onclick = () => openReservationEdit(reservation.id);
@@ -1345,12 +1344,19 @@ function renderReservations() {
     cancel.textContent = "Annuler";
     cancel.onclick = () => cancelReservation(reservation.id);
 
-    if (!tableConflicts.length) card.append(title, details);
-    card.append(status, edit, history, cancel);
+    card.append(title, details, phone);
+    if (notes.textContent) card.appendChild(notes);
+    if (conflicts.length) {
+      const conflictNote = document.createElement("p");
+      conflictNote.className = "table-conflict-note";
+      conflictNote.textContent = "Également réservée ce service : " +
+        conflicts.map(item => item.name + " à " + formatTimeOnly(item.date)).join(" · ");
+      card.appendChild(conflictNote);
+    }
+    card.append(status, arrived, edit, history, cancel);
     list.appendChild(card);
   });
 }
-
 function openReservationEdit(id) {
   const reservation = reservationsData.find(item => item.id === id);
   if (!reservation) return;
@@ -1437,6 +1443,31 @@ function showReservationHistory(id) {
     (history.length
       ? history.map(item => formatDate(item.date) + " — " + item.action).join("\n")
       : "Aucun historique."));
+}
+
+
+function markReservationArrived(id) {
+  const index = reservationsData.findIndex(item => item.id === id);
+  if (index < 0) return;
+  const reservation = reservationsData[index];
+  if (!confirm("Marquer la réservation de " + reservation.name +
+      " comme arrivée ? Elle sera retirée de la liste et sa table restera occupée.")) return;
+
+  if (reservation.table) {
+    const table = findEffectiveTable(reservation.table);
+    if (table) {
+      if (floorPlanConfiguredData) floorPlanTableStatesData[table.id] = true;
+      else if (Number.isInteger(table.legacyIndex)) tablesData[table.legacyIndex] = true;
+    }
+  }
+  reservationsData.splice(index, 1);
+  saveData();
+  renderReservations();
+  initializeTables();
+  updateAllTableSelects();
+  updateDashboard();
+  notify("Client arrivé", reservation.name +
+    (reservation.table ? " — Table " + reservation.table + " conservée occupée." : "."));
 }
 
 function cancelReservation(id) {
@@ -2276,13 +2307,13 @@ function deleteSelectedFloorPlanItem() {
 // GESTION DES STOCKS
 // ==========================================
 
+
 function setStockArea(area) {
-  if (area !== "salle" && area !== "cuisine") return;
+  if (!["salle", "cuisine", "dessert", "mini-moi"].includes(area)) return;
   stockActiveArea = area;
   editingStockProductId = null;
   renderStock();
 }
-
 function formatStockNumber(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return "0";
@@ -2311,11 +2342,15 @@ function renderStock() {
   if (!container || !categorySelect) return;
 
   const areaCategories = stockCategoriesData.filter(category => category.area === stockActiveArea);
-  ["stockSalleTab", "stockCuisineTab"].forEach(id => {
+  [
+    ["stockSalleTab", "salle"],
+    ["stockCuisineTab", "cuisine"],
+    ["stockDessertTab", "dessert"],
+    ["stockMiniMoiTab", "mini-moi"]
+  ].forEach(([id, area]) => {
     const button = el(id);
     if (!button) return;
-    const active = (id === "stockSalleTab" && stockActiveArea === "salle") ||
-      (id === "stockCuisineTab" && stockActiveArea === "cuisine");
+    const active = stockActiveArea === area;
     button.classList.toggle("selected", active);
     button.setAttribute("aria-pressed", String(active));
   });
