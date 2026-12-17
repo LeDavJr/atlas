@@ -28,6 +28,7 @@ let floorPlanPendingTable = null;
 let floorPlanInteractionData = null;
 let floorPlanDraftData = null;
 let floorPlanEditorOpen = false;
+let floorPlanWorkingData = null;
 
 const STORAGE_KEY = "atlasDataV1";
 const ATLAS_THEME_KEY = "atlasTheme";
@@ -1507,6 +1508,591 @@ function renderMessages() {
     card.append(title, recipient, type, body, date);
     list.appendChild(card);
   });
+}
+
+// ==========================================
+// EDITEUR VISUEL DU PLAN DE SALLE
+// ==========================================
+
+function cloneFloorPlans(source) {
+  return JSON.parse(JSON.stringify(source || { interior: [], terrace: [] }));
+}
+
+function floorPlanItems(area = floorPlanArea) {
+  if (!floorPlanWorkingData) floorPlanWorkingData = cloneFloorPlans(floorPlansData);
+  if (!Array.isArray(floorPlanWorkingData[area])) floorPlanWorkingData[area] = [];
+  return floorPlanWorkingData[area];
+}
+
+function floorPlanAllTables(source = floorPlanWorkingData || floorPlansData) {
+  return ["interior", "terrace"].flatMap(area =>
+    (source?.[area] || []).filter(item => item.type === "table")
+  );
+}
+
+function countFloorPlanSeats(source = floorPlanWorkingData || floorPlansData) {
+  return floorPlanAllTables(source).reduce((sum, item) => sum + (Number(item.seats) || 0), 0);
+}
+
+function countFloorPlanTables(area, source = floorPlanWorkingData || floorPlansData) {
+  return (source?.[area] || []).filter(item => item.type === "table").length;
+}
+
+function updateFloorPlanSummary() {
+  const source = floorPlanWorkingData || floorPlansData;
+  const total = countFloorPlanSeats(source);
+  const interior = countFloorPlanSeats({ interior: source.interior || [], terrace: [] });
+  const terrace = countFloorPlanSeats({ interior: source.terrace || [], terrace: [] });
+
+  if (el("floorPlanTotalSeats")) el("floorPlanTotalSeats").textContent = String(total);
+  if (el("floorPlanInteriorSeats")) el("floorPlanInteriorSeats").textContent = String(interior);
+  if (el("floorPlanTerraceSeats")) el("floorPlanTerraceSeats").textContent = String(terrace);
+  if (el("floorPlanInteriorCount")) el("floorPlanInteriorCount").textContent = String(countFloorPlanTables("interior", source));
+  if (el("floorPlanTerraceCount")) el("floorPlanTerraceCount").textContent = String(countFloorPlanTables("terrace", source));
+  if (el("floorPlanEditorSeats")) el("floorPlanEditorSeats").textContent = String(total);
+}
+
+function renderFloorPlanOverview() {
+  updateFloorPlanSummary();
+  const status = el("floorPlanStatus");
+  const button = el("createFloorPlanButton");
+  if (status) {
+    status.textContent = floorPlanConfiguredData
+      ? "Plan personnalisé enregistré · " + floorPlanAllTables(floorPlansData).length + " table(s)"
+      : "Aucun plan personnalisé enregistré";
+  }
+  if (button) {
+    button.textContent = floorPlanConfiguredData ? "Modifier le plan de salle" : "Créer le plan de salle";
+  }
+
+  ["interior", "terrace"].forEach(area => {
+    const preview = el(area === "interior" ? "floorPlanInteriorPreview" : "floorPlanTerracePreview");
+    if (!preview) return;
+    const items = (floorPlansData[area] || []).filter(item => item.type === "table");
+    preview.innerHTML = "";
+    if (!floorPlanConfiguredData || !items.length) {
+      const empty = document.createElement("p");
+      empty.className = "floor-plan-empty";
+      empty.textContent = floorPlanConfiguredData
+        ? "Aucune table dans cet espace."
+        : "Aperçu disponible après la création du plan.";
+      preview.appendChild(empty);
+      return;
+    }
+    items.forEach(item => {
+      const chip = document.createElement("span");
+      chip.className = "floor-plan-table-chip";
+      chip.textContent = tableLabel(item.name) + " · " + item.seats + " places";
+      preview.appendChild(chip);
+    });
+  });
+}
+
+function openFloorPlanEditor() {
+  floorPlanWorkingData = cloneFloorPlans(floorPlansData);
+  floorPlanEditorOpen = true;
+  floorPlanArea = "interior";
+  floorPlanTool = "select";
+  floorPlanSelectedItemId = null;
+  floorPlanPendingTable = null;
+  floorPlanDraftData = null;
+  floorPlanInteractionData = null;
+
+  const overlay = el("floorPlanEditor");
+  if (!overlay) return;
+  overlay.hidden = false;
+  document.body.classList.add("floor-plan-editing");
+  renderFloorPlanAreaTabs();
+  setFloorPlanTool("select");
+  renderFloorPlanCanvas();
+  updateFloorPlanSummary();
+  updateFloorPlanSelectionPanel();
+}
+
+function closeFloorPlanEditor() {
+  if (!floorPlanEditorOpen) return;
+  const changed = JSON.stringify(floorPlanWorkingData) !== JSON.stringify(floorPlansData);
+  if (changed && !confirm("Fermer sans enregistrer les modifications du plan ?")) return;
+  const overlay = el("floorPlanEditor");
+  if (overlay) overlay.hidden = true;
+  document.body.classList.remove("floor-plan-editing");
+  floorPlanEditorOpen = false;
+  floorPlanWorkingData = null;
+  floorPlanPendingTable = null;
+  floorPlanDraftData = null;
+  floorPlanInteractionData = null;
+  floorPlanSelectedItemId = null;
+}
+
+function saveFloorPlan() {
+  if (floorPlanPendingTable) {
+    alert("Placez d'abord la table sur le plan, ou annulez son placement.");
+    return;
+  }
+  const names = new Set();
+  for (const table of floorPlanAllTables()) {
+    const normalized = String(table.name || "").trim().toLocaleLowerCase("fr-FR");
+    if (!normalized || names.has(normalized)) {
+      alert("Chaque table doit avoir un nom ou un numéro unique dans tout le restaurant.");
+      return;
+    }
+    names.add(normalized);
+    const seats = Number(table.seats);
+    if (!Number.isInteger(seats) || seats < 1 || seats > 50) {
+      alert("Chaque table doit avoir une capacité comprise entre 1 et 50 couverts.");
+      return;
+    }
+  }
+
+  floorPlansData = cloneFloorPlans(floorPlanWorkingData);
+  floorPlanConfiguredData = true;
+  const currentIds = new Set(floorPlanAllTables(floorPlansData).map(table => table.id));
+  Object.keys(floorPlanTableStatesData).forEach(id => {
+    if (!currentIds.has(id)) delete floorPlanTableStatesData[id];
+  });
+
+  saveData();
+  closeFloorPlanEditorAfterSave();
+  renderFloorPlanOverview();
+  renderTableCapacities();
+  initializeTables();
+  updateAllTableSelects();
+  updateDashboard();
+  alert("Plan de salle enregistré. Les tables sont maintenant synchronisées avec la rubrique Tables.");
+}
+
+function closeFloorPlanEditorAfterSave() {
+  const overlay = el("floorPlanEditor");
+  if (overlay) overlay.hidden = true;
+  document.body.classList.remove("floor-plan-editing");
+  floorPlanEditorOpen = false;
+  floorPlanWorkingData = null;
+  floorPlanPendingTable = null;
+  floorPlanDraftData = null;
+  floorPlanInteractionData = null;
+  floorPlanSelectedItemId = null;
+}
+
+function setFloorPlanArea(area) {
+  if (!["interior", "terrace"].includes(area)) return;
+  floorPlanArea = area;
+  floorPlanSelectedItemId = null;
+  floorPlanDraftData = null;
+  floorPlanInteractionData = null;
+  renderFloorPlanAreaTabs();
+  renderFloorPlanCanvas();
+  updateFloorPlanSelectionPanel();
+  updateFloorPlanSummary();
+}
+
+function renderFloorPlanAreaTabs() {
+  const inside = el("floorPlanInteriorTab");
+  const outside = el("floorPlanTerraceTab");
+  if (inside) {
+    inside.classList.toggle("selected", floorPlanArea === "interior");
+    inside.setAttribute("aria-pressed", String(floorPlanArea === "interior"));
+  }
+  if (outside) {
+    outside.classList.toggle("selected", floorPlanArea === "terrace");
+    outside.setAttribute("aria-pressed", String(floorPlanArea === "terrace"));
+  }
+  const title = el("floorPlanEditorAreaTitle");
+  if (title) title.textContent = floorPlanArea === "interior" ? "Plan intérieur" : "Plan terrasse";
+}
+
+function setFloorPlanTool(tool) {
+  if (!["select", "pen", "rect", "square", "circle", "table"].includes(tool)) return;
+  floorPlanTool = tool;
+  document.querySelectorAll("[data-floor-tool]").forEach(button => {
+    const active = button.dataset.floorTool === tool;
+    button.classList.toggle("selected", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  const help = el("floorPlanToolHelp");
+  if (help) {
+    const messages = {
+      select: "Sélectionnez un élément pour le déplacer ou le redimensionner.",
+      pen: "Dessinez librement sur le plan en maintenant le clic ou le doigt.",
+      rect: "Tracez un rectangle en glissant sur le plan.",
+      square: "Tracez un carré en glissant sur le plan.",
+      circle: "Tracez un cercle en glissant sur le plan.",
+      table: "Renseignez la table, puis cliquez à l'endroit où la placer."
+    };
+    help.textContent = floorPlanPendingTable
+      ? "Cliquez sur le plan pour placer « " + floorPlanPendingTable.name + " »."
+      : messages[tool];
+  }
+  const form = el("floorPlanTableForm");
+  if (form && tool !== "table") form.hidden = true;
+}
+
+function openFloorPlanTableForm() {
+  floorPlanSelectedItemId = null;
+  floorPlanPendingTable = null;
+  setFloorPlanTool("table");
+  const form = el("floorPlanTableForm");
+  if (form) form.hidden = false;
+  const name = el("floorPlanTableName");
+  const seats = el("floorPlanTableSeats");
+  const shape = el("floorPlanTableShape");
+  if (name) name.value = "";
+  if (seats) seats.value = "2";
+  if (shape) shape.value = "square";
+  if (name) name.focus();
+  updateFloorPlanSelectionPanel();
+}
+
+function cancelFloorPlanTablePlacement() {
+  floorPlanPendingTable = null;
+  const form = el("floorPlanTableForm");
+  if (form) form.hidden = true;
+  setFloorPlanTool("select");
+  renderFloorPlanCanvas();
+}
+
+function beginFloorPlanTablePlacement() {
+  const name = el("floorPlanTableName")?.value.trim();
+  const seats = Number(el("floorPlanTableSeats")?.value);
+  const shape = el("floorPlanTableShape")?.value || "square";
+  if (!name) {
+    alert("Saisissez un nom ou un numéro pour cette table.");
+    return;
+  }
+  if (!Number.isInteger(seats) || seats < 1 || seats > 50) {
+    alert("La capacité doit être comprise entre 1 et 50 couverts.");
+    return;
+  }
+  const duplicate = floorPlanAllTables().some(table =>
+    String(table.name).trim().toLocaleLowerCase("fr-FR") === name.toLocaleLowerCase("fr-FR")
+  );
+  if (duplicate) {
+    alert("Ce numéro ou nom de table est déjà utilisé dans le restaurant, intérieur et terrasse confondus.");
+    return;
+  }
+  floorPlanPendingTable = { name, seats, shape };
+  const form = el("floorPlanTableForm");
+  if (form) form.hidden = true;
+  setFloorPlanTool("table");
+  renderFloorPlanCanvas();
+}
+
+function floorPlanPoint(event, svg) {
+  const rect = svg.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(1000, (event.clientX - rect.left) / rect.width * 1000)),
+    y: Math.max(0, Math.min(640, (event.clientY - rect.top) / rect.height * 640))
+  };
+}
+
+function findFloorPlanItem(id) {
+  return floorPlanItems().find(item => item.id === id) || null;
+}
+
+function createFloorPlanTableAt(point) {
+  if (!floorPlanPendingTable) return;
+  const pending = floorPlanPendingTable;
+  const width = pending.shape === "rectangle" ? 112 : 72;
+  const height = pending.shape === "rectangle" ? 66 : 72;
+  const item = {
+    id: makeId(),
+    type: "table",
+    name: pending.name,
+    seats: pending.seats,
+    shape: pending.shape,
+    x: Math.max(0, Math.min(1000 - width, point.x - width / 2)),
+    y: Math.max(0, Math.min(640 - height, point.y - height / 2)),
+    w: width,
+    h: height
+  };
+  floorPlanItems().push(item);
+  floorPlanTableStatesData[item.id] = false;
+  floorPlanPendingTable = null;
+  setFloorPlanTool("select");
+  renderFloorPlanCanvas();
+  updateFloorPlanSelectionPanel();
+  updateFloorPlanSummary();
+}
+
+function normalizeFloorShape(start, current, square = false) {
+  let width = Math.abs(current.x - start.x);
+  let height = Math.abs(current.y - start.y);
+  if (square) width = height = Math.max(width, height);
+  return {
+    x: current.x < start.x ? start.x - width : start.x,
+    y: current.y < start.y ? start.y - height : start.y,
+    w: Math.max(12, width),
+    h: Math.max(12, height)
+  };
+}
+
+function floorPlanShapeMarkup(item) {
+  const selected = item.id === floorPlanSelectedItemId;
+  const x = Number(item.x) || 0;
+  const y = Number(item.y) || 0;
+  const w = Math.max(12, Number(item.w) || 60);
+  const h = Math.max(12, Number(item.h) || 60);
+  const selection = selected
+    ? '<rect class="floor-selection-box" x="' + (x - 5) + '" y="' + (y - 5) + '" width="' + (w + 10) + '" height="' + (h + 10) + '" rx="5"/><circle class="floor-resize-handle" data-resize-handle="true" cx="' + (x + w) + '" cy="' + (y + h) + '" r="9"/>'
+    : "";
+
+  if (item.type === "table") {
+    let shape;
+    if (item.shape === "circle") {
+      shape = '<ellipse cx="' + (x + w / 2) + '" cy="' + (y + h / 2) + '" rx="' + (w / 2) + '" ry="' + (h / 2) + '" class="floor-table-shape"/>';
+    } else {
+      shape = '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + (item.shape === "square" ? 7 : 12) + '" class="floor-table-shape"/>';
+    }
+    return '<g data-item-id="' + escapeHTML(item.id) + '" class="floor-plan-item floor-table-item' + (selected ? ' selected' : '') + '">' +
+      shape +
+      '<text x="' + (x + w / 2) + '" y="' + (y + h / 2 - 4) + '" class="floor-table-name">' + escapeHTML(item.name) + '</text>' +
+      '<text x="' + (x + w / 2) + '" y="' + (y + h / 2 + 14) + '" class="floor-table-seats">' + Number(item.seats) + ' places</text>' +
+      selection + '</g>';
+  }
+
+  let shapeMarkup = "";
+  if (item.type === "circle") {
+    shapeMarkup = '<ellipse cx="' + (x + w / 2) + '" cy="' + (y + h / 2) + '" rx="' + (w / 2) + '" ry="' + (h / 2) + '" class="floor-room-shape"/>';
+  } else {
+    shapeMarkup = '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="4" class="floor-room-shape"/>';
+  }
+  return '<g data-item-id="' + escapeHTML(item.id) + '" class="floor-plan-item floor-drawing-item' + (selected ? ' selected' : '') + '">' +
+    shapeMarkup + selection + '</g>';
+}
+
+function floorPlanItemMarkup(item) {
+  if (item.type === "path") {
+    const selected = item.id === floorPlanSelectedItemId;
+    const tx = Number(item.offsetX) || 0;
+    const ty = Number(item.offsetY) || 0;
+    return '<g data-item-id="' + escapeHTML(item.id) + '" class="floor-plan-item floor-pen-item' + (selected ? ' selected' : '') + '">' +
+      '<path d="' + escapeHTML(item.d || "") + '" transform="translate(' + tx + ' ' + ty + ')" class="floor-pen-path"/>' +
+      (selected ? '<rect class="floor-path-selection" x="0" y="0" width="1000" height="640"/>' : '') +
+      '</g>';
+  }
+  return floorPlanShapeMarkup(item);
+}
+
+function renderFloorPlanCanvas() {
+  const svg = el("floorPlanCanvas");
+  if (!svg || !floorPlanWorkingData) return;
+  const items = floorPlanItems();
+  const draft = floorPlanDraftData ? [floorPlanDraftData] : [];
+  svg.innerHTML =
+    '<defs><pattern id="floorGrid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M 25 0 L 0 0 0 25" class="floor-grid-line" fill="none"/></pattern></defs>' +
+    '<rect x="0" y="0" width="1000" height="640" class="floor-board-background"/>' +
+    '<rect x="0" y="0" width="1000" height="640" fill="url(#floorGrid)" pointer-events="none"/>' +
+    items.map(floorPlanItemMarkup).join("") +
+    draft.map(floorPlanItemMarkup).join("");
+
+  svg.setAttribute("data-tool", floorPlanTool);
+  svg.onpointerdown = handleFloorPlanPointerDown;
+  svg.onpointermove = handleFloorPlanPointerMove;
+  svg.onpointerup = handleFloorPlanPointerUp;
+  svg.onpointercancel = handleFloorPlanPointerUp;
+}
+
+function handleFloorPlanPointerDown(event) {
+  if (!floorPlanEditorOpen) return;
+  const svg = el("floorPlanCanvas");
+  if (!svg) return;
+  const point = floorPlanPoint(event, svg);
+
+  if (floorPlanPendingTable) {
+    createFloorPlanTableAt(point);
+    event.preventDefault();
+    return;
+  }
+
+  const handle = event.target.closest?.("[data-resize-handle]");
+  const group = event.target.closest?.("[data-item-id]");
+  if (floorPlanTool === "select" && group) {
+    const id = group.dataset.itemId;
+    const item = findFloorPlanItem(id);
+    if (!item) return;
+    floorPlanSelectedItemId = id;
+    floorPlanInteractionData = {
+      mode: handle ? "resize" : "move",
+      id,
+      start: point,
+      original: JSON.parse(JSON.stringify(item))
+    };
+    svg.setPointerCapture?.(event.pointerId);
+    renderFloorPlanCanvas();
+    updateFloorPlanSelectionPanel();
+    event.preventDefault();
+    return;
+  }
+
+  if (floorPlanTool === "select") {
+    floorPlanSelectedItemId = null;
+    renderFloorPlanCanvas();
+    updateFloorPlanSelectionPanel();
+    return;
+  }
+
+  if (floorPlanTool === "pen") {
+    floorPlanDraftData = {
+      id: makeId(), type: "path",
+      d: "M " + point.x + " " + point.y,
+      offsetX: 0, offsetY: 0
+    };
+    floorPlanInteractionData = { mode: "draw-path", start: point };
+  } else if (["rect", "square", "circle"].includes(floorPlanTool)) {
+    floorPlanDraftData = {
+      id: makeId(),
+      type: floorPlanTool === "rect" ? "rect" : floorPlanTool,
+      x: point.x, y: point.y, w: 1, h: 1
+    };
+    floorPlanInteractionData = {
+      mode: "draw-shape", start: point, tool: floorPlanTool
+    };
+  }
+  if (floorPlanInteractionData) {
+    svg.setPointerCapture?.(event.pointerId);
+    renderFloorPlanCanvas();
+    event.preventDefault();
+  }
+}
+
+function handleFloorPlanPointerMove(event) {
+  if (!floorPlanInteractionData) return;
+  const svg = el("floorPlanCanvas");
+  if (!svg) return;
+  const point = floorPlanPoint(event, svg);
+  const interaction = floorPlanInteractionData;
+
+  if (interaction.mode === "draw-path" && floorPlanDraftData) {
+    floorPlanDraftData.d += " L " + point.x + " " + point.y;
+  } else if (interaction.mode === "draw-shape" && floorPlanDraftData) {
+    Object.assign(floorPlanDraftData, normalizeFloorShape(
+      interaction.start,
+      point,
+      interaction.tool === "square"
+    ));
+  } else {
+    const item = findFloorPlanItem(interaction.id);
+    if (!item) return;
+    const dx = point.x - interaction.start.x;
+    const dy = point.y - interaction.start.y;
+    if (interaction.mode === "move") {
+      if (item.type === "path") {
+        item.offsetX = (Number(interaction.original.offsetX) || 0) + dx;
+        item.offsetY = (Number(interaction.original.offsetY) || 0) + dy;
+      } else {
+        item.x = Math.max(0, Math.min(1000 - item.w, interaction.original.x + dx));
+        item.y = Math.max(0, Math.min(640 - item.h, interaction.original.y + dy));
+      }
+    } else if (interaction.mode === "resize" && item.type !== "path") {
+      const newWidth = Math.max(28, Math.min(500, interaction.original.w + dx));
+      const newHeight = Math.max(28, Math.min(500, interaction.original.h + dy));
+      if (item.shape === "square" || interaction.original.type === "square") {
+        item.w = item.h = Math.max(newWidth, newHeight);
+      } else if (item.shape === "circle" || interaction.original.type === "circle") {
+        item.w = item.h = Math.max(newWidth, newHeight);
+      } else {
+        item.w = newWidth;
+        item.h = newHeight;
+      }
+    }
+  }
+  renderFloorPlanCanvas();
+}
+
+function handleFloorPlanPointerUp(event) {
+  if (!floorPlanInteractionData) return;
+  if (floorPlanInteractionData.mode === "draw-shape" && floorPlanDraftData) {
+    if (floorPlanDraftData.w >= 14 && floorPlanDraftData.h >= 14) {
+      floorPlanItems().push(floorPlanDraftData);
+      floorPlanSelectedItemId = floorPlanDraftData.id;
+    }
+    floorPlanDraftData = null;
+  } else if (floorPlanInteractionData.mode === "draw-path" && floorPlanDraftData) {
+    if ((floorPlanDraftData.d.match(/ L /g) || []).length > 1) {
+      floorPlanItems().push(floorPlanDraftData);
+      floorPlanSelectedItemId = floorPlanDraftData.id;
+    }
+    floorPlanDraftData = null;
+  }
+  floorPlanInteractionData = null;
+  renderFloorPlanCanvas();
+  updateFloorPlanSelectionPanel();
+}
+
+function updateFloorPlanSelectionPanel() {
+  const info = el("floorPlanSelectionInfo");
+  const editButton = el("floorPlanEditSelected");
+  const deleteButton = el("floorPlanDeleteSelected");
+  const item = floorPlanSelectedItemId ? findFloorPlanItem(floorPlanSelectedItemId) : null;
+
+  if (info) {
+    info.textContent = item
+      ? (item.type === "table"
+          ? tableLabel(item.name) + " · " + item.seats + " couverts"
+          : item.type === "path" ? "Dessin libre sélectionné" : "Forme sélectionnée")
+      : floorPlanPendingTable
+        ? "Cliquez sur le plan pour placer " + tableLabel(floorPlanPendingTable.name) + "."
+        : "Aucun élément sélectionné.";
+  }
+  if (editButton) editButton.hidden = !item || item.type !== "table";
+  if (deleteButton) deleteButton.disabled = !item;
+}
+
+function editSelectedFloorPlanTable() {
+  const item = floorPlanSelectedItemId ? findFloorPlanItem(floorPlanSelectedItemId) : null;
+  if (!item || item.type !== "table") return;
+
+  const name = prompt("Nom ou numéro de la table :", item.name);
+  if (name === null) return;
+  const trimmed = name.trim();
+  if (!trimmed) {
+    alert("Le nom de la table ne peut pas être vide.");
+    return;
+  }
+  const duplicate = floorPlanAllTables().some(table =>
+    table.id !== item.id &&
+    String(table.name).trim().toLocaleLowerCase("fr-FR") === trimmed.toLocaleLowerCase("fr-FR")
+  );
+  if (duplicate) {
+    alert("Ce numéro ou nom est déjà utilisé dans le restaurant.");
+    return;
+  }
+
+  const seatsAnswer = prompt("Nombre de couverts maximum :", String(item.seats));
+  if (seatsAnswer === null) return;
+  const seats = Number(seatsAnswer);
+  if (!Number.isInteger(seats) || seats < 1 || seats > 50) {
+    alert("La capacité doit être comprise entre 1 et 50 couverts.");
+    return;
+  }
+  item.name = trimmed;
+  item.seats = seats;
+  renderFloorPlanCanvas();
+  updateFloorPlanSelectionPanel();
+  updateFloorPlanSummary();
+}
+
+function deleteSelectedFloorPlanItem() {
+  const item = floorPlanSelectedItemId ? findFloorPlanItem(floorPlanSelectedItemId) : null;
+  if (!item) return;
+  let warning = "Supprimer cet élément du plan ?";
+  if (item.type === "table") {
+    const linked = reservationsData.filter(reservation =>
+      String(reservation.table || "").toLocaleLowerCase("fr-FR") ===
+      String(item.name).toLocaleLowerCase("fr-FR")
+    ).length;
+    warning = "Supprimer " + tableLabel(item.name) + " du plan ?" +
+      (linked ? "\n\n" + linked + " réservation(s) existante(s) utilisent ce nom. Leur historique sera conservé." : "");
+  }
+  if (!confirm(warning)) return;
+
+  floorPlanItems().splice(
+    floorPlanItems().findIndex(entry => entry.id === item.id), 1
+  );
+  if (item.type === "table") delete floorPlanTableStatesData[item.id];
+  floorPlanSelectedItemId = null;
+  renderFloorPlanCanvas();
+  updateFloorPlanSelectionPanel();
+  updateFloorPlanSummary();
 }
 
 // ==========================================
