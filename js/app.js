@@ -3,61 +3,125 @@
 // ATLAS - APPLICATION PRINCIPALE
 // ==========================================
 
-// Données de la session
-let revenue = 0;
-let orders = 0;
-let occupied = 0;
+let ordersData = [];
+let tablesData = Array(20).fill(false);
+
+const STORAGE_KEY = "atlasDataV1";
 
 // ==========================================
-// NAVIGATION ENTRE LES SECTIONS
+// SAUVEGARDE ET CHARGEMENT
 // ==========================================
 
-function showSection(id, button) {
-  document.querySelectorAll('.section').forEach(section => {
-    section.classList.remove('active');
-  });
+function saveData() {
+  const data = {
+    orders: ordersData,
+    tables: tablesData
+  };
 
-  document.getElementById(id).classList.add('active');
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
 
-  document.querySelectorAll('nav button').forEach(btn => {
-    btn.classList.remove('active');
-  });
+function loadData() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
 
-  button.classList.add('active');
+    if (saved) {
+      const data = JSON.parse(saved);
+
+      if (Array.isArray(data.orders)) {
+        ordersData = data.orders;
+      }
+
+      if (Array.isArray(data.tables) && data.tables.length === 20) {
+        tablesData = data.tables.map(Boolean);
+      }
+    }
+  } catch (error) {
+    console.error("Erreur de chargement des données :", error);
+  }
 }
 
 // ==========================================
-// GESTION DES COMMANDES
+// TABLEAU DE BORD
 // ==========================================
 
+function updateDashboard() {
+  const revenue = ordersData.reduce(
+    (total, order) => total + order.price,
+    0
+  );
+
+  const occupied = tablesData.filter(Boolean).length;
+
+  document.getElementById("revenue").textContent =
+    revenue.toFixed(2) + " €";
+
+  document.getElementById("orders").textContent =
+    ordersData.length;
+
+  document.getElementById("tables").textContent =
+    occupied + " / 20";
+}
+
+// ==========================================
+// NAVIGATION
+// ==========================================
+
+function showSection(id, button) {
+  document.querySelectorAll(".section").forEach(section => {
+    section.classList.remove("active");
+  });
+
+  document.getElementById(id).classList.add("active");
+
+  document.querySelectorAll("nav button").forEach(btn => {
+    btn.classList.remove("active");
+  });
+
+  button.classList.add("active");
+}
+
+// ==========================================
+// COMMANDES
+// ==========================================
+
+function renderOrders() {
+  const orderList = document.getElementById("orderList");
+
+  orderList.innerHTML = "";
+
+  ordersData.forEach(order => {
+    const item = document.createElement("p");
+
+    item.style.padding = "10px";
+    item.style.borderBottom = "1px solid #eee";
+    item.textContent =
+      order.name + " — " + order.price.toFixed(2) + " €";
+
+    orderList.appendChild(item);
+  });
+}
+
 function addOrder() {
-  const name = document.getElementById('orderName').value.trim();
-  const price = Number(document.getElementById('orderPrice').value);
+  const name = document.getElementById("orderName").value.trim();
+  const price = Number(document.getElementById("orderPrice").value);
 
   if (!name || !Number.isFinite(price) || price <= 0) {
-    alert('Veuillez remplir correctement les champs.');
+    alert("Veuillez remplir correctement les champs.");
     return;
   }
 
-  revenue += price;
-  orders++;
+  ordersData.push({
+    name: name,
+    price: price
+  });
 
-  document.getElementById('revenue').textContent =
-    revenue.toFixed(2) + ' €';
+  saveData();
+  renderOrders();
+  updateDashboard();
 
-  document.getElementById('orders').textContent = orders;
-
-  const orderList = document.getElementById('orderList');
-
-  const order = document.createElement('p');
-  order.style.padding = '10px';
-  order.style.borderBottom = '1px solid #eee';
-  order.textContent = name + ' — ' + price.toFixed(2) + ' €';
-
-  orderList.appendChild(order);
-
-  document.getElementById('orderName').value = '';
-  document.getElementById('orderPrice').value = '';
+  document.getElementById("orderName").value = "";
+  document.getElementById("orderPrice").value = "";
 }
 
 // ==========================================
@@ -65,32 +129,28 @@ function addOrder() {
 // ==========================================
 
 function initializeTables() {
-  const tableList = document.getElementById('tableList');
+  const tableList = document.getElementById("tableList");
 
-  for (let i = 1; i <= 20; i++) {
-    const button = document.createElement('button');
+  tableList.innerHTML = "";
 
-    button.textContent = 'Table ' + i + ' : Libre';
-    button.dataset.occupied = 'false';
-    button.style.margin = '4px';
+  for (let i = 0; i < 20; i++) {
+    const button = document.createElement("button");
+
+    function updateButton() {
+      button.textContent =
+        "Table " + (i + 1) + " : " +
+        (tablesData[i] ? "Occupée" : "Libre");
+    }
+
+    button.style.margin = "4px";
+    updateButton();
 
     button.onclick = function() {
-      const isOccupied = button.dataset.occupied === 'true';
+      tablesData[i] = !tablesData[i];
 
-      button.dataset.occupied = String(!isOccupied);
-
-      if (!isOccupied) {
-        occupied++;
-      } else {
-        occupied--;
-      }
-
-      button.textContent =
-        'Table ' + i + ' : ' +
-        (!isOccupied ? 'Occupée' : 'Libre');
-
-      document.getElementById('tables').textContent =
-        occupied + ' / 20';
+      updateButton();
+      saveData();
+      updateDashboard();
     };
 
     tableList.appendChild(button);
@@ -98,9 +158,12 @@ function initializeTables() {
 }
 
 // ==========================================
-// INITIALISATION DE L'APPLICATION
+// DÉMARRAGE DE L'APPLICATION
 // ==========================================
 
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener("DOMContentLoaded", function() {
+  loadData();
   initializeTables();
+  renderOrders();
+  updateDashboard();
 });
