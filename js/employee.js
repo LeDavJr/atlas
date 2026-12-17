@@ -198,7 +198,7 @@ function requestManagerAuthorization(onAuthorized){
   form.addEventListener("submit",async event=>{
     event.preventDefault();
     const pin=input.value.trim();
-    if(!/^\\d{6}$/.test(pin)){
+    if(!/^\d{6}$/.test(pin)){
       error.textContent="Le code doit contenir exactement 6 chiffres.";
       return;
     }
