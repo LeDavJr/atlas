@@ -17,6 +17,10 @@ const DAYS = [
   "Vendredi", "Samedi", "Dimanche"
 ];
 
+// ==========================================
+// DONNEES PAR DEFAUT
+// ==========================================
+
 function emptyDay() {
   return {
     lunch: { enabled: false, start: "11:30", end: "14:30" },
@@ -32,6 +36,10 @@ function defaultWeek() {
   return week;
 }
 
+// ==========================================
+// SAUVEGARDE ET CHARGEMENT
+// ==========================================
+
 function saveData() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
     orders: ordersData,
@@ -45,18 +53,31 @@ function saveData() {
 
 function loadData() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-    if (Array.isArray(saved.capacities) && saved.capacities.length === 20) {
-  tableCapacitiesData = saved.capacities.map(value =>
-    Number.isInteger(Number(value)) && Number(value) >= 1
-      ? Number(value)
-      : 4
-  );
-}
-    if (Array.isArray(saved.orders)) ordersData = saved.orders;
+    const saved = JSON.parse(
+      localStorage.getItem(STORAGE_KEY) || "{}"
+    );
+
+    if (Array.isArray(saved.orders)) {
+      ordersData = saved.orders;
+    }
+
     if (Array.isArray(saved.tables) && saved.tables.length === 20) {
       tablesData = saved.tables.map(Boolean);
     }
+
+    if (
+      Array.isArray(saved.capacities) &&
+      saved.capacities.length === 20
+    ) {
+      tableCapacitiesData = saved.capacities.map(value => {
+        const capacity = Number(value);
+        return Number.isInteger(capacity) &&
+          capacity >= 1 && capacity <= 30
+          ? capacity
+          : 4;
+      });
+    }
+
     if (Array.isArray(saved.reservations)) {
       reservationsData = saved.reservations;
     }
@@ -66,9 +87,16 @@ function loadData() {
 
     for (let i = 0; i < 7; i++) {
       if (!weeklyData[i]) weeklyData[i] = emptyDay();
-      if (!weeklyData[i].lunch) weeklyData[i].lunch = emptyDay().lunch;
-      if (!weeklyData[i].dinner) weeklyData[i].dinner = emptyDay().dinner;
+
+      if (!weeklyData[i].lunch) {
+        weeklyData[i].lunch = emptyDay().lunch;
+      }
+
+      if (!weeklyData[i].dinner) {
+        weeklyData[i].dinner = emptyDay().dinner;
+      }
     }
+
   } catch (error) {
     console.error("Erreur de chargement :", error);
     weeklyData = defaultWeek();
@@ -80,13 +108,20 @@ function loadData() {
 // ==========================================
 
 function updateDashboard() {
-  const revenue = ordersData.reduce((total, order) => total + order.price, 0);
+  const revenue = ordersData.reduce(
+    (total, order) => total + Number(order.price || 0), 0
+  );
+
   const occupied = tablesData.filter(Boolean).length;
 
   document.getElementById("revenue").textContent =
     revenue.toFixed(2) + " €";
-  document.getElementById("orders").textContent = ordersData.length;
-  document.getElementById("tables").textContent = occupied + " / 20";
+
+  document.getElementById("orders").textContent =
+    ordersData.length;
+
+  document.getElementById("tables").textContent =
+    occupied + " / 20";
 }
 
 // ==========================================
@@ -126,7 +161,8 @@ function renderOrders() {
     item.style.borderBottom = "1px solid #eee";
 
     const details = document.createElement("span");
-    details.textContent = order.name + " — " + order.price.toFixed(2) + " €";
+    details.textContent =
+      order.name + " — " + Number(order.price).toFixed(2) + " €";
 
     const button = document.createElement("button");
     button.textContent = "Supprimer";
@@ -147,6 +183,7 @@ function addOrder() {
   }
 
   ordersData.push({ name, price });
+
   saveData();
   renderOrders();
   updateDashboard();
@@ -159,13 +196,73 @@ function deleteOrder(index) {
   if (!confirm("Supprimer cette commande ?")) return;
 
   ordersData.splice(index, 1);
+
   saveData();
   renderOrders();
   updateDashboard();
 }
 
 // ==========================================
-// TABLES
+// CAPACITE DES TABLES
+// ==========================================
+
+function renderTableCapacities() {
+  const container = document.getElementById("tableCapacityList");
+
+  if (!container) return;
+
+  container.innerHTML = "";
+
+  for (let i = 0; i < 20; i++) {
+    const row = document.createElement("div");
+
+    row.style.display = "flex";
+    row.style.alignItems = "center";
+    row.style.justifyContent = "space-between";
+    row.style.gap = "10px";
+    row.style.padding = "10px 0";
+    row.style.borderBottom = "1px solid #eee";
+
+    const label = document.createElement("strong");
+    label.textContent = "Table " + (i + 1);
+
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "1";
+    input.max = "30";
+    input.step = "1";
+    input.value = tableCapacitiesData[i];
+    input.style.width = "85px";
+
+    input.addEventListener("change", () => {
+      const capacity = Number(input.value);
+
+      if (
+        !Number.isInteger(capacity) ||
+        capacity < 1 ||
+        capacity > 30
+      ) {
+        alert("Choisissez une capacité entre 1 et 30 personnes.");
+        input.value = tableCapacitiesData[i];
+        return;
+      }
+
+      tableCapacitiesData[i] = capacity;
+
+      saveData();
+      updateTableChoices();
+    });
+
+    const suffix = document.createElement("span");
+    suffix.textContent = "personnes max.";
+
+    row.append(label, input, suffix);
+    container.appendChild(row);
+  }
+}
+
+// ==========================================
+// GESTION DES TABLES
 // ==========================================
 
 function initializeTables() {
@@ -176,8 +273,10 @@ function initializeTables() {
     const button = document.createElement("button");
 
     function refresh() {
-      button.textContent = "Table " + (i + 1) + " : " +
-        (tablesData[i] ? "Occupée" : "Libre");
+      button.textContent =
+        "Table " + (i + 1) + " : " +
+        (tablesData[i] ? "Occupée" : "Libre") +
+        " (" + tableCapacitiesData[i] + " places)";
     }
 
     button.style.margin = "4px";
@@ -185,6 +284,7 @@ function initializeTables() {
 
     button.onclick = () => {
       tablesData[i] = !tablesData[i];
+
       refresh();
       saveData();
       updateDashboard();
@@ -205,37 +305,48 @@ function renderWeeklyPlanning() {
   DAYS.forEach((day, index) => {
     const data = weeklyData[index];
     const block = document.createElement("div");
+
     block.style.padding = "14px 0";
     block.style.borderBottom = "1px solid #ddd";
 
     block.innerHTML = `
       <h3>${day}</h3>
+
       <div>
         <label>
-          <input type="checkbox" data-day="${index}" data-service="lunch"
-            data-field="enabled" ${data.lunch.enabled ? "checked" : ""}>
+          <input type="checkbox" data-day="${index}"
+            data-service="lunch" data-field="enabled"
+            ${data.lunch.enabled ? "checked" : ""}>
           Service du midi
         </label>
+
         <div>
-          <input type="time" data-day="${index}" data-service="lunch"
-            data-field="start" value="${data.lunch.start}">
+          <input type="time" data-day="${index}"
+            data-service="lunch" data-field="start"
+            value="${data.lunch.start}">
           à
-          <input type="time" data-day="${index}" data-service="lunch"
-            data-field="end" value="${data.lunch.end}">
+          <input type="time" data-day="${index}"
+            data-service="lunch" data-field="end"
+            value="${data.lunch.end}">
         </div>
       </div>
+
       <div style="margin-top:10px">
         <label>
-          <input type="checkbox" data-day="${index}" data-service="dinner"
-            data-field="enabled" ${data.dinner.enabled ? "checked" : ""}>
+          <input type="checkbox" data-day="${index}"
+            data-service="dinner" data-field="enabled"
+            ${data.dinner.enabled ? "checked" : ""}>
           Service du soir
         </label>
+
         <div>
-          <input type="time" data-day="${index}" data-service="dinner"
-            data-field="start" value="${data.dinner.start}">
+          <input type="time" data-day="${index}"
+            data-service="dinner" data-field="start"
+            value="${data.dinner.start}">
           à
-          <input type="time" data-day="${index}" data-service="dinner"
-            data-field="end" value="${data.dinner.end}">
+          <input type="time" data-day="${index}"
+            data-service="dinner" data-field="end"
+            value="${data.dinner.end}">
         </div>
       </div>
     `;
@@ -248,6 +359,22 @@ function renderWeeklyPlanning() {
       const day = input.dataset.day;
       const service = input.dataset.service;
       const field = input.dataset.field;
+
+      if (field !== "enabled") {
+        const start = field === "start"
+          ? input.value
+          : weeklyData[day][service].start;
+
+        const end = field === "end"
+          ? input.value
+          : weeklyData[day][service].end;
+
+        if (start >= end) {
+          alert("L'heure de fermeture doit être après l'ouverture.");
+          input.value = weeklyData[day][service][field];
+          return;
+        }
+      }
 
       weeklyData[day][service][field] =
         field === "enabled" ? input.checked : input.value;
@@ -274,13 +401,20 @@ function renderExceptionServices() {
   container.innerHTML = `
     <div style="margin-top:15px">
       <h4>Service du midi</h4>
-      <label><input type="checkbox" id="exLunchEnabled"> Activé</label>
+      <label>
+        <input type="checkbox" id="exLunchEnabled">
+        Activé
+      </label>
       <input type="time" id="exLunchStart" value="${day.lunch.start}">
       <input type="time" id="exLunchEnd" value="${day.lunch.end}">
     </div>
+
     <div style="margin-top:15px">
       <h4>Service du soir</h4>
-      <label><input type="checkbox" id="exDinnerEnabled"> Activé</label>
+      <label>
+        <input type="checkbox" id="exDinnerEnabled">
+        Activé
+      </label>
       <input type="time" id="exDinnerStart" value="${day.dinner.start}">
       <input type="time" id="exDinnerEnd" value="${day.dinner.end}">
     </div>
@@ -298,8 +432,10 @@ function saveException() {
 
   if (type === "open") {
     delete exceptionsData[date];
+
   } else if (type === "closed") {
     exceptionsData[date] = { type: "closed" };
+
   } else {
     const lunch = {
       enabled: document.getElementById("exLunchEnabled").checked,
@@ -317,7 +453,7 @@ function saveException() {
       (lunch.enabled && lunch.start >= lunch.end) ||
       (dinner.enabled && dinner.start >= dinner.end)
     ) {
-      alert("Vérifiez les horaires : l'heure de fermeture doit être après l'ouverture.");
+      alert("Vérifiez les horaires des services.");
       return;
     }
 
@@ -331,6 +467,7 @@ function saveException() {
   renderExceptionList();
   renderReservations();
   updateTableChoices();
+
   alert("Exception enregistrée.");
 }
 
@@ -341,18 +478,26 @@ function renderExceptionList() {
   Object.keys(exceptionsData).sort().forEach(date => {
     const entry = exceptionsData[date];
     const row = document.createElement("div");
+
     row.style.padding = "8px 0";
 
     const text = document.createElement("span");
+
     text.textContent = date + " : " +
-      (entry.type === "closed" ? "Fermé" :
-       entry.type === "open" ? "Horaires habituels" : "Horaires personnalisés");
+      (entry.type === "closed"
+        ? "Fermé"
+        : entry.type === "open"
+          ? "Horaires habituels"
+          : "Horaires personnalisés");
 
     const button = document.createElement("button");
     button.textContent = "Supprimer";
+
     button.onclick = () => {
       if (!confirm("Supprimer cette exception ?")) return;
+
       delete exceptionsData[date];
+
       saveData();
       renderExceptionList();
       renderReservations();
@@ -369,8 +514,10 @@ function getServicesForDate(dateString) {
 
   if (exception) {
     if (exception.type === "closed") return [];
+
     if (exception.type === "custom") {
-      return Object.values(exception.services).filter(service => service.enabled);
+      return Object.values(exception.services)
+        .filter(service => service.enabled);
     }
   }
 
@@ -378,24 +525,27 @@ function getServicesForDate(dateString) {
   const dayIndex = (date.getDay() + 6) % 7;
   const day = weeklyData[dayIndex] || emptyDay();
 
-  return [day.lunch, day.dinner].filter(service => service.enabled);
+  return [day.lunch, day.dinner]
+    .filter(service => service.enabled);
 }
 
 function isWithinService(dateString) {
   const date = new Date(dateString);
   const time = date.toTimeString().slice(0, 5);
 
-  return getServicesForDate(dateString.slice(0, 10)).some(service =>
-    time >= service.start && time < service.end
-  );
+  return getServicesForDate(dateString.slice(0, 10))
+    .some(service =>
+      time >= service.start && time < service.end
+    );
 }
 
 // ==========================================
-// DISPONIBILITÉ DES TABLES
+// DISPONIBILITE DES TABLES
 // ==========================================
 
 function reservationInterval(dateString) {
   const center = new Date(dateString).getTime();
+
   return {
     start: center - 90 * 60 * 1000,
     end: center + 90 * 60 * 1000
@@ -407,7 +557,10 @@ function isTableAvailable(tableNumber, dateString, ignoredIndex = -1) {
 
   return !reservationsData.some((reservation, index) => {
     if (index === ignoredIndex) return false;
-    if (Number(reservation.table) !== Number(tableNumber)) return false;
+
+    if (
+      Number(reservation.table) !== Number(tableNumber)
+    ) return false;
 
     const existing = reservationInterval(reservation.date);
 
@@ -416,19 +569,35 @@ function isTableAvailable(tableNumber, dateString, ignoredIndex = -1) {
   });
 }
 
+// ==========================================
+// CHOIX DES TABLES EN RESERVATION
+// ==========================================
+
 function updateTableChoices() {
   const select = document.getElementById("reservationTable");
   const date = document.getElementById("reservationDate").value;
+  const guests = Number(
+    document.getElementById("reservationGuests").value
+  );
+
   const previous = select.value;
 
-  select.innerHTML = '<option value="">Aucune table attribuée</option>';
+  select.innerHTML =
+    '<option value="">Aucune table attribuée</option>';
 
   for (let i = 1; i <= 20; i++) {
     const option = document.createElement("option");
-    option.value = i;
-    option.textContent = "Table " + i;
+    const capacity = tableCapacitiesData[i - 1];
 
-    if (date && !isTableAvailable(i, date)) {
+    option.value = i;
+    option.textContent =
+      "Table " + i + " — " + capacity + " places";
+
+    if (guests && guests > capacity) {
+      option.disabled = true;
+      option.textContent += " — Capacité insuffisante";
+
+    } else if (date && !isTableAvailable(i, date)) {
       option.disabled = true;
       option.textContent += " — Indisponible";
     }
@@ -436,29 +605,47 @@ function updateTableChoices() {
     select.appendChild(option);
   }
 
-  if (previous && [...select.options].some(option =>
-    option.value === previous && !option.disabled
-  )) {
+  if (
+    previous &&
+    [...select.options].some(option =>
+      option.value === previous && !option.disabled
+    )
+  ) {
     select.value = previous;
   } else {
     select.value = "";
   }
 
-  const message = document.getElementById("reservationAvailability");
+  const message = document.getElementById(
+    "reservationAvailability"
+  );
 
   if (!date) {
-    message.textContent = "Choisissez une date pour voir les tables disponibles.";
-  } else {
-    const available = Array.from({ length: 20 }, (_, i) => i + 1)
-      .filter(number => isTableAvailable(number, date));
+    message.textContent =
+      "Choisissez une date pour voir les tables disponibles.";
 
-    message.textContent = available.length +
-      " table(s) disponible(s) sur ce créneau.";
+  } else if (!guests || guests < 1) {
+    message.textContent =
+      "Indiquez le nombre de personnes pour filtrer les tables.";
+
+  } else {
+    const available = Array.from(
+      { length: 20 },
+      (_, i) => i + 1
+    ).filter(number =>
+      tableCapacitiesData[number - 1] >= guests &&
+      isTableAvailable(number, date)
+    );
+
+    message.textContent =
+      available.length +
+      " table(s) adaptée(s) et disponible(s) pour " +
+      guests + " personne(s).";
   }
 }
 
 // ==========================================
-// RÉSERVATIONS
+// RESERVATIONS
 // ==========================================
 
 function renderReservations() {
@@ -471,24 +658,33 @@ function renderReservations() {
   }
 
   const sorted = reservationsData
-    .map((reservation, index) => ({ ...reservation, index }))
+    .map((reservation, index) => ({
+      ...reservation,
+      index
+    }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
   sorted.forEach(reservation => {
     const item = document.createElement("div");
+
     item.style.padding = "12px";
     item.style.borderBottom = "1px solid #eee";
 
     const details = document.createElement("p");
+
     details.textContent =
-      reservation.name + " — " + reservation.guests +
-      " personne(s) — " +
+      reservation.name + " — " +
+      reservation.guests + " personne(s) — " +
       new Date(reservation.date).toLocaleString("fr-FR") +
-      (reservation.table ? " — Table " + reservation.table : " — Sans table");
+      (reservation.table
+        ? " — Table " + reservation.table
+        : " — Sans table");
 
     const button = document.createElement("button");
     button.textContent = "Annuler";
-    button.onclick = () => deleteReservation(reservation.index);
+
+    button.onclick = () =>
+      deleteReservation(reservation.index);
 
     item.append(details, button);
     list.appendChild(item);
@@ -496,12 +692,22 @@ function renderReservations() {
 }
 
 function addReservation() {
-  const name = document.getElementById("reservationName").value.trim();
-  const guests = Number(document.getElementById("reservationGuests").value);
+  const name = document.getElementById("reservationName")
+    .value.trim();
+
+  const guests = Number(
+    document.getElementById("reservationGuests").value
+  );
+
   const date = document.getElementById("reservationDate").value;
   const table = document.getElementById("reservationTable").value;
 
-  if (!name || !Number.isInteger(guests) || guests < 1 || !date) {
+  if (
+    !name ||
+    !Number.isInteger(guests) ||
+    guests < 1 ||
+    !date
+  ) {
     alert("Veuillez remplir correctement les champs.");
     return;
   }
@@ -516,13 +722,37 @@ function addReservation() {
     return;
   }
 
-  if (table && !isTableAvailable(table, date)) {
-    alert("Cette table est déjà réservée sur ce créneau.");
-    updateTableChoices();
-    return;
+  if (table) {
+    const tableIndex = Number(table) - 1;
+
+    if (
+      !Number.isInteger(tableIndex) ||
+      tableIndex < 0 ||
+      tableIndex >= 20
+    ) {
+      alert("Table invalide.");
+      return;
+    }
+
+    if (guests > tableCapacitiesData[tableIndex]) {
+      alert("Cette table ne peut pas accueillir autant de personnes.");
+      updateTableChoices();
+      return;
+    }
+
+    if (!isTableAvailable(table, date)) {
+      alert("Cette table est déjà réservée sur ce créneau.");
+      updateTableChoices();
+      return;
+    }
   }
 
-  reservationsData.push({ name, guests, date, table });
+  reservationsData.push({
+    name,
+    guests,
+    date,
+    table
+  });
 
   saveData();
   renderReservations();
@@ -532,36 +762,43 @@ function addReservation() {
   document.getElementById("reservationGuests").value = "";
   document.getElementById("reservationDate").value = "";
   document.getElementById("reservationTable").value = "";
+
   updateTableChoices();
 }
 
 function deleteReservation(index) {
-  if (!confirm("Voulez-vous annuler cette réservation ?")) return;
+  if (!confirm("Voulez-vous annuler cette réservation ?")) {
+    return;
+  }
 
   reservationsData.splice(index, 1);
+
   saveData();
   renderReservations();
   updateTableChoices();
 }
 
 // ==========================================
-// RÉINITIALISATION
+// REINITIALISATION
 // ==========================================
 
 function resetAtlas() {
   if (!confirm(
-    "ATTENTION : toutes les commandes et réservations seront supprimées, les tables libérées et les horaires remis à zéro. Continuer ?"
+    "ATTENTION : toutes les commandes et réservations seront supprimées, les tables libérées, les capacités remises à 4 et les horaires remis à zéro. Continuer ?"
   )) return;
 
   ordersData = [];
   tablesData = Array(20).fill(false);
+  tableCapacitiesData = Array(20).fill(4);
   reservationsData = [];
   weeklyData = defaultWeek();
   exceptionsData = {};
 
   saveData();
+
   renderOrders();
   initializeTables();
+  renderTableCapacities();
   renderReservations();
   renderWeeklyPlanning();
   renderExceptionList();
@@ -572,13 +809,14 @@ function resetAtlas() {
 }
 
 // ==========================================
-// DÉMARRAGE
+// DEMARRAGE
 // ==========================================
 
 document.addEventListener("DOMContentLoaded", function() {
   loadData();
 
   initializeTables();
+  renderTableCapacities();
   renderOrders();
   renderReservations();
   renderWeeklyPlanning();
@@ -589,6 +827,9 @@ document.addEventListener("DOMContentLoaded", function() {
 
   document.getElementById("reservationDate")
     .addEventListener("change", updateTableChoices);
+
+  document.getElementById("reservationGuests")
+    .addEventListener("input", updateTableChoices);
 
   document.getElementById("exceptionType")
     .addEventListener("change", renderExceptionServices);
