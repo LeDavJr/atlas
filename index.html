@@ -1,259 +1,328 @@
-
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Atlas - Gestion Restaurant</title>
-  <link rel="stylesheet" href="css/style.css">
+  <meta name="theme-color" content="#101522">
+  <title>Atlas — Restaurant Management</title>
+  <link rel="stylesheet" href="css/style.css?v=8">
 </head>
-
 <body>
-  <header class="atlas-header">
-    <div>
-      <h1>ATLAS</h1>
-      <p>Restaurant Management System</p>
-    </div>
+  <div class="app-shell">
 
-    <button id="notificationButton" class="notification-button"
-      onclick="toggleNotifications()" aria-label="Notifications">
-      🔔
-      <span id="notificationCount" class="notification-count" hidden>0</span>
-    </button>
-  </header>
+    <aside class="sidebar">
+      <a class="brand" href="#" onclick="showSection('dashboard',document.querySelector('nav button'));return false">
+        <span class="brand-mark">A</span>
+        <span>
+          <strong>ATLAS</strong>
+          <small>RESTAURANT MANAGEMENT</small>
+        </span>
+      </a>
 
-  <div id="notificationPanel" class="notification-panel" hidden>
-    <div class="notification-heading">
-      <h3>Notifications</h3>
-      <button onclick="markAllNotificationsRead()">Tout marquer comme lu</button>
+      <div class="sidebar-label">ESPACE DE TRAVAIL</div>
+      <nav>
+        <button class="active" onclick="showSection('dashboard',this)"><span>⌂</span>Accueil</button>
+        <button onclick="showSection('ordersSection',this)"><span>▤</span>Commandes</button>
+        <button onclick="showSection('tablesSection',this)"><span>▦</span>Tables</button>
+        <button onclick="showSection('reservationsSection',this)"><span>▣</span>Réservations</button>
+        <button onclick="showSection('requestsSection',this)"><span>↗</span>Demandes clients</button>
+        <button onclick="showSection('planningSection',this)"><span>▦</span>Planning</button>
+        <button onclick="showSection('messagesSection',this)"><span>✉</span>Messages</button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <button class="settings-nav" onclick="showSection('settingsSection',this)">
+          <span>⚙</span>Paramètres
+        </button>
+        <div class="sidebar-version">ATLAS BÊTA · VERSION 0.8</div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="mobile-brand">
+          <span class="brand-mark">A</span>
+          <strong>ATLAS</strong>
+        </div>
+        <div class="topbar-left">
+          <span class="status-dot"></span>
+          <span>Espace de gestion</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="notificationButton" class="icon-button notification-button"
+            onclick="toggleNotifications()" aria-label="Notifications">
+            ♧
+            <span id="notificationCount" class="notification-count" hidden>0</span>
+          </button>
+          <button class="profile-button" onclick="showSection('settingsSection',document.querySelector('.settings-nav'))">
+            <span class="avatar">A</span>
+            <span class="profile-name">Administration</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="notificationPanel" class="notification-panel" hidden>
+        <div class="notification-heading">
+          <h3>Notifications</h3>
+          <button onclick="markAllNotificationsRead()">Tout marquer comme lu</button>
+        </div>
+        <div id="notificationList"></div>
+        <button class="notification-clear" onclick="clearNotifications()">Effacer les notifications</button>
+      </div>
+
+      <main class="content">
+
+        <!-- ACCUEIL -->
+        <section id="dashboard" class="section active">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">VOTRE ACTIVITÉ</span>
+              <h1>Tableau de bord</h1>
+              <p>Bienvenue dans votre espace de gestion.</p>
+            </div>
+            <span class="beta-tag">BÊTA</span>
+          </div>
+
+          <div class="stats">
+            <div class="stat-card">
+              <div class="stat-icon blue">€</div>
+              <p>Chiffre d'affaires</p>
+              <strong id="revenue">0 €</strong>
+              <small>Depuis le lancement</small>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon violet">▤</div>
+              <p>Commandes</p>
+              <strong id="orders">0</strong>
+              <small>Commandes enregistrées</small>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon green">▦</div>
+              <p>Tables occupées</p>
+              <strong id="tables">0 / 20</strong>
+              <small>Occupation actuelle</small>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon orange">↗</div>
+              <p>Demandes en attente</p>
+              <strong id="pendingRequests">0</strong>
+              <small>À traiter</small>
+            </div>
+          </div>
+
+          <div class="dashboard-grid">
+            <div class="panel-card welcome-card">
+              <span class="eyebrow">ATLAS MANAGEMENT</span>
+              <h2>Tout votre restaurant, au même endroit.</h2>
+              <p>Gérez vos réservations, vos tables, vos commandes et votre planning depuis une interface unique.</p>
+              <p id="dashboardPendingMessage" class="dashboard-message"></p>
+            </div>
+            <div class="panel-card quick-card">
+              <h3>Accès rapide</h3>
+              <button onclick="showSection('requestsSection',document.querySelectorAll('nav button')[4])">↗ Demandes clients</button>
+              <button onclick="showSection('reservationsSection',document.querySelectorAll('nav button')[3])">▣ Réservations</button>
+              <button onclick="showSection('planningSection',document.querySelectorAll('nav button')[5])">▦ Planning</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- COMMANDES -->
+        <section id="ordersSection" class="section">
+          <div class="page-heading">
+            <div><span class="eyebrow">GESTION</span><h1>Commandes</h1><p>Suivez les commandes et les montants enregistrés.</p></div>
+          </div>
+          <div class="panel-card">
+            <h3>Nouvelle commande</h3>
+            <input id="orderName" placeholder="Nom de la commande">
+            <input id="orderPrice" type="number" placeholder="Montant en euros">
+            <button class="primary" onclick="addOrder()">+ Ajouter une commande</button>
+            <div id="orderList" class="data-list"></div>
+          </div>
+        </section>
+
+        <!-- TABLES -->
+        <section id="tablesSection" class="section">
+          <div class="page-heading">
+            <div><span class="eyebrow">SALLE</span><h1>Gestion des tables</h1><p>Configurez les capacités et les disponibilités.</p></div>
+          </div>
+          <div class="panel-card">
+            <h3>Capacité des tables</h3>
+            <p>Définissez le nombre maximum de personnes par table.</p>
+            <div id="tableCapacityList" class="data-list"></div>
+          </div>
+          <div class="panel-card">
+            <h3>État des tables</h3>
+            <p>Appuyez sur une table pour modifier son état.</p>
+            <div id="tableList" class="table-grid"></div>
+          </div>
+        </section>
+
+        <!-- RESERVATIONS -->
+        <section id="reservationsSection" class="section">
+          <div class="page-heading">
+            <div><span class="eyebrow">CLIENTS</span><h1>Réservations</h1><p>Créez et gérez les réservations du restaurant.</p></div>
+          </div>
+          <div class="panel-card">
+            <h3>Ajouter une réservation</h3>
+            <p>Pour les réservations prises directement par un membre du personnel.</p>
+            <label for="staffReservationName">Nom du client</label>
+            <input id="staffReservationName" placeholder="Nom du client">
+            <label for="staffReservationPhone">Téléphone</label>
+            <input id="staffReservationPhone" type="tel" placeholder="Téléphone du client">
+            <label for="staffReservationEmail">E-mail</label>
+            <input id="staffReservationEmail" type="email" placeholder="Adresse e-mail">
+            <label for="staffReservationGuests">Nombre de personnes</label>
+            <input id="staffReservationGuests" type="number" min="1" placeholder="Nombre de personnes">
+            <label for="staffReservationDate">Date et heure</label>
+            <input id="staffReservationDate" type="datetime-local">
+            <label for="staffReservationTable">Table (facultatif)</label>
+            <select id="staffReservationTable"><option value="">Attribuer plus tard</option></select>
+            <label for="staffReservationNotes">Informations complémentaires</label>
+            <textarea id="staffReservationNotes" placeholder="Notes éventuelles"></textarea>
+            <button class="primary" onclick="addStaffReservation()">Enregistrer la réservation</button>
+          </div>
+          <div class="panel-card">
+            <h3>Réservations enregistrées</h3>
+            <div id="reservationList" class="data-list"></div>
+          </div>
+        </section>
+
+        <!-- DEMANDES CLIENTS -->
+        <section id="requestsSection" class="section">
+          <div class="page-heading">
+            <div><span class="eyebrow">RÉSERVATIONS ENTRANTES</span><h1>Demandes clients</h1><p>Centralisez les demandes reçues depuis votre futur site.</p></div>
+          </div>
+          <div class="panel-card simulation-card">
+            <span class="eyebrow">MODE BÊTA</span>
+            <h3>Simuler une demande client</h3>
+            <p>Ce formulaire permet de tester le parcours d'une réservation en attendant le site public.</p>
+            <label for="simulationName">Nom du client</label>
+            <input id="simulationName" placeholder="Ex. Monsieur Dupont">
+            <label for="simulationPhone">Téléphone</label>
+            <input id="simulationPhone" type="tel" placeholder="Téléphone">
+            <label for="simulationEmail">Adresse e-mail</label>
+            <input id="simulationEmail" type="email" placeholder="client@exemple.fr">
+            <label for="simulationGuests">Nombre de personnes</label>
+            <input id="simulationGuests" type="number" min="1" placeholder="Nombre de personnes">
+            <label for="simulationDate">Date et heure souhaitées</label>
+            <input id="simulationDate" type="datetime-local">
+            <label for="simulationNotes">Message du client</label>
+            <textarea id="simulationNotes" placeholder="Informations complémentaires"></textarea>
+            <button class="primary" onclick="simulateClientRequest()">+ Simuler une demande</button>
+          </div>
+          <div class="panel-card">
+            <h3>Demandes reçues</h3>
+            <div id="requestList" class="data-list"></div>
+          </div>
+        </section>
+
+        <!-- PLANNING -->
+        <section id="planningSection" class="section">
+          <div class="page-heading">
+            <div><span class="eyebrow">ORGANISATION</span><h1>Planning</h1><p>Configurez les horaires et les exceptions du restaurant.</p></div>
+          </div>
+          <div class="panel-card">
+            <h3>Horaires habituels</h3>
+            <p>Configurez les services habituels pour chaque jour de la semaine.</p>
+            <div id="weeklyPlanning" class="data-list"></div>
+          </div>
+          <div class="panel-card">
+            <h3>Exception pour une date</h3>
+            <p>Fermer, ouvrir ou modifier les horaires d'une journée particulière.</p>
+            <label for="exceptionDate">Date concernée</label>
+            <input type="date" id="exceptionDate">
+            <label for="exceptionType">Type d'exception</label>
+            <select id="exceptionType">
+              <option value="closed">Restaurant fermé</option>
+              <option value="custom">Horaires personnalisés</option>
+              <option value="open">Utiliser les horaires habituels</option>
+            </select>
+            <div id="exceptionServices"></div>
+            <button class="primary" onclick="saveException()">Enregistrer l'exception</button>
+            <div id="exceptionList" class="data-list"></div>
+          </div>
+        </section>
+
+        <!-- MESSAGES -->
+        <section id="messagesSection" class="section">
+          <div class="page-heading">
+            <div><span class="eyebrow">COMMUNICATION</span><h1>Messages clients</h1><p>Retrouvez les confirmations et messages simulés.</p></div>
+          </div>
+          <div class="panel-card">
+            <div class="notice">Les envois sont simulés dans cette version bêta. Aucun véritable e-mail ou SMS n'est envoyé.</div>
+            <div id="messageList" class="data-list"></div>
+          </div>
+        </section>
+
+        <!-- PARAMETRES -->
+        <section id="settingsSection" class="section">
+          <div class="page-heading">
+            <div><span class="eyebrow">CONFIGURATION</span><h1>Paramètres</h1><p>Personnalisez votre espace Atlas.</p></div>
+          </div>
+          <div class="panel-card theme-settings">
+            <div class="settings-intro">
+              <div class="settings-icon">◐</div>
+              <div>
+                <h2>Apparence</h2>
+                <p>Choisissez le thème de votre interface. Votre choix sera mémorisé sur cet appareil.</p>
+              </div>
+            </div>
+            <div class="theme-options">
+              <button class="theme-choice" id="darkThemeButton" onclick="setAtlasTheme('dark')">
+                <span class="theme-preview dark-preview"><i></i><i></i><i></i></span>
+                <span><strong>Dark</strong><small>Mode sombre</small></span>
+                <span class="theme-check" id="darkThemeCheck">✓</span>
+              </button>
+              <button class="theme-choice" id="lightThemeButton" onclick="setAtlasTheme('light')">
+                <span class="theme-preview light-preview"><i></i><i></i><i></i></span>
+                <span><strong>Light</strong><small>Mode clair</small></span>
+                <span class="theme-check" id="lightThemeCheck">✓</span>
+              </button>
+            </div>
+            <p class="settings-hint">Vous pouvez changer de thème à tout moment en un seul clic.</p>
+          </div>
+          <div class="panel-card">
+            <h3>Zone de maintenance</h3>
+            <p>Cette action supprime les données locales de démonstration de cet appareil.</p>
+            <button class="danger-button" onclick="resetAtlas()">Réinitialiser Atlas</button>
+          </div>
+          <div class="panel-card">
+            <h3>À propos d'Atlas</h3>
+            <p>Atlas Restaurant Management System</p>
+            <p class="muted">Version bêta 0.8 — Prototype en développement.</p>
+          </div>
+        </section>
+
+      </main>
+      <footer class="app-footer">ATLAS · RESTAURANT MANAGEMENT SYSTEM <span>VERSION BÊTA</span></footer>
     </div>
-    <div id="notificationList"></div>
-    <button class="notification-clear" onclick="clearNotifications()">
-      Effacer les notifications
-    </button>
   </div>
 
-  <main>
-    <h2>Tableau de bord</h2>
-
-    <div class="stats">
-      <div class="card">
-        <p>Chiffre d'affaires</p>
-        <strong id="revenue">0 €</strong>
-      </div>
-      <div class="card">
-        <p>Commandes</p>
-        <strong id="orders">0</strong>
-      </div>
-      <div class="card">
-        <p>Tables occupées</p>
-        <strong id="tables">0 / 20</strong>
-      </div>
-      <div class="card">
-        <p>Demandes en attente</p>
-        <strong id="pendingRequests">0</strong>
+  <!-- FENÊTRE DE MODIFICATION -->
+  <div id="editReservationPanel" class="edit-overlay" hidden>
+    <div class="panel-card edit-modal">
+      <h2>Modifier une réservation</h2>
+      <label for="editReservationName">Nom du client</label>
+      <input id="editReservationName" placeholder="Nom du client">
+      <label for="editReservationPhone">Téléphone</label>
+      <input id="editReservationPhone" type="tel" placeholder="Téléphone">
+      <label for="editReservationEmail">E-mail</label>
+      <input id="editReservationEmail" type="email" placeholder="E-mail">
+      <label for="editReservationGuests">Nombre de personnes</label>
+      <input id="editReservationGuests" type="number" min="1">
+      <label for="editReservationDate">Date et heure</label>
+      <input id="editReservationDate" type="datetime-local">
+      <label for="editReservationTable">Table</label>
+      <select id="editReservationTable"></select>
+      <label for="editReservationNotes">Notes</label>
+      <textarea id="editReservationNotes" placeholder="Notes"></textarea>
+      <div class="modal-actions">
+        <button class="primary" onclick="saveReservationEdit()">Enregistrer</button>
+        <button onclick="closeReservationEdit()">Annuler</button>
       </div>
     </div>
-
-    <nav>
-      <button class="active" onclick="showSection('dashboard',this)">Accueil</button>
-      <button onclick="showSection('ordersSection',this)">Commandes</button>
-      <button onclick="showSection('tablesSection',this)">Tables</button>
-      <button onclick="showSection('reservationsSection',this)">Réservations</button>
-      <button onclick="showSection('requestsSection',this)">Demandes clients</button>
-      <button onclick="showSection('planningSection',this)">Planning</button>
-      <button onclick="showSection('messagesSection',this)">Messages</button>
-    </nav>
-
-    <div style="margin-bottom:20px">
-      <button onclick="resetAtlas()" style="background:#fee2e2;color:#991b1b">
-        Réinitialiser Atlas
-      </button>
-    </div>
-
-    <!-- ACCUEIL -->
-    <section id="dashboard" class="section active">
-      <div class="card">
-        <h3>Bienvenue sur Atlas</h3>
-        <p style="margin-top:10px">Votre espace de gestion restaurant.</p>
-        <p id="dashboardPendingMessage" style="margin-top:15px"></p>
-      </div>
-    </section>
-
-    <!-- COMMANDES -->
-    <section id="ordersSection" class="section">
-      <h2>Gestion des commandes</h2>
-      <div class="card">
-        <input id="orderName" placeholder="Nom de la commande">
-        <input id="orderPrice" type="number" placeholder="Montant en euros">
-        <button class="primary" onclick="addOrder()">Ajouter une commande</button>
-        <div id="orderList" style="margin-top:20px"></div>
-      </div>
-    </section>
-
-    <!-- TABLES -->
-    <section id="tablesSection" class="section">
-      <h2>Gestion des tables</h2>
-
-      <div class="card">
-        <h3>Capacité des tables</h3>
-        <p>Définissez le nombre maximum de personnes par table.</p>
-        <div id="tableCapacityList" style="margin-top:15px"></div>
-      </div>
-
-      <div class="card">
-        <h3>État des tables</h3>
-        <div id="tableList" style="margin-top:15px"></div>
-      </div>
-    </section>
-
-    <!-- RESERVATIONS CONFIRMEES -->
-    <section id="reservationsSection" class="section">
-      <h2>Gestion des réservations</h2>
-
-      <div class="card">
-        <h3>Ajouter une réservation au restaurant</h3>
-        <p>Pour les réservations prises directement par un serveur ou au téléphone.</p>
-
-        <label for="staffReservationName">Nom du client</label>
-        <input id="staffReservationName" placeholder="Nom du client">
-
-        <label for="staffReservationPhone">Téléphone</label>
-        <input id="staffReservationPhone" type="tel" placeholder="Téléphone du client">
-
-        <label for="staffReservationEmail">E-mail</label>
-        <input id="staffReservationEmail" type="email" placeholder="Adresse e-mail">
-
-        <label for="staffReservationGuests">Nombre de personnes</label>
-        <input id="staffReservationGuests" type="number" min="1" placeholder="Nombre de personnes">
-
-        <label for="staffReservationDate">Date et heure</label>
-        <input id="staffReservationDate" type="datetime-local">
-
-        <label for="staffReservationTable">Table (facultatif)</label>
-        <select id="staffReservationTable">
-          <option value="">Attribuer plus tard</option>
-        </select>
-
-        <label for="staffReservationNotes">Informations complémentaires</label>
-        <textarea id="staffReservationNotes" placeholder="Notes éventuelles"></textarea>
-
-        <button class="primary" onclick="addStaffReservation()">
-          Enregistrer la réservation
-        </button>
-      </div>
-
-      <div class="card">
-        <h3>Réservations confirmées</h3>
-        <div id="reservationList"></div>
-      </div>
-    </section>
-
-    <!-- DEMANDES CLIENTS -->
-    <section id="requestsSection" class="section">
-      <h2>Demandes de réservation</h2>
-
-      <div class="card">
-        <h3>Simulation d'une demande client</h3>
-        <p>Ce formulaire permet de tester une future réservation reçue depuis le site public.</p>
-
-        <label for="simulationName">Nom du client</label>
-        <input id="simulationName" placeholder="Ex. Monsieur Dupont">
-
-        <label for="simulationPhone">Téléphone</label>
-        <input id="simulationPhone" type="tel" placeholder="Téléphone">
-
-        <label for="simulationEmail">Adresse e-mail</label>
-        <input id="simulationEmail" type="email" placeholder="client@exemple.fr">
-
-        <label for="simulationGuests">Nombre de personnes</label>
-        <input id="simulationGuests" type="number" min="1" placeholder="Nombre de personnes">
-
-        <label for="simulationDate">Date et heure souhaitées</label>
-        <input id="simulationDate" type="datetime-local">
-
-        <label for="simulationNotes">Message du client</label>
-        <textarea id="simulationNotes" placeholder="Informations complémentaires"></textarea>
-
-        <button class="primary" onclick="simulateClientRequest()">
-          Simuler une demande client
-        </button>
-      </div>
-
-      <div class="card">
-        <h3>Demandes reçues</h3>
-        <div id="requestList"></div>
-      </div>
-    </section>
-
-    <!-- PLANNING -->
-    <section id="planningSection" class="section">
-      <h2>Planning du restaurant</h2>
-
-      <div class="card">
-        <h3>Horaires habituels</h3>
-        <p>Configurez les services habituels pour chaque jour de la semaine.</p>
-        <div id="weeklyPlanning"></div>
-      </div>
-
-      <div class="card">
-        <h3>Exception pour une date</h3>
-        <p>Fermer, ouvrir ou modifier les horaires d'une journée particulière.</p>
-
-        <label for="exceptionDate">Date concernée</label>
-        <input type="date" id="exceptionDate">
-
-        <label for="exceptionType">Type d'exception</label>
-        <select id="exceptionType">
-          <option value="closed">Restaurant fermé</option>
-          <option value="custom">Horaires personnalisés</option>
-          <option value="open">Utiliser les horaires habituels</option>
-        </select>
-
-        <div id="exceptionServices"></div>
-
-        <button class="primary" onclick="saveException()">
-          Enregistrer l'exception
-        </button>
-
-        <div id="exceptionList" style="margin-top:20px"></div>
-      </div>
-    </section>
-
-    <!-- MESSAGES SIMULES -->
-    <section id="messagesSection" class="section">
-      <h2>Messages clients</h2>
-      <div class="card">
-        <h3>Historique des messages</h3>
-        <p>Les envois sont simulés dans cette version. Aucun véritable e-mail ou SMS n'est envoyé.</p>
-        <div id="messageList" style="margin-top:15px"></div>
-      </div>
-    </section>
-  </main>
-
-  <!-- FENETRE DE MODIFICATION -->
-  <div id="editReservationPanel" class="card" hidden>
-    <h2>Modifier une réservation</h2>
-
-    <input id="editReservationName" placeholder="Nom du client">
-    <input id="editReservationPhone" type="tel" placeholder="Téléphone">
-    <input id="editReservationEmail" type="email" placeholder="E-mail">
-    <input id="editReservationGuests" type="number" min="1" placeholder="Nombre de personnes">
-
-    <label for="editReservationDate">Date et heure</label>
-    <input id="editReservationDate" type="datetime-local">
-
-    <label for="editReservationTable">Table</label>
-    <select id="editReservationTable"></select>
-
-    <textarea id="editReservationNotes" placeholder="Notes"></textarea>
-
-    <button class="primary" onclick="saveReservationEdit()">
-      Enregistrer les modifications
-    </button>
-    <button onclick="closeReservationEdit()">Annuler</button>
   </div>
 
-  <script src="js/app.js?v=7" defer></script>
+  <script src="js/app.js?v=8" defer></script>
 </body>
 </html>
