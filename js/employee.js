@@ -329,7 +329,20 @@ function markEmployeeReservationArrived(id){
   if(!confirm("Marquer la réservation de "+reservation.name+" comme arrivée ? Elle sera retirée de la liste et sa table restera occupée."))return;
   if(reservation.table){
     const table=getConfiguredEmployeeTables().find(item=>item.name.toLocaleLowerCase("fr-FR")===String(reservation.table).toLocaleLowerCase("fr-FR"));
-    if(table)employeeState.floorPlanTableStates[table.id]=true;
+    if(table){
+      employeeState.floorPlanTableStates[table.id]=true;
+    }else{
+      const normalized=String(reservation.table).toLocaleLowerCase("fr-FR");
+      let session=employeeState.activeTables.find(item=>item.tableName.toLocaleLowerCase("fr-FR")===normalized);
+      if(!session){
+        session={
+          id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+          tableName:String(reservation.table),guests:Math.max(1,Number(reservation.guests)||1),
+          openedAt:new Date().toISOString(),items:[],arrivedReservation:true
+        };
+        employeeState.activeTables.unshift(session);
+      }
+    }
   }
   employeeState.reservations.splice(index,1);
   saveEmployeeState();
