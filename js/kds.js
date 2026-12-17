@@ -37,7 +37,7 @@ function kdsRender(){
   }).sort((a,b)=>kdsStartTimestamp(a)-kdsStartTimestamp(b));
   const completed=relevant.filter(order=>(order.stationStatus?.[kdsStation]||"none")==="done")
     .sort((a,b)=>Date.parse(b.stationCompletedAt?.[kdsStation]||b.updatedAt||b.createdAt)-Date.parse(a.stationCompletedAt?.[kdsStation]||a.updatedAt||a.createdAt))
-    .slice(0,12);
+    .slice(0,6);
 
   kdsElement("kdsEyebrow").textContent=kdsStation==="bar"?"POSTE BOISSONS":"POSTE CUISINE";
   kdsElement("kdsTitle").textContent=kdsTitle;
@@ -51,7 +51,7 @@ function kdsRender(){
     empty.innerHTML="<span>✓</span><strong>Aucune commande en attente</strong><small>Les nouveaux tickets apparaîtront automatiquement ici.</small>";
     host.appendChild(empty);
   }else{
-    tickets.forEach(order=>{
+    tickets.slice(0,6).forEach(order=>{
       const card=document.createElement("article");
       card.className="kds-ticket";
       const head=document.createElement("div");
