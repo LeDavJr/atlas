@@ -19,6 +19,10 @@ let stockProductsData = [];
 let stockActiveArea = "salle";
 let editingStockProductId = null;
 let floorPlansData = { interior: [], terrace: [] };
+let floorPlanRoomsData = [
+  { id: "interior", name: "Intérieur", kind: "interior" },
+  { id: "terrace", name: "Terrasse", kind: "terrace" }
+];
 let floorPlanConfiguredData = false;
 let floorPlanTableStatesData = {};
 let floorPlanArea = "interior";
@@ -29,6 +33,7 @@ let floorPlanInteractionData = null;
 let floorPlanDraftData = null;
 let floorPlanEditorOpen = false;
 let floorPlanWorkingData = null;
+let floorPlanWorkingRoomsData = null;
 let floorPlanWorkingTableStatesData = null;
 
 const STORAGE_KEY = "atlasDataV1";
@@ -95,6 +100,7 @@ function saveData() {
       stockCategories: stockCategoriesData,
       stockProducts: stockProductsData,
       floorPlans: floorPlansData,
+      floorPlanRooms: floorPlanRoomsData,
       floorPlanConfigured: floorPlanConfiguredData,
       floorPlanTableStates: floorPlanTableStatesData
     }));
@@ -150,12 +156,37 @@ function loadData() {
           item && item.id && item.categoryId && item.name
         )
       : [];
-    floorPlansData = saved.floorPlans && typeof saved.floorPlans === "object"
-      ? {
-          interior: Array.isArray(saved.floorPlans.interior) ? saved.floorPlans.interior : [],
-          terrace: Array.isArray(saved.floorPlans.terrace) ? saved.floorPlans.terrace : []
-        }
-      : { interior: [], terrace: [] };
+    const savedFloorPlans = saved.floorPlans && typeof saved.floorPlans === "object"
+      ? saved.floorPlans : {};
+    floorPlansData = {};
+    Object.keys(savedFloorPlans).forEach(id => {
+      if (Array.isArray(savedFloorPlans[id])) floorPlansData[id] = savedFloorPlans[id];
+    });
+    if (!Array.isArray(floorPlansData.interior)) floorPlansData.interior = [];
+    if (!Array.isArray(floorPlansData.terrace)) floorPlansData.terrace = [];
+    const defaultRooms = [
+      { id: "interior", name: "Intérieur", kind: "interior" },
+      { id: "terrace", name: "Terrasse", kind: "terrace" }
+    ];
+    floorPlanRoomsData = Array.isArray(saved.floorPlanRooms)
+      ? saved.floorPlanRooms.filter(room =>
+          room && typeof room.id === "string" && room.id &&
+          typeof room.name === "string" && room.name.trim() &&
+          Array.isArray(floorPlansData[room.id])
+        ).map(room => ({ ...room, name: room.name.trim() }))
+      : defaultRooms.filter(room => Array.isArray(floorPlansData[room.id]));
+    if (!floorPlanRoomsData.length) floorPlanRoomsData = defaultRooms;
+    Object.keys(floorPlansData).forEach(id => {
+      if (!floorPlanRoomsData.some(room => room.id === id)) {
+        floorPlanRoomsData.push({
+          id,
+          name: id === "interior" ? "Intérieur" : id === "terrace" ? "Terrasse" : "Salle supplémentaire"
+        });
+      }
+    });
+    floorPlanRoomsData.forEach(room => {
+      if (!Array.isArray(floorPlansData[room.id])) floorPlansData[room.id] = [];
+    });
     floorPlanConfiguredData = Boolean(saved.floorPlanConfigured);
     floorPlanTableStatesData = saved.floorPlanTableStates && typeof saved.floorPlanTableStates === "object"
       ? saved.floorPlanTableStates
@@ -579,12 +610,13 @@ function deleteOrder(index) {
 }
 
 function getPlanTables() {
-  return ["interior", "terrace"].flatMap(area =>
-    (floorPlansData[area] || []).filter(item => item.type === "table").map(item => ({
+  return floorPlanRoomsData.flatMap(room =>
+    (floorPlansData[room.id] || []).filter(item => item.type === "table").map(item => ({
       id: item.id,
       name: item.name,
       seats: Number(item.seats) || 1,
-      area,
+      area: room.id,
+      roomName: room.name,
       occupied: Boolean(floorPlanTableStatesData[item.id]),
       planItem: item
     }))
@@ -598,6 +630,7 @@ function getEffectiveTables() {
     name: String(index + 1),
     seats: tableCapacitiesData[index] || 4,
     area: "interior",
+    roomName: "Intérieur",
     occupied: Boolean(tablesData[index]),
     legacyIndex: index
   }));
@@ -641,7 +674,7 @@ function renderTableCapacities() {
     const row = document.createElement("div");
     row.className = "table-capacity-row";
     const label = document.createElement("label");
-    label.textContent = tableLabel(table.name) + " — " + (table.area === "terrace" ? "Terrasse" : "Intérieur");
+    label.textContent = tableLabel(table.name) + " — " + (table.roomName || (table.area === "terrace" ? "Terrasse" : "Intérieur"));
 
     const input = document.createElement("input");
     input.type = "number";
@@ -729,7 +762,7 @@ function populateTableSelect(
     const enough = !guests || guests <= table.seats;
     const available = !date || isTableAvailable(table.name, date, ignoredId);
     option.textContent = tableLabel(table.name) + " — " + table.seats + " places" +
-      (table.area === "terrace" && floorPlanConfiguredData ? " · Terrasse" : "");
+      (floorPlanConfiguredData ? " · " + (table.roomName || "Salle") : "");
     if (!enough) {
       option.disabled = true;
       option.textContent += " — Capacité insuffisante";
@@ -1535,8 +1568,8 @@ function floorPlanItems(area = floorPlanArea) {
 }
 
 function floorPlanAllTables(source = floorPlanWorkingData || floorPlansData) {
-  return ["interior", "terrace"].flatMap(area =>
-    (source?.[area] || []).filter(item => item.type === "table")
+  return Object.keys(source || {}).flatMap(roomId =>
+    (source[roomId] || []).filter(item => item.type === "table")
   );
 }
 
@@ -1548,17 +1581,15 @@ function countFloorPlanTables(area, source = floorPlanWorkingData || floorPlansD
   return (source?.[area] || []).filter(item => item.type === "table").length;
 }
 
-function updateFloorPlanSummary() {
-  const source = floorPlanWorkingData || floorPlansData;
-  const total = countFloorPlanSeats(source);
-  const interior = countFloorPlanSeats({ interior: source.interior || [], terrace: [] });
-  const terrace = countFloorPlanSeats({ interior: source.terrace || [], terrace: [] });
+function getFloorPlanRooms(rooms = floorPlanRoomsData, plans = floorPlansData) {
+  return (Array.isArray(rooms) ? rooms : []).filter(room =>
+    room && room.id && Array.isArray(plans?.[room.id])
+  );
+}
 
+function updateFloorPlanSummary() {
+  const total = countFloorPlanSeats(floorPlanWorkingData || floorPlansData);
   if (el("floorPlanTotalSeats")) el("floorPlanTotalSeats").textContent = String(total);
-  if (el("floorPlanInteriorSeats")) el("floorPlanInteriorSeats").textContent = String(interior);
-  if (el("floorPlanTerraceSeats")) el("floorPlanTerraceSeats").textContent = String(terrace);
-  if (el("floorPlanInteriorCount")) el("floorPlanInteriorCount").textContent = String(countFloorPlanTables("interior", source));
-  if (el("floorPlanTerraceCount")) el("floorPlanTerraceCount").textContent = String(countFloorPlanTables("terrace", source));
   if (el("floorPlanEditorSeats")) el("floorPlanEditorSeats").textContent = String(total);
 }
 
@@ -1568,41 +1599,61 @@ function renderFloorPlanOverview() {
   const button = el("createFloorPlanButton");
   if (status) {
     status.textContent = floorPlanConfiguredData
-      ? "Plan personnalisé enregistré · " + floorPlanAllTables(floorPlansData).length + " table(s)"
+      ? "Plan personnalisé enregistré · " + floorPlanAllTables(floorPlansData).length + " table(s) · " + floorPlanRoomsData.length + " salle(s)"
       : "Aucun plan personnalisé enregistré";
   }
-  if (button) {
-    button.textContent = floorPlanConfiguredData ? "Modifier le plan de salle" : "Créer le plan de salle";
-  }
+  if (button) button.textContent = floorPlanConfiguredData ? "Modifier le plan de salle" : "Créer le plan de salle";
 
-  ["interior", "terrace"].forEach(area => {
-    const preview = el(area === "interior" ? "floorPlanInteriorPreview" : "floorPlanTerracePreview");
-    if (!preview) return;
-    const items = (floorPlansData[area] || []).filter(item => item.type === "table");
-    preview.innerHTML = "";
+  const grid = el("floorPlanOverviewGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  getFloorPlanRooms().forEach(room => {
+    const items = (floorPlansData[room.id] || []).filter(item => item.type === "table");
+    const seats = items.reduce((sum, item) => sum + (Number(item.seats) || 0), 0);
+    const card = document.createElement("article");
+    card.className = "panel-card floor-plan-overview-card";
+    const heading = document.createElement("div");
+    heading.className = "floor-plan-overview-heading";
+    const headingMain = document.createElement("div");
+    const icon = document.createElement("span");
+    icon.className = "floor-plan-overview-icon";
+    icon.textContent = room.kind === "terrace" ? "☀" : room.kind === "interior" ? "⌂" : "▦";
+    const title = document.createElement("h3");
+    title.textContent = room.name;
+    const count = document.createElement("span");
+    count.textContent = items.length + " table(s)";
+    headingMain.append(icon, title);
+    heading.append(headingMain, count);
+    const capacity = document.createElement("p");
+    const strong = document.createElement("strong");
+    strong.textContent = String(seats);
+    capacity.append(strong, document.createTextNode(" couverts"));
+    const preview = document.createElement("div");
+    preview.className = "floor-plan-preview-list";
     if (!floorPlanConfiguredData || !items.length) {
       const empty = document.createElement("p");
       empty.className = "floor-plan-empty";
-      empty.textContent = floorPlanConfiguredData
-        ? "Aucune table dans cet espace."
-        : "Aperçu disponible après la création du plan.";
+      empty.textContent = floorPlanConfiguredData ? "Aucune table dans cette salle." : "Aperçu disponible après la création du plan.";
       preview.appendChild(empty);
-      return;
+    } else {
+      items.forEach(item => {
+        const chip = document.createElement("span");
+        chip.className = "floor-plan-table-chip";
+        chip.textContent = tableLabel(item.name) + " · " + item.seats + " places";
+        preview.appendChild(chip);
+      });
     }
-    items.forEach(item => {
-      const chip = document.createElement("span");
-      chip.className = "floor-plan-table-chip";
-      chip.textContent = tableLabel(item.name) + " · " + item.seats + " places";
-      preview.appendChild(chip);
-    });
+    card.append(heading, capacity, preview);
+    grid.appendChild(card);
   });
 }
 
 function openFloorPlanEditor() {
   floorPlanWorkingData = cloneFloorPlans(floorPlansData);
+  floorPlanWorkingRoomsData = JSON.parse(JSON.stringify(floorPlanRoomsData));
   floorPlanWorkingTableStatesData = { ...floorPlanTableStatesData };
   floorPlanEditorOpen = true;
-  floorPlanArea = "interior";
+  floorPlanArea = floorPlanWorkingRoomsData[0]?.id || "interior";
   floorPlanTool = "select";
   floorPlanSelectedItemId = null;
   floorPlanPendingTable = null;
@@ -1629,6 +1680,7 @@ function closeFloorPlanEditor() {
   document.body.classList.remove("floor-plan-editing");
   floorPlanEditorOpen = false;
   floorPlanWorkingData = null;
+  floorPlanWorkingRoomsData = null;
   floorPlanWorkingTableStatesData = null;
   floorPlanPendingTable = null;
   floorPlanDraftData = null;
@@ -1670,6 +1722,7 @@ function saveFloorPlan() {
     });
   });
   floorPlansData = cloneFloorPlans(floorPlanWorkingData);
+  floorPlanRoomsData = JSON.parse(JSON.stringify(floorPlanWorkingRoomsData || floorPlanRoomsData));
   floorPlanTableStatesData = { ...(floorPlanWorkingTableStatesData || {}) };
   floorPlanConfiguredData = true;
   const currentIds = new Set(floorPlanAllTables(floorPlansData).map(table => table.id));
@@ -1693,6 +1746,7 @@ function closeFloorPlanEditorAfterSave() {
   document.body.classList.remove("floor-plan-editing");
   floorPlanEditorOpen = false;
   floorPlanWorkingData = null;
+  floorPlanWorkingRoomsData = null;
   floorPlanWorkingTableStatesData = null;
   floorPlanPendingTable = null;
   floorPlanDraftData = null;
@@ -1701,7 +1755,7 @@ function closeFloorPlanEditorAfterSave() {
 }
 
 function setFloorPlanArea(area) {
-  if (!["interior", "terrace"].includes(area)) return;
+  if (!getFloorPlanRooms(floorPlanWorkingRoomsData, floorPlanWorkingData).some(room => room.id === area)) return;
   floorPlanArea = area;
   floorPlanSelectedItemId = null;
   floorPlanDraftData = null;
@@ -1713,18 +1767,99 @@ function setFloorPlanArea(area) {
 }
 
 function renderFloorPlanAreaTabs() {
-  const inside = el("floorPlanInteriorTab");
-  const outside = el("floorPlanTerraceTab");
-  if (inside) {
-    inside.classList.toggle("selected", floorPlanArea === "interior");
-    inside.setAttribute("aria-pressed", String(floorPlanArea === "interior"));
+  const tabs = el("floorPlanEditorAreaTabs");
+  const rooms = getFloorPlanRooms(floorPlanWorkingRoomsData, floorPlanWorkingData);
+  if (tabs) {
+    tabs.innerHTML = "";
+    rooms.forEach(room => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "floor-plan-room-tab" + (floorPlanArea === room.id ? " selected" : "");
+      button.textContent = (room.kind === "terrace" ? "☀ " : room.kind === "interior" ? "⌂ " : "▦ ") + room.name;
+      button.setAttribute("aria-pressed", String(floorPlanArea === room.id));
+      button.onclick = () => setFloorPlanArea(room.id);
+      tabs.appendChild(button);
+    });
+    const add = document.createElement("button");
+    add.type = "button"; add.className = "floor-plan-room-action";
+    add.textContent = "+ Ajouter une salle"; add.onclick = addFloorPlanRoom; tabs.appendChild(add);
+    const rename = document.createElement("button");
+    rename.type = "button"; rename.className = "floor-plan-room-action";
+    rename.textContent = "Renommer"; rename.onclick = renameFloorPlanRoom; tabs.appendChild(rename);
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.className = "floor-plan-room-action danger-button";
+    remove.textContent = "Supprimer"; remove.onclick = deleteFloorPlanRoom; tabs.appendChild(remove);
   }
-  if (outside) {
-    outside.classList.toggle("selected", floorPlanArea === "terrace");
-    outside.setAttribute("aria-pressed", String(floorPlanArea === "terrace"));
-  }
+  const room = rooms.find(item => item.id === floorPlanArea);
   const title = el("floorPlanEditorAreaTitle");
-  if (title) title.textContent = floorPlanArea === "interior" ? "Plan intérieur" : "Plan terrasse";
+  if (title) title.textContent = room ? room.name : "Plan de salle";
+}
+
+function addFloorPlanRoom() {
+  const name = prompt("Nom de la nouvelle salle (ex. Salle étage, Salon privé) :");
+  if (name === null) return;
+  const trimmed = name.trim();
+  if (!trimmed) return alert("Saisissez un nom pour cette salle.");
+  if (getFloorPlanRooms(floorPlanWorkingRoomsData, floorPlanWorkingData)
+      .some(room => room.name.toLocaleLowerCase("fr-FR") === trimmed.toLocaleLowerCase("fr-FR"))) {
+    return alert("Une salle porte déjà ce nom.");
+  }
+  const id = "room-" + makeId();
+  floorPlanWorkingRoomsData.push({ id, name: trimmed, kind: "room" });
+  floorPlanWorkingData[id] = [];
+  floorPlanArea = id;
+  floorPlanSelectedItemId = null;
+  floorPlanDraftData = null;
+  floorPlanInteractionData = null;
+  renderFloorPlanAreaTabs();
+  setFloorPlanTool("select");
+  renderFloorPlanCanvas();
+  updateFloorPlanSelectionPanel();
+  updateFloorPlanSummary();
+}
+
+function renameFloorPlanRoom() {
+  const rooms = getFloorPlanRooms(floorPlanWorkingRoomsData, floorPlanWorkingData);
+  const room = rooms.find(item => item.id === floorPlanArea);
+  if (!room) return;
+  const name = prompt("Nouveau nom de la salle :", room.name);
+  if (name === null) return;
+  const trimmed = name.trim();
+  if (!trimmed) return alert("Le nom de la salle ne peut pas être vide.");
+  if (rooms.some(item => item.id !== room.id &&
+      item.name.toLocaleLowerCase("fr-FR") === trimmed.toLocaleLowerCase("fr-FR"))) {
+    return alert("Une autre salle porte déjà ce nom.");
+  }
+  room.name = trimmed;
+  renderFloorPlanAreaTabs();
+}
+
+function deleteFloorPlanRoom() {
+  const rooms = getFloorPlanRooms(floorPlanWorkingRoomsData, floorPlanWorkingData);
+  if (rooms.length <= 1) return alert("Le restaurant doit conserver au moins une salle.");
+  const room = rooms.find(item => item.id === floorPlanArea);
+  if (!room) return;
+  const tables = (floorPlanWorkingData[room.id] || []).filter(item => item.type === "table");
+  const names = new Set(tables.map(table => normalizeTableName(table.name)));
+  const linked = reservationsData.filter(reservation => names.has(normalizeTableName(reservation.table))).length;
+  const warning = "Supprimer la salle « " + room.name + " » ?" +
+    (tables.length ? "\n\n" + tables.length + " table(s) seront également supprimées." : "") +
+    (linked ? "\n" + linked + " réservation(s) existante(s) seront conservées dans l'historique, mais ne seront plus liées à une table active." : "");
+  if (!confirm(warning)) return;
+  tables.forEach(table => {
+    if (floorPlanWorkingTableStatesData) delete floorPlanWorkingTableStatesData[table.id];
+  });
+  delete floorPlanWorkingData[room.id];
+  floorPlanWorkingRoomsData = floorPlanWorkingRoomsData.filter(item => item.id !== room.id);
+  floorPlanArea = floorPlanWorkingRoomsData[0].id;
+  floorPlanSelectedItemId = null;
+  floorPlanDraftData = null;
+  floorPlanInteractionData = null;
+  renderFloorPlanAreaTabs();
+  setFloorPlanTool("select");
+  renderFloorPlanCanvas();
+  updateFloorPlanSelectionPanel();
+  updateFloorPlanSummary();
 }
 
 function setFloorPlanTool(tool) {
@@ -2507,6 +2642,10 @@ function resetAtlas() {
   stockProductsData = [];
   editingStockProductId = null;
   floorPlansData = { interior: [], terrace: [] };
+  floorPlanRoomsData = [
+    { id: "interior", name: "Intérieur", kind: "interior" },
+    { id: "terrace", name: "Terrasse", kind: "terrace" }
+  ];
   floorPlanConfiguredData = false;
   floorPlanTableStatesData = {};
   floorPlanWorkingTableStatesData = null;
