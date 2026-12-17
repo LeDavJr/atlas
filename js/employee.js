@@ -55,6 +55,12 @@ function writeEmployeeSharedToAtlas(){
   shared.requests=mergeSharedRecords(shared.requests,employeeState.requests);
   shared.managerPinHash=employeeState.managerPinHash||"";
   shared.restaurantPhone=employeeState.restaurantPhone||"";
+  shared.employeePadSessions={
+    employee:clone(employeeState.employee||{}),
+    activeTables:clone(employeeState.activeTables||[]),
+    completedOrders:clone(employeeState.completedOrders||[]),
+    updatedAt:new Date().toISOString()
+  };
   const serialized=JSON.stringify(shared);
   if(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)!==serialized){
     localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,serialized);
@@ -81,6 +87,11 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(Array.isArray(shared.requests))employeeState.requests=clone(shared.requests);
   if(typeof shared.managerPinHash==="string")employeeState.managerPinHash=shared.managerPinHash;
   if(typeof shared.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
+  if(shared.employeePadSessions&&typeof shared.employeePadSessions==="object"){
+    if(Array.isArray(shared.employeePadSessions.activeTables))employeeState.activeTables=clone(shared.employeePadSessions.activeTables);
+    if(Array.isArray(shared.employeePadSessions.completedOrders))employeeState.completedOrders=clone(shared.employeePadSessions.completedOrders);
+    if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId))activeSessionId=null;
+  }
   return true;
 }
 function saveEmployeeState(options={}){
