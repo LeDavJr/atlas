@@ -7,10 +7,40 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header>
+<header class="atlas-header">
+  <div>
     <h1>ATLAS</h1>
     <p>Restaurant Management System</p>
-  </header>
+  </div>
+
+  <button
+    id="notificationButton"
+    class="notification-button"
+    onclick="toggleNotifications()"
+    aria-label="Ouvrir les notifications"
+  >
+    🔔
+    <span id="notificationCount" class="notification-count" hidden>0</span>
+  </button>
+</header>
+
+<div id="notificationPanel" class="notification-panel" hidden>
+  <div class="notification-heading">
+    <h3>Notifications</h3>
+    <button onclick="markAllNotificationsRead()">
+      Tout marquer comme lu
+    </button>
+  </div>
+
+  <div id="notificationList"></div>
+
+  <button
+    class="notification-clear"
+    onclick="clearNotifications()"
+  >
+    Effacer les notifications
+  </button>
+</div>
 
   <main>
     <h2>Tableau de bord</h2>
