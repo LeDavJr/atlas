@@ -1991,7 +1991,7 @@ function handleFloorPlanPointerMove(event) {
     Object.assign(floorPlanDraftData, normalizeFloorShape(
       interaction.start,
       point,
-      interaction.tool === "square"
+      interaction.tool === "square" || interaction.tool === "circle"
     ));
   } else {
     const item = findFloorPlanItem(interaction.id);
