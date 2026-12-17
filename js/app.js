@@ -29,6 +29,7 @@ let floorPlanInteractionData = null;
 let floorPlanDraftData = null;
 let floorPlanEditorOpen = false;
 let floorPlanWorkingData = null;
+let floorPlanWorkingTableStatesData = null;
 
 const STORAGE_KEY = "atlasDataV1";
 const ATLAS_THEME_KEY = "atlasTheme";
@@ -1190,7 +1191,8 @@ function assignRequestTable(id) {
 
   const table = prompt("Nom ou numéro de la table à attribuer :");
   if (table === null) return;
-  if (!findEffectiveTable(String(table).trim())) {
+  const normalizedTable = String(table).trim();
+  if (!findEffectiveTable(normalizedTable)) {
     alert("Cette table n'existe pas dans le plan de salle.");
     return;
   }
@@ -1202,14 +1204,14 @@ function assignRequestTable(id) {
   }
   if (!confirmTableOverbooking(table, reservation.date, reservation.id)) return;
 
-  reservation.table = table;
+  reservation.table = normalizedTable;
   reservation.status = "confirmed";
-  addHistory(reservation, "Table " + table + " attribuée.");
+  addHistory(reservation, "Table " + normalizedTable + " attribuée.");
   request.status = "accepted";
   saveData();
 
   recordMessage("E-mail simulé", reservation.email || reservation.phone || reservation.name,
-    "Table attribuée", "Votre réservation est confirmée. Votre table : " + table + ".");
+    "Table attribuée", "Votre réservation est confirmée. Votre table : " + normalizedTable + ".");
   renderRequests();
   renderReservations();
   notify("Table attribuée", reservation.name + " — Table " + table);
@@ -1590,6 +1592,7 @@ function renderFloorPlanOverview() {
 
 function openFloorPlanEditor() {
   floorPlanWorkingData = cloneFloorPlans(floorPlansData);
+  floorPlanWorkingTableStatesData = { ...floorPlanTableStatesData };
   floorPlanEditorOpen = true;
   floorPlanArea = "interior";
   floorPlanTool = "select";
@@ -1618,6 +1621,7 @@ function closeFloorPlanEditor() {
   document.body.classList.remove("floor-plan-editing");
   floorPlanEditorOpen = false;
   floorPlanWorkingData = null;
+  floorPlanWorkingTableStatesData = null;
   floorPlanPendingTable = null;
   floorPlanDraftData = null;
   floorPlanInteractionData = null;
@@ -1645,6 +1649,7 @@ function saveFloorPlan() {
   }
 
   floorPlansData = cloneFloorPlans(floorPlanWorkingData);
+  floorPlanTableStatesData = { ...(floorPlanWorkingTableStatesData || {}) };
   floorPlanConfiguredData = true;
   const currentIds = new Set(floorPlanAllTables(floorPlansData).map(table => table.id));
   Object.keys(floorPlanTableStatesData).forEach(id => {
@@ -1667,6 +1672,7 @@ function closeFloorPlanEditorAfterSave() {
   document.body.classList.remove("floor-plan-editing");
   floorPlanEditorOpen = false;
   floorPlanWorkingData = null;
+  floorPlanWorkingTableStatesData = null;
   floorPlanPendingTable = null;
   floorPlanDraftData = null;
   floorPlanInteractionData = null;
@@ -1805,7 +1811,8 @@ function createFloorPlanTableAt(point) {
     h: height
   };
   floorPlanItems().push(item);
-  floorPlanTableStatesData[item.id] = false;
+  (floorPlanWorkingTableStatesData || (floorPlanWorkingTableStatesData = {}))[item.id] = false;
+  floorPlanSelectedItemId = item.id;
   floorPlanPendingTable = null;
   setFloorPlanTool("select");
   renderFloorPlanCanvas();
@@ -2088,7 +2095,7 @@ function deleteSelectedFloorPlanItem() {
   floorPlanItems().splice(
     floorPlanItems().findIndex(entry => entry.id === item.id), 1
   );
-  if (item.type === "table") delete floorPlanTableStatesData[item.id];
+  if (item.type === "table" && floorPlanWorkingTableStatesData) delete floorPlanWorkingTableStatesData[item.id];
   floorPlanSelectedItemId = null;
   renderFloorPlanCanvas();
   updateFloorPlanSelectionPanel();
@@ -2471,6 +2478,7 @@ function resetAtlas() {
   floorPlansData = { interior: [], terrace: [] };
   floorPlanConfiguredData = false;
   floorPlanTableStatesData = {};
+  floorPlanWorkingTableStatesData = null;
   floorPlanSelectedItemId = null;
   floorPlanPendingTable = null;
 
@@ -2509,6 +2517,7 @@ document.addEventListener("DOMContentLoaded", function() {
   renderNotifications();
   renderMessages();
   renderStock();
+  renderFloorPlanOverview();
   updateDashboard();
 
   if (el("staffReservationGuests")) {
