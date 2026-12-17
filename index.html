@@ -70,6 +70,37 @@
         <div id="tableList" style="margin-top:15px"></div>
       </div>
     </section>
+    <section id="reservationsSection" class="section">
+  <h2>Gestion des réservations</h2>
+
+  <div class="card">
+    <h3>Nouvelle réservation</h3>
+
+    <input
+      id="reservationName"
+      type="text"
+      placeholder="Nom du client"
+    >
+
+    <input
+      id="reservationGuests"
+      type="number"
+      min="1"
+      placeholder="Nombre de personnes"
+    >
+
+    <label for="reservationDate">Date et heure</label>
+    <input id="reservationDate" type="datetime-local">
+
+    <button class="primary" onclick="addReservation()">
+      Ajouter la réservation
+    </button>
+  </div>
+  <div class="card">
+    <h3>Réservations enregistrées</h3>
+    <div id="reservationList"></div>
+  </div>
+</section>
   </main>
 
 <script src="js/app.js?v=2" defer></script>
