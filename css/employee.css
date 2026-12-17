@@ -150,3 +150,11 @@ button{cursor:pointer}
   .employee-table-number{font-size:23px}
   .employee-table-footer{align-items:flex-start;flex-direction:column}
 }
+
+.floor-plan-table-button{cursor:pointer;outline:none}
+.floor-plan-table-button:focus .floor-table-shape{stroke:#486fe7;stroke-width:7}
+.floor-table-shape.floor-table-open{fill:#c4efd9;stroke:#24835f;stroke-width:4}
+.reservation-note{padding:7px 9px;border-left:3px solid var(--accent);background:#202b3d;color:#d9e2f5!important;border-radius:4px;font-size:11px!important}
+.arrival-button{border-color:#39775d;background:#1d4437;color:#b9f1d8}
+.service-session-heading .button-row{flex-shrink:0}
+@media(max-width:600px){.service-session-heading{align-items:flex-start;flex-direction:column}.service-session-heading .button-row{width:100%}}
