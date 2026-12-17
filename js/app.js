@@ -3052,7 +3052,7 @@ function createEmployeeInvite() {
   const copy = el("copyEmployeeInviteButton");
   if (copy) copy.hidden = false;
   const status = el("employeeInviteStatus");
-  if (status) status.textContent = "Lien créé. Il contient une copie des stocks, du plan de salle, des réservations et des demandes au moment de sa création.";
+  if (status) status.textContent = "Lien créé. Sur ce navigateur, le pad se connecte automatiquement aux stocks, au plan, aux réservations et aux demandes de l'administration.";
   renderEmployees();
   if (el("employeeFirstName")) el("employeeFirstName").value = "";
   if (el("employeeLastName")) el("employeeLastName").value = "";
@@ -3205,8 +3205,21 @@ document.addEventListener("DOMContentLoaded", function() {
     if (event.key !== STORAGE_KEY) return;
     loadData();
     renderOrders();
+    renderReservations();
+    renderRequests();
     renderTableCapacities();
     initializeTables();
+    renderStock();
+    renderFloorPlanOverview();
+    updateAllTableSelects();
     updateDashboard();
+    if (el("restaurantPhone") && document.activeElement !== el("restaurantPhone")) {
+      el("restaurantPhone").value = restaurantPhoneData;
+    }
+    if (el("managerPinStatus")) {
+      el("managerPinStatus").textContent = managerPinHashData
+        ? "Un code administrateur est déjà configuré."
+        : "Aucun code administrateur configuré pour le moment.";
+    }
   });
 });
