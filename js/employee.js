@@ -55,6 +55,10 @@ function writeEmployeeSharedToAtlas(options={}){
   shared.requests=mergeSharedRecords(shared.requests,employeeState.requests);
   shared.managerPinHash=employeeState.managerPinHash||"";
   shared.restaurantPhone=employeeState.restaurantPhone||"";
+  const avatarKey=getEmployeeAvatarKey();
+  if(!shared.employeeAvatars||typeof shared.employeeAvatars!=="object"||Array.isArray(shared.employeeAvatars))shared.employeeAvatars={};
+  if(avatarKey&&employeeState.avatarDataUrl)shared.employeeAvatars[avatarKey]=employeeState.avatarDataUrl;
+  else if(avatarKey)delete shared.employeeAvatars[avatarKey];
   if(options.serviceOrder){
     if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
     if(!shared.serviceOrders.some(order=>order.id===options.serviceOrder.id)){
@@ -182,6 +186,10 @@ async function hashPin(pin){
   for(let i=0;i<pin.length;i++){hash^=pin.charCodeAt(i);hash=Math.imul(hash,16777619);}
   return "demo-"+(hash>>>0).toString(16);
 }
+function getEmployeeAvatarKey(){
+  const name=[employeeState?.employee?.firstName,employeeState?.employee?.lastName].filter(Boolean).join(" ").trim();
+  return name.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/\\s+/g," ");
+}
 function getEmployeeInitials(){
   const first=String(employeeState?.employee?.firstName||"").trim();
   const last=String(employeeState?.employee?.lastName||"").trim();
@@ -231,7 +239,7 @@ function handleProfilePhotoChange(event){
       if(photo.length>650000){showToast("Cette photo reste trop lourde. Essaie une image plus petite.");return;}
       const previous=employeeState.avatarDataUrl||"";
       employeeState.avatarDataUrl=photo;
-      if(!saveEmployeeState({syncShared:false})){
+      if(!saveEmployeeState()){
         employeeState.avatarDataUrl=previous;
         return;
       }
@@ -275,6 +283,7 @@ function initializeEmployee(){
   }
   // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
   syncEmployeeSharedFromAtlas(true);
+  if(employeeState.avatarDataUrl)writeEmployeeSharedToAtlas();
   if(migrateLegacyDraftStockFlags())saveEmployeeState();
   if(employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
