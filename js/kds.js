@@ -14,12 +14,31 @@ function kdsTime(value){
   if(Number.isNaN(date.getTime()))return "Heure inconnue";
   return new Intl.DateTimeFormat("fr-FR",{hour:"2-digit",minute:"2-digit"}).format(date);
 }
-function kdsAppendServerName(host,order){
+function kdsEmployeeAvatarKey(name){
+  return String(name||"").trim().toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/\\s+/g," ");
+}
+function kdsAppendServerName(host,order,state){
   const employeeName=String(order.employeeName||"").trim();
   if(!employeeName)return;
   const server=document.createElement("div");
   server.className="kds-ticket-server";
-  server.textContent="Envoyé par "+employeeName;
+  const avatar=document.createElement("span");
+  avatar.className="kds-ticket-server-avatar";
+  const photo=state?.employeeAvatars?.[kdsEmployeeAvatarKey(employeeName)]||"";
+  if(typeof photo==="string"&&photo.startsWith("data:image/")){
+    const image=document.createElement("img");
+    image.src=photo;
+    image.alt="";
+    image.loading="lazy";
+    avatar.appendChild(image);
+  }else{
+    avatar.classList.add("kds-ticket-server-initials");
+    avatar.textContent=employeeName.split(/\\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toLocaleUpperCase("fr-FR")||"?";
+  }
+  const label=document.createElement("span");
+  label.className="kds-ticket-server-label";
+  label.textContent="Envoyé par "+employeeName;
+  server.append(avatar,label);
   host.appendChild(server);
 }
 function kdsStartTimestamp(order){
@@ -76,7 +95,7 @@ function kdsRender(){
       timer.dataset.startTime=String(kdsStartTimestamp(order));
       timer.textContent=kdsFormatDuration(Date.now()-kdsStartTimestamp(order));
       head.append(table,meta);
-      kdsAppendServerName(head,order);
+      kdsAppendServerName(head,order,state);
       head.appendChild(timer);
 
       const lines=document.createElement("div");
@@ -128,7 +147,7 @@ function kdsRender(){
       meta.className="kds-ticket-meta";
       meta.textContent="Terminé à "+kdsTime(completeTime);
       head.append(table,meta);
-      kdsAppendServerName(head,order);
+      kdsAppendServerName(head,order,state);
       const lines=document.createElement("div");
       lines.className="kds-ticket-lines";
       (order.items||[]).filter(item=>item.station===kdsStation).forEach(item=>{
