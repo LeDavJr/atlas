@@ -477,3 +477,59 @@ button{cursor:pointer}
 .pad-employee-week-actual{display:inline-flex;flex:0 0 auto;flex-direction:column;align-items:center;justify-content:center;min-width:68px;padding:9px 11px;border-radius:10px;background:rgba(50,157,113,.16);color:#8ce0bb;font-size:13px;font-weight:900;white-space:nowrap}
 .pad-schedule-hours-legend{margin:12px 0 0;color:var(--muted);font-size:10px;text-align:right}
 @media(max-width:600px){.pad-employee-week-heading{align-items:flex-start;flex-direction:column}.pad-employee-week-totals{justify-content:flex-start}}
+
+
+/* Page dédiée de changement du PIN */
+.pin-change-page-card{
+  max-width:620px;
+  margin:0 auto 22px;
+  padding:clamp(18px,4vw,28px);
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:20px;
+}
+.employee-back-button{margin:0 0 16px}
+.pin-change-form{display:grid;gap:20px;margin-top:22px}
+.pin-change-field{min-width:0;padding:15px;border:1px solid var(--border);border-radius:14px;background:var(--surface2)}
+.pin-change-field-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.pin-change-field-top label{margin:0;color:var(--text);font-size:14px;font-weight:700}
+.pin-change-input{
+  display:block;
+  width:100%;
+  height:58px;
+  padding:0 18px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:#202a3b;
+  color:var(--text);
+  font-size:24px;
+  letter-spacing:12px;
+  text-align:center;
+  outline:none;
+  box-shadow:none;
+  -webkit-appearance:none;
+  appearance:none;
+}
+.pin-change-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #7895ff25}
+.pin-change-help{display:block;margin-top:8px;color:var(--muted);font-size:11px;line-height:1.45}
+.pin-validation{
+  display:inline-grid;
+  place-items:center;
+  flex:0 0 28px;
+  width:28px;
+  height:28px;
+  border-radius:50%;
+  font-size:17px;
+  font-weight:900;
+  background:var(--surface);
+  color:var(--muted);
+}
+.pin-validation.valid{background:#173f32;color:#5ee0a4}
+.pin-validation.invalid{background:#49232b;color:#ff8792}
+.pin-change-form .button-primary{margin-top:0;min-height:54px}
+.pin-change-form .button-primary:disabled{opacity:.42;cursor:not-allowed}
+@media(max-width:520px){
+  .pin-change-page-card{padding:16px}
+  .pin-change-field{padding:13px}
+  .pin-change-input{height:56px;font-size:23px}
+}
