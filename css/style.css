@@ -2112,3 +2112,9 @@ body.pointage-standalone #pointageSection .page-heading {
     font-size: 30px;
   }
 }
+
+
+/* En mode pointeuse autonome, conserver uniquement le badge et les présences actives. */
+body.pointage-standalone #pointageSection .pointage-weekly-card {
+  display: none !important;
+}
