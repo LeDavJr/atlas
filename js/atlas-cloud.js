@@ -386,6 +386,13 @@
     saveTimer=setTimeout(flushSave,employeeInviteId?300:300);
     return true;
   }
+  async function registerEmployeePinHash(pinHash){
+    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
+    if(!/^[a-f0-9]{64}$/i.test(String(pinHash||"")))throw new Error("Code personnel invalide.");
+    const result=await invokeEmployeeSync("register-pin",{pinHash:String(pinHash)});
+    if(result.saved)revision=Number(result.revision)||revision;
+    return result;
+  }
   function onState(callback){if(typeof callback==="function")listeners.add(callback);return()=>listeners.delete(callback);}
   function onConflict(callback){if(typeof callback==="function")conflictListeners.add(callback);return()=>conflictListeners.delete(callback);}
   async function initialize(){
@@ -414,6 +421,7 @@
   global.AtlasCloud={
     initialize,
     queueSave,
+    registerEmployeePinHash,
     onState,
     onConflict,
     getClient:()=>client,
