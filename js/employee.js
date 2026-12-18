@@ -618,7 +618,7 @@ function getPadStationTimerData(order,station){
 }
 function createPadStationTimer(order,station,compact=false){
   const data=getPadStationTimerData(order,station);
-  const row=makeNode("div","pad-station-timer-row pad-station-timer-"+station+(compact?" compact":""));
+  const row=makeNode(compact?"span":"div","pad-station-timer-row pad-station-timer-"+station+(compact?" compact":""));
   const label=station==="bar"?"Bar":"Cuisine";
   row.appendChild(makeNode("span","pad-station-timer-label",label+" · "+data.label));
   const timer=makeNode("strong","pad-order-elapsed pad-order-elapsed-"+station,formatPadElapsed(data.stop-data.start));
