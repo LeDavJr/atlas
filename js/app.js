@@ -4110,7 +4110,7 @@ async function submitPointage(action){
   buttons.forEach(button=>button.disabled=true);
   try{
     const pin=String(input?.value||"").trim();
-    if(!/^\\d{4}$/.test(pin)){
+    if(!/^\d{4}$/.test(pin)){
       if(status)status.textContent="Saisis un code personnel à 4 chiffres.";
       return;
     }
