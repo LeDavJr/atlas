@@ -211,7 +211,7 @@
     ready=true;
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
-    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true};
+    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId};
   }
   async function pollEmployeeState(){
     if(!ready||!employeeInviteId||employeePolling)return;
