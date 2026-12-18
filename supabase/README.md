@@ -35,3 +35,17 @@ Realtime est activé pour les sessions de table, les paniers, les commandes, les
 ## Configuration navigateur
 
 La page `cloud-setup.html` permet de créer un compte ou de se connecter et de créer/sélectionner un restaurant. Elle utilise `@supabase/supabase-js` version 2.120.1.
+
+
+## Envoi des invitations par e-mail
+
+La fonction Edge `send-employee-invite` envoie l'invitation créée depuis Équipe via Resend. Elle exige un JWT Supabase valide et vérifie que l'appelant possède le rôle `owner` ou `manager` sur le restaurant. Elle lit le destinataire depuis l'invitation déjà enregistrée dans `restaurant_app_state`, puis envoie le lien court. La clé Resend n'est jamais chargée dans le navigateur.
+
+Secrets à renseigner dans Supabase → Edge Functions → Secrets :
+
+- `RESEND_API_KEY` : clé API Resend avec droit d'envoi.
+- `ATLAS_EMAIL_FROM` : expéditeur appartenant à un domaine vérifié dans Resend, par exemple `Atlas <notifications@votredomaine.fr>`.
+
+Le code source de la fonction est dans `supabase/functions/send-employee-invite/index.ts`. La fonction est déployée avec `verify_jwt=true`.
+
+Resend n'autorise pas l'expéditeur de test `onboarding@resend.dev` à envoyer librement à des destinataires externes ; un domaine d'envoi vérifié est nécessaire pour les e-mails des employés.
