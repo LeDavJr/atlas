@@ -557,6 +557,120 @@ function formatEmployeeDate(value){
   if(Number.isNaN(date.getTime()))return value||"Date non précisée";
   return new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(date);
 }
+function readPadSharedOrders(){
+  try{
+    const shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}");
+    return Array.isArray(shared.serviceOrders)?shared.serviceOrders:[];
+  }catch(error){return [];}
+}
+function getPadOrdersForSession(session){
+  if(!session)return [];
+  const tableName=String(session.tableName||"").toLocaleLowerCase("fr-FR");
+  return readPadSharedOrders()
+    .filter(order=>order&&order.source==="employee-pad"&&(
+      order.employeeSessionId===session.id||
+      (!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName)
+    ))
+    .sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
+}
+function getPadReadyStations(order){
+  return ["bar","cuisine"].filter(station=>
+    order?.stationStatus?.[station]==="done"&&!order?.stationAcknowledgedAt?.[station]
+  );
+}
+function getPadReadyStationsForSession(session){
+  return [...new Set(getPadOrdersForSession(session).flatMap(getPadReadyStations))];
+}
+function formatPadElapsed(milliseconds){
+  const total=Math.max(0,Math.floor(milliseconds/1000));
+  const pad=value=>String(value).padStart(2,"0");
+  const hours=Math.floor(total/3600);
+  const minutes=Math.floor(total/60)%60;
+  const seconds=total%60;
+  return hours>0?hours+":"+pad(minutes)+":"+pad(seconds):pad(Math.floor(total/60))+":"+pad(seconds);
+}
+function getPadOrderTimer(order){
+  const start=Date.parse(order.serverSentAt||order.createdAt);
+  const stations=["bar","cuisine"].filter(station=>order.stationStatus?.[station]&&order.stationStatus[station]!=="none");
+  const allAcknowledged=stations.length>0&&stations.every(station=>Boolean(order.stationAcknowledgedAt?.[station]));
+  const acknowledgedTimes=stations.map(station=>Date.parse(order.stationAcknowledgedAt?.[station]||"")).filter(Number.isFinite);
+  const stop=allAcknowledged&&acknowledgedTimes.length?Math.max(...acknowledgedTimes):Date.now();
+  return {start:Number.isFinite(start)?start:Date.now(),stop,finished:allAcknowledged};
+}
+function acknowledgePadOrderStation(orderId,station){
+  let shared;
+  try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}");}
+  catch(error){showToast("Impossible de lire la commande partagée.");return;}
+  const order=(Array.isArray(shared.serviceOrders)?shared.serviceOrders:[]).find(item=>item.id===orderId);
+  if(!order||order.stationStatus?.[station]!=="done")return;
+  if(!order.stationAcknowledgedAt)order.stationAcknowledgedAt={};
+  if(order.stationAcknowledgedAt[station])return;
+  order.stationAcknowledgedAt[station]=new Date().toISOString();
+  order.updatedAt=order.stationAcknowledgedAt[station];
+  try{
+    localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
+    showEmployeeView(employeeView);
+    showToast(station==="bar"?"Commande du bar envoyée à la table.":"Commande de cuisine envoyée à la table.");
+  }catch(error){showToast("Impossible d’enregistrer la confirmation d’envoi.");}
+}
+function updatePadOrderTimers(){
+  document.querySelectorAll("[data-pad-order-timer]").forEach(timer=>{
+    const start=Number(timer.dataset.startTime);
+    const stop=timer.dataset.finished==="true"?Number(timer.dataset.stopTime):Date.now();
+    if(Number.isFinite(start)&&Number.isFinite(stop)){
+      timer.textContent=formatPadElapsed(stop-start);
+    }
+  });
+}
+function renderPadSentOrders(host,session){
+  const orders=getPadOrdersForSession(session);
+  if(!orders.length)return [];
+  const readyStations=[];
+  const section=makeNode("section","card pad-sent-orders");
+  section.append(makeNode("p","kicker","SUIVI DES COMMANDES"),makeNode("h2","","Commandes envoyées"));
+  orders.forEach(order=>{
+    const card=makeNode("article","pad-sent-order");
+    const head=makeNode("div","pad-sent-order-head");
+    const title=makeNode("strong","","Commande envoyée à "+formatEmployeeDate(order.serverSentAt||order.createdAt));
+    const timerData=getPadOrderTimer(order);
+    const timer=makeNode("strong","pad-order-elapsed",formatPadElapsed(timerData.stop-timerData.start));
+    timer.dataset.padOrderTimer="true";
+    timer.dataset.startTime=String(timerData.start);
+    timer.dataset.stopTime=String(timerData.stop);
+    timer.dataset.finished=String(timerData.finished);
+    head.append(title,makeNode("span","pad-order-timer-label","Temps depuis l’envoi :"),timer);
+    card.appendChild(head);
+    const lines=makeNode("div","pad-sent-order-lines");
+    (order.items||[]).forEach(item=>{
+      lines.appendChild(makeNode("p","",""+(Number(item.quantity)||0)+" × "+(item.name||"Article")));
+    });
+    card.appendChild(lines);
+    const stationWrap=makeNode("div","pad-order-stations");
+    ["bar","cuisine"].forEach(station=>{
+      const status=order.stationStatus?.[station]||"none";
+      if(status==="none")return;
+      const stationLabel=station==="bar"?"Bar":"Cuisine";
+      const acknowledged=Boolean(order.stationAcknowledgedAt?.[station]);
+      if(status==="done"&&!acknowledged){
+        readyStations.push(station);
+        const row=makeNode("div","pad-order-ready-row pad-ready-"+station);
+        row.append(makeNode("strong","pad-ready-label",stationLabel+" prêt"));
+        row.appendChild(makeButton("Commande envoyée",()=>acknowledgePadOrderStation(order.id,station),"pad-acknowledge-button"));
+        stationWrap.appendChild(row);
+      }else{
+        const label=status==="done"
+          ?stationLabel+" · commande envoyée"
+          :stationLabel+" · en préparation";
+        stationWrap.appendChild(makeNode("div","pad-order-station-state pad-station-"+station,label));
+      }
+    });
+    card.appendChild(stationWrap);
+    section.appendChild(card);
+  });
+  host.appendChild(section);
+  return [...new Set(readyStations)];
+}
+
 function pageHeading(kicker,title,subtitle){
   const wrap=makeNode("div","page-heading");
   const inner=makeNode("div");
@@ -605,18 +719,35 @@ function renderHome(host){
   if(!entries.length)host.appendChild(makeNode("div","empty-state","Aucune table n'est configurée. Tu peux tout de même ouvrir une table manuellement."));
   const grid=makeNode("div","employee-table-grid");
   entries.forEach(entry=>{
+    const readyStations=entry.session?getPadReadyStationsForSession(entry.session):[];
+    const readyClass=readyStations.length
+      ?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
     const button=makeButton("",()=>{
       if(entry.session){
         activeSessionId=entry.session.id;selectedStockArea=null;selectedCategoryId=null;
         showEmployeeView("service");
       }else openConfiguredEmployeeTable(entry);
-    },"employee-table-button"+(entry.occupied?" is-open":""));
-    button.setAttribute("aria-label","Table "+entry.displayName+", "+entry.seats+" couverts"+(entry.occupied?", occupée":""));
+    },"employee-table-button"+(entry.occupied?" is-open":"")+readyClass);
+    button.setAttribute("aria-label","Table "+entry.displayName+", "+entry.seats+" couverts"+(entry.occupied?", occupée":"")+(readyStations.length?", commande prête":""));
     const top=makeNode("div","employee-table-top");
     top.append(makeNode("strong","employee-table-number",entry.displayName),
       makeNode("span","employee-table-status",entry.session?"Ouverte":entry.occupied?"Occupée":"Disponible"));
     button.append(top,makeNode("small","employee-table-room",entry.roomName||"Table temporaire"),
       makeNode("span","employee-table-seats",(entry.session?entry.session.guests:entry.seats)+" couverts"));
+    if(readyStations.length){
+      button.appendChild(makeNode("span","pad-table-ready-label",readyStations.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · ")));
+    }
+    const homeOrders=entry.session?getPadOrdersForSession(entry.session):[];
+    const latestOrder=homeOrders[homeOrders.length-1];
+    if(latestOrder){
+      const timerData=getPadOrderTimer(latestOrder);
+      const timer=makeNode("small","pad-home-order-timer","Envoyée depuis "+formatPadElapsed(timerData.stop-timerData.start));
+      timer.dataset.padOrderTimer="true";
+      timer.dataset.startTime=String(timerData.start);
+      timer.dataset.stopTime=String(timerData.stop);
+      timer.dataset.finished=String(timerData.finished);
+      button.appendChild(timer);
+    }
     grid.appendChild(button);
   });
   host.appendChild(grid);
@@ -895,7 +1026,10 @@ function openEmployeeTable(event){
 }
 
 function renderActiveService(host,session){
-  const section=makeNode("section","card service-session-heading");
+  const readyStations=getPadReadyStationsForSession(session);
+  const readyClass=readyStations.length
+    ?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
+  const section=makeNode("section","card service-session-heading"+readyClass);
   const heading=makeNode("div","service-session-title");
   const title=makeNode("h2");
   title.append(document.createTextNode("Table "));
@@ -913,6 +1047,7 @@ function renderActiveService(host,session){
   );
   section.append(heading,tableActions);
   host.appendChild(section);
+  renderPadSentOrders(host,session);
 
   // The order panel is displayed before the catalogue so items are immediately visible.
   const cart=makeNode("section","card employee-order-card");
@@ -1130,6 +1265,8 @@ function sendEmployeeOrder(sessionId){
     guests:Math.max(1,Number(session.guests)||1),
     roomName:session.roomName||"",
     createdAt:now,
+    serverSentAt:now,
+    employeeSessionId:session.id,
     items:orderItems,
     stationStatus:{
       bar:orderItems.some(item=>item.station==="bar")?"pending":"none",
@@ -1208,6 +1345,7 @@ window.addEventListener("storage",event=>{
     }catch(error){}
   }
 });
+window.setInterval(updatePadOrderTimers,1000);
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"&&employeeState&&employeeState.pinHash){
