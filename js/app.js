@@ -588,6 +588,21 @@ function updateDashboard() {
     el("pendingRequests").textContent = pending;
   }
 
+  if (el("dailyCovers")) {
+    const now = new Date();
+    const isToday = value => {
+      const date = new Date(value);
+      return Number.isFinite(date.getTime()) &&
+        date.getFullYear() === now.getFullYear() &&
+        date.getMonth() === now.getMonth() &&
+        date.getDate() === now.getDate();
+    };
+    const dailyCovers = serviceOrdersData
+      .filter(order => isToday(order.createdAt))
+      .reduce((total, order) => total + Math.max(0, Number(order.guests) || 0), 0);
+    el("dailyCovers").textContent = dailyCovers.toLocaleString("fr-FR");
+  }
+
   if (el("dashboardPendingMessage")) {
     el("dashboardPendingMessage").textContent = pending
       ? pending + " demande(s) client nécessitent votre attention."
