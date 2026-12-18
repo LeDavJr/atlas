@@ -107,7 +107,6 @@ function writeEmployeeSharedToAtlas(options={}){
   shared.floorPlanTableStates=clone(employeeState.floorPlanTableStates||{});
   shared.reservations=mergeSharedRecords(shared.reservations,employeeState.reservations);
   shared.requests=mergeSharedRecords(shared.requests,employeeState.requests);
-  shared.managerPinHash=employeeState.managerPinHash||"";
   shared.restaurantPhone=employeeState.restaurantPhone||"";
   const avatarKey=getEmployeeAvatarKey();
   if(!shared.employeeAvatars||typeof shared.employeeAvatars!=="object"||Array.isArray(shared.employeeAvatars))shared.employeeAvatars={};
@@ -153,7 +152,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(!employeeState)return false;
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
-  const fields=["stockAreas","stockCategories","stockProducts","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","managerPinHash","restaurantPhone"];
+  const fields=["stockAreas","stockCategories","stockProducts","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone"];
   const hasShared=Boolean(shared&&fields.some(field=>Object.prototype.hasOwnProperty.call(shared,field)));
   if(!hasShared){
     if(seedIfMissing)writeEmployeeSharedToAtlas();
@@ -168,7 +167,6 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(shared.floorPlanTableStates&&typeof shared.floorPlanTableStates==="object")employeeState.floorPlanTableStates=clone(shared.floorPlanTableStates);
   if(Array.isArray(shared.reservations))employeeState.reservations=clone(shared.reservations);
   if(Array.isArray(shared.requests))employeeState.requests=clone(shared.requests);
-  if(typeof shared.managerPinHash==="string")employeeState.managerPinHash=shared.managerPinHash;
   if(typeof shared.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
   const ownPadSession=shared.employeePadSessionsByEmployee?.[getEmployeeSessionStorageKey()];
   if(shared.employeePadSessionsByEmployee&&typeof shared.employeePadSessionsByEmployee==="object"){
@@ -383,6 +381,10 @@ async function initializeEmployee(){
         }
         if(!employeeState||employeeState.inviteId!==shortInviteId)importInvitation(cloudInvitation);
         try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
+      }
+      if(cloudResult.employeePad&&employeeState){
+        employeeState.managerPinHash="";
+        saveEmployeeState({syncShared:false});
       }
       window.AtlasCloud.onState(()=>{
         syncEmployeeSharedFromAtlas(false);
