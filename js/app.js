@@ -3223,6 +3223,7 @@ async function createEmployeeInvite() {
     createdAt: new Date().toISOString(),
     employee: { firstName, lastName, role, email },
     restaurantName,
+    accessEnabled: true,
     snapshot: employeeInviteSnapshot()
   };
   const inviteUrl = new URL("employee.html", window.location.href);
@@ -3233,6 +3234,7 @@ async function createEmployeeInvite() {
   employeesData.unshift({
     id: inviteId, firstName, lastName, role, email,
     restaurantName, createdAt: payload.createdAt, mode: "cloud",
+    accessEnabled: true,
     emailStatus: email ? "pending" : "not_requested",
     emailSentAt: null,
     emailError: ""
