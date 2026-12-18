@@ -533,3 +533,6 @@ button{cursor:pointer}
   .pin-change-field{padding:13px}
   .pin-change-input{height:56px;font-size:23px}
 }
+
+.pin-unlock-error-invalid{color:#ff8792!important;font-weight:700}
+.pin-unlock-error-success{color:#5ee0a4!important;font-weight:700}
