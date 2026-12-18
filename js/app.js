@@ -3359,6 +3359,35 @@ async function sendEmployeeInviteEmail(inviteId) {
   }
 }
 
+async function copySavedEmployeePadLink(inviteId) {
+  const employee = employeesData.find(item => item.id === inviteId);
+  const invitation = employeeInvitationsData[inviteId];
+  if (!employee || !invitation) {
+    alert("Lien introuvable : cette invitation n'est pas enregistrée dans Atlas. Actualise la page puis réessaie.");
+    return;
+  }
+  const link = new URL("employee.html", window.location.href);
+  link.hash = "i=" + encodeURIComponent(inviteId);
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(link.href);
+    } else {
+      const field = document.createElement("textarea");
+      field.value = link.href;
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      if (!copied) throw new Error("copy unavailable");
+    }
+    alert("Lien PAD de " + [employee.firstName, employee.lastName].filter(Boolean).join(" ") + " copié.");
+  } catch (error) {
+    window.prompt("Copie ce lien PAD :", link.href);
+  }
+}
+
 async function copyEmployeeInviteLink() {
   const input = el("employeeInviteLink");
   if (!input || !input.value) return;
@@ -4250,6 +4279,14 @@ function renderEmployees() {
       renderEmployees();
     });
     actionCell.appendChild(scheduleButton);
+
+    const linkButton = document.createElement("button");
+    linkButton.type = "button";
+    linkButton.className = "secondary-button employee-access-button employee-copy-pad-link";
+    linkButton.textContent = "Copier le lien PAD";
+    linkButton.title = "Retrouver et copier le lien personnel de cet employé";
+    linkButton.addEventListener("click", () => copySavedEmployeePadLink(employee.id));
+    actionCell.appendChild(linkButton);
 
     const actionButton = document.createElement("button");
     actionButton.type = "button";
