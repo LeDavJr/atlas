@@ -363,3 +363,35 @@ button{cursor:pointer}
   .home-open-table-button{min-height:58px}
   .home-open-table-footer .button{width:100%}
 }
+
+/* Photo de profil du collaborateur */
+.employee-login-avatar{
+  width:94px;height:94px;display:grid;place-items:center;flex:0 0 auto;
+  margin:0 auto 18px;border:2px solid #536a9d;border-radius:50%;
+  background:linear-gradient(145deg,#8da8ff,#596fd0);
+  background-position:center;background-size:cover;color:#fff;
+  font-size:32px;font-weight:900;box-shadow:0 8px 26px #0004;
+}
+.employee-login-avatar.has-photo{background-color:var(--surface2)}
+.profile-photo-setup{display:grid;justify-items:center;gap:8px;margin:-4px 0 20px}
+.profile-photo-setup small,.profile-photo-help{color:var(--muted);font-size:10px;line-height:1.45}
+.profile-photo-button{padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface2);color:var(--text);font-size:11px;font-weight:750}
+.employee-header-avatar{
+  width:36px;height:36px;display:grid;place-items:center;flex:0 0 auto;
+  border:1px solid #536a9d;border-radius:50%;background:linear-gradient(145deg,#8da8ff,#596fd0);
+  background-position:center;background-size:cover;color:#fff;font-size:13px;font-weight:850;
+}
+.employee-header-avatar.has-photo{background-color:var(--surface2)}
+.profile-photo-card h2{margin:3px 0 8px}
+.profile-photo-row{display:flex;align-items:center;gap:16px;margin-top:12px}
+.profile-avatar-preview{width:78px;height:78px;margin:0;flex-basis:78px;font-size:26px}
+.profile-photo-controls{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:8px;min-width:0}
+.profile-photo-controls .button{width:auto;min-width:180px;margin:0}
+.profile-photo-controls .small-button{min-height:34px}
+.profile-photo-help{display:block}
+@media(max-width:600px){
+  .employee-login-avatar{width:86px;height:86px}
+  .employee-header-avatar{width:32px;height:32px}
+  .profile-photo-row{align-items:flex-start}
+  .profile-photo-controls .button{min-width:0;width:100%}
+}
