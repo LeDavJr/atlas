@@ -425,7 +425,10 @@ button{cursor:pointer}
 
 /* PAD — MODE HORS SERVICE */
 .off-duty-card{text-align:center}
-.off-duty-card h1{margin:12px 0}
+.off-duty-card h1{margin:12px 0 6px}
+.off-duty-card .employee-login-avatar{margin:0 auto 18px}
+.off-duty-identity{margin:0 0 15px;color:var(--muted);font-size:12px;font-weight:700;line-height:1.45}
+.off-duty-status{margin:8px 0 12px;font-size:19px;letter-spacing:-.35px}
 .off-duty-card .auth-subtitle{margin:0 0 22px;line-height:1.55}
 .off-duty-card button{width:100%;margin:0}
 .off-duty-banner{margin:10px 12px 0;padding:11px 14px;border:1px solid rgba(202,151,64,.38);border-radius:11px;background:rgba(202,151,64,.12);color:#e5ba72;font-size:12px;font-weight:800;text-align:center}
