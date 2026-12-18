@@ -150,6 +150,7 @@ function importInvitation(payload){
   employeeState={
     inviteId:payload.inviteId||"",
     employee:payload.employee,
+    avatarDataUrl:"",
     restaurantName:payload.restaurantName||"Le restaurant",
     createdAt:payload.createdAt||new Date().toISOString(),
     managerPinHash:typeof snap.managerPinHash==="string"?snap.managerPinHash:"",
@@ -181,11 +182,79 @@ async function hashPin(pin){
   for(let i=0;i<pin.length;i++){hash^=pin.charCodeAt(i);hash=Math.imul(hash,16777619);}
   return "demo-"+(hash>>>0).toString(16);
 }
+function getEmployeeInitials(){
+  const first=String(employeeState?.employee?.firstName||"").trim();
+  const last=String(employeeState?.employee?.lastName||"").trim();
+  return ((first[0]||"")+(last[0]||"")).toLocaleUpperCase("fr-FR")||"A";
+}
+function applyEmployeeAvatar(element){
+  if(!element)return;
+  const photo=employeeState?.avatarDataUrl||"";
+  element.textContent=photo?"":getEmployeeInitials();
+  element.style.backgroundImage=photo?'url("'+photo+'")':"";
+  element.classList.toggle("has-photo",Boolean(photo));
+  element.setAttribute("aria-label","Photo de profil de "+getEmployeeInitials());
+}
+function refreshEmployeeAvatars(){
+  ["setupAvatar","lockAvatar","headerEmployeeAvatar","profileAvatarPreview"].forEach(id=>applyEmployeeAvatar(byId(id)));
+}
 function showAuthScreen(which){
   byId("invalidInvite").hidden=which!=="invalid";
   byId("setupScreen").hidden=which!=="setup";
   byId("lockScreen").hidden=which!=="lock";
   byId("employeeApp").hidden=which!=="app";
+  refreshEmployeeAvatars();
+}
+function handleProfilePhotoChange(event){
+  const input=event.currentTarget;
+  const file=input.files&&input.files[0];
+  if(!file)return;
+  input.value="";
+  if(!file.type.startsWith("image/")){showToast("Choisis un fichier image.");return;}
+  if(file.size>15*1024*1024){showToast("La photo est trop lourde. Choisis une image de moins de 15 Mo.");return;}
+
+  const reader=new FileReader();
+  reader.onerror=()=>showToast("Impossible de lire cette photo.");
+  reader.onload=()=>{
+    const image=new Image();
+    image.onerror=()=>showToast("Format non pris en charge. Essaie une photo JPG ou PNG.");
+    image.onload=()=>{
+      const maxSize=640;
+      const scale=Math.min(1,maxSize/Math.max(image.naturalWidth,image.naturalHeight));
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      const context=canvas.getContext("2d");
+      if(!context){showToast("Impossible de préparer cette photo.");return;}
+      context.drawImage(image,0,0,canvas.width,canvas.height);
+      const photo=canvas.toDataURL("image/jpeg",0.78);
+      if(photo.length>650000){showToast("Cette photo reste trop lourde. Essaie une image plus petite.");return;}
+      const previous=employeeState.avatarDataUrl||"";
+      employeeState.avatarDataUrl=photo;
+      if(!saveEmployeeState({syncShared:false})){
+        employeeState.avatarDataUrl=previous;
+        return;
+      }
+      refreshEmployeeAvatars();
+      if(employeeView==="more"&&!byId("employeeApp").hidden)showEmployeeView("more");
+      showToast("Photo de profil mise à jour.");
+    };
+    image.src=String(reader.result||"");
+  };
+  reader.readAsDataURL(file);
+}
+function removeProfilePhoto(){
+  if(!employeeState?.avatarDataUrl)return;
+  if(!confirm("Supprimer la photo de profil ?"))return;
+  const previous=employeeState.avatarDataUrl;
+  employeeState.avatarDataUrl="";
+  if(!saveEmployeeState({syncShared:false})){
+    employeeState.avatarDataUrl=previous;
+    return;
+  }
+  refreshEmployeeAvatars();
+  showEmployeeView("more");
+  showToast("Photo de profil supprimée.");
 }
 function initializeEmployee(){
   const payload=parseInvite();
@@ -220,6 +289,8 @@ function initializeEmployee(){
   byId("pinSetupForm").addEventListener("submit",createEmployeePin);
   byId("pinUnlockForm").addEventListener("submit",unlockEmployee);
   byId("lockButton").addEventListener("click",lockEmployee);
+  byId("setupPhotoButton").addEventListener("click",()=>byId("setupPhotoInput").click());
+  byId("setupPhotoInput").addEventListener("change",handleProfilePhotoChange);
   document.querySelectorAll(".employee-nav button").forEach(button=>{
     button.addEventListener("click",()=>showEmployeeView(button.dataset.view));
   });
@@ -351,6 +422,31 @@ function renderEmployeeView(){
 }
 function renderMore(host){
   host.append(pageHeading("ESPACE COLLABORATEUR","Plus","Paramètres et outils complémentaires."));
+
+  const photoCard=makeNode("section","card profile-photo-card");
+  photoCard.append(makeNode("p","kicker","PROFIL COLLABORATEUR"),makeNode("h2","","Photo de profil"));
+  photoCard.appendChild(makeNode("p","product-help","Cette photo s’affiche sur l’écran de connexion et dans l’en-tête du pad."));
+  const photoRow=makeNode("div","profile-photo-row");
+  const preview=makeNode("div","employee-login-avatar profile-avatar-preview");
+  preview.id="profileAvatarPreview";
+  applyEmployeeAvatar(preview);
+  const controls=makeNode("div","profile-photo-controls");
+  const photoInput=makeNode("input","profile-photo-input");
+  photoInput.id="profilePhotoInput";
+  photoInput.type="file";
+  photoInput.accept="image/*";
+  photoInput.hidden=true;
+  photoInput.addEventListener("change",handleProfilePhotoChange);
+  controls.appendChild(makeButton(employeeState.avatarDataUrl?"Modifier la photo":"Ajouter une photo",()=>photoInput.click(),"button button-primary"));
+  if(employeeState.avatarDataUrl){
+    controls.appendChild(makeButton("Supprimer la photo",removeProfilePhoto,"small-button danger"));
+  }
+  controls.appendChild(makeNode("small","profile-photo-help","JPG, PNG ou autre image compatible · photo compressée automatiquement."));
+  controls.appendChild(photoInput);
+  photoRow.append(preview,controls);
+  photoCard.appendChild(photoRow);
+  host.appendChild(photoCard);
+
   const card=makeNode("section","card admin-settings-card");
   card.append(makeNode("p","kicker","PARAMÈTRES ADMIN"),makeNode("h2","","Gestion du restaurant"));
   card.appendChild(makeNode("p","","L’accès administrateur permet de modifier le catalogue et les stocks directement depuis ce pad."));
