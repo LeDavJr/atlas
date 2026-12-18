@@ -96,6 +96,29 @@ function mergeSharedRecords(existing,incoming){
 }
 function writeEmployeeSharedToAtlas(options={}){
   if(!employeeState)return;
+  if(employeeState.accessEnabled===false){
+    const shared={
+      employeeInvitations:{
+        [employeeState.inviteId]:{
+          type:"atlas-employee-demo",
+          version:1,
+          inviteId:employeeState.inviteId,
+          employee:{
+            firstName:employeeState.employee?.firstName||"",
+            lastName:employeeState.employee?.lastName||"",
+            role:employeeState.employee?.role||"équipe"
+          },
+          restaurantName:employeeState.restaurantName||"Le restaurant",
+          accessEnabled:false
+        }
+      },
+      reservations:clone(employeeState.reservations||[]),
+      restaurantPhone:employeeState.restaurantPhone||""
+    };
+    localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
+    if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(shared);
+    return;
+  }
   let shared={};
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){shared={};}
   shared.stockAreas=mergeSharedRecords(shared.stockAreas,employeeState.stockAreas);
@@ -158,6 +181,23 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     employeeState.accessEnabled=ownInvitation.accessEnabled!==false;
   }
   const hasShared=Boolean(shared&&fields.some(field=>Object.prototype.hasOwnProperty.call(shared,field)));
+  if(employeeState.accessEnabled===false){
+    employeeState.stockAreas=[];
+    employeeState.stockCategories=[];
+    employeeState.stockProducts=[];
+    employeeState.floorPlans={};
+    employeeState.floorPlanRooms=[];
+    employeeState.floorPlanConfigured=false;
+    employeeState.floorPlanTableStates={};
+    employeeState.requests=[];
+    employeeState.activeTables=[];
+    employeeState.completedOrders=[];
+    employeeState.avatarDataUrl="";
+    if(Array.isArray(shared?.reservations))employeeState.reservations=clone(shared.reservations);
+    if(typeof shared?.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
+    activeSessionId=null;
+    return true;
+  }
   if(!hasShared){
     if(seedIfMissing)writeEmployeeSharedToAtlas();
     return false;
@@ -458,7 +498,7 @@ async function initializeEmployee(){
   }
   // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
   syncEmployeeSharedFromAtlas(true);
-  writeEmployeeSharedToAtlas();
+  if(employeeState.accessEnabled!==false)writeEmployeeSharedToAtlas();
   if(migrateLegacyDraftStockFlags())saveEmployeeState();
   if(employeeState.accessEnabled===false){
     showAuthScreen("offDuty");
@@ -1257,9 +1297,13 @@ function renderReservations(host){
     const arrivedButton=makeButton("Réservation arrivée",()=>markEmployeeReservationArrived(reservation.id),"small-button arrival-button");
     arrivedButton.disabled=employeeState.accessEnabled===false;
     if(arrivedButton.disabled)arrivedButton.title="Disponible uniquement pendant le service.";
-    actions.append(arrivedButton,
-      makeButton("Modifier",()=>editReservation(reservation.id),"small-button"),
-      makeButton("Supprimer",()=>deleteReservation(reservation.id),"small-button danger"));
+    if(employeeState.accessEnabled===false){
+      actions.appendChild(makeNode("small","muted","Consultation uniquement hors service."));
+    }else{
+      actions.append(arrivedButton,
+        makeButton("Modifier",()=>editReservation(reservation.id),"small-button"),
+        makeButton("Supprimer",()=>deleteReservation(reservation.id),"small-button danger"));
+    }
     card.append(main,actions);
     host.appendChild(card);
   });
