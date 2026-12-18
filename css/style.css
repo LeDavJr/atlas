@@ -1989,3 +1989,7 @@ body.floor-plan-editing{overflow:hidden}
   .employee-team-toolbar{flex-direction:column;align-items:stretch}
   .employee-delete-all-button{width:100%}
 }
+
+.employee-email-status{display:inline-block;margin-top:3px;color:var(--muted);font-size:10px}
+.employee-table td:last-child{min-width:145px}
+.employee-table td:last-child button+button{margin-top:6px}
