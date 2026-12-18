@@ -2069,3 +2069,46 @@ body.floor-plan-editing{overflow:hidden}
 .pointage-reset-card .danger-button{white-space:nowrap}
 .pointage-employee-row .pointage-export-controls{flex-shrink:0}
 @media(max-width:700px){.pointage-export-controls{width:100%;flex-direction:column;align-items:stretch}.pointage-period-select{width:100%;min-width:0}.pointage-export-controls button{width:100%}.pointage-reset-card .danger-button{width:100%}}
+
+
+/* Pointeuse autonome : même section et mêmes traitements que dans l'administration,
+   sans navigation ni accès visuel aux autres modules. */
+body.pointage-standalone {
+  background: var(--bg);
+}
+body.pointage-standalone .sidebar,
+body.pointage-standalone .topbar,
+body.pointage-standalone #notificationPanel {
+  display: none !important;
+}
+body.pointage-standalone .main-area {
+  margin-left: 0 !important;
+  width: 100% !important;
+}
+body.pointage-standalone .content {
+  width: min(100%, 980px);
+  margin: 0 auto;
+  padding: 28px 22px 48px;
+}
+body.pointage-standalone .section:not(#pointageSection) {
+  display: none !important;
+}
+body.pointage-standalone #pointageSection {
+  display: block !important;
+}
+body.pointage-standalone #pointageSection .pointage-export-controls,
+body.pointage-standalone #pointageSection #pointageExportAll,
+body.pointage-standalone #pointageSection #pointageReset {
+  display: none !important;
+}
+body.pointage-standalone #pointageSection .page-heading {
+  margin-bottom: 24px;
+}
+@media (max-width: 640px) {
+  body.pointage-standalone .content {
+    padding: 22px 16px 36px;
+  }
+  body.pointage-standalone #pointageSection .page-heading h1 {
+    font-size: 30px;
+  }
+}
