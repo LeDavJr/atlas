@@ -14,6 +14,14 @@ function kdsTime(value){
   if(Number.isNaN(date.getTime()))return "Heure inconnue";
   return new Intl.DateTimeFormat("fr-FR",{hour:"2-digit",minute:"2-digit"}).format(date);
 }
+function kdsAppendServerName(host,order){
+  const employeeName=String(order.employeeName||"").trim();
+  if(!employeeName)return;
+  const server=document.createElement("div");
+  server.className="kds-ticket-server";
+  server.textContent="Envoyé par "+employeeName;
+  host.appendChild(server);
+}
 function kdsStartTimestamp(order){
   const value=order.stationReceivedAt?.[kdsStation]||order.createdAt;
   const parsed=Date.parse(value);
@@ -67,7 +75,9 @@ function kdsRender(){
       timer.dataset.kdsTimer="true";
       timer.dataset.startTime=String(kdsStartTimestamp(order));
       timer.textContent=kdsFormatDuration(Date.now()-kdsStartTimestamp(order));
-      head.append(table,meta,timer);
+      head.append(table,meta);
+      kdsAppendServerName(head,order);
+      head.appendChild(timer);
 
       const lines=document.createElement("div");
       lines.className="kds-ticket-lines";
@@ -118,6 +128,7 @@ function kdsRender(){
       meta.className="kds-ticket-meta";
       meta.textContent="Terminé à "+kdsTime(completeTime);
       head.append(table,meta);
+      kdsAppendServerName(head,order);
       const lines=document.createElement("div");
       lines.className="kds-ticket-lines";
       (order.items||[]).filter(item=>item.station===kdsStation).forEach(item=>{
