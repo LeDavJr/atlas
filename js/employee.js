@@ -214,14 +214,20 @@ function saveEmployeeState(options={}){
 }
 function parseInvite(){
   try{
-    const token=new URLSearchParams(location.hash.slice(1)).get("invite");
+    const parameters=new URLSearchParams(location.hash.slice(1));
+    const shortInviteId=parameters.get("i");
+    if(shortInviteId){
+      if(!/^[A-Za-z0-9_-]{20,32}$/.test(shortInviteId))return null;
+      return {shortInviteId};
+    }
+    const token=parameters.get("invite");
     if(!token)return null;
     let base64=token.replace(/-/g,"+").replace(/_/g,"/");
     while(base64.length%4)base64+="=";
     const binary=atob(base64);
     const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
     const payload=JSON.parse(new TextDecoder().decode(bytes));
-    if(payload.type!=="atlas-employee-demo"||payload.version!==1||!payload.employee||!payload.snapshot)return null;
+    if(payload.type!=="atlas-employee-demo"||payload.version!==1||!payload.employee||!payload.inviteId)return null;
     return payload;
   }catch(error){return null;}
 }
@@ -351,16 +357,33 @@ function removeProfilePhoto(){
   showToast("Photo de profil supprimée.");
 }
 async function initializeEmployee(){
-  const payload=parseInvite();
-  if(payload)importInvitation(payload);
-  if(!employeeState){
+  const invitation=parseInvite();
+  const shortInviteId=invitation?.shortInviteId||"";
+  if(invitation&&!shortInviteId)importInvitation(invitation);
+
+  if(shortInviteId){
+    try{
+      const previous=JSON.parse(localStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");
+      if(previous&&previous.inviteId===shortInviteId)employeeState=previous;
+    }catch(error){employeeState=null;}
+  }else if(!employeeState){
     try{employeeState=JSON.parse(localStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");}catch(error){employeeState=null;}
   }
-  if(!employeeState){showAuthScreen("invalid");return;}
+
   if(window.AtlasCloud){
     try{
       const cloudResult=await window.AtlasCloud.initialize();
       if(!cloudResult?.ready)return;
+      if(shortInviteId){
+        const sharedState=window.AtlasCloud.getState?.()||{};
+        const cloudInvitation=sharedState.employeeInvitations?.[shortInviteId];
+        if(!cloudInvitation||cloudInvitation.type!=="atlas-employee-demo"||cloudInvitation.version!==1||cloudInvitation.inviteId!==shortInviteId||!cloudInvitation.employee){
+          showAuthScreen("invalid");
+          return;
+        }
+        if(!employeeState||employeeState.inviteId!==shortInviteId)importInvitation(cloudInvitation);
+        try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
+      }
       window.AtlasCloud.onState(()=>{
         syncEmployeeSharedFromAtlas(false);
         if(!byId("employeeApp").hidden&&!employeeState.isLocked){
@@ -377,7 +400,14 @@ async function initializeEmployee(){
       alert("Connexion cloud Atlas impossible : "+(error.message||"Erreur inconnue")+". Réactualise la page.");
       return;
     }
+  }else if(shortInviteId){
+    showAuthScreen("invalid");
+    return;
   }
+  if(!employeeState){
+    try{employeeState=JSON.parse(localStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");}catch(error){employeeState=null;}
+  }
+  if(!employeeState){showAuthScreen("invalid");return;}
   if(!employeeState.floorPlanTableStates||typeof employeeState.floorPlanTableStates!=="object")employeeState.floorPlanTableStates={};
   if(!Array.isArray(employeeState.stockAreas)||!employeeState.stockAreas.length){
     const labels={salle:"Bar",cuisine:"Cuisine",dessert:"Dessert","mini-moi":"Mini Moi"};
