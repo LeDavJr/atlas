@@ -49,3 +49,11 @@ Secrets à renseigner dans Supabase → Edge Functions → Secrets :
 Le code source de la fonction est dans `supabase/functions/send-employee-invite/index.ts`. La fonction est déployée avec `verify_jwt=true`.
 
 Resend n'autorise pas l'expéditeur de test `onboarding@resend.dev` à envoyer librement à des destinataires externes ; un domaine d'envoi vérifié est nécessaire pour les e-mails des employés.
+
+## Accès aux pads collaborateurs sans compte administrateur
+
+La page collaborateur accepte un lien court `employee.html#i=<token>`. Le token aléatoire de 128 bits agit comme une clé d'accès limitée au PAD ; aucun identifiant ou mot de passe administrateur n'est demandé au salarié.
+
+La fonction Edge `employee-pad-sync` vérifie le token dans les invitations stockées côté serveur. Elle ne renvoie au PAD qu'un sous-ensemble des données nécessaires (catalogue, plan de salle, réservations, demandes et session de ce collaborateur). À l'enregistrement, elle n'accepte que les mises à jour prévues pour un PAD : quantités de stock, états des tables, réservations/demandes, commandes envoyées et session du collaborateur. Elle ne donne pas accès aux invitations des autres employés ni à l'administration et ne transmet pas le code PIN administrateur.
+
+La fonction utilise la clé `SUPABASE_SERVICE_ROLE_KEY` uniquement côté serveur. Elle est déployée avec `verify_jwt=false` parce qu'elle authentifie elle-même chaque appel à l'aide du token d'invitation aléatoire. Un lien doit rester privé et être communiqué uniquement au collaborateur concerné.
