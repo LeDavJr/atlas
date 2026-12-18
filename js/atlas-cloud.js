@@ -406,6 +406,18 @@
     if(result.saved)revision=Number(result.revision)||revision;
     return result;
   }
+  async function changeEmployeePin(currentPinHash,pinHash){
+    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
+    const result=await invokeEmployeeSync("change-pin",{currentPinHash:String(currentPinHash||""),pinHash:String(pinHash||"")});
+    if(result.saved)revision=Number(result.revision)||revision;
+    return result;
+  }
+  async function requestEmployeePinReset(inviteId,adminPinHash){
+    if(employeeInviteId)throw new Error("La réinitialisation doit être lancée depuis Atlas Admin.");
+    const result=await invokeEmployeeSync("reset-pin",{inviteId:String(inviteId||""),adminPinHash:String(adminPinHash||"")});
+    if(result.reset)revision=Number(result.revision)||revision;
+    return result;
+  }
   function onState(callback){if(typeof callback==="function")listeners.add(callback);return()=>listeners.delete(callback);}
   function onConflict(callback){if(typeof callback==="function")conflictListeners.add(callback);return()=>conflictListeners.delete(callback);}
   async function initialize(){
@@ -435,6 +447,8 @@
     initialize,
     queueSave,
     registerEmployeePinHash,
+    changeEmployeePin,
+    requestEmployeePinReset,
     onState,
     onConflict,
     getClient:()=>client,
