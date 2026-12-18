@@ -17,6 +17,8 @@ let editingEmployeeTableField = null;
 let employeeWasHidden = false;
 const PAD_READY_ALERT_DELAY_MS = 60 * 1000;
 let padAlertedOrderStations = new Set();
+let padAudioContext = null;
+let padAudioUnlockAttempted = false;
 
 function byId(id){return document.getElementById(id);}
 function makeNode(tag,cls,text){
@@ -30,6 +32,51 @@ function makeButton(text,fn,cls){
   b.type="button";
   b.addEventListener("click",fn);
   return b;
+}
+function unlockPadAudio(){
+  if(padAudioUnlockAttempted)return;
+  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+  if(!AudioContextClass)return;
+  padAudioUnlockAttempted=true;
+  try{
+    padAudioContext=new AudioContextClass();
+    const resume=padAudioContext.state==="suspended"?padAudioContext.resume():Promise.resolve();
+    Promise.resolve(resume).then(()=>{
+      if(padAudioContext?.state==="running"&&typeof updatePadOrderTimers==="function"){
+        updatePadOrderTimers();
+      }
+    }).catch(()=>{});
+  }catch(error){
+    padAudioContext=null;
+  }
+}
+function playPadAlertBell(){
+  const context=padAudioContext;
+  if(!context||context.state!=="running")return false;
+  try{
+    const now=context.currentTime;
+    const envelope=context.createGain();
+    envelope.gain.setValueAtTime(0.0001,now);
+    envelope.gain.exponentialRampToValueAtTime(0.16,now+0.018);
+    envelope.gain.exponentialRampToValueAtTime(0.0001,now+0.95);
+    envelope.connect(context.destination);
+
+    // Trois harmoniques courtes pour un petit son de cloche doux.
+    [[880,0.72],[1320,0.27],[1760,0.12]].forEach(([frequency,volume])=>{
+      const oscillator=context.createOscillator();
+      const partial=context.createGain();
+      oscillator.type="sine";
+      oscillator.frequency.setValueAtTime(frequency,now);
+      partial.gain.setValueAtTime(volume,now);
+      oscillator.connect(partial);
+      partial.connect(envelope);
+      oscillator.start(now);
+      oscillator.stop(now+1);
+    });
+    return true;
+  }catch(error){
+    return false;
+  }
 }
 function escapeHtml(value){
   return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
@@ -842,8 +889,9 @@ function updatePadOrderTimers(){
     if(!liveAlertKeys.has(key))padAlertedOrderStations.delete(key);
   }
 
-  // Une seule vibration pour chaque déclenchement (bon + poste), jamais à chaque seconde.
+  // Une cloche et une vibration Android au déclenchement, une seule fois par bon + poste.
   if(hasNewAlert&&canNotify){
+    playPadAlertBell();
     try{
       if(typeof navigator!=="undefined"&&typeof navigator.vibrate==="function"){
         navigator.vibrate([240,120,240]);
@@ -1594,6 +1642,9 @@ window.addEventListener("storage",event=>{
   }
 });
 window.setInterval(updatePadOrderTimers,1000);
+document.addEventListener("pointerdown",unlockPadAudio,{once:true,passive:true});
+document.addEventListener("touchstart",unlockPadAudio,{once:true,passive:true});
+document.addEventListener("keydown",unlockPadAudio,{once:true});
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"&&employeeState&&employeeState.pinHash){
