@@ -16,6 +16,7 @@ let exceptionsData = {};
 let notificationsData = [];
 let messagesData = [];
 let employeesData = [];
+let employeeInvitationsData = {};
 let editingReservationId = null;
 let restaurantPhoneData = "";
 let managerPinHashData = "";
@@ -116,6 +117,7 @@ function saveData() {
       notifications: notificationsData,
       messages: messagesData,
       employees: employeesData,
+      employeeInvitations: employeeInvitationsData,
       restaurantPhone: restaurantPhoneData,
       managerPinHash: managerPinHashData,
       stockAreas: stockAreasData,
@@ -176,6 +178,9 @@ function loadData() {
     if (Array.isArray(saved.notifications)) notificationsData = saved.notifications;
     if (Array.isArray(saved.messages)) messagesData = saved.messages;
     if (Array.isArray(saved.employees)) employeesData = saved.employees;
+    employeeInvitationsData = saved.employeeInvitations && typeof saved.employeeInvitations === "object" && !Array.isArray(saved.employeeInvitations)
+      ? saved.employeeInvitations
+      : {};
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
       : "";
@@ -3150,40 +3155,32 @@ function encodeEmployeeInvitePayload(payload) {
 }
 
 function employeeInviteSnapshot() {
-  const compactReservations = reservationsData.map(item => ({
-    id: item.id, name: item.name, phone: item.phone || "",
-    email: item.email || "", guests: item.guests, date: item.date,
-    table: item.table || "", notes: item.notes || "",
-    status: item.status || "confirmed", source: item.source || "staff"
-  }));
-  const compactRequests = reservationRequests.map(item => ({
-    id: item.id, name: item.name, phone: item.phone || "",
-    email: item.email || "", guests: item.guests, date: item.date,
-    notes: item.notes || "", status: item.status || "pending",
-    source: item.source || "website-simulation", createdAt: item.createdAt || ""
-  }));
-  return {
-    managerPinHash: managerPinHashData,
-    stockAreas: stockAreasData.map(item => ({ id: item.id, name: item.name })),
-    stockCategories: stockCategoriesData.map(item => ({
-      id: item.id, area: item.area, name: item.name
-    })),
-    stockProducts: stockProductsData.map(item => ({
-      id: item.id, categoryId: item.categoryId, name: item.name,
-      price: Number(item.price) || 0, quantity: Number(item.quantity) || 0,
-      unit: item.unit || "unité"
-    })),
-    floorPlans: JSON.parse(JSON.stringify(floorPlansData)),
-    floorPlanRooms: JSON.parse(JSON.stringify(floorPlanRoomsData)),
-    floorPlanConfigured: Boolean(floorPlanConfiguredData),
-    floorPlanTableStates: JSON.parse(JSON.stringify(floorPlanTableStatesData)),
-    reservations: compactReservations,
-    requests: compactRequests,
-    restaurantPhone: restaurantPhoneData
-  };
+  // Le hash administrateur est conservé dans l'invitation privée côté cloud.
+  // Les autres données sont chargées depuis l'état partagé après connexion.
+  return { managerPinHash: managerPinHashData };
 }
 
-function createEmployeeInvite() {
+function makeEmployeeInviteToken() {
+  if (!window.crypto || typeof window.crypto.getRandomValues !== "function") return "";
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  let binary = "";
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+async function createEmployeeInvite() {
+  if (!window.AtlasCloud) {
+    alert("La connexion cloud n'est pas disponible. Actualisez Atlas puis réessayez.");
+    return;
+  }
+  try {
+    const cloudResult = await window.AtlasCloud.initialize();
+    if (!cloudResult?.ready) return;
+  } catch (error) {
+    alert("Impossible de préparer l'invitation cloud : " + (error.message || "Erreur inconnue"));
+    return;
+  }
   if (!managerPinHashData) {
     alert("Configurez d’abord un code administrateur dans Paramètres avant de créer un lien employé.");
     showSection("settingsSection", document.querySelector(".settings-nav"));
@@ -3198,34 +3195,50 @@ function createEmployeeInvite() {
     alert("Renseignez au minimum le prénom, le nom et le poste de l'employé.");
     return;
   }
+  const inviteId = makeEmployeeInviteToken();
+  if (!inviteId) {
+    alert("Ce navigateur ne permet pas de générer un identifiant d'invitation sécurisé.");
+    return;
+  }
   const payload = {
     type: "atlas-employee-demo",
     version: 1,
-    inviteId: makeId(),
+    inviteId,
     createdAt: new Date().toISOString(),
     employee: { firstName, lastName, role, email },
     restaurantName,
     snapshot: employeeInviteSnapshot()
   };
-  const token = encodeEmployeeInvitePayload(payload);
   const inviteUrl = new URL("employee.html", window.location.href);
-  inviteUrl.hash = "invite=" + token;
+  inviteUrl.hash = "i=" + inviteId;
   const url = inviteUrl.href;
-  if (url.length > 50000) {
-    alert("L'invitation est trop volumineuse pour être transportée dans un lien. Réduisez le nombre de données de démonstration ou utilisez une base de données partagée.");
-    return;
-  }
+
+  employeeInvitationsData[inviteId] = payload;
   employeesData.unshift({
-    id: payload.inviteId, firstName, lastName, role, email,
-    restaurantName, createdAt: payload.createdAt, mode: "demo"
+    id: inviteId, firstName, lastName, role, email,
+    restaurantName, createdAt: payload.createdAt, mode: "cloud"
   });
   saveData();
+
+  let synced = await window.AtlasCloud.flush();
+  if (!synced) {
+    await new Promise(resolve => window.setTimeout(resolve, 400));
+    synced = await window.AtlasCloud.flush();
+  }
+  if (!synced) {
+    const status = el("employeeInviteStatus");
+    if (status) status.textContent = "L'invitation n'a pas encore été confirmée dans le cloud. Ne transmets pas ce lien pour le moment ; vérifie la connexion puis réessaie.";
+    alert("Atlas n'a pas confirmé l'enregistrement de cette invitation dans le cloud. Le lien n'est pas affiché pour éviter un lien inutilisable.");
+    renderEmployees();
+    return;
+  }
+
   const output = el("employeeInviteLink");
   if (output) { output.value = url; output.hidden = false; }
   const copy = el("copyEmployeeInviteButton");
   if (copy) copy.hidden = false;
   const status = el("employeeInviteStatus");
-  if (status) status.textContent = "Lien créé. Sur ce navigateur, le pad se connecte automatiquement aux stocks, au plan, aux réservations et aux demandes de l'administration.";
+  if (status) status.textContent = "Lien court créé et enregistré dans le cloud. Le pad retrouvera les données du restaurant après connexion.";
   renderEmployees();
   if (el("employeeFirstName")) el("employeeFirstName").value = "";
   if (el("employeeLastName")) el("employeeLastName").value = "";
