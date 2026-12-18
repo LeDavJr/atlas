@@ -618,6 +618,21 @@
     </div>
   </div>
 
+  <div id="adminPinResetModal" class="edit-overlay admin-pin-reset-overlay" hidden>
+    <section class="panel-card admin-pin-reset-modal" role="dialog" aria-modal="true" aria-labelledby="adminPinResetTitle">
+      <span class="eyebrow">SÉCURITÉ ATLAS</span>
+      <h2 id="adminPinResetTitle">Confirmation administrateur</h2>
+      <p>Saisis ton code administrateur à 6 chiffres pour réinitialiser le PIN de cet employé.</p>
+      <label for="adminPinResetInput">Code administrateur</label>
+      <input id="adminPinResetInput" class="admin-pin-reset-input" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="••••••" aria-label="Code administrateur à 6 chiffres">
+      <p id="adminPinResetError" class="settings-hint" aria-live="polite"></p>
+      <div class="modal-actions">
+        <button type="button" id="adminPinResetCancel">Annuler</button>
+        <button type="button" class="primary" id="adminPinResetConfirm">Valider</button>
+      </div>
+    </section>
+  </div>
+
   <!-- FENÊTRE DE MODIFICATION -->
   <div id="editReservationPanel" class="edit-overlay" hidden>
     <div class="panel-card edit-modal">
