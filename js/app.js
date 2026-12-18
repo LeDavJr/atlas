@@ -563,6 +563,102 @@ function updateDashboard() {
       ? pending + " demande(s) client nécessitent votre attention."
       : "Aucune demande client en attente.";
   }
+
+  renderDashboardPreparations();
+}
+
+function formatPreparationElapsed(value) {
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return "—";
+  const totalSeconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const two = number => String(number).padStart(2, "0");
+  return hours > 0
+    ? hours + ":" + two(minutes) + ":" + two(seconds)
+    : two(minutes) + ":" + two(seconds);
+}
+
+function createDashboardPreparationCell(order, station) {
+  const cell = document.createElement("td");
+  const hasItems = Array.isArray(order.items) && order.items.some(item => item.station === station);
+  if (!hasItems) {
+    cell.textContent = "—";
+    cell.className = "dashboard-preparation-na";
+    return cell;
+  }
+
+  const status = order.stationStatus?.[station] || "pending";
+  const value = document.createElement("span");
+  value.className = "dashboard-preparation-status " + status;
+
+  if (status === "done") {
+    const completedAt = order.stationCompletedAt?.[station];
+    if (completedAt) {
+      value.dataset.dashboardReadyTimer = "true";
+      value.dataset.completedAt = completedAt;
+      value.textContent = "Prêt depuis " + formatPreparationElapsed(completedAt);
+      value.classList.add("ready");
+    } else {
+      value.textContent = "Prêt";
+      value.classList.add("ready");
+    }
+  } else if (status === "preparing") {
+    value.textContent = "En préparation";
+  } else if (status === "pending") {
+    value.textContent = "À préparer";
+  } else {
+    value.textContent = "—";
+  }
+
+  cell.appendChild(value);
+  return cell;
+}
+
+function renderDashboardPreparations() {
+  const rows = el("dashboardPreparationRows");
+  const count = el("dashboardPreparationCount");
+  if (!rows) return;
+
+  const openOrders = serviceOrdersData
+    .filter(order => !order.closed && Array.isArray(order.items) && order.items.length)
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+
+  if (count) {
+    count.textContent = openOrders.length + (openOrders.length > 1 ? " commandes ouvertes" : " commande ouverte");
+  }
+
+  rows.innerHTML = "";
+  if (!openOrders.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 3;
+    cell.className = "dashboard-preparation-empty";
+    cell.textContent = "Aucune table ouverte pour le moment.";
+    row.appendChild(cell);
+    rows.appendChild(row);
+    return;
+  }
+
+  openOrders.forEach(order => {
+    const row = document.createElement("tr");
+    const tableCell = document.createElement("td");
+    tableCell.className = "dashboard-preparation-table-name";
+    const tableName = document.createElement("strong");
+    tableName.textContent = "Table " + (order.tableName || "—");
+    const orderTime = document.createElement("small");
+    orderTime.textContent = "Commande · " + formatOrderTime(order.createdAt);
+    tableCell.append(tableName, orderTime);
+    row.append(tableCell, createDashboardPreparationCell(order, "bar"), createDashboardPreparationCell(order, "cuisine"));
+    rows.appendChild(row);
+  });
+}
+
+function updateDashboardPreparationTimers() {
+  document.querySelectorAll("[data-dashboard-ready-timer]").forEach(timer => {
+    timer.textContent = "Prêt depuis " + formatPreparationElapsed(timer.dataset.completedAt);
+  });
 }
 
 function showSection(id, button) {
@@ -3250,6 +3346,7 @@ document.addEventListener("DOMContentLoaded", function() {
   renderStock();
   renderFloorPlanOverview();
   updateDashboard();
+  window.setInterval(updateDashboardPreparationTimers, 1000);
 
   if (el("staffReservationGuests")) {
     el("staffReservationGuests").addEventListener("input", updateAllTableSelects);
