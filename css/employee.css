@@ -230,3 +230,50 @@ button{cursor:pointer}
   .admin-stock-row,.admin-stock-product{flex-wrap:wrap}
   .admin-stock-product-info{flex-basis:100%}
 }
+
+
+/* Tickets envoyés : chrono et accusés de préparation */
+.pad-sent-orders{margin-top:16px}
+.pad-sent-orders>h2{margin:4px 0 14px}
+.pad-sent-order{padding:14px 0;border-top:1px solid var(--border);display:grid;gap:12px}
+.pad-sent-order:first-of-type{border-top:0}
+.pad-sent-order-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pad-sent-order-head>strong:first-child{font-size:13px}
+.pad-order-timer-label{color:var(--muted);font-size:11px}
+.pad-order-elapsed{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.pad-sent-order-lines{display:grid;gap:4px}
+.pad-sent-order-lines p{margin:0;color:var(--muted);font-size:13px}
+.pad-order-stations{display:grid;gap:8px}
+.pad-order-ready-row,.pad-order-station-state{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:11px;font-size:12px;font-weight:800}
+.pad-ready-bar{border-color:#3989e8;background:rgba(38,125,225,.12);color:#83bdff}
+.pad-ready-cuisine{border-color:#d58a32;background:rgba(213,138,50,.12);color:#ffc47d}
+.pad-station-bar{color:#83bdff}
+.pad-station-cuisine{color:#ffc47d}
+.pad-acknowledge-button{min-height:38px;padding:8px 12px;border:0;border-radius:9px;background:var(--surface2);color:var(--text);font-size:11px;font-weight:850;white-space:nowrap}
+.pad-ready-bar .pad-acknowledge-button{background:#2469b8;color:#fff}
+.pad-ready-cuisine .pad-acknowledge-button{background:#a95e16;color:#fff}
+.pad-table-ready-label{display:block;margin-top:8px;font-size:10px;font-weight:950;letter-spacing:.6px}
+.pad-home-order-timer{display:block;margin-top:6px;color:var(--muted);font-variant-numeric:tabular-nums}
+.employee-table-button.pad-table-ready.pad-ready-bar:not(.pad-ready-cuisine),
+.service-session-heading.pad-table-ready.pad-ready-bar:not(.pad-ready-cuisine){animation:padReadyBlue 1s ease-in-out infinite}
+.employee-table-button.pad-table-ready.pad-ready-cuisine:not(.pad-ready-bar),
+.service-session-heading.pad-table-ready.pad-ready-cuisine:not(.pad-ready-bar){animation:padReadyOrange 1s ease-in-out infinite}
+.employee-table-button.pad-table-ready.pad-ready-bar.pad-ready-cuisine,
+.service-session-heading.pad-table-ready.pad-ready-bar.pad-ready-cuisine{animation:padReadyBoth 1.4s ease-in-out infinite}
+@keyframes padReadyBlue{
+  0%,100%{box-shadow:0 0 0 2px rgba(49,144,255,.35),0 0 10px rgba(49,144,255,.2);border-color:#3997ff}
+  50%{box-shadow:0 0 0 5px rgba(49,144,255,.72),0 0 24px rgba(49,144,255,.55);border-color:#91caff}
+}
+@keyframes padReadyOrange{
+  0%,100%{box-shadow:0 0 0 2px rgba(245,151,52,.35),0 0 10px rgba(245,151,52,.2);border-color:#f59b3c}
+  50%{box-shadow:0 0 0 5px rgba(245,151,52,.72),0 0 24px rgba(245,151,52,.55);border-color:#ffd09a}
+}
+@keyframes padReadyBoth{
+  0%,48%{box-shadow:0 0 0 4px rgba(49,144,255,.65),0 0 22px rgba(49,144,255,.45);border-color:#91caff}
+  50%,100%{box-shadow:0 0 0 4px rgba(245,151,52,.65),0 0 22px rgba(245,151,52,.45);border-color:#ffd09a}
+}
+@media(max-width:600px){
+  .pad-sent-order-head{align-items:flex-start}
+  .pad-order-ready-row{align-items:stretch;flex-direction:column}
+  .pad-acknowledge-button{width:100%}
+}
