@@ -487,8 +487,16 @@
             Synchronisation cloud : les pads connectés au compte de gestion du restaurant partagent en temps réel les stocks, le catalogue, le plan de salle, les états des tables, les réservations et les demandes. Le code PIN et les sessions de service restent propres à chaque employé.
           </div>
           <div class="panel-card">
-            <h2>Invitations créées</h2>
-            <div id="employeeList" class="employee-invite-list">Aucun lien d'invitation créé pour le moment.</div>
+            <div class="employee-team-toolbar">
+              <div>
+                <h2>Employés enregistrés</h2>
+                <p>Active ou désactive leur accès au PAD. La désactivation conserve uniquement l’espace des réservations.</p>
+              </div>
+              <button type="button" class="employee-delete-all-button" onclick="deleteAllEmployeeInvites()">Supprimer tous les liens</button>
+            </div>
+            <div id="employeeList" class="employee-table-wrap">
+              <p class="muted">Aucun employé enregistré pour le moment.</p>
+            </div>
           </div>
         </section>
 
