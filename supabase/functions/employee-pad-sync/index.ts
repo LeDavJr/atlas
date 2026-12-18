@@ -149,9 +149,35 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
 function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>): Record<string, any> {
   const next = clone(currentPayload);
   if (invitation.accessEnabled === false) {
+    const currentReservations = Array.isArray(next.reservations) ? next.reservations : [];
+    const knownIds = new Set(currentReservations.map((item: any) => String(item?.id || "")));
+    const additions: Record<string, unknown>[] = [];
     if (Array.isArray(incoming.reservations) && incoming.reservations.length <= 5000) {
-      next.reservations = clone(incoming.reservations);
+      for (const raw of incoming.reservations) {
+        if (!isObject(raw)) continue;
+        const id = String(raw.id || "");
+        const name = String(raw.name || "").trim();
+        const date = String(raw.date || "").trim();
+        const guests = Number(raw.guests);
+        if (!/^emp-res-[A-Za-z0-9_-]{6,80}$/.test(id) || knownIds.has(id)) continue;
+        if (!name || name.length > 120 || !date || date.length > 60) continue;
+        if (!Number.isInteger(guests) || guests < 1 || guests > 50) continue;
+        additions.push({
+          id,
+          name,
+          phone: String(raw.phone || "").slice(0, 40),
+          email: String(raw.email || "").slice(0, 160),
+          guests,
+          date,
+          table: String(raw.table || "").slice(0, 80),
+          notes: String(raw.notes || "").slice(0, 1000),
+          status: "confirmed",
+          source: "employee-demo"
+        });
+        knownIds.add(id);
+      }
     }
+    next.reservations = [...additions, ...currentReservations];
     return next;
   }
   if (Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
