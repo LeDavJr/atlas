@@ -1035,7 +1035,7 @@ function renderEmployeePadSessions() {
       card.className = "panel-card";
       card.style.marginBottom = "12px";
       const title = document.createElement("h3");
-      title.textContent = "Table " + (session.tableName || "—") + " · " + (Number(session.guests) || 0) + " couverts";
+      title.textContent = "Table " + (session.tableName || "—") + " · " + (Number(session.guests) || 0) + " couverts" + (session.employeeName ? " · " + session.employeeName : "");
       const opened = document.createElement("small");
       opened.className = "muted";
       opened.textContent = session.openedAt ? "Ouverte à " + formatTimeOnly(session.openedAt) : "Table ouverte";
@@ -3314,6 +3314,11 @@ function resetService() {
     completedOrders: [],
     updatedAt: new Date().toISOString()
   };
+  try{
+    const shared=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};
+    shared.employeePadSessionsByEmployee={};
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(shared));
+  }catch(error){}
 
   saveData();
   renderOrders();
