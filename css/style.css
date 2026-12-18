@@ -2022,3 +2022,40 @@ body.floor-plan-editing{overflow:hidden}
   .employee-schedule-days{grid-template-columns:1fr}
   .employee-schedule-time-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+
+/* POINTEUSE — SUIVI DES HEURES */
+.pointage-terminal{max-width:620px;margin-inline:auto}
+.pointage-terminal>h2{margin:5px 0}
+.pointage-terminal>p{color:var(--muted);font-size:13px;line-height:1.5}
+.pointage-terminal>label{display:block;margin:20px 0 8px;font-weight:800}
+.pointage-terminal>input{display:block;width:min(100%,300px);margin:0 auto;padding:15px;border:1px solid var(--border);border-radius:12px;background:var(--surface2);color:var(--text);font-size:28px;letter-spacing:12px;text-align:center}
+.pointage-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.pointage-actions button{min-height:54px;margin:0;font-size:15px;font-weight:900}
+.pointage-arrival-button{background:#176b4b!important;border-color:#238a61!important;color:#fff!important}
+.pointage-departure-button{border:1px solid #a34a53;border-radius:10px;background:#54242b;color:#ffd9dc;font-weight:850}
+.pointage-status{min-height:20px;margin:14px 0 0;text-align:center}
+.pointage-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pointage-list-heading h2{margin:0 0 4px}
+.pointage-list-heading p{margin:0;color:var(--muted);font-size:12px}
+.pointage-employee-list,.pointage-active-list{display:grid;gap:9px;margin-top:15px}
+.pointage-employee-row,.pointage-active-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px solid var(--border);border-radius:12px;background:var(--surface2)}
+.pointage-employee-identity,.pointage-active-row>div{display:grid;gap:4px;min-width:0}
+.pointage-employee-identity strong,.pointage-active-row strong{font-size:13px}
+.pointage-employee-identity small,.pointage-active-row small{color:var(--muted);font-size:11px}
+.pointage-employee-stats{display:flex;align-items:center;gap:13px;flex-shrink:0}
+.pointage-employee-stats>span{display:grid;gap:3px;text-align:right}
+.pointage-employee-stats small{color:var(--muted);font-size:9px}
+.pointage-employee-stats strong{font-size:12px;font-variant-numeric:tabular-nums}
+.pointage-difference{min-width:58px;padding:6px 8px;border-radius:8px;font-size:10px;font-weight:900;text-align:center}
+.pointage-difference.is-positive{background:rgba(38,150,105,.15);color:#65d5a5}
+.pointage-difference.is-negative{background:rgba(211,147,55,.15);color:#efbd70}
+.pointage-live-timer{color:#8eabff;font-size:21px!important;font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+  .pointage-actions{grid-template-columns:1fr}
+  .pointage-list-heading{align-items:flex-start;flex-direction:column}
+  .pointage-employee-row{align-items:flex-start;flex-direction:column}
+  .pointage-employee-stats{width:100%;justify-content:space-between}
+  .pointage-employee-stats>span{text-align:left}
+  .pointage-active-row{align-items:flex-start}
+}
