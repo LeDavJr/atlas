@@ -18,6 +18,7 @@
   let sending=false;
   let subscription=null;
   let employeeInviteId="";
+  let employeeAccessEnabled=true;
   let employeePollTimer=null;
   let employeePolling=false;
   const listeners=new Set();
@@ -247,20 +248,33 @@
   }
   async function initializeEmployeeAccess(){
     const data=await invokeEmployeeSync("load");
+    if(data.revoked){
+      ready=false;
+      return {ready:false,revoked:true,employeePad:true,inviteId:employeeInviteId};
+    }
     revision=Number(data.revision)||0;
+    employeeAccessEnabled=data.accessEnabled!==false;
     const payload=persistPayload(data.payload||{});
     ready=true;
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
-    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId};
+    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId,accessEnabled:employeeAccessEnabled};
   }
   async function pollEmployeeState(){
     if(!ready||!employeeInviteId||employeePolling)return;
     employeePolling=true;
     try{
       const data=await invokeEmployeeSync("load");
+      if(data.revoked){
+        ready=false;
+        if(employeePollTimer)global.clearInterval(employeePollTimer);
+        employeePollTimer=null;
+        global.dispatchEvent(new CustomEvent("atlascloud:revoked",{detail:{inviteId:employeeInviteId}}));
+        return;
+      }
       const nextRevision=Number(data.revision)||revision;
-      if(nextRevision>revision){
+      const nextAccessEnabled=data.accessEnabled!==false;
+      if(nextRevision>revision||nextAccessEnabled!==employeeAccessEnabled){
         if(saveTimer||pendingPayload||sending){
           global.clearTimeout(saveTimer);
           saveTimer=null;
@@ -268,8 +282,9 @@
           emitConflict({message:"Les données du restaurant ont changé sur un autre appareil. Les dernières données ont été rechargées.",revision:nextRevision});
         }
         revision=nextRevision;
+        employeeAccessEnabled=nextAccessEnabled;
         const payload=persistPayload(data.payload||{});
-        emit(payload,{revision,source:"remote"});
+        emit(payload,{revision,source:"remote",accessEnabled:employeeAccessEnabled});
       }
     }catch(error){
       console.warn("Synchronisation du PAD momentanément indisponible:",error);
@@ -397,7 +412,9 @@
       if(employeePollTimer)global.clearInterval(employeePollTimer);
       employeePollTimer=null;
       if(subscription&&client)await client.removeChannel(subscription);
-      subscription=null;ready=false;context=null;user=null;revision=0;employeeInviteId="";
+      subscription=null;ready=false;context=null;user=null;revision=0;employeeInviteId="";employeeAccessEnabled=true;
+      if(employeePollTimer)global.clearInterval(employeePollTimer);
+      employeePollTimer=null;
       if(client)await client.auth.signOut();
       localStorage.removeItem(CONTEXT_KEY);
     }
