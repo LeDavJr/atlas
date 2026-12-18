@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=27">
+  <link rel="stylesheet" href="css/style.css?v=28">
 </head>
 <body>
   <div class="app-shell">
@@ -202,9 +202,17 @@
             <div class="panel-card service-order-screens">
               <span class="eyebrow">ÉCRANS DE PRÉPARATION</span>
               <h2>Ouvrir les écrans</h2>
-              <a class="service-order-screen-link bar" href="kds.html?station=bar" target="_blank" rel="noopener">Écran Bar <span>↗</span></a>
-              <a class="service-order-screen-link kitchen" href="kds.html?station=cuisine" target="_blank" rel="noopener">Écran Cuisine <span>↗</span></a>
-              <p>Ouvre chaque écran dans son propre onglet. Ils recevront automatiquement les tickets envoyés depuis cette administration.</p>
+              <div class="service-order-screen-actions">
+                <div class="service-order-screen-action">
+                  <a class="service-order-screen-link bar" href="kds.html?station=bar" target="_blank" rel="noopener">Écran Bar <span>↗</span></a>
+                  <button type="button" class="secondary-button service-order-copy-link" onclick="copyKdsLink('bar')">Copier le lien</button>
+                </div>
+                <div class="service-order-screen-action">
+                  <a class="service-order-screen-link kitchen" href="kds.html?station=cuisine" target="_blank" rel="noopener">Écran Cuisine <span>↗</span></a>
+                  <button type="button" class="secondary-button service-order-copy-link" onclick="copyKdsLink('cuisine')">Copier le lien</button>
+                </div>
+              </div>
+              <p>Les écrans se synchronisent avec le cloud Atlas. Sur un autre navigateur ou appareil, connecte-toi au même compte du restaurant pour retrouver les tickets en temps réel.</p>
             </div>
           </div>
           <div class="panel-card service-order-history-panel">
@@ -714,6 +722,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=8" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
-  <script src="js/app.js?v=56" defer></script>
+  <script src="js/app.js?v=57" defer></script>
 </body>
 </html>
