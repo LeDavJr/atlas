@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=29">
+  <link rel="stylesheet" href="css/style.css?v=30">
 </head>
 <body>
   <div class="app-shell">
@@ -114,9 +114,28 @@
             </div>
             <div class="stat-card">
               <div class="stat-icon violet">♙</div>
-              <p>Couverts aujourd'hui</p>
+              <p>Couverts journaliers</p>
               <strong id="dailyCovers">0</strong>
-              <small>Clients enregistrés au service</small>
+              <small>Tables clôturées aujourd'hui</small>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon green">●</div>
+              <p>Couverts en ce moment</p>
+              <strong id="currentCovers">0</strong>
+              <small>Clients aux tables ouvertes</small>
+            </div>
+          </div>
+
+          <div class="panel-card dashboard-covers-panel">
+            <div class="dashboard-preparation-heading">
+              <div>
+                <span class="eyebrow">SUIVI DE LA SALLE</span>
+                <h2>Tables actuellement ouvertes</h2>
+              </div>
+              <span id="dashboardOpenTablesCount" class="dashboard-preparation-count">0 table ouverte</span>
+            </div>
+            <div id="dashboardOpenTables" class="dashboard-open-tables">
+              <p class="muted">Aucune table ouverte pour le moment.</p>
             </div>
           </div>
 
@@ -743,6 +762,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=11" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
-  <script src="js/app.js?v=68" defer></script>
+  <script src="js/app.js?v=69" defer></script>
 </body>
 </html>
