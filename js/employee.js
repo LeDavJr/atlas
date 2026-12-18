@@ -171,10 +171,15 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(typeof shared.managerPinHash==="string")employeeState.managerPinHash=shared.managerPinHash;
   if(typeof shared.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
   const ownPadSession=shared.employeePadSessionsByEmployee?.[getEmployeeSessionStorageKey()];
-  if(ownPadSession&&typeof ownPadSession==="object"){
-    if(Array.isArray(ownPadSession.activeTables))employeeState.activeTables=clone(ownPadSession.activeTables);
-    if(Array.isArray(ownPadSession.completedOrders))employeeState.completedOrders=clone(ownPadSession.completedOrders);
-  }else if(!shared.employeePadSessionsByEmployee&&shared.employeePadSessions&&typeof shared.employeePadSessions==="object"){
+  if(shared.employeePadSessionsByEmployee&&typeof shared.employeePadSessionsByEmployee==="object"){
+    if(ownPadSession&&typeof ownPadSession==="object"){
+      if(Array.isArray(ownPadSession.activeTables))employeeState.activeTables=clone(ownPadSession.activeTables);
+      if(Array.isArray(ownPadSession.completedOrders))employeeState.completedOrders=clone(ownPadSession.completedOrders);
+    }else{
+      employeeState.activeTables=[];
+      employeeState.completedOrders=[];
+    }
+  }else if(shared.employeePadSessions&&typeof shared.employeePadSessions==="object"){
     // Compatibility with the original single-pad local data format.
     if(Array.isArray(shared.employeePadSessions.activeTables))employeeState.activeTables=clone(shared.employeePadSessions.activeTables);
     if(Array.isArray(shared.employeePadSessions.completedOrders))employeeState.completedOrders=clone(shared.employeePadSessions.completedOrders);
