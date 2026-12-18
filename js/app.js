@@ -4018,7 +4018,7 @@ async function submitPointage(action){
   setBusy(true);
   try{
     const pin=String(input?.value||"").trim();
-    if(!/^\\d{4}$/.test(pin)){
+    if(!/^\d{4}$/.test(pin)){
       if(status)status.textContent="Saisis un code personnel à 4 chiffres.";
       return;
     }
