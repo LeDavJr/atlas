@@ -57,6 +57,16 @@
     </form>
   </div>
 
+  <div id="offDutyScreen" class="auth-shell" hidden>
+    <div class="auth-card off-duty-card">
+      <div class="employee-logo">A</div>
+      <p class="eyebrow">ATLAS · ESPACE COLLABORATEUR</p>
+      <h1>Vous n'êtes pas en services</h1>
+      <p class="auth-subtitle">Ton accès au service est désactivé pour le moment. Tu peux toutefois consulter et prendre des réservations.</p>
+      <button id="offDutyReservationsButton" class="button button-primary" type="button">Accéder aux réservations</button>
+    </div>
+  </div>
+
   <div id="employeeApp" class="employee-app" hidden>
     <header class="employee-header">
       <div class="header-brand"><span class="brand-mark">A</span><span><b>ATLAS</b><small>ESPACE COLLABORATEUR</small></span></div>
@@ -65,6 +75,7 @@
       <button id="lockButton" class="lock-button" type="button" aria-label="Verrouiller l'espace">Verrouiller</button>
     </header>
     <div class="demo-strip"><span class="demo-dot"></span> SYNCHRONISATION CLOUD · temps réel</div>
+    <div id="offDutyBanner" class="off-duty-banner" hidden>Vous n'êtes pas en services · accès limité aux réservations.</div>
     <main id="employeeContent" class="employee-content"></main>
     <nav class="employee-nav" aria-label="Navigation employé">
       <button type="button" data-view="home" class="active"><span>⌂</span><small>Accueil</small></button>
