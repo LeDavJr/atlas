@@ -3154,9 +3154,8 @@ function encodeEmployeeInvitePayload(payload) {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 function employeeInviteSnapshot() {
-  // Le hash administrateur est conservé dans l'invitation privée côté cloud.
-  // Les autres données sont chargées depuis l'état partagé après connexion.
-  return { managerPinHash: managerPinHashData };
+  // Le lien donne accès uniquement au PAD collaborateur, jamais au code administrateur.
+  return {};
 }
 
 function makeEmployeeInviteToken() {
