@@ -100,7 +100,7 @@ function safeEmployeeSchedules(source: Record<string, any>, people: Record<strin
   const result: Record<string, unknown> = {};
   const safeTime = (value: unknown): string => {
     const time = String(value || "");
-    return /^([01]\\d|2[0-3]):[0-5]\\d$/.test(time) ? time : "";
+    return /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : "";
   };
 
   for (const [inviteId, raw] of Object.entries(rawSchedules).slice(0, 200)) {
