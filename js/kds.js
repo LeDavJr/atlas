@@ -193,14 +193,31 @@ function kdsCompleteTicket(orderId){
   order.updatedAt=completedAt;
   try{
     localStorage.setItem(ATLAS_KDS_STORAGE_KEY,JSON.stringify(state));
+    if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(state);
     kdsRender();
   }catch(error){
-    alert("Impossible d'enregistrer l'état de cette commande sur cet appareil.");
+    alert("Impossible d'enregistrer l'état de cette commande.");
   }
 }
-kdsElement("kdsConnection").textContent="Synchronisation locale · même navigateur";
+kdsElement("kdsConnection").textContent="Connexion au cloud…";
 window.addEventListener("storage",event=>{
   if(event.key===ATLAS_KDS_STORAGE_KEY)kdsRender();
 });
 kdsRender();
 window.setInterval(kdsUpdateTimers,1000);
+
+if(window.AtlasCloud){
+  window.AtlasCloud.initialize().then(result=>{
+    if(!result?.ready)return;
+    kdsElement("kdsConnection").textContent="Connecté au cloud · temps réel";
+    kdsRender();
+    window.AtlasCloud.onState(()=>kdsRender());
+    window.AtlasCloud.onConflict(detail=>{
+      console.warn("Conflit de synchronisation écran de préparation :",detail);
+      alert(detail?.message||"Conflit de synchronisation. Recharge l'écran de préparation.");
+    });
+  }).catch(error=>{
+    console.error("Connexion cloud de l'écran impossible :",error);
+    kdsElement("kdsConnection").textContent="Erreur de connexion cloud";
+  });
+}
