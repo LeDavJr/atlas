@@ -55,7 +55,7 @@ function safeTeamEmployees(source: Record<string, any>, currentInviteId: string,
     for (const raw of source.employees.slice(0, 200)) {
       if (!isObject(raw)) continue;
       const id = String(raw.id || "");
-      if (!/^[A-Za-z0-9_-]{20,32}$/.test(id)) continue;
+      if (!/^[A-Za-z0-9_-]{6,80}$/.test(id)) continue;
       const firstName = String(raw.firstName || "").slice(0, 80);
       const lastName = String(raw.lastName || "").slice(0, 80);
       if (!firstName && !lastName) continue;
@@ -70,7 +70,7 @@ function safeTeamEmployees(source: Record<string, any>, currentInviteId: string,
 
   const invitations = isObject(source.employeeInvitations) ? source.employeeInvitations : {};
   for (const [id, raw] of Object.entries(invitations)) {
-    if (people.has(id) || !isObject(raw) || !isObject(raw.employee) || !/^[A-Za-z0-9_-]{20,32}$/.test(id)) continue;
+    if (people.has(id) || !isObject(raw) || !isObject(raw.employee) || !/^[A-Za-z0-9_-]{6,80}$/.test(id)) continue;
     people.set(id, {
       id,
       firstName: String(raw.employee.firstName || "").slice(0, 80),
@@ -104,7 +104,7 @@ function safeEmployeeSchedules(source: Record<string, any>, people: Record<strin
   };
 
   for (const [inviteId, raw] of Object.entries(rawSchedules).slice(0, 200)) {
-    if (!allowedIds.has(inviteId) || !/^[A-Za-z0-9_-]{20,32}$/.test(inviteId) || !isObject(raw)) continue;
+    if (!allowedIds.has(inviteId) || !/^[A-Za-z0-9_-]{6,80}$/.test(inviteId) || !isObject(raw)) continue;
     const sourceDays = Array.isArray(raw.days) ? raw.days : [];
     const days = Array.from({ length: 7 }, (_, dayIndex) => {
       const slots = Array.isArray(sourceDays[dayIndex]?.slots) ? sourceDays[dayIndex].slots : [];
@@ -337,7 +337,7 @@ Deno.serve(async (request: Request) => {
     const body = await request.json().catch(() => ({}));
     const inviteId = String(body?.inviteId || "");
     const action = String(body?.action || "");
-    if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId)) {
+    if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) {
       return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
     }
     if (action !== "load" && action !== "save") {
