@@ -15,7 +15,7 @@ function kdsTime(value){
   return new Intl.DateTimeFormat("fr-FR",{hour:"2-digit",minute:"2-digit"}).format(date);
 }
 function kdsEmployeeAvatarKey(name){
-  return String(name||"").trim().toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/\\s+/g," ");
+  return String(name||"").trim().toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ");
 }
 function kdsAppendServerName(host,order,state){
   const employeeName=String(order.employeeName||"").trim();
@@ -33,7 +33,7 @@ function kdsAppendServerName(host,order,state){
     avatar.appendChild(image);
   }else{
     avatar.classList.add("kds-ticket-server-initials");
-    avatar.textContent=employeeName.split(/\\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toLocaleUpperCase("fr-FR")||"?";
+    avatar.textContent=employeeName.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toLocaleUpperCase("fr-FR")||"?";
   }
   const label=document.createElement("span");
   label.className="kds-ticket-server-label";
