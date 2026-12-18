@@ -277,3 +277,51 @@ button{cursor:pointer}
   .pad-order-ready-row{align-items:stretch;flex-direction:column}
   .pad-acknowledge-button{width:100%}
 }
+
+
+/* Chronomètres indépendants du Bar et de la Cuisine */
+.pad-order-station-card{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px 14px;
+  padding:12px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:var(--surface2);
+}
+.pad-order-station-card>.pad-ready-label{font-size:12px}
+.pad-station-card-bar{border-left:4px solid #3997ff}
+.pad-station-card-cuisine{border-left:4px solid #f59b3c}
+.pad-order-station-card .pad-station-timer-row{
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding-top:4px;
+}
+.pad-station-timer-label{color:var(--muted);font-size:11px;font-weight:700}
+.pad-order-elapsed-bar{color:#83bdff}
+.pad-order-elapsed-cuisine{color:#ffc47d}
+.pad-order-station-card .pad-acknowledge-button{grid-column:1/-1;width:100%}
+.pad-home-order-timers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;width:100%;margin-top:8px}
+.pad-station-timer-row.compact{
+  display:grid;
+  gap:3px;
+  padding:7px 8px;
+  border-radius:8px;
+  background:rgba(127,140,160,.1);
+  text-align:left;
+}
+.pad-station-timer-row.compact .pad-station-timer-label{font-size:9px}
+.pad-station-timer-row.compact .pad-order-elapsed{font-size:14px}
+.pad-home-order-timers .pad-station-timer-bar{border-left:2px solid #3997ff}
+.pad-home-order-timers .pad-station-timer-cuisine{border-left:2px solid #f59b3c}
+.pad-order-station-card.pad-ready-bar{border-color:#3997ff;background:rgba(38,125,225,.12)}
+.pad-order-station-card.pad-ready-cuisine{border-color:#d58a32;background:rgba(213,138,50,.12)}
+@media(max-width:600px){
+  .pad-order-station-card{grid-template-columns:minmax(0,1fr)}
+  .pad-order-station-card .pad-station-timer-row{grid-column:1}
+  .pad-home-order-timers{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
