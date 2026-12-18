@@ -456,8 +456,9 @@
             <div id="pointageEmployeeList" class="pointage-employee-list"></div>
           </div>
           <div class="panel-card">
-            <div class="pointage-list-heading"><div><h2>Exporter les heures</h2><p>Un relevé PDF par employé ou un rapport regroupant toute l'équipe, avec les dates, arrivées, départs et durées calculées.</p></div><button type="button" class="primary" id="pointageExportAll">Télécharger tout le personnel en PDF</button></div>
+            <div class="pointage-list-heading"><div><h2>Exporter les heures</h2><p>Choisis la période à télécharger pour un employé ou toute l’équipe.</p></div><div class="pointage-export-controls"><select id="pointageExportAllPeriod" aria-label="Période du rapport collectif"></select><button type="button" class="primary" id="pointageExportAll">Télécharger tout le personnel</button></div></div>
           </div>
+          <div class="panel-card pointage-reset-card"><div class="pointage-list-heading"><div><h2>Clôturer une période</h2><p>Archive les heures actuelles puis remet les compteurs à zéro sans supprimer les anciens relevés.</p></div><button type="button" class="danger-button" id="pointageReset">Remettre les compteurs à zéro</button></div></div>
           <div class="panel-card">
             <h2>Présences en cours</h2>
             <p>Les chronomètres restent actifs même si la page est fermée.</p>
@@ -713,6 +714,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=8" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
-  <script src="js/app.js?v=52" defer></script>
+  <script src="js/app.js?v=53" defer></script>
 </body>
 </html>
