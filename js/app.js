@@ -3276,6 +3276,51 @@ function renderEmployees() {
 // REINITIALISATION
 // ==========================================
 
+function resetService() {
+  const confirmed = confirm(
+    "REMETTRE LE SERVICE À ZÉRO ?\\n\\n" +
+    "Toutes les tables redeviendront libres.\\n" +
+    "Toutes les commandes et les tickets du bar et de la cuisine seront supprimés.\\n" +
+    "Les commandes enregistrées et le chiffre d’affaires affiché seront remis à zéro.\\n" +
+    "Les sessions et l’historique des tables du pad seront vidés.\\n\\n" +
+    "Les réservations, le plan de salle, les stocks, les produits et les paramètres seront conservés.\\n\\n" +
+    "Cette action est irréversible. Continuer ?"
+  );
+  if (!confirmed) return;
+
+  // Réinitialise les statuts d’occupation sans supprimer la configuration des tables.
+  tablesData = tablesData.map(() => false);
+  Object.keys(floorPlanTableStatesData || {}).forEach(tableId => {
+    floorPlanTableStatesData[tableId] = false;
+  });
+  getEffectiveTables().forEach(table => {
+    if (floorPlanConfiguredData) floorPlanTableStatesData[table.id] = false;
+    else if (Number.isInteger(table.legacyIndex)) tablesData[table.legacyIndex] = false;
+  });
+
+  // Vide les commandes et tickets, y compris les commandes issues du pad.
+  ordersData = [];
+  serviceOrdersData = [];
+  serviceOrderDraftItems = [];
+
+  // Le pad reçoit un état vide, tout en conservant l’identité du collaborateur connecté.
+  employeePadSessionsData = {
+    employee: employeePadSessionsData?.employee || null,
+    activeTables: [],
+    completedOrders: [],
+    updatedAt: new Date().toISOString()
+  };
+
+  saveData();
+  renderOrders();
+  renderEmployeePadSessions();
+  renderTableCapacities();
+  initializeTables();
+  updateAllTableSelects();
+  updateDashboard();
+  alert("Service réinitialisé : toutes les tables sont libres et les commandes ont été annulées.");
+}
+
 function resetAtlas() {
   if (!confirm("ATTENTION : toutes les commandes, réservations, demandes, plans de salle, tables, stocks, catégories et produits, notifications et messages seront supprimés. Continuer ?")) return;
 
