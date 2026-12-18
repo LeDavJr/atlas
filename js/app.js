@@ -4154,22 +4154,61 @@ async function submitPointage(action){
   }
 }
 
+function requestAdminPinForReset() {
+  return new Promise(resolve => {
+    const modal = el("adminPinResetModal");
+    const input = el("adminPinResetInput");
+    const error = el("adminPinResetError");
+    const confirmButton = el("adminPinResetConfirm");
+    const cancelButton = el("adminPinResetCancel");
+    if (!modal || !input || !confirmButton || !cancelButton) {
+      resolve(null);
+      return;
+    }
+    input.value = "";
+    error.textContent = "";
+    modal.hidden = false;
+    const finish = value => {
+      modal.hidden = true;
+      input.value = "";
+      confirmButton.removeEventListener("click", onConfirm);
+      cancelButton.removeEventListener("click", onCancel);
+      input.removeEventListener("keydown", onKeyDown);
+      resolve(value);
+    };
+    const onCancel = () => finish(null);
+    const onConfirm = () => {
+      const pin = input.value.trim();
+      if (!/^\\d{6}$/.test(pin)) {
+        error.textContent = "Le code administrateur doit contenir exactement 6 chiffres.";
+        input.focus();
+        return;
+      }
+      finish(pin);
+    };
+    const onKeyDown = event => {
+      if (event.key === "Enter") { event.preventDefault(); onConfirm(); }
+      if (event.key === "Escape") { event.preventDefault(); onCancel(); }
+    };
+    confirmButton.addEventListener("click", onConfirm);
+    cancelButton.addEventListener("click", onCancel);
+    input.addEventListener("keydown", onKeyDown);
+    requestAnimationFrame(() => { input.focus(); input.click(); });
+  });
+}
+
 async function resetEmployeePin(inviteId) {
   const employee = employeesData.find(item => item.id === inviteId);
   if (!employee || employee.mode !== "cloud") return;
   if (!confirm("Réinitialiser le PIN de " + employee.firstName + " " + employee.lastName + " ?\\n\\nSon ancien PIN sera invalidé. Son compte, sa photo, son planning et son lien PAD seront conservés.")) return;
-  const adminPin = prompt("Saisis ton code administrateur pour confirmer la réinitialisation :");
+  const adminPin = await requestAdminPinForReset();
   if (adminPin === null) return;
-  if (!/^(?:\d{4}|\d{6})$/.test(adminPin.trim())) {
-    alert("Le code administrateur doit contenir 4 ou 6 chiffres.");
-    return;
-  }
   try {
     const cloud = window.AtlasCloud;
     if (!cloud) throw new Error("Le service cloud Atlas est indisponible.");
     const connection = cloud.isReady() ? {ready:true} : await cloud.initialize();
     if (!connection?.ready) throw new Error("Connecte-toi à Atlas Admin puis réessaie.");
-    const adminPinHash = await hashManagerPin(adminPin.trim());
+    const adminPinHash = await hashManagerPin(adminPin);
     if (!adminPinHash) throw new Error("Impossible de sécuriser le code administrateur.");
     await cloud.requestEmployeePinReset(inviteId, adminPinHash);
     delete employeePinHashesData[inviteId];
