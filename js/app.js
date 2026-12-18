@@ -3671,8 +3671,8 @@ function normalizeEmployeeSchedule(schedule) {
         slots: [0, 1].map(slotIndex => {
           const slot = sourceSlots[slotIndex] || {};
           return {
-            start: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(slot.start || "")) ? String(slot.start) : "",
-            end: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(slot.end || "")) ? String(slot.end) : ""
+            start: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(slot.start || "")) ? String(slot.start) : "",
+            end: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(slot.end || "")) ? String(slot.end) : ""
           };
         })
       };
@@ -3684,7 +3684,7 @@ function normalizeEmployeeSchedule(schedule) {
 function employeeScheduleShiftMinutes(slot) {
   const start = String(slot?.start || "");
   const end = String(slot?.end || "");
-  if (!start || !end || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)) return 0;
+  if (!start || !end || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) return 0;
   const startMinutes = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
   const endMinutes = Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5));
   let duration = endMinutes - startMinutes;
