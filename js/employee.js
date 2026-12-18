@@ -192,7 +192,6 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     employeeState.requests=[];
     employeeState.activeTables=[];
     employeeState.completedOrders=[];
-    employeeState.avatarDataUrl="";
     if(Array.isArray(shared?.reservations))employeeState.reservations=clone(shared.reservations);
     if(typeof shared?.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
     activeSessionId=null;
