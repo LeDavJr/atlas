@@ -193,12 +193,13 @@
     return {ready:true,context,revision,payload:clone(payload),userId:user.id};
   }
   async function flushSave(){
-    if(sending||!ready||!pendingPayload)return;
+    if(sending||!ready||!pendingPayload)return false;
     sending=true;
     const payload=pendingPayload;
     pendingPayload=null;
     clearTimeout(saveTimer);
     saveTimer=null;
+    let saved=false;
     try{
       const {data,error}=await client.rpc("save_restaurant_app_state",{
         p_restaurant_id:context.restaurantId,
@@ -209,6 +210,7 @@
       if(error)throw error;
       if(data?.saved){
         revision=Number(data.revision)||revision+1;
+        saved=true;
         global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision}}));
       }else if(data?.conflict){
         revision=Number(data.revision)||revision;
@@ -223,6 +225,7 @@
       sending=false;
       if(pendingPayload&&!saveTimer)saveTimer=setTimeout(flushSave,100);
     }
+    return saved;
   }
   function queueSave(payload){
     if(!ready)return false;
@@ -241,6 +244,7 @@
     getClient:()=>client,
     getContext:()=>context?clone(context):null,
     getRevision:()=>revision,
+    getState:()=>clone(localState()),
     isReady:()=>ready,
     flush:flushSave,
     async signOut(){
