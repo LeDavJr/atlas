@@ -100,7 +100,10 @@ function defaultWeek() {
 
 function saveData() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    let previous={};
+    try{previous=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};}catch(error){}
+    const payload={
+      ...previous,
       orders: ordersData,
       serviceOrders: serviceOrdersData,
       employeePadSessions: employeePadSessionsData,
@@ -122,13 +125,14 @@ function saveData() {
       floorPlanRooms: floorPlanRoomsData,
       floorPlanConfigured: floorPlanConfiguredData,
       floorPlanTableStates: floorPlanTableStatesData
-    }));
+    };
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
+    if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(payload);
   } catch (error) {
     console.error("Erreur de sauvegarde Atlas :", error);
     alert("Impossible d'enregistrer les données.");
   }
 }
-
 function loadData() {
   try {
     const saved = JSON.parse(
