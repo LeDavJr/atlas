@@ -68,6 +68,21 @@
       try{localStorage.setItem(EMPLOYEE_ACCESS_KEY,fromUrl);}catch(error){}
       return fromUrl;
     }
+    const legacyToken=parameters.get("invite")||"";
+    if(legacyToken){
+      try{
+        let base64=legacyToken.replace(/-/g,"+").replace(/_/g,"/");
+        while(base64.length%4)base64+="=";
+        const binary=atob(base64);
+        const bytes=Uint8Array.from(binary,character=>character.charCodeAt(0));
+        const legacyPayload=JSON.parse(new TextDecoder().decode(bytes));
+        const legacyId=String(legacyPayload?.inviteId||"");
+        if(legacyPayload?.type==="atlas-employee-demo"&&legacyPayload?.version===1&&/^[A-Za-z0-9_-]{20,32}$/.test(legacyId)){
+          try{localStorage.setItem(EMPLOYEE_ACCESS_KEY,legacyId);}catch(error){}
+          return legacyId;
+        }
+      }catch(error){}
+    }
     const stored=localStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
     return /^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
   }
