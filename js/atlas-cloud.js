@@ -118,6 +118,7 @@
   }
   async function loadOrSyncManagerPinHash(localHash=""){
     if(!context||!client)return localHash||"";
+    let resolvedHash=localHash||"";
     try{
       const {data,error}=await client.from("restaurant_settings")
         .select("settings")
@@ -126,20 +127,32 @@
       if(error)throw error;
       const settings=data?.settings&&typeof data.settings==="object"&&!Array.isArray(data.settings)?data.settings:{};
       const cloudHash=typeof settings.managerPinHash==="string"?settings.managerPinHash:"";
-      if(cloudHash)return cloudHash;
-      if(localHash&&/^[a-f0-9]{64}$/i.test(localHash)){
+      if(cloudHash){
+        resolvedHash=cloudHash;
+      }else if(localHash&&/^[a-f0-9]{64}$/i.test(localHash)){
         const {error:saveError}=await client.from("restaurant_settings").upsert({
           restaurant_id:context.restaurantId,
           settings:{...settings,managerPinHash:localHash},
           updated_at:new Date().toISOString()
         },{onConflict:"restaurant_id"});
         if(saveError)throw saveError;
-        return localHash;
+        resolvedHash=localHash;
       }
     }catch(error){
       console.warn("Synchronisation du code administrateur indisponible:",error);
     }
-    return localHash||"";
+    // Le hash reste dans les paramètres sécurisés du restaurant et dans l'état local
+    // de l'appareil d'administration. Il est toujours retiré des payloads partagés aux PAD.
+    if(resolvedHash&&/^[a-f0-9]{64}$/i.test(resolvedHash)){
+      try{
+        const saved=localState();
+        saved.managerPinHash=resolvedHash;
+        localStorage.setItem(APP_STATE_KEY,JSON.stringify(saved));
+      }catch(error){
+        console.warn("Impossible de mémoriser le code administrateur localement:",error);
+      }
+    }
+    return resolvedHash;
   }
   async function setManagerPinHash(hash){
     if(!context||!client||!/^[a-f0-9]{64}$/i.test(String(hash||"")))return false;
