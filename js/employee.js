@@ -563,11 +563,19 @@ function readPadSharedOrders(){
     return Array.isArray(shared.serviceOrders)?shared.serviceOrders:[];
   }catch(error){return [];}
 }
+function isPadOrderFullyAcknowledged(order){
+  const stations=[...new Set((order?.items||[])
+    .map(item=>item?.station)
+    .filter(station=>station==="bar"||station==="cuisine"))];
+  return stations.length>0&&stations.every(station=>
+    order.stationStatus?.[station]==="done"&&Boolean(order.stationAcknowledgedAt?.[station])
+  );
+}
 function getPadOrdersForSession(session){
   if(!session)return [];
   const tableName=String(session.tableName||"").toLocaleLowerCase("fr-FR");
   return readPadSharedOrders()
-    .filter(order=>order&&order.source==="employee-pad"&&(
+    .filter(order=>order&&order.source==="employee-pad"&&!isPadOrderFullyAcknowledged(order)&&(
       order.employeeSessionId===session.id||
       (!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName)
     ))
