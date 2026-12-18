@@ -17,6 +17,8 @@ let notificationsData = [];
 let messagesData = [];
 let employeesData = [];
 let employeeInvitationsData = {};
+let employeeSchedulesData = {};
+let employeeScheduleExpandedId = null;
 let editingReservationId = null;
 let restaurantPhoneData = "";
 let managerPinHashData = "";
@@ -118,6 +120,7 @@ function saveData() {
       messages: messagesData,
       employees: employeesData,
       employeeInvitations: employeeInvitationsData,
+      employeeSchedules: employeeSchedulesData,
       restaurantPhone: restaurantPhoneData,
       managerPinHash: managerPinHashData,
       stockAreas: stockAreasData,
@@ -180,6 +183,9 @@ function loadData() {
     if (Array.isArray(saved.employees)) employeesData = saved.employees;
     employeeInvitationsData = saved.employeeInvitations && typeof saved.employeeInvitations === "object" && !Array.isArray(saved.employeeInvitations)
       ? saved.employeeInvitations
+      : {};
+    employeeSchedulesData = saved.employeeSchedules && typeof saved.employeeSchedules === "object" && !Array.isArray(saved.employeeSchedules)
+      ? saved.employeeSchedules
       : {};
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
@@ -3231,6 +3237,7 @@ async function createEmployeeInvite() {
   const url = inviteUrl.href;
 
   employeeInvitationsData[inviteId] = payload;
+  employeeSchedulesData[inviteId] = createEmptyEmployeeSchedule();
   employeesData.unshift({
     id: inviteId, firstName, lastName, role, email,
     restaurantName, createdAt: payload.createdAt, mode: "cloud",
@@ -3252,6 +3259,7 @@ async function createEmployeeInvite() {
   if (!synced) {
     employeesData = employeesData.filter(item => item.id !== inviteId);
     delete employeeInvitationsData[inviteId];
+    delete employeeSchedulesData[inviteId];
     saveData();
     const status = el("employeeInviteStatus");
     if (status) status.textContent = "L'invitation n'a pas été confirmée dans le cloud. Vérifie la connexion puis réessaie.";
@@ -3517,6 +3525,7 @@ async function deleteEmployeeInvite(inviteId) {
 
   const previousEmployees = employeesData.map(item => ({ ...item }));
   const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
+  const previousSchedules = JSON.parse(JSON.stringify(employeeSchedulesData || {}));
   let previousState = {};
   try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
   const hadPreviousSessions = Object.prototype.hasOwnProperty.call(previousState, "employeePadSessionsByEmployee");
@@ -3529,6 +3538,7 @@ async function deleteEmployeeInvite(inviteId) {
   if (Object.prototype.hasOwnProperty.call(employeeInvitationsData || {}, inviteId)) {
     delete employeeInvitationsData[inviteId];
   }
+  delete employeeSchedulesData[inviteId];
 
   if (hadPreviousSessions) {
     const sessionsByEmployee = previousState.employeePadSessionsByEmployee &&
@@ -3566,6 +3576,7 @@ async function deleteEmployeeInvite(inviteId) {
   if (!synced) {
     employeesData = previousEmployees;
     employeeInvitationsData = previousInvitations;
+    employeeSchedulesData = previousSchedules;
     employeePadSessionsData = previousAggregate;
     try {
       const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
@@ -3598,6 +3609,7 @@ async function deleteAllEmployeeInvites() {
 
   const previousEmployees = employeesData.map(item => ({ ...item }));
   const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
+  const previousSchedules = JSON.parse(JSON.stringify(employeeSchedulesData || {}));
   let previousState = {};
   try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
   const previousSessions = previousState.employeePadSessionsByEmployee;
@@ -3605,6 +3617,8 @@ async function deleteAllEmployeeInvites() {
 
   employeesData = [];
   employeeInvitationsData = {};
+  employeeSchedulesData = {};
+  employeeScheduleExpandedId = null;
   employeePadSessionsData = {
     employee: null,
     activeTables: [],
@@ -3620,6 +3634,7 @@ async function deleteAllEmployeeInvites() {
   if (!synced) {
     employeesData = previousEmployees;
     employeeInvitationsData = previousInvitations;
+    employeeSchedulesData = previousSchedules;
     employeePadSessionsData = previousAggregate;
     try {
       const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
@@ -3634,6 +3649,208 @@ async function deleteAllEmployeeInvites() {
   renderEmployees();
   const status = el("employeeInviteStatus");
   if (status) status.textContent = "Tous les liens d’invitation ont été supprimés. Les anciens liens sont révoqués.";
+}
+
+const EMPLOYEE_SCHEDULE_DAY_NAMES = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+
+function createEmptyEmployeeSchedule() {
+  return {
+    days: EMPLOYEE_SCHEDULE_DAY_NAMES.map(() => ({
+      slots: [{ start: "", end: "" }, { start: "", end: "" }]
+    })),
+    updatedAt: ""
+  };
+}
+
+function normalizeEmployeeSchedule(schedule) {
+  const sourceDays = Array.isArray(schedule?.days) ? schedule.days : [];
+  return {
+    days: EMPLOYEE_SCHEDULE_DAY_NAMES.map((_, dayIndex) => {
+      const sourceSlots = Array.isArray(sourceDays[dayIndex]?.slots) ? sourceDays[dayIndex].slots : [];
+      return {
+        slots: [0, 1].map(slotIndex => {
+          const slot = sourceSlots[slotIndex] || {};
+          return {
+            start: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(slot.start || "")) ? String(slot.start) : "",
+            end: /^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(slot.end || "")) ? String(slot.end) : ""
+          };
+        })
+      };
+    }),
+    updatedAt: String(schedule?.updatedAt || "")
+  };
+}
+
+function employeeScheduleShiftMinutes(slot) {
+  const start = String(slot?.start || "");
+  const end = String(slot?.end || "");
+  if (!start || !end || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end)) return 0;
+  const startMinutes = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
+  const endMinutes = Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5));
+  let duration = endMinutes - startMinutes;
+  if (duration <= 0) duration += 24 * 60;
+  return duration;
+}
+
+function employeeScheduleDayMinutes(day) {
+  return (day?.slots || []).reduce((total, slot) => total + employeeScheduleShiftMinutes(slot), 0);
+}
+
+function employeeScheduleWeekMinutes(schedule) {
+  const normalized = normalizeEmployeeSchedule(schedule);
+  return normalized.days.reduce((total, day) => total + employeeScheduleDayMinutes(day), 0);
+}
+
+function formatEmployeeScheduleDuration(totalMinutes) {
+  const minutes = Math.max(0, Math.round(Number(totalMinutes) || 0));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? hours + " h " + String(rest).padStart(2, "0") : hours + " h";
+}
+
+function validateEmployeeSchedule(schedule) {
+  const normalized = normalizeEmployeeSchedule(schedule);
+  for (let dayIndex = 0; dayIndex < normalized.days.length; dayIndex++) {
+    for (let slotIndex = 0; slotIndex < 2; slotIndex++) {
+      const slot = normalized.days[dayIndex].slots[slotIndex];
+      const hasStart = Boolean(slot.start);
+      const hasEnd = Boolean(slot.end);
+      if (hasStart !== hasEnd) {
+        return "Complète le début et la fin de chaque créneau (" + EMPLOYEE_SCHEDULE_DAY_NAMES[dayIndex] + ").";
+      }
+      if (!hasStart) continue;
+      if (slot.start === slot.end) {
+        return "Le début et la fin d’un créneau doivent être différents (" + EMPLOYEE_SCHEDULE_DAY_NAMES[dayIndex] + ").";
+      }
+      if (employeeScheduleShiftMinutes(slot) > 16 * 60) {
+        return "Un créneau ne peut pas dépasser 16 heures (" + EMPLOYEE_SCHEDULE_DAY_NAMES[dayIndex] + ").";
+      }
+    }
+  }
+  return "";
+}
+
+async function saveEmployeeWeeklySchedule(inviteId, draft, button) {
+  const validationError = validateEmployeeSchedule(draft);
+  if (validationError) {
+    alert(validationError);
+    return;
+  }
+  const normalized = normalizeEmployeeSchedule(draft);
+  normalized.updatedAt = new Date().toISOString();
+  const previous = Object.prototype.hasOwnProperty.call(employeeSchedulesData || {}, inviteId)
+    ? JSON.parse(JSON.stringify(employeeSchedulesData[inviteId]))
+    : null;
+  employeeSchedulesData[inviteId] = normalized;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Enregistrement…";
+  }
+  saveData();
+  const synced = await flushEmployeeAdminChanges();
+  if (!synced) {
+    if (previous) employeeSchedulesData[inviteId] = previous;
+    else delete employeeSchedulesData[inviteId];
+    saveData();
+    renderEmployees();
+    alert("Le planning n’a pas été confirmé dans le cloud. Les horaires précédents ont été conservés.");
+    return;
+  }
+  employeeScheduleExpandedId = inviteId;
+  renderEmployees();
+  const employee = employeesData.find(item => item.id === inviteId);
+  const name = employee ? [employee.firstName, employee.lastName].filter(Boolean).join(" ") : "l’employé";
+  const status = el("employeeInviteStatus");
+  if (status) status.textContent = "Planning enregistré pour " + name + " · " + formatEmployeeScheduleDuration(employeeScheduleWeekMinutes(normalized)) + " par semaine.";
+}
+
+function createEmployeeScheduleEditor(employee) {
+  const normalized = normalizeEmployeeSchedule(employeeSchedulesData[employee.id]);
+  const draft = JSON.parse(JSON.stringify(normalized));
+  const detailRow = document.createElement("tr");
+  detailRow.className = "employee-schedule-detail-row";
+  const detailCell = document.createElement("td");
+  detailCell.colSpan = 6;
+  const panel = document.createElement("div");
+  panel.className = "employee-schedule-editor";
+  const heading = document.createElement("div");
+  heading.className = "employee-schedule-editor-heading";
+  const headingText = document.createElement("div");
+  const name = [employee.firstName, employee.lastName].filter(Boolean).join(" ") || "Employé";
+  const title = document.createElement("h3");
+  title.textContent = "Planning hebdomadaire · " + name;
+  const description = document.createElement("p");
+  description.textContent = "Horaires récurrents chaque semaine. Ajoute un deuxième créneau pour les journées avec coupure.";
+  headingText.append(title, description);
+  const weeklyTotal = document.createElement("strong");
+  weeklyTotal.className = "employee-schedule-week-total";
+  weeklyTotal.textContent = "Total : " + formatEmployeeScheduleDuration(employeeScheduleWeekMinutes(draft));
+  heading.append(headingText, weeklyTotal);
+  const daysHost = document.createElement("div");
+  daysHost.className = "employee-schedule-days";
+  const dayTotalNodes = [];
+  const updateTotals = () => {
+    draft.days.forEach((day, index) => {
+      dayTotalNodes[index].textContent = formatEmployeeScheduleDuration(employeeScheduleDayMinutes(day));
+    });
+    weeklyTotal.textContent = "Total : " + formatEmployeeScheduleDuration(employeeScheduleWeekMinutes(draft));
+  };
+
+  EMPLOYEE_SCHEDULE_DAY_NAMES.forEach((dayName, dayIndex) => {
+    const dayCard = document.createElement("section");
+    dayCard.className = "employee-schedule-day";
+    const dayHeading = document.createElement("div");
+    dayHeading.className = "employee-schedule-day-heading";
+    const dayTitle = document.createElement("strong");
+    dayTitle.textContent = dayName;
+    const dayTotal = document.createElement("span");
+    dayTotal.textContent = formatEmployeeScheduleDuration(employeeScheduleDayMinutes(draft.days[dayIndex]));
+    dayTotalNodes.push(dayTotal);
+    dayHeading.append(dayTitle, dayTotal);
+    const timeGrid = document.createElement("div");
+    timeGrid.className = "employee-schedule-time-grid";
+    const labels = ["Début 1", "Fin 1", "Début 2", "Fin 2"];
+    labels.forEach((label, index) => {
+      const slotIndex = Math.floor(index / 2);
+      const field = index % 2 === 0 ? "start" : "end";
+      const fieldLabel = document.createElement("label");
+      fieldLabel.textContent = label;
+      const input = document.createElement("input");
+      input.type = "time";
+      input.step = "60";
+      input.value = draft.days[dayIndex].slots[slotIndex][field];
+      input.setAttribute("aria-label", dayName + " " + label.toLocaleLowerCase("fr-FR"));
+      input.addEventListener("input", () => {
+        draft.days[dayIndex].slots[slotIndex][field] = input.value;
+        updateTotals();
+      });
+      fieldLabel.appendChild(input);
+      timeGrid.appendChild(fieldLabel);
+    });
+    dayCard.append(dayHeading, timeGrid);
+    daysHost.appendChild(dayCard);
+  });
+
+  const actions = document.createElement("div");
+  actions.className = "employee-schedule-editor-actions";
+  const saveButton = document.createElement("button");
+  saveButton.type = "button";
+  saveButton.className = "primary";
+  saveButton.textContent = "Enregistrer le planning";
+  saveButton.addEventListener("click", () => saveEmployeeWeeklySchedule(employee.id, draft, saveButton));
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.className = "secondary-button";
+  closeButton.textContent = "Fermer";
+  closeButton.addEventListener("click", () => {
+    employeeScheduleExpandedId = null;
+    renderEmployees();
+  });
+  actions.append(saveButton, closeButton);
+  panel.append(heading, daysHost, actions);
+  detailCell.appendChild(panel);
+  detailRow.appendChild(detailCell);
+  return detailRow;
 }
 
 function renderEmployees() {
@@ -3670,7 +3887,7 @@ function renderEmployees() {
   table.className = "employee-table";
   const head = document.createElement("thead");
   const headRow = document.createElement("tr");
-  ["Prénom et nom", "Poste", "E-mail", "Accès", "Action"].forEach(label => {
+  ["Prénom et nom", "Poste", "E-mail", "Accès", "Heures / semaine", "Actions"].forEach(label => {
     const cell = document.createElement("th");
     cell.scope = "col";
     cell.textContent = label;
@@ -3717,7 +3934,23 @@ function renderEmployees() {
     accessStatus.textContent = enabled ? "Autorisé" : "Désactivé";
     accessCell.appendChild(accessStatus);
 
+    const weeklyTotalCell = document.createElement("td");
+    weeklyTotalCell.className = "employee-schedule-total-cell";
+    weeklyTotalCell.textContent = formatEmployeeScheduleDuration(employeeScheduleWeekMinutes(employeeSchedulesData[employee.id]));
+
     const actionCell = document.createElement("td");
+    const scheduleButton = document.createElement("button");
+    scheduleButton.type = "button";
+    scheduleButton.className = "secondary-button employee-schedule-toggle";
+    const scheduleIsOpen = employeeScheduleExpandedId === employee.id;
+    scheduleButton.textContent = scheduleIsOpen ? "Fermer planning" : "Planning";
+    scheduleButton.setAttribute("aria-expanded", scheduleIsOpen ? "true" : "false");
+    scheduleButton.addEventListener("click", () => {
+      employeeScheduleExpandedId = scheduleIsOpen ? null : employee.id;
+      renderEmployees();
+    });
+    actionCell.appendChild(scheduleButton);
+
     const actionButton = document.createElement("button");
     actionButton.type = "button";
     actionButton.className = enabled ? "secondary-button employee-access-button" : "primary employee-access-button";
@@ -3749,8 +3982,9 @@ function renderEmployees() {
     deleteButton.addEventListener("click", () => deleteEmployeeInvite(employee.id));
     actionCell.appendChild(deleteButton);
 
-    row.append(nameCell, roleCell, emailCell, accessCell, actionCell);
+    row.append(nameCell, roleCell, emailCell, accessCell, weeklyTotalCell, actionCell);
     body.appendChild(row);
+    if (scheduleIsOpen) body.appendChild(createEmployeeScheduleEditor(employee));
   });
   table.appendChild(body);
   host.appendChild(table);
