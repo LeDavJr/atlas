@@ -49,6 +49,82 @@ function safeInvitation(invitation: Record<string, any>, inviteId: string): Reco
     snapshot: {}
   };
 }
+function safeTeamEmployees(source: Record<string, any>, currentInviteId: string, currentInvitation: Record<string, any>): Record<string, unknown>[] {
+  const people = new Map<string, Record<string, unknown>>();
+  if (Array.isArray(source.employees)) {
+    for (const raw of source.employees.slice(0, 200)) {
+      if (!isObject(raw)) continue;
+      const id = String(raw.id || "");
+      if (!/^[A-Za-z0-9_-]{20,32}$/.test(id)) continue;
+      const firstName = String(raw.firstName || "").slice(0, 80);
+      const lastName = String(raw.lastName || "").slice(0, 80);
+      if (!firstName && !lastName) continue;
+      people.set(id, {
+        id,
+        firstName,
+        lastName,
+        role: String(raw.role || "équipe").slice(0, 80)
+      });
+    }
+  }
+
+  if (people.size === 0) {
+    const invitations = isObject(source.employeeInvitations) ? source.employeeInvitations : {};
+    for (const [id, raw] of Object.entries(invitations)) {
+      if (!isObject(raw) || !isObject(raw.employee) || !/^[A-Za-z0-9_-]{20,32}$/.test(id)) continue;
+      people.set(id, {
+        id,
+        firstName: String(raw.employee.firstName || "").slice(0, 80),
+        lastName: String(raw.employee.lastName || "").slice(0, 80),
+        role: String(raw.employee.role || "équipe").slice(0, 80)
+      });
+    }
+  }
+
+  if (!people.has(currentInviteId)) {
+    people.set(currentInviteId, {
+      id: currentInviteId,
+      firstName: String(currentInvitation.employee?.firstName || "").slice(0, 80),
+      lastName: String(currentInvitation.employee?.lastName || "").slice(0, 80),
+      role: String(currentInvitation.employee?.role || "équipe").slice(0, 80)
+    });
+  }
+
+  return Array.from(people.values()).sort((left: any, right: any) =>
+    String(left.lastName || "").localeCompare(String(right.lastName || ""), "fr") ||
+    String(left.firstName || "").localeCompare(String(right.firstName || ""), "fr")
+  );
+}
+
+function safeEmployeeSchedules(source: Record<string, any>, people: Record<string, unknown>[]): Record<string, unknown> {
+  const rawSchedules = isObject(source.employeeSchedules) ? source.employeeSchedules : {};
+  const allowedIds = new Set(people.map(person => String(person.id || "")));
+  const result: Record<string, unknown> = {};
+  const safeTime = (value: unknown): string => {
+    const time = String(value || "");
+    return /^([01]\\d|2[0-3]):[0-5]\\d$/.test(time) ? time : "";
+  };
+
+  for (const [inviteId, raw] of Object.entries(rawSchedules).slice(0, 200)) {
+    if (!allowedIds.has(inviteId) || !/^[A-Za-z0-9_-]{20,32}$/.test(inviteId) || !isObject(raw)) continue;
+    const sourceDays = Array.isArray(raw.days) ? raw.days : [];
+    const days = Array.from({ length: 7 }, (_, dayIndex) => {
+      const slots = Array.isArray(sourceDays[dayIndex]?.slots) ? sourceDays[dayIndex].slots : [];
+      return {
+        slots: [0, 1].map(slotIndex => ({
+          start: safeTime(slots[slotIndex]?.start),
+          end: safeTime(slots[slotIndex]?.end)
+        }))
+      };
+    });
+    result[inviteId] = {
+      days,
+      updatedAt: String(raw.updatedAt || "").slice(0, 60)
+    };
+  }
+  return result;
+}
+
 function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitation: Record<string, any>): Record<string, unknown> {
   const source = isObject(row.payload) ? row.payload : {};
   const sessionMap = isObject(source.employeePadSessionsByEmployee) ? source.employeePadSessionsByEmployee : {};
@@ -64,8 +140,13 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
       restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : ""
     };
   }
+
+  const teamEmployees = safeTeamEmployees(source, inviteId, invitation);
+  const employeeSchedules = safeEmployeeSchedules(source, teamEmployees);
   return {
     employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) },
+    employees: teamEmployees,
+    employeeSchedules,
     stockAreas: Array.isArray(source.stockAreas) ? source.stockAreas : [],
     stockCategories: Array.isArray(source.stockCategories) ? source.stockCategories : [],
     stockProducts: Array.isArray(source.stockProducts) ? source.stockProducts : [],
