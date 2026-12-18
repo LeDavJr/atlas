@@ -3998,9 +3998,10 @@ function populatePointagePeriodSelect(select){
   select.value=[...select.options].some(option=>option.value===previous)?previous:"current";
 }
 function resetPointagePeriod(){
+  const activeEntries=(employeeTimeEntriesData||[]).filter(entry=>entry&&!entry.endedAt);
+  if(activeEntries.length){alert("Impossible de clôturer la période : au moins un employé est encore pointé. Enregistre d'abord tous les départs.");return;}
   if(!confirm("Clôturer la période actuelle et remettre les compteurs à zéro ? Les anciens pointages seront conservés dans les périodes archivées."))return;
   const now=new Date().toISOString(),entries=JSON.parse(JSON.stringify(employeeTimeEntriesData||[]));
-  entries.forEach(entry=>{if(entry&&!entry.endedAt)entry.endedAt=now;});
   const periodStart=employeeTimePeriodStartedAtData||(entries[0]?.startedAt)||now;
   employeeTimePeriodsData=Array.isArray(employeeTimePeriodsData)?employeeTimePeriodsData:[];
   employeeTimePeriodsData.push({id:"pointage-period-"+makeId(),startedAt:periodStart,endedAt:now,label:new Date(periodStart).toLocaleDateString("fr-FR")+" au "+new Date(now).toLocaleDateString("fr-FR"),entries});
