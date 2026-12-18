@@ -4044,9 +4044,10 @@ async function copyPointageKioskLink(){
       document.body.appendChild(field);field.select();const copied=document.execCommand("copy");field.remove();
       if(!copied)throw new Error("copy unavailable");
     }
-    alert("Lien de la pointeuse copié. Tu peux le coller sur la tablette.");
+    alert("Lien de la pointeuse autonome copié. Tu peux l'ouvrir sur la tablette.");
   }catch(error){window.prompt("Copie ce lien pour la tablette :",link);}
 }
+
 async function hashPointagePin(pin){
   const bytes=new TextEncoder().encode(pin);
   if(window.crypto?.subtle){
@@ -4388,6 +4389,20 @@ function resetAtlas() {
 // ==========================================
 
 document.addEventListener("DOMContentLoaded", function() {
+  const pointageStandalone=new URLSearchParams(window.location.search).get("pointeuse")==="1";
+  if(pointageStandalone){
+    document.body.classList.add("pointage-standalone");
+    document.querySelectorAll(".section").forEach(section=>section.classList.toggle("active",section.id==="pointageSection"));
+    const pointage=el("pointageSection");
+    if(pointage){
+      const exportPanel=el("pointageExportAll")?.closest(".panel-card");
+      const resetPanel=el("pointageReset")?.closest(".panel-card");
+      if(exportPanel)exportPanel.hidden=true;
+      if(resetPanel)resetPanel.hidden=true;
+      const linkButton=pointage.querySelector(".page-heading button");
+      if(linkButton)linkButton.hidden=true;
+    }
+  }
   initializeAtlasTheme();
   loadData();
 
