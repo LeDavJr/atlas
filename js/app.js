@@ -3568,6 +3568,21 @@ function renderEmployees() {
     roleCell.textContent = employee.role || "—";
     const emailCell = document.createElement("td");
     emailCell.textContent = employee.email || "—";
+    if (employee.email) {
+      const emailStatus = document.createElement("small");
+      emailStatus.className = "employee-email-status";
+      if (employee.emailStatus === "sent") {
+        emailStatus.textContent = "Invitation envoyée";
+      } else if (employee.emailStatus === "sending") {
+        emailStatus.textContent = "Envoi en cours…";
+      } else if (employee.emailStatus === "failed") {
+        emailStatus.textContent = "Échec de l’envoi";
+      } else {
+        emailStatus.textContent = "E-mail non envoyé";
+      }
+      emailCell.appendChild(document.createElement("br"));
+      emailCell.appendChild(emailStatus);
+    }
 
     const invitation = employeeInvitationsData[employee.id];
     const enabled = invitation
@@ -3586,6 +3601,23 @@ function renderEmployees() {
     actionButton.textContent = enabled ? "Désactiver" : "Réactiver";
     actionButton.addEventListener("click", () => toggleEmployeeAccess(employee.id));
     actionCell.appendChild(actionButton);
+    if (employee.mode === "cloud" && employee.email && employee.emailStatus !== "sent" && employee.emailStatus !== "sending") {
+      const resendButton = document.createElement("button");
+      resendButton.type = "button";
+      resendButton.className = "secondary-button employee-access-button";
+      resendButton.textContent = employee.emailStatus === "failed" ? "Réessayer l’e-mail" : "Envoyer l’e-mail";
+      resendButton.addEventListener("click", async () => {
+        const result = await sendEmployeeInviteEmail(employee.id);
+        const status = el("employeeInviteStatus");
+        if (status) {
+          status.textContent = result.sent
+            ? "Invitation envoyée à " + employee.email + "."
+            : "Envoi non abouti : " + result.error;
+        }
+        renderEmployees();
+      });
+      actionCell.appendChild(resendButton);
+    }
 
     row.append(nameCell, roleCell, emailCell, accessCell, actionCell);
     body.appendChild(row);
