@@ -152,12 +152,6 @@ function loadData() {
     const saved = JSON.parse(
       localStorage.getItem(STORAGE_KEY) || "{}"
     );
-    // Nettoyage de sécurité : les anciens PIN locaux ne doivent pas survivre à la remise à zéro cloud.
-    saved.employeePinHashes = {};
-    delete saved.managerPinHash;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (cleanupError) {}
-    employeePinHashesData = {};
-    managerPinHashData = "";
 
     if (Array.isArray(saved.orders)) ordersData = saved.orders;
     if (Array.isArray(saved.serviceOrders)) serviceOrdersData = saved.serviceOrders;
@@ -3157,7 +3151,7 @@ async function saveManagerPin() {
   const pin = el("managerPin")?.value.trim() || "";
   const confirmation = el("managerPinConfirm")?.value.trim() || "";
   const status = el("managerPinStatus");
-    if(!/^\d{4}$/.test(pin)){
+  if (!/^\d{6}$/.test(pin)) {
     if (status) status.textContent = "Le code doit contenir exactement 6 chiffres.";
     return;
   }
