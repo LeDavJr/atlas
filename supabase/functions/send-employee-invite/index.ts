@@ -25,13 +25,14 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
 }
 
 function escapeHtml(value: unknown): string {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+  const entities: Record<string, string> = {
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
     "'": "&#039;"
-  })[character] ?? character);
+  };
+  return String(value ?? "").replace(/[&<>"']/g, (character) => entities[character] ?? character);
 }
 
 Deno.serve(async (request: Request) => {
