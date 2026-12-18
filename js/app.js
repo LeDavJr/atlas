@@ -152,6 +152,12 @@ function loadData() {
     const saved = JSON.parse(
       localStorage.getItem(STORAGE_KEY) || "{}"
     );
+    // Nettoyage de sécurité : les anciens PIN locaux ne doivent pas survivre à la remise à zéro cloud.
+    saved.employeePinHashes = {};
+    delete saved.managerPinHash;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (cleanupError) {}
+    employeePinHashesData = {};
+    managerPinHashData = "";
 
     if (Array.isArray(saved.orders)) ordersData = saved.orders;
     if (Array.isArray(saved.serviceOrders)) serviceOrdersData = saved.serviceOrders;
@@ -3571,6 +3577,7 @@ async function deleteEmployeeInvite(inviteId) {
   const previousEmployees = employeesData.map(item => ({ ...item }));
   const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
   const previousSchedules = JSON.parse(JSON.stringify(employeeSchedulesData || {}));
+  const previousPinHashes = JSON.parse(JSON.stringify(employeePinHashesData || {}));
   let previousState = {};
   try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
   const hadPreviousSessions = Object.prototype.hasOwnProperty.call(previousState, "employeePadSessionsByEmployee");
@@ -3584,6 +3591,7 @@ async function deleteEmployeeInvite(inviteId) {
     delete employeeInvitationsData[inviteId];
   }
   delete employeeSchedulesData[inviteId];
+  delete employeePinHashesData[inviteId];
 
   if (hadPreviousSessions) {
     const sessionsByEmployee = previousState.employeePadSessionsByEmployee &&
@@ -3622,6 +3630,7 @@ async function deleteEmployeeInvite(inviteId) {
     employeesData = previousEmployees;
     employeeInvitationsData = previousInvitations;
     employeeSchedulesData = previousSchedules;
+    employeePinHashesData = previousPinHashes;
     employeePadSessionsData = previousAggregate;
     try {
       const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
@@ -3644,7 +3653,8 @@ async function deleteEmployeeInvite(inviteId) {
 
 async function deleteAllEmployeeInvites() {
   const inviteCount = Object.keys(employeeInvitationsData || {}).length;
-  if (!employeesData.length && !inviteCount) {
+  const pinCount = Object.keys(employeePinHashesData || {}).length;
+  if (!employeesData.length && !inviteCount && !pinCount) {
     alert("Aucun lien d’invitation à supprimer.");
     return;
   }
@@ -3655,6 +3665,7 @@ async function deleteAllEmployeeInvites() {
   const previousEmployees = employeesData.map(item => ({ ...item }));
   const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
   const previousSchedules = JSON.parse(JSON.stringify(employeeSchedulesData || {}));
+  const previousPinHashes = JSON.parse(JSON.stringify(employeePinHashesData || {}));
   let previousState = {};
   try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
   const previousSessions = previousState.employeePadSessionsByEmployee;
@@ -3663,6 +3674,7 @@ async function deleteAllEmployeeInvites() {
   employeesData = [];
   employeeInvitationsData = {};
   employeeSchedulesData = {};
+  employeePinHashesData = {};
   employeeScheduleExpandedId = null;
   employeePadSessionsData = {
     employee: null,
@@ -3680,6 +3692,7 @@ async function deleteAllEmployeeInvites() {
     employeesData = previousEmployees;
     employeeInvitationsData = previousInvitations;
     employeeSchedulesData = previousSchedules;
+    employeePinHashesData = previousPinHashes;
     employeePadSessionsData = previousAggregate;
     try {
       const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
