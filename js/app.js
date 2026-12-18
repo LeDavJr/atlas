@@ -20,6 +20,8 @@ let employeeInvitationsData = {};
 let employeeSchedulesData = {};
 let employeePinHashesData = {};
 let employeeTimeEntriesData = [];
+let employeeTimePeriodsData = [];
+let employeeTimePeriodStartedAtData = new Date().toISOString();
 let pointageProcessing = false;
 let employeeScheduleExpandedId = null;
 let editingReservationId = null;
@@ -126,6 +128,8 @@ function saveData() {
       employeeSchedules: employeeSchedulesData,
       employeePinHashes: employeePinHashesData,
       employeeTimeEntries: employeeTimeEntriesData,
+      employeeTimePeriods: employeeTimePeriodsData,
+      employeeTimePeriodStartedAt: employeeTimePeriodStartedAtData,
       restaurantPhone: restaurantPhoneData,
       managerPinHash: managerPinHashData,
       stockAreas: stockAreasData,
@@ -196,6 +200,8 @@ function loadData() {
       ? saved.employeePinHashes
       : {};
     employeeTimeEntriesData = Array.isArray(saved.employeeTimeEntries) ? saved.employeeTimeEntries : [];
+    employeeTimePeriodsData = Array.isArray(saved.employeeTimePeriods) ? saved.employeeTimePeriods : [];
+    employeeTimePeriodStartedAtData = typeof saved.employeeTimePeriodStartedAt === "string" ? saved.employeeTimePeriodStartedAt : (employeeTimeEntriesData[0]?.startedAt || new Date().toISOString());
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
       : "";
@@ -3932,16 +3938,27 @@ function renderPointage(){
     const delta=actual-theoretical;
     difference.textContent=(delta>0?"+":delta<0?"−":"")+formatPointageDuration(Math.abs(delta));
     stats.append(planned,worked,difference);
+    const exportControls=document.createElement("div");
+    exportControls.className="pointage-export-controls";
+    const periodSelect=document.createElement("select");
+    periodSelect.className="pointage-period-select";
+    periodSelect.setAttribute("aria-label","Période PDF de "+pointageEmployeeName(employee));
+    populatePointagePeriodSelect(periodSelect);
     const exportButton=document.createElement("button");
     exportButton.type="button";
     exportButton.className="small-button pointage-pdf-button";
-    exportButton.textContent="Télécharger PDF";
-    exportButton.addEventListener("click",()=>downloadPointagePdf(employee.id));
-    row.append(identity,stats,exportButton);
+    exportButton.textContent="Télécharger";
+    exportButton.addEventListener("click",()=>downloadPointagePdf(employee.id,periodSelect.value));
+    exportControls.append(periodSelect,exportButton);
+    row.append(identity,stats,exportControls);
     list.appendChild(row);
   });
+  const exportAllPeriod=el("pointageExportAllPeriod");
+  if(exportAllPeriod)populatePointagePeriodSelect(exportAllPeriod);
   const exportAll=el("pointageExportAll");
-  if(exportAll)exportAll.onclick=()=>downloadPointagePdf();
+  if(exportAll)exportAll.onclick=()=>downloadPointagePdf(null,exportAllPeriod?.value||"current");
+  const resetButton=el("pointageReset");
+  if(resetButton)resetButton.onclick=resetPointagePeriod;
   activeHost.innerHTML="";
   const active=(employeeTimeEntriesData||[]).filter(entry=>entry&&!entry.endedAt);
   if(!active.length){activeHost.textContent="Aucun collaborateur actuellement pointé.";return;}
@@ -3963,80 +3980,58 @@ function renderPointage(){
   });
 }
 function pointageEntryMinutes(entry,now=Date.now()){
-  const start=new Date(entry?.startedAt||"").getTime();
-  const end=entry?.endedAt?new Date(entry.endedAt).getTime():now;
+  const start=new Date(entry?.startedAt||"").getTime(),end=entry?.endedAt?new Date(entry.endedAt).getTime():now;
   return Number.isFinite(start)&&Number.isFinite(end)&&end>start?Math.floor((end-start)/60000):0;
 }
-function downloadPointagePdf(employeeId=null){
-  const JsPDF=window.jspdf?.jsPDF;
-  if(!JsPDF){alert("Le générateur PDF n'est pas encore chargé. Vérifie ta connexion puis réessaie.");return;}
-  const people=employeesData.filter(employee=>!employeeId||String(employee.id)===String(employeeId))
-    .sort((a,b)=>pointageEmployeeName(a).localeCompare(pointageEmployeeName(b),"fr"));
+function pointageCurrentPeriodLabel(){
+  const start=employeeTimePeriodStartedAtData||(employeeTimeEntriesData[0]?.startedAt)||new Date().toISOString();
+  return "Actuelle · depuis le "+new Date(start).toLocaleDateString("fr-FR");
+}
+function getPointagePeriod(periodId){
+  if(!periodId||periodId==="current")return {id:"current",label:pointageCurrentPeriodLabel(),entries:employeeTimeEntriesData||[]};
+  return (employeeTimePeriodsData||[]).find(period=>String(period.id)===String(periodId))||null;
+}
+function populatePointagePeriodSelect(select){
+  if(!select)return;const previous=select.value||"current";select.innerHTML="";
+  const current=document.createElement("option");current.value="current";current.textContent=pointageCurrentPeriodLabel();select.appendChild(current);
+  (employeeTimePeriodsData||[]).slice().reverse().forEach(period=>{const option=document.createElement("option");option.value=String(period.id);option.textContent=period.label||"Période clôturée";select.appendChild(option);});
+  select.value=[...select.options].some(option=>option.value===previous)?previous:"current";
+}
+function resetPointagePeriod(){
+  if(!confirm("Clôturer la période actuelle et remettre les compteurs à zéro ? Les anciens pointages seront conservés dans les périodes archivées."))return;
+  const now=new Date().toISOString(),entries=JSON.parse(JSON.stringify(employeeTimeEntriesData||[]));
+  entries.forEach(entry=>{if(entry&&!entry.endedAt)entry.endedAt=now;});
+  const periodStart=employeeTimePeriodStartedAtData||(entries[0]?.startedAt)||now;
+  employeeTimePeriodsData=Array.isArray(employeeTimePeriodsData)?employeeTimePeriodsData:[];
+  employeeTimePeriodsData.push({id:"pointage-period-"+makeId(),startedAt:periodStart,endedAt:now,label:new Date(periodStart).toLocaleDateString("fr-FR")+" au "+new Date(now).toLocaleDateString("fr-FR"),entries});
+  employeeTimeEntriesData=[];employeeTimePeriodStartedAtData=now;saveData();renderPointage();
+  const status=el("pointageStatus");if(status)status.textContent="Période clôturée. Les compteurs sont repartis à zéro et l'ancien relevé est archivé.";
+}
+function downloadPointagePdf(employeeId=null,periodId="current"){
+  const JsPDF=window.jspdf?.jsPDF;if(!JsPDF){alert("Le générateur PDF n'est pas encore chargé. Vérifie ta connexion puis réessaie.");return;}
+  const period=getPointagePeriod(periodId);if(!period){alert("Cette période n'existe plus.");return;}
+  const people=employeesData.filter(employee=>!employeeId||String(employee.id)===String(employeeId)).sort((a,b)=>pointageEmployeeName(a).localeCompare(pointageEmployeeName(b),"fr"));
   if(!people.length){alert("Aucun employé à exporter.");return;}
-  const doc=new JsPDF({orientation:"portrait",unit:"mm",format:"a4"});
-  const pageWidth=doc.internal.pageSize.getWidth();
-  const pageHeight=doc.internal.pageSize.getHeight();
-  const margin=14;
-  const usable=pageWidth-margin*2;
-  const now=Date.now();
-  const fmtDate=value=>new Date(value).toLocaleDateString("fr-FR");
+  const doc=new JsPDF({orientation:"portrait",unit:"mm",format:"a4"}),pageWidth=doc.internal.pageSize.getWidth(),pageHeight=doc.internal.pageSize.getHeight(),margin=14,usable=pageWidth-margin*2,now=Date.now();
+  const fmtDate=value=>new Date(value).toLocaleDateString("fr-FR",{weekday:"long",day:"2-digit",month:"2-digit",year:"2-digit"});
   const fmtTime=value=>new Date(value).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
-  let y=18;
-  const heading=employeeId?"Rapport de pointage":"Pointage - tout le personnel";
-  doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text(heading,margin,y);
-  y+=8;doc.setFont("helvetica","normal");doc.setFontSize(9);
-  doc.text("Genere le "+new Date(now).toLocaleString("fr-FR"),margin,y);y+=10;
-  const columns=[margin,margin+38,margin+78,margin+116];
-  const headers=["Date","Arrivee","Depart","Duree"];
-  const drawHeader=()=>{
-    doc.setFillColor(238,242,246);doc.rect(margin,y-5,usable,8,"F");
-    doc.setFont("helvetica","bold");doc.setFontSize(9);
-    headers.forEach((label,i)=>doc.text(label,columns[i]+2,y));
-    y+=8;doc.setFont("helvetica","normal");
-  };
-  const ensureSpace=height=>{
-    if(y+height>pageHeight-17){doc.addPage();y=18;}
-  };
+  let y=18;doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text(employeeId?"Rapport de pointage":"Pointage - tout le personnel",margin,y);
+  y+=8;doc.setFont("helvetica","normal");doc.setFontSize(10);doc.text(period.label||"Période actuelle",margin,y);y+=6;doc.setFontSize(9);doc.text("Généré le "+new Date(now).toLocaleString("fr-FR"),margin,y);y+=10;
+  const columns=[margin,margin+42,margin+80,margin+118],headers=["Jour / date","Arrivée","Départ","Durée"];
+  const drawHeader=()=>{doc.setFillColor(238,242,246);doc.rect(margin,y-5,usable,8,"F");doc.setFont("helvetica","bold");doc.setFontSize(9);headers.forEach((v,i)=>doc.text(v,columns[i]+2,y));y+=8;doc.setFont("helvetica","normal");};
+  const ensureSpace=height=>{if(y+height>pageHeight-17){doc.addPage();y=18;return true;}return false;};
   let grandTotal=0;
   people.forEach((employee,index)=>{
-    const entries=(employeeTimeEntriesData||[]).filter(entry=>entry&&String(entry.employeeId)===String(employee.id))
-      .sort((a,b)=>new Date(a.startedAt)-new Date(b.startedAt));
-    const total=entries.reduce((sum,entry)=>sum+pointageEntryMinutes(entry,now),0);
-    grandTotal+=total;
-    ensureSpace(25);
-    if(index>0&&y>20)y+=7;
-    doc.setFont("helvetica","bold");doc.setFontSize(13);
-    doc.text(pointageEmployeeName(employee),margin,y);y+=5;
-    doc.setFont("helvetica","normal");doc.setFontSize(9);
-    doc.text((employee.role||"Equipe")+" - "+entries.length+" session(s)",margin,y);y+=7;
-    drawHeader();
-    if(!entries.length){
-      doc.setFontSize(9);doc.text("Aucun pointage enregistre",margin+2,y);y+=8;
-    }else{
-      entries.forEach(entry=>{
-        ensureSpace(10);
-        if(y===18)drawHeader();
-        const duration=pointageEntryMinutes(entry,now);
-        const values=[fmtDate(entry.startedAt),fmtTime(entry.startedAt),entry.endedAt?fmtTime(entry.endedAt):"En cours",formatPointageDuration(duration)];
-        doc.setFontSize(9);
-        values.forEach((value,i)=>doc.text(String(value),columns[i]+2,y));
-        doc.setDrawColor(220,225,230);doc.line(margin,y+2,pageWidth-margin,y+2);
-        y+=8;
-      });
-    }
-    ensureSpace(12);
-    doc.setFont("helvetica","bold");doc.setFontSize(10);
-    doc.text("Total effectue : "+formatPointageDuration(total),pageWidth-margin,y,{align:"right"});
-    y+=9;
+    const entries=(period.entries||[]).filter(entry=>entry&&String(entry.employeeId)===String(employee.id)).sort((a,b)=>new Date(a.startedAt)-new Date(b.startedAt));
+    const total=entries.reduce((sum,entry)=>sum+pointageEntryMinutes(entry,now),0);grandTotal+=total;ensureSpace(25);if(index>0&&y>20)y+=7;
+    doc.setFont("helvetica","bold");doc.setFontSize(13);doc.text(pointageEmployeeName(employee),margin,y);y+=5;doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text((employee.role||"Équipe")+" - "+entries.length+" session(s)",margin,y);y+=7;drawHeader();
+    if(!entries.length){doc.setFontSize(9);doc.text("Aucun pointage enregistré",margin+2,y);y+=8;}
+    else entries.forEach(entry=>{if(ensureSpace(10))drawHeader();const values=[fmtDate(entry.startedAt),fmtTime(entry.startedAt),entry.endedAt?fmtTime(entry.endedAt):"En cours",formatPointageDuration(pointageEntryMinutes(entry,now))];doc.setFontSize(9);values.forEach((value,i)=>doc.text(String(value),columns[i]+2,y));doc.setDrawColor(220,225,230);doc.line(margin,y+2,pageWidth-margin,y+2);y+=8;});
+    ensureSpace(12);doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text("Total effectué : "+formatPointageDuration(total),pageWidth-margin,y,{align:"right"});y+=9;
   });
-  if(people.length>1){
-    ensureSpace(14);
-    doc.setFont("helvetica","bold");doc.setFontSize(12);
-    doc.text("Total cumule du personnel : "+formatPointageDuration(grandTotal),pageWidth-margin,y,{align:"right"});
-  }
-  const clean=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"_").replace(/^_+|_+$/g,"");
-  const filename=employeeId?"pointage_"+(clean(pointageEmployeeName(people[0]))||"employe")+".pdf":"pointage_tout_le_personnel.pdf";
-  doc.save(filename);
+  if(people.length>1){ensureSpace(14);doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text("Total cumulé du personnel : "+formatPointageDuration(grandTotal),pageWidth-margin,y,{align:"right"});}
+  const clean=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"_").replace(/^_+|_+$/g,"");
+  doc.save("pointage_"+(employeeId?(clean(pointageEmployeeName(people[0]))||"employe"):"tout_le_personnel")+"_"+(period.id==="current"?"actuel":clean(period.label)||"archive")+".pdf");
 }
 
 async function hashPointagePin(pin){
@@ -4091,6 +4086,7 @@ async function submitPointage(action){
     const timestamp=new Date().toISOString();
     if(action==="arrival"){
       employeeTimeEntriesData.push({id:"pointage-"+makeId(),employeeId,startedAt:timestamp,endedAt:null});
+      if(!employeeTimePeriodStartedAtData)employeeTimePeriodStartedAtData=timestamp;
       employee.accessEnabled=true;
       invitation.accessEnabled=true;
     }else{
