@@ -701,8 +701,8 @@ function getPadOverdueStations(order,now=Date.now()){
     return Number.isFinite(completedAt)&&now-completedAt>=PAD_READY_ALERT_DELAY_MS;
   });
 }
-function getPadReadyStationsForSession(session){
-  return [...new Set(getPadOrdersForSession(session).flatMap(getPadReadyStations))];
+function getPadReadyStationsForSession(session,sharedOrders=readPadSharedOrders()){
+  return [...new Set(getPadOrdersForSession(session,sharedOrders).flatMap(getPadReadyStations))];
 }
 function getPadOverdueStationsForSession(session,sharedOrders=readPadSharedOrders(),now=Date.now()){
   return [...new Set(getPadOrdersForSession(session,sharedOrders).flatMap(order=>getPadOverdueStations(order,now)))];
@@ -777,8 +777,12 @@ function acknowledgePadOrderStation(orderId,station){
 function updatePadOrderTimers(){
   const now=Date.now();
   const liveAlertKeys=new Set();
+  const sharedOrders=readPadSharedOrders();
+  const app=byId("employeeApp");
+  const canNotify=document.visibilityState==="visible"&&app&&!app.hidden&&!employeeState?.isLocked;
   let hasNewAlert=false;
 
+  // Le chronomètre et le poste passent en rouge après 60 secondes sans acquittement.
   document.querySelectorAll("[data-pad-order-timer]").forEach(timer=>{
     const start=Number(timer.dataset.startTime);
     const stop=timer.dataset.finished==="true"?Number(timer.dataset.stopTime):now;
@@ -787,28 +791,44 @@ function updatePadOrderTimers(){
     }
     const overdue=timer.dataset.readyUnacknowledged==="true"&&Number.isFinite(start)&&now-start>=PAD_READY_ALERT_DELAY_MS;
     timer.classList.toggle("pad-overdue",overdue);
+    const timerRow=timer.closest(".pad-station-timer-row");
+    if(timerRow)timerRow.classList.toggle("pad-overdue",overdue);
     const stationCard=timer.closest(".pad-order-station-card");
-    if(stationCard)stationCard.classList.toggle("pad-overdue",overdue);
-
-    if(overdue&&timer.dataset.orderId&&timer.dataset.station){
-      const alertKey=timer.dataset.orderId+"::"+timer.dataset.station;
-      liveAlertKeys.add(alertKey);
-      if(!padAlertedOrderStations.has(alertKey)){
-        padAlertedOrderStations.add(alertKey);
-        hasNewAlert=true;
-      }
+    if(stationCard){
+      stationCard.classList.toggle("pad-overdue",overdue);
+      const label=stationCard.querySelector(".pad-ready-label");
+      if(label&&overdue)label.textContent=(timer.dataset.station==="bar"?"Bar":"Cuisine")+" · À RÉCUPÉRER";
+      else if(label&&timer.dataset.readyUnacknowledged==="true")label.textContent=(timer.dataset.station==="bar"?"Bar":"Cuisine")+" prêt · en attente d’envoi";
     }
   });
 
-  // Met aussi à jour les cartes de table même si le pad affiche un autre onglet.
-  const sharedOrders=readPadSharedOrders();
+  // L'alerte est calculée sur TOUS les bons ouverts, même si le pad affiche un autre onglet.
   (employeeState?.activeTables||[]).forEach(session=>{
-    const overdueStations=getPadOverdueStationsForSession(session,sharedOrders,now);
-    const tableButton=document.querySelectorAll("[data-pad-table-session]");
-    tableButton.forEach(element=>{
+    const sessionOrders=getPadOrdersForSession(session,sharedOrders);
+    const overdueOrders=sessionOrders.map(order=>({order,stations:getPadOverdueStations(order,now)}))
+      .filter(entry=>entry.stations.length);
+    const overdueStations=[...new Set(overdueOrders.flatMap(entry=>entry.stations))];
+    const readyStations=[...new Set(sessionOrders.flatMap(getPadReadyStations))];
+
+    overdueOrders.forEach(({order,stations})=>stations.forEach(station=>{
+      const alertKey=order.id+"::"+station;
+      liveAlertKeys.add(alertKey);
+      if(canNotify&&!padAlertedOrderStations.has(alertKey)){
+        padAlertedOrderStations.add(alertKey);
+        hasNewAlert=true;
+      }
+    }));
+
+    document.querySelectorAll("[data-pad-table-session]").forEach(element=>{
       if(element.dataset.padTableSession!==String(session.id))return;
       element.classList.toggle("pad-table-overdue",overdueStations.length>0);
       element.setAttribute("aria-label","Reprendre la table "+session.tableName+", "+session.guests+" couverts"+(overdueStations.length?", commande en attente depuis plus d’une minute":""));
+      const statusLabel=element.querySelector("[data-pad-table-alert-label]");
+      if(statusLabel){
+        statusLabel.textContent=overdueStations.length
+          ?"À RÉCUPÉRER · "+overdueStations.map(station=>station==="bar"?"BAR":"CUISINE").join(" · ")
+          :readyStations.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · ");
+      }
     });
     document.querySelectorAll("[data-pad-session-heading]").forEach(element=>{
       if(element.dataset.padSessionHeading===String(session.id)){
@@ -817,12 +837,13 @@ function updatePadOrderTimers(){
     });
   });
 
-  // Une vibration au déclenchement de chaque alerte (bon + poste), jamais à chaque seconde.
+  // Les rappels sont réarmés quand un poste est acquitté ou que le ticket n'est plus en retard.
   for(const key of padAlertedOrderStations){
     if(!liveAlertKeys.has(key))padAlertedOrderStations.delete(key);
   }
-  const app=byId("employeeApp");
-  if(hasNewAlert&&document.visibilityState==="visible"&&app&&!app.hidden&&!employeeState?.isLocked){
+
+  // Une seule vibration pour chaque déclenchement (bon + poste), jamais à chaque seconde.
+  if(hasNewAlert&&canNotify){
     try{
       if(typeof navigator!=="undefined"&&typeof navigator.vibrate==="function"){
         navigator.vibrate([240,120,240]);
@@ -949,7 +970,11 @@ function renderHome(host){
     );
 
     if(readyStations.length){
-      button.appendChild(makeNode("span","pad-table-ready-label",readyStations.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · ")));
+      const statusLabel=makeNode("span","pad-table-ready-label",overdueStations.length
+        ?"À RÉCUPÉRER · "+overdueStations.map(station=>station==="bar"?"BAR":"CUISINE").join(" · ")
+        :readyStations.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · "));
+      statusLabel.dataset.padTableAlertLabel="true";
+      button.appendChild(statusLabel);
     }
 
     const homeOrders=getPadOrdersForSession(session);
