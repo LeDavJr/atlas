@@ -3932,9 +3932,16 @@ function renderPointage(){
     const delta=actual-theoretical;
     difference.textContent=(delta>0?"+":delta<0?"−":"")+formatPointageDuration(Math.abs(delta));
     stats.append(planned,worked,difference);
-    row.append(identity,stats);
+    const exportButton=document.createElement("button");
+    exportButton.type="button";
+    exportButton.className="small-button pointage-pdf-button";
+    exportButton.textContent="Télécharger PDF";
+    exportButton.addEventListener("click",()=>downloadPointagePdf(employee.id));
+    row.append(identity,stats,exportButton);
     list.appendChild(row);
   });
+  const exportAll=el("pointageExportAll");
+  if(exportAll)exportAll.onclick=()=>downloadPointagePdf();
   activeHost.innerHTML="";
   const active=(employeeTimeEntriesData||[]).filter(entry=>entry&&!entry.endedAt);
   if(!active.length){activeHost.textContent="Aucun collaborateur actuellement pointé.";return;}
@@ -3955,6 +3962,42 @@ function renderPointage(){
     activeHost.appendChild(row);
   });
 }
+function escapePointagePdf(value){
+  return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[char]));
+}
+function pointageEntryMinutes(entry,now=Date.now()){
+  const start=new Date(entry?.startedAt||"").getTime();
+  const end=entry?.endedAt?new Date(entry.endedAt).getTime():now;
+  return Number.isFinite(start)&&Number.isFinite(end)&&end>start?Math.floor((end-start)/60000):0;
+}
+function downloadPointagePdf(employeeId=null){
+  const people=employeesData.filter(employee=>!employeeId||String(employee.id)===String(employeeId))
+    .sort((a,b)=>pointageEmployeeName(a).localeCompare(pointageEmployeeName(b),"fr"));
+  if(!people.length){alert("Aucun employé à exporter.");return;}
+  const formatDate=value=>new Date(value).toLocaleDateString("fr-FR");
+  const formatTime=value=>new Date(value).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+  const sections=people.map(employee=>{
+    const entries=(employeeTimeEntriesData||[]).filter(entry=>entry&&String(entry.employeeId)===String(employee.id))
+      .sort((a,b)=>new Date(a.startedAt)-new Date(b.startedAt));
+    const total=entries.reduce((sum,entry)=>sum+pointageEntryMinutes(entry),0);
+    const rows=entries.map(entry=>{
+      const minutes=pointageEntryMinutes(entry);
+      const duration=formatPointageDuration(minutes);
+      return "<tr><td>"+escapePointagePdf(formatDate(entry.startedAt))+"</td><td>"+escapePointagePdf(formatTime(entry.startedAt))+"</td><td>"+(entry.endedAt?escapePointagePdf(formatTime(entry.endedAt)):"En cours")+"</td><td>"+duration+"</td></tr>";
+    }).join("");
+    return "<section class=\"employee-report\"><h2>"+escapePointagePdf(pointageEmployeeName(employee))+"</h2><p>"+escapePointagePdf(employee.role||"Équipe")+" · "+entries.length+" session(s)</p><table><thead><tr><th>Date</th><th>Arrivée</th><th>Départ</th><th>Durée</th></tr></thead><tbody>"+(rows||"<tr><td colspan=\"4\">Aucun pointage enregistré</td></tr>")+"</tbody></table><p class=\"total\">Total effectué : "+escapePointagePdf(formatPointageDuration(total))+"</p></section>";
+  }).join("");
+  const title=employeeId?pointageEmployeeName(people[0]):"Tous les employés";
+  const html="<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>Rapport de pointage - "+escapePointagePdf(title)+"</title><style>body{font-family:Arial,sans-serif;color:#17202a;margin:28px;font-size:12px}h1{font-size:22px;margin:0 0 6px}h2{font-size:17px;margin:0 0 4px}.meta{color:#586575;margin-bottom:24px}.employee-report{margin:0 0 28px;break-inside:avoid}.employee-report>p{color:#586575;margin:4px 0 10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd2d9;padding:8px;text-align:left}th{background:#edf1f5}.total{text-align:right;font-weight:bold;color:#17202a;margin-top:10px}@media print{body{margin:15mm}.employee-report{break-inside:avoid}}</style></head><body><h1>Rapport de pointage</h1><p class=\"meta\">"+escapePointagePdf(title)+" · Généré le "+escapePointagePdf(new Date().toLocaleString("fr-FR"))+"</p>"+sections+"</body></html>";
+  const reportWindow=window.open("","_blank");
+  if(!reportWindow){alert("Autorise les fenêtres surgissantes pour télécharger le PDF.");return;}
+  reportWindow.document.open();
+  reportWindow.document.write(html);
+  reportWindow.document.close();
+  reportWindow.focus();
+  reportWindow.onload=()=>reportWindow.print();
+}
+
 async function hashPointagePin(pin){
   const bytes=new TextEncoder().encode(pin);
   if(window.crypto?.subtle){
