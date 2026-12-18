@@ -1959,3 +1959,33 @@ body.floor-plan-editing{overflow:hidden}
 .service-order-close{min-height:33px;padding:7px 10px;font-size:10px}
 @media(max-width:850px){.service-order-layout{grid-template-columns:1fr}.service-order-history{grid-template-columns:1fr}}
 @media(max-width:560px){.service-order-table-fields,.service-order-product-fields{grid-template-columns:1fr}.service-order-product-fields button{grid-column:1}.service-order-panel-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* EQUIPE — TABLEAU ET CONTRÔLE DES ACCÈS */
+.employee-team-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:16px}
+.employee-team-toolbar h2{margin-bottom:5px}
+.employee-team-toolbar p{margin:0;color:var(--muted);font-size:12px;line-height:1.5;max-width:570px}
+.employee-delete-all-button{flex:0 0 auto;padding:10px 13px;border:1px solid #a34a55;border-radius:9px;background:transparent;color:#e58b96;font-size:12px;font-weight:800}
+.employee-delete-all-button:hover{background:rgba(163,74,85,.12)}
+.employee-table-wrap{width:100%;overflow-x:auto}
+.employee-table{width:100%;min-width:620px;border-collapse:collapse;text-align:left}
+.employee-table th{padding:12px 10px;border-bottom:1px solid var(--border);color:var(--muted);font-size:11px;font-weight:800;white-space:nowrap}
+.employee-table td{padding:13px 10px;border-bottom:1px solid var(--border);font-size:12px;vertical-align:middle}
+.employee-table tbody tr:last-child td{border-bottom:0}
+.employee-table td strong{font-size:13px}
+.employee-access-status{display:inline-flex;align-items:center;padding:6px 9px;border-radius:20px;font-size:10px;font-weight:800;white-space:nowrap}
+.employee-access-status.is-enabled{background:rgba(49,153,107,.14);color:#4cc58d}
+.employee-access-status.is-disabled{background:rgba(190,134,48,.15);color:#e2b45f}
+.employee-access-button{min-width:105px;margin:0;padding:8px 11px;font-size:11px}
+.employee-access-pin-overlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:18px;background:rgba(4,8,16,.72);backdrop-filter:blur(7px)}
+.employee-access-pin-card{width:min(100%,390px);padding:24px;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:0 24px 80px rgba(0,0,0,.35)}
+.employee-access-pin-card h2{margin:8px 0}
+.employee-access-pin-card>p{margin:0 0 16px;color:var(--muted);font-size:13px;line-height:1.5}
+.employee-access-pin-card input{width:100%;text-align:center;letter-spacing:.35em;font-size:22px}
+.employee-access-pin-error{min-height:18px;margin:8px 0;color:#e58b96;font-size:12px}
+.employee-access-pin-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:12px}
+.employee-access-pin-actions button{margin:0}
+@media(max-width:600px){
+  .employee-team-toolbar{flex-direction:column;align-items:stretch}
+  .employee-delete-all-button{width:100%}
+}
