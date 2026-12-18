@@ -3283,7 +3283,7 @@ function renderEmployees() {
     date.textContent = "Invitation créée le " + formatDate(employee.createdAt);
     const mode = document.createElement("span");
     mode.className = "employee-demo-label";
-    mode.textContent = "Lien de démonstration";
+    mode.textContent = employee.mode === "cloud" ? "Invitation cloud" : "Lien de démonstration";
     info.append(title, details, date);
     card.append(info, mode);
     list.appendChild(card);
