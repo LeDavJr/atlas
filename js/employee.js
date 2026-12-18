@@ -15,6 +15,8 @@ let editingAdminProductId = null;
 let adminPendingDelete = null;
 let editingEmployeeTableField = null;
 let employeeWasHidden = false;
+const PAD_READY_ALERT_DELAY_MS = 60 * 1000;
+let padAlertedOrderStations = new Set();
 
 function byId(id){return document.getElementById(id);}
 function makeNode(tag,cls,text){
@@ -676,10 +678,10 @@ function isPadOrderFullyAcknowledged(order){
     order.stationStatus?.[station]==="done"&&Boolean(order.stationAcknowledgedAt?.[station])
   );
 }
-function getPadOrdersForSession(session){
+function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
   if(!session)return [];
   const tableName=String(session.tableName||"").toLocaleLowerCase("fr-FR");
-  return readPadSharedOrders()
+  return sharedOrders
     .filter(order=>order&&order.source==="employee-pad"&&!isPadOrderFullyAcknowledged(order)&&(
       order.employeeSessionId===session.id||
       (!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName)
@@ -691,8 +693,19 @@ function getPadReadyStations(order){
     order?.stationStatus?.[station]==="done"&&!order?.stationAcknowledgedAt?.[station]
   );
 }
+function getPadOverdueStations(order,now=Date.now()){
+  return ["bar","cuisine"].filter(station=>{
+    if(order?.stationStatus?.[station]!=="done"||order?.stationAcknowledgedAt?.[station])return false;
+    const completedValue=order.stationCompletedAt?.[station]||order.updatedAt||order.createdAt;
+    const completedAt=Date.parse(completedValue);
+    return Number.isFinite(completedAt)&&now-completedAt>=PAD_READY_ALERT_DELAY_MS;
+  });
+}
 function getPadReadyStationsForSession(session){
   return [...new Set(getPadOrdersForSession(session).flatMap(getPadReadyStations))];
+}
+function getPadOverdueStationsForSession(session,sharedOrders=readPadSharedOrders(),now=Date.now()){
+  return [...new Set(getPadOrdersForSession(session,sharedOrders).flatMap(order=>getPadOverdueStations(order,now)))];
 }
 function formatPadElapsed(milliseconds){
   const total=Math.max(0,Math.floor(milliseconds/1000));
@@ -739,6 +752,9 @@ function createPadStationTimer(order,station,compact=false){
   timer.dataset.startTime=String(data.start);
   timer.dataset.stopTime=String(data.stop);
   timer.dataset.finished=String(data.finished);
+  timer.dataset.readyUnacknowledged=String(data.phase==="ready"&&!data.finished);
+  timer.dataset.station=station;
+  timer.dataset.orderId=String(order.id||"");
   row.appendChild(timer);
   return row;
 }
@@ -759,13 +775,60 @@ function acknowledgePadOrderStation(orderId,station){
   }catch(error){showToast("Impossible d’enregistrer la confirmation d’envoi.");}
 }
 function updatePadOrderTimers(){
+  const now=Date.now();
+  const liveAlertKeys=new Set();
+  let hasNewAlert=false;
+
   document.querySelectorAll("[data-pad-order-timer]").forEach(timer=>{
     const start=Number(timer.dataset.startTime);
-    const stop=timer.dataset.finished==="true"?Number(timer.dataset.stopTime):Date.now();
+    const stop=timer.dataset.finished==="true"?Number(timer.dataset.stopTime):now;
     if(Number.isFinite(start)&&Number.isFinite(stop)){
       timer.textContent=formatPadElapsed(stop-start);
     }
+    const overdue=timer.dataset.readyUnacknowledged==="true"&&Number.isFinite(start)&&now-start>=PAD_READY_ALERT_DELAY_MS;
+    timer.classList.toggle("pad-overdue",overdue);
+    const stationCard=timer.closest(".pad-order-station-card");
+    if(stationCard)stationCard.classList.toggle("pad-overdue",overdue);
+
+    if(overdue&&timer.dataset.orderId&&timer.dataset.station){
+      const alertKey=timer.dataset.orderId+"::"+timer.dataset.station;
+      liveAlertKeys.add(alertKey);
+      if(!padAlertedOrderStations.has(alertKey)){
+        padAlertedOrderStations.add(alertKey);
+        hasNewAlert=true;
+      }
+    }
   });
+
+  // Met aussi à jour les cartes de table même si le pad affiche un autre onglet.
+  const sharedOrders=readPadSharedOrders();
+  (employeeState?.activeTables||[]).forEach(session=>{
+    const overdueStations=getPadOverdueStationsForSession(session,sharedOrders,now);
+    const tableButton=document.querySelectorAll("[data-pad-table-session]");
+    tableButton.forEach(element=>{
+      if(element.dataset.padTableSession!==String(session.id))return;
+      element.classList.toggle("pad-table-overdue",overdueStations.length>0);
+      element.setAttribute("aria-label","Reprendre la table "+session.tableName+", "+session.guests+" couverts"+(overdueStations.length?", commande en attente depuis plus d’une minute":""));
+    });
+    document.querySelectorAll("[data-pad-session-heading]").forEach(element=>{
+      if(element.dataset.padSessionHeading===String(session.id)){
+        element.classList.toggle("pad-table-overdue",overdueStations.length>0);
+      }
+    });
+  });
+
+  // Une vibration au déclenchement de chaque alerte (bon + poste), jamais à chaque seconde.
+  for(const key of padAlertedOrderStations){
+    if(!liveAlertKeys.has(key))padAlertedOrderStations.delete(key);
+  }
+  const app=byId("employeeApp");
+  if(hasNewAlert&&document.visibilityState==="visible"&&app&&!app.hidden&&!employeeState?.isLocked){
+    try{
+      if(typeof navigator!=="undefined"&&typeof navigator.vibrate==="function"){
+        navigator.vibrate([240,120,240]);
+      }
+    }catch(error){}
+  }
 }
 function renderPadSentOrders(host,session){
   const orders=getPadOrdersForSession(session);
@@ -790,9 +853,10 @@ function renderPadSentOrders(host,session){
       if(status==="none")return;
       const stationLabel=station==="bar"?"Bar":"Cuisine";
       const acknowledged=Boolean(order.stationAcknowledgedAt?.[station]);
-      const row=makeNode("div","pad-order-station-card pad-station-card-"+station+(status==="done"&&!acknowledged?" pad-ready-"+station:""));
+      const stationOverdue=status==="done"&&!acknowledged&&getPadOverdueStations(order).includes(station);
+      const row=makeNode("div","pad-order-station-card pad-station-card-"+station+(status==="done"&&!acknowledged?" pad-ready-"+station:"")+(stationOverdue?" pad-overdue":""));
       const stateLabel=status==="done"
-        ?(acknowledged?stationLabel+" · commande envoyée":stationLabel+" prêt · en attente d’envoi")
+        ?(acknowledged?stationLabel+" · commande envoyée":stationOverdue?stationLabel+" · À RÉCUPÉRER":stationLabel+" prêt · en attente d’envoi")
         :stationLabel+" · en préparation";
       row.appendChild(makeNode("strong","pad-ready-label",stateLabel));
       row.appendChild(createPadStationTimer(order,station));
@@ -859,16 +923,19 @@ function renderHome(host){
 
   active.forEach(session=>{
     const readyStations=getPadReadyStationsForSession(session);
+    const overdueStations=getPadOverdueStationsForSession(session);
     const readyClass=readyStations.length
       ?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
+    const overdueClass=overdueStations.length?" pad-table-overdue":"";
     const button=makeButton("",()=>{
       activeSessionId=session.id;
       selectedStockArea=null;
       selectedCategoryId=null;
       showEmployeeView("service");
-    },"employee-table-button is-open"+readyClass);
+    },"employee-table-button is-open"+readyClass+overdueClass);
+    button.dataset.padTableSession=session.id;
 
-    button.setAttribute("aria-label","Reprendre la table "+session.tableName+", "+session.guests+" couverts"+(readyStations.length?", commande prête":""));
+    button.setAttribute("aria-label","Reprendre la table "+session.tableName+", "+session.guests+" couverts"+(overdueStations.length?", commande en attente depuis plus d’une minute":readyStations.length?", commande prête":""));
     const top=makeNode("div","employee-table-top");
     top.append(
       makeNode("strong","employee-table-number",session.tableName||"Table"),
@@ -1180,9 +1247,12 @@ function openEmployeeTable(event){
 
 function renderActiveService(host,session){
   const readyStations=getPadReadyStationsForSession(session);
+  const overdueStations=getPadOverdueStationsForSession(session);
   const readyClass=readyStations.length
     ?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
-  const section=makeNode("section","card service-session-heading"+readyClass);
+  const overdueClass=overdueStations.length?" pad-table-overdue":"";
+  const section=makeNode("section","card service-session-heading"+readyClass+overdueClass);
+  section.dataset.padSessionHeading=session.id;
   const heading=makeNode("div","service-session-title");
   const title=makeNode("h2");
   title.append(document.createTextNode("Table "));
