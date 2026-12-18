@@ -421,6 +421,7 @@ function removeProfilePhoto(){
   showToast("Photo de profil supprimée.");
 }
 async function initializeEmployee(){
+  let kioskAutoUnlocked=false;
   const invitation=parseInvite();
   const shortInviteId=invitation?.shortInviteId||"";
   if(invitation&&!shortInviteId)importInvitation(invitation);
@@ -448,7 +449,7 @@ async function initializeEmployee(){
           return;
         }
         if(!employeeState||employeeState.inviteId!==activeInviteId)importInvitation(cloudInvitation);
-        try{const kioskAccess=JSON.parse(sessionStorage.getItem("atlasKioskUnlockV1")||"null");if(kioskAccess&&kioskAccess.inviteId===activeInviteId&&kioskAccess.expiresAt>Date.now()&&/^[a-f0-9]{64}$/i.test(kioskAccess.pinHash||"")){employeeState.pinHash=kioskAccess.pinHash;employeeState.isLocked=false;}sessionStorage.removeItem("atlasKioskUnlockV1");}catch(error){}
+        try{const kioskAccess=JSON.parse(sessionStorage.getItem("atlasKioskUnlockV1")||"null");if(kioskAccess&&kioskAccess.inviteId===activeInviteId&&kioskAccess.expiresAt>Date.now()&&/^[a-f0-9]{64}$/i.test(kioskAccess.pinHash||"")){employeeState.pinHash=kioskAccess.pinHash;employeeState.isLocked=false;kioskAutoUnlocked=true;}sessionStorage.removeItem("atlasKioskUnlockV1");}catch(error){}
         employeeState.managerPinHash="";
         if(employeeState.pinHash&&window.AtlasCloud.registerEmployeePinHash){
           try{await window.AtlasCloud.registerEmployeePinHash(employeeState.pinHash);}
@@ -536,6 +537,10 @@ async function initializeEmployee(){
   if(employeeState.accessEnabled!==false&&migrateLegacyDraftStockFlags())saveEmployeeState();
   if(employeeState.accessEnabled===false){
     showAuthScreen("offDuty");
+  }else if(kioskAutoUnlocked){
+    employeeState.isLocked=false;
+    saveEmployeeState({syncShared:false});
+    showEmployeeApp();
   }else if(employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
