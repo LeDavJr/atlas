@@ -402,6 +402,32 @@ Deno.serve(async (request: Request) => {
       });
     }
 
+    if (action === "register-pin") {
+      const pinHash = String(body.pinHash || "");
+      if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      const payload = isObject(row.payload) ? clone(row.payload) : {};
+      const hashes = isObject(payload.employeePinHashes) ? { ...payload.employeePinHashes } : {};
+      const previousHash = String(hashes[inviteId] || "");
+      const duplicatePin = Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && otherHash === pinHash);
+      if (duplicatePin) return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur. Choisis un autre code sur ton PAD." }, 409);
+      if (previousHash && previousHash !== pinHash) return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
+      if (!previousHash) {
+        hashes[inviteId] = pinHash;
+        payload.employeePinHashes = hashes;
+        const { data: updated, error: updateError } = await admin.from("restaurant_app_state")
+          .update({ payload, revision: (Number(row.revision) || 0) + 1, updated_at: new Date().toISOString() })
+          .eq("restaurant_id", row.restaurant_id)
+          .eq("revision", Number(row.revision) || 0)
+          .select("revision")
+          .maybeSingle();
+        if (updateError) throw updateError;
+        if (!updated) return jsonResponse({ ok: false, error: "Le cloud a changé. Réessaie dans quelques secondes." }, 409);
+        row.payload = payload;
+        row.revision = (Number(row.revision) || 0) + 1;
+      }
+      return jsonResponse({ ok: true, saved: true, revision: Number(row.revision) || 0 });
+    }
+
     if (!isObject(body.payload)) return jsonResponse({ ok: false, error: "Données PAD invalides." }, 400);
     const expectedRevision = Number(body.expectedRevision);
     if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
