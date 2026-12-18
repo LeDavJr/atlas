@@ -18,7 +18,7 @@ let employeeWasHidden = false;
 const PAD_READY_ALERT_DELAY_MS = 60 * 1000;
 let padAlertedOrderStations = new Set();
 let padAudioContext = null;
-let padAudioUnlockAttempted = false;
+let padBellPending = false;
 
 function byId(id){return document.getElementById(id);}
 function makeNode(tag,cls,text){
@@ -34,25 +34,28 @@ function makeButton(text,fn,cls){
   return b;
 }
 function unlockPadAudio(){
-  if(padAudioUnlockAttempted)return;
   const AudioContextClass=window.AudioContext||window.webkitAudioContext;
   if(!AudioContextClass)return;
-  padAudioUnlockAttempted=true;
   try{
-    padAudioContext=new AudioContextClass();
-    const resume=padAudioContext.state==="suspended"?padAudioContext.resume():Promise.resolve();
-    Promise.resolve(resume).then(()=>{
-      if(padAudioContext?.state==="running"&&typeof updatePadOrderTimers==="function"){
-        updatePadOrderTimers();
+    if(!padAudioContext||padAudioContext.state==="closed")padAudioContext=new AudioContextClass();
+    if(padAudioContext.state==="running"){
+      if(padBellPending)playPadAlertBell();
+      return;
+    }
+    padAudioContext.resume().then(()=>{
+      if(padAudioContext?.state==="running"){
+        if(padBellPending)playPadAlertBell();
+        if(typeof updatePadOrderTimers==="function")updatePadOrderTimers();
       }
     }).catch(()=>{});
-  }catch(error){
-    padAudioContext=null;
-  }
+  }catch(error){}
 }
 function playPadAlertBell(){
   const context=padAudioContext;
-  if(!context||context.state!=="running")return false;
+  if(!context||context.state!=="running"){
+    padBellPending=true;
+    return false;
+  }
   try{
     const now=context.currentTime;
     const envelope=context.createGain();
@@ -73,8 +76,10 @@ function playPadAlertBell(){
       oscillator.start(now);
       oscillator.stop(now+1);
     });
+    padBellPending=false;
     return true;
   }catch(error){
+    padBellPending=true;
     return false;
   }
 }
@@ -1642,9 +1647,9 @@ window.addEventListener("storage",event=>{
   }
 });
 window.setInterval(updatePadOrderTimers,1000);
-document.addEventListener("pointerdown",unlockPadAudio,{once:true,passive:true});
-document.addEventListener("touchstart",unlockPadAudio,{once:true,passive:true});
-document.addEventListener("keydown",unlockPadAudio,{once:true});
+document.addEventListener("pointerdown",unlockPadAudio,{passive:true});
+document.addEventListener("touchstart",unlockPadAudio,{passive:true});
+document.addEventListener("keydown",unlockPadAudio);
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"&&employeeState&&employeeState.pinHash){
