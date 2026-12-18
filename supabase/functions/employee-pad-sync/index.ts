@@ -45,6 +45,7 @@ function safeInvitation(invitation: Record<string, any>, inviteId: string): Reco
       role: String(invitation.employee?.role || "équipe")
     },
     restaurantName: String(invitation.restaurantName || "Le restaurant"),
+    accessEnabled: invitation.accessEnabled !== false,
     snapshot: {}
   };
 }
@@ -56,6 +57,13 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
   const avatars = isObject(source.employeeAvatars) && avatarKey && typeof source.employeeAvatars[avatarKey] === "string"
     ? { [avatarKey]: source.employeeAvatars[avatarKey] }
     : {};
+  if (invitation.accessEnabled === false) {
+    return {
+      employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) },
+      reservations: Array.isArray(source.reservations) ? source.reservations : [],
+      restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : ""
+    };
+  }
   return {
     employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) },
     stockAreas: Array.isArray(source.stockAreas) ? source.stockAreas : [],
@@ -140,6 +148,12 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
 }
 function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>): Record<string, any> {
   const next = clone(currentPayload);
+  if (invitation.accessEnabled === false) {
+    if (Array.isArray(incoming.reservations) && incoming.reservations.length <= 5000) {
+      next.reservations = clone(incoming.reservations);
+    }
+    return next;
+  }
   if (Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
     const quantities = new Map<string, number>();
     for (const product of incoming.stockProducts) {
@@ -229,7 +243,7 @@ Deno.serve(async (request: Request) => {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }
     });
     const found = await findInviteState(admin, inviteId);
-    if (!found) return jsonResponse({ ok: false, error: "Cette invitation n'existe plus ou a été désactivée." }, 404);
+    if (!found) return jsonResponse({ ok: true, revoked: true });
 
     const row = found.row as Record<string, any>;
     const invitation = found.invitation as Record<string, any>;
@@ -237,6 +251,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({
         ok: true,
         revision: Number(row.revision) || 0,
+        accessEnabled: invitation.accessEnabled !== false,
         payload: safeEmployeePayload(row, inviteId, invitation)
       });
     }
@@ -253,6 +268,7 @@ Deno.serve(async (request: Request) => {
         saved: false,
         conflict: true,
         revision: currentRevision,
+        accessEnabled: invitation.accessEnabled !== false,
         payload: safeEmployeePayload(row, inviteId, invitation)
       });
     }
@@ -291,6 +307,7 @@ Deno.serve(async (request: Request) => {
       ok: true,
       saved: true,
       revision: currentRevision + 1,
+      accessEnabled: invitation.accessEnabled !== false,
       payload: safeEmployeePayload(savedRow, inviteId, invitation)
     });
   } catch (error) {
