@@ -454,6 +454,8 @@ async function initializeEmployee(){
           employeeState.pinHash="";
           employeeState.isLocked=false;
           employeeState.pinResetAt=resetAt;
+          try{sessionStorage.removeItem("atlasKioskUnlockV1");}catch(storageError){}
+          try{sessionStorage.removeItem("atlasKioskUnlockV1");}catch(storageError){}
           saveEmployeeState({syncShared:false});
         }
         if(!employeeState||employeeState.inviteId!==activeInviteId)importInvitation(cloudInvitation);
