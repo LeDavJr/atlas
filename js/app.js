@@ -3962,40 +3962,81 @@ function renderPointage(){
     activeHost.appendChild(row);
   });
 }
-function escapePointagePdf(value){
-  return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[char]));
-}
 function pointageEntryMinutes(entry,now=Date.now()){
   const start=new Date(entry?.startedAt||"").getTime();
   const end=entry?.endedAt?new Date(entry.endedAt).getTime():now;
   return Number.isFinite(start)&&Number.isFinite(end)&&end>start?Math.floor((end-start)/60000):0;
 }
 function downloadPointagePdf(employeeId=null){
+  const JsPDF=window.jspdf?.jsPDF;
+  if(!JsPDF){alert("Le générateur PDF n'est pas encore chargé. Vérifie ta connexion puis réessaie.");return;}
   const people=employeesData.filter(employee=>!employeeId||String(employee.id)===String(employeeId))
     .sort((a,b)=>pointageEmployeeName(a).localeCompare(pointageEmployeeName(b),"fr"));
   if(!people.length){alert("Aucun employé à exporter.");return;}
-  const formatDate=value=>new Date(value).toLocaleDateString("fr-FR");
-  const formatTime=value=>new Date(value).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
-  const sections=people.map(employee=>{
+  const doc=new JsPDF({orientation:"portrait",unit:"mm",format:"a4"});
+  const pageWidth=doc.internal.pageSize.getWidth();
+  const pageHeight=doc.internal.pageSize.getHeight();
+  const margin=14;
+  const usable=pageWidth-margin*2;
+  const now=Date.now();
+  const fmtDate=value=>new Date(value).toLocaleDateString("fr-FR");
+  const fmtTime=value=>new Date(value).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+  let y=18;
+  const heading=employeeId?"Rapport de pointage":"Pointage - tout le personnel";
+  doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text(heading,margin,y);
+  y+=8;doc.setFont("helvetica","normal");doc.setFontSize(9);
+  doc.text("Genere le "+new Date(now).toLocaleString("fr-FR"),margin,y);y+=10;
+  const columns=[margin,margin+38,margin+78,margin+116];
+  const headers=["Date","Arrivee","Depart","Duree"];
+  const drawHeader=()=>{
+    doc.setFillColor(238,242,246);doc.rect(margin,y-5,usable,8,"F");
+    doc.setFont("helvetica","bold");doc.setFontSize(9);
+    headers.forEach((label,i)=>doc.text(label,columns[i]+2,y));
+    y+=8;doc.setFont("helvetica","normal");
+  };
+  const ensureSpace=height=>{
+    if(y+height>pageHeight-17){doc.addPage();y=18;}
+  };
+  let grandTotal=0;
+  people.forEach((employee,index)=>{
     const entries=(employeeTimeEntriesData||[]).filter(entry=>entry&&String(entry.employeeId)===String(employee.id))
       .sort((a,b)=>new Date(a.startedAt)-new Date(b.startedAt));
-    const total=entries.reduce((sum,entry)=>sum+pointageEntryMinutes(entry),0);
-    const rows=entries.map(entry=>{
-      const minutes=pointageEntryMinutes(entry);
-      const duration=formatPointageDuration(minutes);
-      return "<tr><td>"+escapePointagePdf(formatDate(entry.startedAt))+"</td><td>"+escapePointagePdf(formatTime(entry.startedAt))+"</td><td>"+(entry.endedAt?escapePointagePdf(formatTime(entry.endedAt)):"En cours")+"</td><td>"+duration+"</td></tr>";
-    }).join("");
-    return "<section class=\"employee-report\"><h2>"+escapePointagePdf(pointageEmployeeName(employee))+"</h2><p>"+escapePointagePdf(employee.role||"Équipe")+" · "+entries.length+" session(s)</p><table><thead><tr><th>Date</th><th>Arrivée</th><th>Départ</th><th>Durée</th></tr></thead><tbody>"+(rows||"<tr><td colspan=\"4\">Aucun pointage enregistré</td></tr>")+"</tbody></table><p class=\"total\">Total effectué : "+escapePointagePdf(formatPointageDuration(total))+"</p></section>";
-  }).join("");
-  const title=employeeId?pointageEmployeeName(people[0]):"Tous les employés";
-  const html="<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>Rapport de pointage - "+escapePointagePdf(title)+"</title><style>body{font-family:Arial,sans-serif;color:#17202a;margin:28px;font-size:12px}h1{font-size:22px;margin:0 0 6px}h2{font-size:17px;margin:0 0 4px}.meta{color:#586575;margin-bottom:24px}.employee-report{margin:0 0 28px;break-inside:avoid}.employee-report>p{color:#586575;margin:4px 0 10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd2d9;padding:8px;text-align:left}th{background:#edf1f5}.total{text-align:right;font-weight:bold;color:#17202a;margin-top:10px}@media print{body{margin:15mm}.employee-report{break-inside:avoid}}</style></head><body><h1>Rapport de pointage</h1><p class=\"meta\">"+escapePointagePdf(title)+" · Généré le "+escapePointagePdf(new Date().toLocaleString("fr-FR"))+"</p>"+sections+"</body></html>";
-  const reportWindow=window.open("","_blank");
-  if(!reportWindow){alert("Autorise les fenêtres surgissantes pour télécharger le PDF.");return;}
-  reportWindow.document.open();
-  reportWindow.document.write(html);
-  reportWindow.document.close();
-  reportWindow.focus();
-  reportWindow.onload=()=>reportWindow.print();
+    const total=entries.reduce((sum,entry)=>sum+pointageEntryMinutes(entry,now),0);
+    grandTotal+=total;
+    ensureSpace(25);
+    if(index>0&&y>20)y+=7;
+    doc.setFont("helvetica","bold");doc.setFontSize(13);
+    doc.text(pointageEmployeeName(employee),margin,y);y+=5;
+    doc.setFont("helvetica","normal");doc.setFontSize(9);
+    doc.text((employee.role||"Equipe")+" - "+entries.length+" session(s)",margin,y);y+=7;
+    drawHeader();
+    if(!entries.length){
+      doc.setFontSize(9);doc.text("Aucun pointage enregistre",margin+2,y);y+=8;
+    }else{
+      entries.forEach(entry=>{
+        ensureSpace(10);
+        if(y===18)drawHeader();
+        const duration=pointageEntryMinutes(entry,now);
+        const values=[fmtDate(entry.startedAt),fmtTime(entry.startedAt),entry.endedAt?fmtTime(entry.endedAt):"En cours",formatPointageDuration(duration)];
+        doc.setFontSize(9);
+        values.forEach((value,i)=>doc.text(String(value),columns[i]+2,y));
+        doc.setDrawColor(220,225,230);doc.line(margin,y+2,pageWidth-margin,y+2);
+        y+=8;
+      });
+    }
+    ensureSpace(12);
+    doc.setFont("helvetica","bold");doc.setFontSize(10);
+    doc.text("Total effectue : "+formatPointageDuration(total),pageWidth-margin,y,{align:"right"});
+    y+=9;
+  });
+  if(people.length>1){
+    ensureSpace(14);
+    doc.setFont("helvetica","bold");doc.setFontSize(12);
+    doc.text("Total cumule du personnel : "+formatPointageDuration(grandTotal),pageWidth-margin,y,{align:"right"});
+  }
+  const clean=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-zA-Z0-9_-]+/g,"_").replace(/^_+|_+$/g,"");
+  const filename=employeeId?"pointage_"+(clean(pointageEmployeeName(people[0]))||"employe")+".pdf":"pointage_tout_le_personnel.pdf";
+  doc.save(filename);
 }
 
 async function hashPointagePin(pin){
