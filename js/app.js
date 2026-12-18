@@ -561,6 +561,55 @@ function initializeAtlasTheme() {
 // TABLEAU DE BORD ET NAVIGATION
 // ==========================================
 
+function updateDashboardCovers(){
+  const now=new Date();
+  const isToday=value=>{
+    const date=new Date(value);
+    return Number.isFinite(date.getTime())&&date.getFullYear()===now.getFullYear()&&date.getMonth()===now.getMonth()&&date.getDate()===now.getDate();
+  };
+  const completed=Array.isArray(employeePadSessionsData.completedOrders)?employeePadSessionsData.completedOrders:[];
+  const daily=completed.filter(session=>isToday(session.closedAt))
+    .reduce((sum,session)=>sum+Math.max(0,Number(session.guests)||0),0);
+  if(el("dailyCovers"))el("dailyCovers").textContent=daily.toLocaleString("fr-FR");
+
+  const openByTable=new Map();
+  const addOpen=(name,guests,source)=>{
+    const label=String(name||"").trim();
+    if(!label)return;
+    const key=normalizeTableName(label);
+    if(!key)return;
+    const count=Math.max(0,Number(guests)||0);
+    const previous=openByTable.get(key);
+    if(!previous)openByTable.set(key,{name:label,guests:count,source});
+    else if(count>previous.guests)previous.guests=count;
+  };
+  (Array.isArray(employeePadSessionsData.activeTables)?employeePadSessionsData.activeTables:[])
+    .forEach(session=>addOpen(session.tableName,session.guests,"pad"));
+  serviceOrdersData.filter(order=>!order.closed)
+    .forEach(order=>addOpen(order.tableName,order.guests,"order"));
+
+  const open=[...openByTable.values()].sort((a,b)=>a.name.localeCompare(b.name,"fr",{numeric:true}));
+  const current=open.reduce((sum,table)=>sum+table.guests,0);
+  if(el("currentCovers"))el("currentCovers").textContent=current.toLocaleString("fr-FR");
+  const count=el("dashboardOpenTablesCount");
+  if(count)count.textContent=open.length+(open.length>1?" tables ouvertes":" table ouverte");
+  const host=el("dashboardOpenTables");
+  if(host){
+    host.innerHTML="";
+    if(!open.length){
+      const empty=document.createElement("p");empty.className="muted";empty.textContent="Aucune table ouverte pour le moment.";host.appendChild(empty);
+    }else{
+      open.forEach(table=>{
+        const row=document.createElement("div");row.className="dashboard-open-table-row";
+        const name=document.createElement("strong");name.textContent="Table "+table.name;
+        const guests=document.createElement("span");guests.className="dashboard-open-table-guests";
+        guests.textContent=table.guests+" "+(table.guests>1?"couverts":"couvert");
+        row.append(name,guests);host.appendChild(row);
+      });
+    }
+  }
+}
+
 function updateDashboard() {
   const revenue = ordersData.reduce(
     (total, order) => total + Number(order.price || 0), 0
@@ -588,20 +637,7 @@ function updateDashboard() {
     el("pendingRequests").textContent = pending;
   }
 
-  if (el("dailyCovers")) {
-    const now = new Date();
-    const isToday = value => {
-      const date = new Date(value);
-      return Number.isFinite(date.getTime()) &&
-        date.getFullYear() === now.getFullYear() &&
-        date.getMonth() === now.getMonth() &&
-        date.getDate() === now.getDate();
-    };
-    const dailyCovers = serviceOrdersData
-      .filter(order => isToday(order.createdAt))
-      .reduce((total, order) => total + Math.max(0, Number(order.guests) || 0), 0);
-    el("dailyCovers").textContent = dailyCovers.toLocaleString("fr-FR");
-  }
+  updateDashboardCovers();
 
   if (el("dashboardPendingMessage")) {
     el("dashboardPendingMessage").textContent = pending
