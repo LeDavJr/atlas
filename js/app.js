@@ -4036,7 +4036,7 @@ function downloadPointagePdf(employeeId=null,periodId="current"){
 }
 
 async function copyPointageKioskLink(){
-  const link=new URL("kiosk.html",window.location.href).href;
+  const link=new URL("pointeuse.html?build=2",window.location.href).href;
   try{
     if(navigator.clipboard&&window.isSecureContext) await navigator.clipboard.writeText(link);
     else {
@@ -4418,6 +4418,7 @@ document.addEventListener("DOMContentLoaded", function() {
   renderNotifications();
   renderMessages();
   renderEmployees();
+  if(pointageStandalone){renderPointage();window.setInterval(renderPointage,10000);}
   renderStock();
   renderFloorPlanOverview();
   updateDashboard();
