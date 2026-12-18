@@ -530,7 +530,16 @@ async function initializeEmployee(){
     showAuthScreen("setup");
   }
   byId("offDutyReservationsButton")?.addEventListener("click",()=>{
-    if(employeeState?.accessEnabled===false)showEmployeeApp();
+    if(employeeState?.accessEnabled===false){
+      showEmployeeApp();
+      showEmployeeView("reservations");
+    }
+  });
+  byId("offDutyScheduleButton")?.addEventListener("click",()=>{
+    if(employeeState?.accessEnabled===false){
+      showEmployeeApp();
+      showEmployeeView("schedule");
+    }
   });
   byId("pinSetupForm").addEventListener("submit",createEmployeePin);
   byId("pinUnlockForm").addEventListener("submit",unlockEmployee);
