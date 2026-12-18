@@ -597,6 +597,8 @@ function showEmployeeView(view){
   });
   const offDutyBanner=byId("offDutyBanner");
   if(offDutyBanner)offDutyBanner.hidden=!offDuty;
+  const lockButton=byId("lockButton");
+  if(lockButton)lockButton.hidden=offDuty;
   const pending=employeeState.requests.filter(r=>r.status==="pending"||r.status==="later").length;
   const badge=byId("requestBadge");
   badge.hidden=!pending;
