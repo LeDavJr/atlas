@@ -4165,9 +4165,7 @@ async function resetEmployeePin(inviteId) {
     const adminPinHash = await hashManagerPin(adminPin.trim());
     if (!adminPinHash) throw new Error("Impossible de sécuriser le code administrateur.");
     await cloud.requestEmployeePinReset(inviteId, adminPinHash);
-    alert("PIN réinitialisé. " + employee.firstName + " retrouvera l'écran de création d'un nouveau PIN à sa prochaine synchronisation. Toutes ses autres données sont conservées.");
-    await cloud.flush();
-    loadData();
+    alert("PIN réinitialisé. " + employee.firstName + " retrouvera l’écran de création d’un nouveau PIN à sa prochaine synchronisation. Toutes ses autres données sont conservées.");
     renderEmployees();
   } catch (error) {
     alert(error.message || "La réinitialisation du PIN a échoué.");
