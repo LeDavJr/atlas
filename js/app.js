@@ -4147,6 +4147,33 @@ async function submitPointage(action){
   }
 }
 
+async function resetEmployeePin(inviteId) {
+  const employee = employeesData.find(item => item.id === inviteId);
+  if (!employee || employee.mode !== "cloud") return;
+  if (!confirm("Réinitialiser le PIN de " + employee.firstName + " " + employee.lastName + " ?\\n\\nSon ancien PIN sera invalidé. Son compte, sa photo, son planning et son lien PAD seront conservés.")) return;
+  const adminPin = prompt("Saisis le code administrateur à 6 chiffres pour confirmer la réinitialisation :");
+  if (adminPin === null) return;
+  if (!/^\\d{6}$/.test(adminPin.trim())) {
+    alert("Le code administrateur doit contenir exactement 6 chiffres.");
+    return;
+  }
+  try {
+    const cloud = window.AtlasCloud;
+    if (!cloud) throw new Error("Le service cloud Atlas est indisponible.");
+    const connection = cloud.isReady() ? {ready:true} : await cloud.initialize();
+    if (!connection?.ready) throw new Error("Connecte-toi à Atlas Admin puis réessaie.");
+    const adminPinHash = await hashManagerPin(adminPin.trim());
+    if (!adminPinHash) throw new Error("Impossible de sécuriser le code administrateur.");
+    await cloud.requestEmployeePinReset(inviteId, adminPinHash);
+    alert("PIN réinitialisé. " + employee.firstName + " retrouvera l'écran de création d'un nouveau PIN à sa prochaine synchronisation. Toutes ses autres données sont conservées.");
+    await cloud.flush();
+    loadData();
+    renderEmployees();
+  } catch (error) {
+    alert(error.message || "La réinitialisation du PIN a échoué.");
+  }
+}
+
 function renderEmployees() {
   const host = el("employeeList");
   if (!host) return;
@@ -4252,6 +4279,16 @@ function renderEmployees() {
     linkButton.title = "Retrouver et copier le lien personnel de cet employé";
     linkButton.addEventListener("click", () => copySavedEmployeePadLink(employee.id));
     actionCell.appendChild(linkButton);
+
+    if (employee.mode === "cloud") {
+      const pinResetButton = document.createElement("button");
+      pinResetButton.type = "button";
+      pinResetButton.className = "secondary-button employee-access-button";
+      pinResetButton.textContent = "PIN oublié";
+      pinResetButton.title = "Réinitialiser le PIN après validation du code administrateur";
+      pinResetButton.addEventListener("click", () => resetEmployeePin(employee.id));
+      actionCell.appendChild(pinResetButton);
+    }
 
     const actionButton = document.createElement("button");
     actionButton.type = "button";
