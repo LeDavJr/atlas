@@ -2153,3 +2153,8 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   justify-content: flex-end;
   margin-top: 20px;
 }
+
+.dashboard-open-tables{display:grid;gap:8px}
+.dashboard-open-table-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--border-color,rgba(148,163,184,.18));border-radius:12px;background:rgba(148,163,184,.045)}
+.dashboard-open-table-row strong{font-weight:700}
+.dashboard-open-table-guests{font-weight:700;color:var(--text-primary,#eef2ff);white-space:nowrap}
