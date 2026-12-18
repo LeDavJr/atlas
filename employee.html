@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Espace collaborateur</title>
-  <link rel="stylesheet" href="css/employee.css?v=9">
-  <script src="js/employee.js?v=19" defer></script>
+  <link rel="stylesheet" href="css/employee.css?v=10">
+  <script src="js/employee.js?v=20" defer></script>
 </head>
 <body>
   <div id="invalidInvite" class="auth-shell" hidden>
@@ -21,7 +21,12 @@
 
   <div id="setupScreen" class="auth-shell" hidden>
     <form id="pinSetupForm" class="auth-card">
-      <div class="employee-logo">A</div>
+      <div class="employee-login-avatar" id="setupAvatar" role="img" aria-label="Photo de profil">A</div>
+      <div class="profile-photo-setup">
+        <input id="setupPhotoInput" type="file" accept="image/*" hidden>
+        <button class="profile-photo-button" id="setupPhotoButton" type="button">＋ Ajouter une photo de profil</button>
+        <small>Facultatif · visible lors des prochaines connexions</small>
+      </div>
       <p class="eyebrow">ATLAS · PREMIÈRE CONNEXION</p>
       <h1 id="setupWelcome">Bienvenue !</h1>
       <p id="setupRestaurant" class="auth-subtitle"></p>
@@ -38,7 +43,7 @@
 
   <div id="lockScreen" class="auth-shell" hidden>
     <form id="pinUnlockForm" class="auth-card">
-      <div class="employee-logo">A</div>
+      <div class="employee-login-avatar" id="lockAvatar" role="img" aria-label="Photo de profil">A</div>
       <p class="eyebrow">ATLAS · ESPACE SÉCURISÉ</p>
       <h1 id="lockWelcome">Bonjour !</h1>
       <p class="auth-subtitle">Saisis ton code personnel pour reprendre ton service.</p>
@@ -53,6 +58,7 @@
   <div id="employeeApp" class="employee-app" hidden>
     <header class="employee-header">
       <div class="header-brand"><span class="brand-mark">A</span><span><b>ATLAS</b><small>ESPACE COLLABORATEUR</small></span></div>
+      <div class="employee-header-avatar" id="headerEmployeeAvatar" role="img" aria-label="Photo de profil">A</div>
       <div class="header-identity"><strong id="headerEmployeeName">Employé</strong><small id="headerEmployeeRole">Équipe</small></div>
       <button id="lockButton" class="lock-button" type="button" aria-label="Verrouiller l'espace">Verrouiller</button>
     </header>
