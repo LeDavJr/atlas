@@ -82,7 +82,7 @@
   function persistPayload(payload){
     const local=localState();
     const next=payload&&typeof payload==="object"?clone(payload):{};
-    if(local.managerPinHash&&!Object.prototype.hasOwnProperty.call(next,"managerPinHash")){
+    if(!employeeInviteId&&local.managerPinHash&&!Object.prototype.hasOwnProperty.call(next,"managerPinHash")){
       next.managerPinHash=local.managerPinHash;
     }
     localStorage.setItem(APP_STATE_KEY,JSON.stringify(next));
