@@ -3142,9 +3142,24 @@ async function saveManagerPin() {
   if (!hash) return;
   managerPinHashData = hash;
   saveData();
+  let cloudSaved = false;
+  try {
+    if (window.AtlasCloud) {
+      const connection = window.AtlasCloud.isReady()
+        ? { ready: true }
+        : await window.AtlasCloud.initialize();
+      if (connection?.ready && typeof window.AtlasCloud.setManagerPinHash === "function") {
+        cloudSaved = await window.AtlasCloud.setManagerPinHash(hash);
+      }
+    }
+  } catch (error) {
+    console.error("Impossible de synchroniser le code administrateur :", error);
+  }
   el("managerPin").value = "";
   el("managerPinConfirm").value = "";
-  if (status) status.textContent = "Code administrateur enregistré. Les prochains liens d’invitation intégreront cette autorisation.";
+  if (status) status.textContent = cloudSaved
+    ? "Code administrateur enregistré et synchronisé sur les appareils d’administration."
+    : "Code administrateur enregistré sur cet appareil. La synchronisation cloud n’a pas abouti.";
 }
 
 function encodeEmployeeInvitePayload(payload) {
@@ -3335,63 +3350,246 @@ async function copyEmployeeInviteLink() {
   }
 }
 
-function renderEmployees() {
-  const list = el("employeeList");
-  if (!list) return;
-  list.innerHTML = "";
-  if (!employeesData.length) {
-    list.textContent = "Aucun lien d'invitation créé pour le moment.";
+async function requestEmployeeAdminPin(actionLabel) {
+  if (!managerPinHashData) {
+    alert("Aucun code administrateur synchronisé. Configure ton code à 6 chiffres dans Paramètres puis réessaie.");
+    showSection("settingsSection", document.querySelector(".settings-nav"));
+    return false;
+  }
+  return await new Promise(resolve => {
+    const overlay = document.createElement("div");
+    overlay.className = "employee-access-pin-overlay";
+    const form = document.createElement("form");
+    form.className = "employee-access-pin-card";
+    const kicker = document.createElement("span");
+    kicker.className = "eyebrow";
+    kicker.textContent = "SÉCURITÉ ATLAS";
+    const title = document.createElement("h2");
+    title.textContent = "Confirmer " + actionLabel;
+    const hint = document.createElement("p");
+    hint.textContent = "Saisis ton code administrateur à 6 chiffres pour confirmer cette action.";
+    const input = document.createElement("input");
+    input.type = "password";
+    input.inputMode = "numeric";
+    input.autocomplete = "current-password";
+    input.pattern = "[0-9]{6}";
+    input.maxLength = 6;
+    input.placeholder = "••••••";
+    input.required = true;
+    const error = document.createElement("p");
+    error.className = "employee-access-pin-error";
+    error.setAttribute("aria-live", "polite");
+    const actions = document.createElement("div");
+    actions.className = "employee-access-pin-actions";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary-button";
+    cancel.textContent = "Annuler";
+    const submit = document.createElement("button");
+    submit.type = "submit";
+    submit.className = "primary";
+    submit.textContent = "Valider";
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      overlay.remove();
+      resolve(value);
+    };
+    cancel.addEventListener("click", () => finish(false));
+    overlay.addEventListener("click", event => {
+      if (event.target === overlay) finish(false);
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const pin = input.value.trim();
+      if (!/^\d{6}$/.test(pin)) {
+        error.textContent = "Le code doit contenir exactement 6 chiffres.";
+        return;
+      }
+      submit.disabled = true;
+      try {
+        const candidate = await hashManagerPin(pin);
+        if (candidate && candidate === managerPinHashData) {
+          finish(true);
+          return;
+        }
+        error.textContent = "Code administrateur incorrect.";
+        input.value = "";
+        input.focus();
+      } catch (hashError) {
+        error.textContent = "Impossible de vérifier le code sur cet appareil.";
+      }
+      submit.disabled = false;
+    });
+    actions.append(cancel, submit);
+    form.append(kicker, title, hint, input, error, actions);
+    overlay.appendChild(form);
+    document.body.appendChild(overlay);
+    input.focus();
+  });
+}
+
+async function flushEmployeeAdminChanges() {
+  if (!window.AtlasCloud?.isReady()) return false;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt > 0) saveData();
+    try {
+      if (await window.AtlasCloud.flush()) return true;
+    } catch (error) {
+      console.warn("Synchronisation des accès employés :", error);
+    }
+    if (attempt < 3) await new Promise(resolve => window.setTimeout(resolve, 350));
+  }
+  return false;
+}
+
+async function toggleEmployeeAccess(inviteId) {
+  const employee = employeesData.find(item => item.id === inviteId);
+  const invitation = employeeInvitationsData[inviteId];
+  if (!employee || !invitation) {
+    alert("Cette invitation n’est plus disponible dans Atlas. Actualise la page puis réessaie.");
     return;
   }
-  employeesData.forEach(employee => {
-    const card = document.createElement("article");
-    card.className = "panel-card employee-invite-card";
-    const info = document.createElement("div");
-    const title = document.createElement("strong");
-    title.textContent = employee.firstName + " " + employee.lastName;
-    const details = document.createElement("p");
-    details.textContent = employee.role + (employee.email ? " · " + employee.email : "");
-    const date = document.createElement("small");
-    date.textContent = "Invitation créée le " + formatDate(employee.createdAt);
-    const mode = document.createElement("span");
-    mode.className = "employee-demo-label";
-    mode.textContent = employee.mode === "cloud" ? "Invitation cloud" : "Lien de démonstration";
-    info.append(title, details, date);
+  const enabled = invitation.accessEnabled !== false && employee.accessEnabled !== false;
+  const nextEnabled = !enabled;
+  const confirmed = await requestEmployeeAdminPin(nextEnabled ? "la réactivation de l’accès" : "la désactivation de l’accès");
+  if (!confirmed) return;
 
-    if (employee.mode === "cloud" && employee.email) {
-      const emailStatus = document.createElement("small");
-      if (employee.emailStatus === "sent") {
-        emailStatus.textContent = "E-mail envoyé le " + formatDate(employee.emailSentAt);
-      } else if (employee.emailStatus === "sending") {
-        emailStatus.textContent = "Envoi de l'e-mail en cours…";
-      } else if (employee.emailStatus === "failed") {
-        emailStatus.textContent = "E-mail non envoyé : " + (employee.emailError || "erreur inconnue");
-      } else {
-        emailStatus.textContent = "E-mail en attente d'envoi";
-      }
-      info.appendChild(emailStatus);
+  const previousEmployeeValue = employee.accessEnabled;
+  const previousInviteValue = invitation.accessEnabled;
+  employee.accessEnabled = nextEnabled;
+  invitation.accessEnabled = nextEnabled;
+  invitation.accessUpdatedAt = new Date().toISOString();
+  saveData();
+  renderEmployees();
 
-      if (employee.emailStatus !== "sent" && employee.emailStatus !== "sending") {
-        const resendButton = document.createElement("button");
-        resendButton.type = "button";
-        resendButton.className = "secondary-button";
-        resendButton.textContent = employee.emailStatus === "failed" ? "Réessayer l'envoi" : "Envoyer par e-mail";
-        resendButton.addEventListener("click", async () => {
-          const result = await sendEmployeeInviteEmail(employee.id);
-          const status = el("employeeInviteStatus");
-          if (status) {
-            status.textContent = result.sent
-              ? "Invitation envoyée à " + employee.email + "."
-              : "Envoi non abouti : " + result.error;
-          }
-        });
-        info.appendChild(resendButton);
-      }
-    }
+  const synced = await flushEmployeeAdminChanges();
+  if (!synced) {
+    employee.accessEnabled = previousEmployeeValue;
+    invitation.accessEnabled = previousInviteValue;
+    delete invitation.accessUpdatedAt;
+    saveData();
+    renderEmployees();
+    alert("La modification n’a pas été confirmée dans le cloud. L’accès n’a pas été changé.");
+    return;
+  }
+  renderEmployees();
+  const status = el("employeeInviteStatus");
+  if (status) status.textContent = nextEnabled
+    ? "Accès réactivé pour " + employee.firstName + " " + employee.lastName + ". Le PAD lui redemandera son code personnel."
+    : "Accès désactivé pour " + employee.firstName + " " + employee.lastName + ". Son PAD passera en mode réservations uniquement.";
+}
 
-    card.append(info, mode);
-    list.appendChild(card);
+async function deleteAllEmployeeInvites() {
+  const inviteCount = Object.keys(employeeInvitationsData || {}).length;
+  if (!employeesData.length && !inviteCount) {
+    alert("Aucun lien d’invitation à supprimer.");
+    return;
+  }
+  if (!confirm("Supprimer définitivement tous les liens d’invitation et tous les accès employés créés ?\n\nLes anciens liens ne permettront plus d’ouvrir un PAD. Cette action est irréversible.")) return;
+
+  const previousEmployees = employeesData.map(item => ({ ...item }));
+  const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
+  let previousState = {};
+  try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
+  const previousSessions = previousState.employeePadSessionsByEmployee;
+  const previousAggregate = employeePadSessionsData;
+
+  employeesData = [];
+  employeeInvitationsData = {};
+  employeePadSessionsData = {
+    employee: null,
+    activeTables: [],
+    completedOrders: [],
+    updatedAt: new Date().toISOString()
+  };
+  previousState.employeePadSessionsByEmployee = {};
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(previousState));
+  saveData();
+  renderEmployees();
+
+  const synced = await flushEmployeeAdminChanges();
+  if (!synced) {
+    employeesData = previousEmployees;
+    employeeInvitationsData = previousInvitations;
+    employeePadSessionsData = previousAggregate;
+    try {
+      const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
+      restored.employeePadSessionsByEmployee = previousSessions || {};
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(restored));
+    } catch (error) {}
+    saveData();
+    renderEmployees();
+    alert("La suppression n’a pas été confirmée dans le cloud. Les liens ont été conservés.");
+    return;
+  }
+  renderEmployees();
+  const status = el("employeeInviteStatus");
+  if (status) status.textContent = "Tous les liens d’invitation ont été supprimés. Les anciens liens sont révoqués.";
+}
+
+function renderEmployees() {
+  const host = el("employeeList");
+  if (!host) return;
+  host.innerHTML = "";
+  if (!employeesData.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "Aucun employé enregistré pour le moment.";
+    host.appendChild(empty);
+    return;
+  }
+
+  const table = document.createElement("table");
+  table.className = "employee-table";
+  const head = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  ["Prénom et nom", "Poste", "E-mail", "Accès", "Action"].forEach(label => {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = label;
+    headRow.appendChild(cell);
   });
+  head.appendChild(headRow);
+  table.appendChild(head);
+
+  const body = document.createElement("tbody");
+  employeesData.forEach(employee => {
+    const row = document.createElement("tr");
+    const nameCell = document.createElement("td");
+    const name = document.createElement("strong");
+    name.textContent = [employee.firstName, employee.lastName].filter(Boolean).join(" ");
+    nameCell.appendChild(name);
+
+    const roleCell = document.createElement("td");
+    roleCell.textContent = employee.role || "—";
+    const emailCell = document.createElement("td");
+    emailCell.textContent = employee.email || "—";
+
+    const invitation = employeeInvitationsData[employee.id];
+    const enabled = invitation
+      ? invitation.accessEnabled !== false
+      : employee.accessEnabled !== false;
+    const accessCell = document.createElement("td");
+    const accessStatus = document.createElement("span");
+    accessStatus.className = "employee-access-status " + (enabled ? "is-enabled" : "is-disabled");
+    accessStatus.textContent = enabled ? "Autorisé" : "Désactivé";
+    accessCell.appendChild(accessStatus);
+
+    const actionCell = document.createElement("td");
+    const actionButton = document.createElement("button");
+    actionButton.type = "button";
+    actionButton.className = enabled ? "secondary-button employee-access-button" : "primary employee-access-button";
+    actionButton.textContent = enabled ? "Désactiver" : "Réactiver";
+    actionButton.addEventListener("click", () => toggleEmployeeAccess(employee.id));
+    actionCell.appendChild(actionButton);
+
+    row.append(nameCell, roleCell, emailCell, accessCell, actionCell);
+    body.appendChild(row);
+  });
+  table.appendChild(body);
+  host.appendChild(table);
 }
 
 // ==========================================
@@ -3575,6 +3773,14 @@ document.addEventListener("DOMContentLoaded", function() {
   if(window.AtlasCloud){
     window.AtlasCloud.initialize().then(result=>{
       if(!result?.ready)return;
+      if(typeof result.managerPinHash==="string"&&result.managerPinHash){
+        managerPinHashData=result.managerPinHash;
+        try{
+          const stored=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};
+          stored.managerPinHash=result.managerPinHash;
+          localStorage.setItem(STORAGE_KEY,JSON.stringify(stored));
+        }catch(error){}
+      }
       const refreshFromCloud=()=>{
         loadData();
         initializeTables();
