@@ -3153,7 +3153,6 @@ function encodeEmployeeInvitePayload(payload) {
   bytes.forEach(byte => { binary += String.fromCharCode(byte); });
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
-
 function employeeInviteSnapshot() {
   // Le hash administrateur est conservé dans l'invitation privée côté cloud.
   // Les autres données sont chargées depuis l'état partagé après connexion.
@@ -3166,9 +3165,8 @@ function makeEmployeeInviteToken() {
   window.crypto.getRandomValues(bytes);
   let binary = "";
   bytes.forEach(byte => { binary += String.fromCharCode(byte); });
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
-
 async function createEmployeeInvite() {
   if (!window.AtlasCloud) {
     alert("La connexion cloud n'est pas disponible. Actualisez Atlas puis réessayez.");
