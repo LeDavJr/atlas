@@ -3278,12 +3278,12 @@ function renderEmployees() {
 
 function resetService() {
   const confirmed = confirm(
-    "REMETTRE LE SERVICE À ZÉRO ?\\n\\n" +
-    "Toutes les tables redeviendront libres.\\n" +
-    "Toutes les commandes et les tickets du bar et de la cuisine seront supprimés.\\n" +
-    "Les commandes enregistrées et le chiffre d’affaires affiché seront remis à zéro.\\n" +
-    "Les sessions et l’historique des tables du pad seront vidés.\\n\\n" +
-    "Les réservations, le plan de salle, les stocks, les produits et les paramètres seront conservés.\\n\\n" +
+    "REMETTRE LE SERVICE À ZÉRO ?\n\n" +
+    "Toutes les tables redeviendront libres.\n" +
+    "Toutes les commandes et les tickets du bar et de la cuisine seront supprimés.\n" +
+    "Les commandes enregistrées et le chiffre d’affaires affiché seront remis à zéro.\n" +
+    "Les sessions et l’historique des tables du pad seront vidés.\n\n" +
+    "Les réservations, le plan de salle, les stocks, les produits et les paramètres seront conservés.\n\n" +
     "Cette action est irréversible. Continuer ?"
   );
   if (!confirmed) return;
