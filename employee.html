@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Espace collaborateur</title>
-  <link rel="stylesheet" href="css/employee.css?v=12">
+  <link rel="stylesheet" href="css/employee.css?v=13">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=7" defer></script>
-  <script src="js/employee.js?v=32" defer></script>
+  <script src="js/employee.js?v=33" defer></script>
 </head>
 <body>
   <div id="invalidInvite" class="auth-shell" hidden>
@@ -59,9 +59,11 @@
 
   <div id="offDutyScreen" class="auth-shell" hidden>
     <div class="auth-card off-duty-card">
-      <div class="employee-logo">A</div>
+      <div class="employee-login-avatar" id="offDutyAvatar" role="img" aria-label="Photo de profil du salarié">A</div>
       <p class="eyebrow">ATLAS · ESPACE COLLABORATEUR</p>
-      <h1>Vous n'êtes pas en services</h1>
+      <h1 id="offDutyWelcome">Bonjour !</h1>
+      <p id="offDutyIdentity" class="off-duty-identity"></p>
+      <h2 class="off-duty-status">Vous n'êtes pas en service</h2>
       <p class="auth-subtitle">Ton accès au service est désactivé pour le moment. Tu peux toutefois consulter et prendre des réservations.</p>
       <button id="offDutyReservationsButton" class="button button-primary" type="button">Accéder aux réservations</button>
     </div>
