@@ -772,7 +772,7 @@ function renderEmployeeSchedule(host){
   switchRow.append(ownButton,teamButton);
   switchCard.appendChild(switchRow);
   host.appendChild(switchCard);
-  host.appendChild(makeNode("p","pad-schedule-hours-legend","Prévu cette semaine · Réalisé par la pointeuse"));
+  host.appendChild(makeNode("p","pad-schedule-hours-legend","Heures prévues pour l’équipe · Tes heures pointées sont visibles uniquement sur ton planning."));
 
   const shown=mode==="team"?roster:roster.filter(person=>String(person.id)===String(current.id));
   const schedules=employeeState.employeeSchedules&&typeof employeeState.employeeSchedules==="object"?employeeState.employeeSchedules:{};
