@@ -278,6 +278,32 @@ button{cursor:pointer}
   .pad-acknowledge-button{width:100%}
 }
 
+/* Alerte rouge si un bon reste prêt plus d'une minute sans acquittement */
+.employee-table-button.pad-table-overdue,
+.service-session-heading.pad-table-overdue{
+  animation:padReadyRed .85s ease-in-out infinite !important;
+  border-color:#ff4d5b;
+  background-color:rgba(195,35,48,.12);
+}
+.pad-order-station-card.pad-overdue{
+  animation:padReadyRed .85s ease-in-out infinite;
+  border-color:#ff4d5b !important;
+  background:rgba(195,35,48,.16) !important;
+}
+.pad-order-elapsed.pad-overdue,
+.pad-station-timer-row.pad-overdue .pad-station-timer-label,
+.pad-order-station-card.pad-overdue>.pad-ready-label{
+  color:#ff7b83 !important;
+}
+.pad-overdue .pad-acknowledge-button{
+  background:#b42332 !important;
+  color:#fff !important;
+}
+@keyframes padReadyRed{
+  0%,100%{box-shadow:0 0 0 2px rgba(255,60,75,.38),0 0 10px rgba(255,60,75,.22);border-color:#e63848}
+  50%{box-shadow:0 0 0 5px rgba(255,60,75,.82),0 0 25px rgba(255,60,75,.62);border-color:#ff939a}
+}
+
 
 /* Chronomètres indépendants du Bar et de la Cuisine */
 .pad-order-station-card{
