@@ -448,6 +448,7 @@ async function initializeEmployee(){
           return;
         }
         if(!employeeState||employeeState.inviteId!==activeInviteId)importInvitation(cloudInvitation);
+        try{const kioskAccess=JSON.parse(sessionStorage.getItem("atlasKioskUnlockV1")||"null");if(kioskAccess&&kioskAccess.inviteId===activeInviteId&&kioskAccess.expiresAt>Date.now()&&/^[a-f0-9]{64}$/i.test(kioskAccess.pinHash||"")){employeeState.pinHash=kioskAccess.pinHash;employeeState.isLocked=false;}sessionStorage.removeItem("atlasKioskUnlockV1");}catch(error){}
         employeeState.managerPinHash="";
         if(employeeState.pinHash&&window.AtlasCloud.registerEmployeePinHash){
           try{await window.AtlasCloud.registerEmployeePinHash(employeeState.pinHash);}
