@@ -1977,6 +1977,8 @@ body.floor-plan-editing{overflow:hidden}
 .employee-access-status.is-enabled{background:rgba(49,153,107,.14);color:#4cc58d}
 .employee-access-status.is-disabled{background:rgba(190,134,48,.15);color:#e2b45f}
 .employee-access-button{min-width:105px;margin:0;padding:8px 11px;font-size:11px}
+.employee-delete-button{min-width:105px;margin:6px 0 0;padding:8px 11px;font-size:11px;color:#e58b96;border-color:rgba(229,139,150,.32)}
+.employee-delete-button:hover{background:rgba(229,139,150,.1)}
 .employee-access-pin-overlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:18px;background:rgba(4,8,16,.72);backdrop-filter:blur(7px)}
 .employee-access-pin-card{width:min(100%,390px);padding:24px;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:0 24px 80px rgba(0,0,0,.35)}
 .employee-access-pin-card h2{margin:8px 0}
