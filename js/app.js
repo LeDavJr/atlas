@@ -18,6 +18,8 @@ let messagesData = [];
 let employeesData = [];
 let employeeInvitationsData = {};
 let employeeSchedulesData = {};
+let employeePinHashesData = {};
+let employeeTimeEntriesData = [];
 let employeeScheduleExpandedId = null;
 let editingReservationId = null;
 let restaurantPhoneData = "";
@@ -121,6 +123,8 @@ function saveData() {
       employees: employeesData,
       employeeInvitations: employeeInvitationsData,
       employeeSchedules: employeeSchedulesData,
+      employeePinHashes: employeePinHashesData,
+      employeeTimeEntries: employeeTimeEntriesData,
       restaurantPhone: restaurantPhoneData,
       managerPinHash: managerPinHashData,
       stockAreas: stockAreasData,
@@ -187,6 +191,10 @@ function loadData() {
     employeeSchedulesData = saved.employeeSchedules && typeof saved.employeeSchedules === "object" && !Array.isArray(saved.employeeSchedules)
       ? saved.employeeSchedules
       : {};
+    employeePinHashesData = saved.employeePinHashes && typeof saved.employeePinHashes === "object" && !Array.isArray(saved.employeePinHashes)
+      ? saved.employeePinHashes
+      : {};
+    employeeTimeEntriesData = Array.isArray(saved.employeeTimeEntries) ? saved.employeeTimeEntries : [];
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
       : "";
@@ -3853,6 +3861,167 @@ function createEmployeeScheduleEditor(employee) {
   return detailRow;
 }
 
+// ==========================================
+ // POINTEUSE ET TEMPS DE TRAVAIL
+ // ==========================================
+function pointageWeekBounds(){
+  const today=new Date();
+  const start=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  start.setDate(start.getDate()-(start.getDay()+6)%7);
+  const end=new Date(start.getTime()+7*24*60*60*1000);
+  return {start,end};
+}
+function pointageMinutesForEmployee(employeeId,bounds=pointageWeekBounds()){
+  const now=Date.now();
+  return (Array.isArray(employeeTimeEntriesData)?employeeTimeEntriesData:[]).reduce((total,entry)=>{
+    if(!entry||String(entry.employeeId)!==String(employeeId)||!entry.startedAt)return total;
+    const start=new Date(entry.startedAt).getTime();
+    const end=entry.endedAt?new Date(entry.endedAt).getTime():now;
+    if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)return total;
+    const clippedStart=Math.max(start,bounds.start.getTime());
+    const clippedEnd=Math.min(end,bounds.end.getTime(),now);
+    return total+Math.max(0,Math.floor((clippedEnd-clippedStart)/60000));
+  },0);
+}
+function formatPointageDuration(minutes){
+  const value=Math.max(0,Math.floor(Number(minutes)||0));
+  return Math.floor(value/60)+" h "+String(value%60).padStart(2,"0");
+}
+function formatPointageElapsed(startedAt){
+  const start=new Date(startedAt).getTime();
+  const minutes=Number.isFinite(start)?Math.max(0,Math.floor((Date.now()-start)/60000)):0;
+  return String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");
+}
+function pointageEmployeeName(employee){
+  return [employee?.firstName,employee?.lastName].filter(Boolean).join(" ")||"Employé";
+}
+function renderPointage(){
+  const list=el("pointageEmployeeList");
+  const activeHost=el("pointageActiveList");
+  if(!list||!activeHost)return;
+  const bounds=pointageWeekBounds();
+  const endLabel=new Date(bounds.end.getTime()-1);
+  const formatDate=date=>date.toLocaleDateString("fr-FR",{day:"2-digit",month:"2-digit"});
+  if(el("pointageWeekLabel"))el("pointageWeekLabel").textContent=formatDate(bounds.start)+" – "+formatDate(endLabel);
+  list.innerHTML="";
+  const people=employeesData.slice().sort((a,b)=>pointageEmployeeName(a).localeCompare(pointageEmployeeName(b),"fr"));
+  if(!people.length){list.textContent="Aucun employé enregistré."; }
+  people.forEach(employee=>{
+    const row=document.createElement("article");
+    row.className="pointage-employee-row";
+    const identity=document.createElement("div");
+    identity.className="pointage-employee-identity";
+    const name=document.createElement("strong");
+    name.textContent=pointageEmployeeName(employee);
+    const role=document.createElement("small");
+    role.textContent=employee.role||"Équipe";
+    identity.append(name,role);
+    const theoretical=employeeScheduleWeekMinutes(employeeSchedulesData[employee.id]);
+    const actual=pointageMinutesForEmployee(employee.id,bounds);
+    const stats=document.createElement("div");
+    stats.className="pointage-employee-stats";
+    const planned=document.createElement("span");
+    planned.innerHTML="<small>Prévu</small><strong>"+formatPointageDuration(theoretical)+"</strong>";
+    const worked=document.createElement("span");
+    worked.innerHTML="<small>Pointé</small><strong>"+formatPointageDuration(actual)+"</strong>";
+    const difference=document.createElement("span");
+    difference.className="pointage-difference "+(actual>=theoretical?"is-positive":"is-negative");
+    const delta=actual-theoretical;
+    difference.textContent=(delta>0?"+":delta<0?"−":"")+formatPointageDuration(Math.abs(delta));
+    stats.append(planned,worked,difference);
+    row.append(identity,stats);
+    list.appendChild(row);
+  });
+  activeHost.innerHTML="";
+  const active=(employeeTimeEntriesData||[]).filter(entry=>entry&&!entry.endedAt);
+  if(!active.length){activeHost.textContent="Aucun collaborateur actuellement pointé.";return;}
+  active.forEach(entry=>{
+    const employee=people.find(person=>String(person.id)===String(entry.employeeId));
+    const row=document.createElement("div");
+    row.className="pointage-active-row";
+    const identity=document.createElement("div");
+    const name=document.createElement("strong");
+    name.textContent=pointageEmployeeName(employee);
+    const since=document.createElement("small");
+    since.textContent="Arrivée à "+new Date(entry.startedAt).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+    identity.append(name,since);
+    const timer=document.createElement("strong");
+    timer.className="pointage-live-timer";
+    timer.textContent=formatPointageElapsed(entry.startedAt);
+    row.append(identity,timer);
+    activeHost.appendChild(row);
+  });
+}
+async function hashPointagePin(pin){
+  const bytes=new TextEncoder().encode(pin);
+  if(window.crypto?.subtle){
+    const digest=await window.crypto.subtle.digest("SHA-256",bytes);
+    return Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,"0")).join("");
+  }
+  let hash=2166136261;
+  for(let i=0;i<pin.length;i++){hash^=pin.charCodeAt(i);hash=Math.imul(hash,16777619);}
+  return "demo-"+(hash>>>0).toString(16);
+}
+async function submitPointage(action){
+  const input=el("pointagePin");
+  const status=el("pointageStatus");
+  const pin=String(input?.value||"").trim();
+  if(!/^\d{4}$/.test(pin)){if(status)status.textContent="Saisis un code personnel à 4 chiffres.";return;}
+  const pinHash=await hashPointagePin(pin);
+  const employeeId=Object.keys(employeePinHashesData||{}).find(id=>employeePinHashesData[id]===pinHash);
+  const employee=employeesData.find(person=>String(person.id)===String(employeeId));
+  const invitation=employeeInvitationsData?.[employeeId];
+  if(!employee||!invitation){
+    if(status)status.textContent="Code inconnu ou non encore configuré sur le PAD.";
+    input.value="";
+    return;
+  }
+  const activeIndex=employeeTimeEntriesData.findIndex(entry=>String(entry.employeeId)===String(employeeId)&&!entry.endedAt);
+  if(action==="arrival"&&activeIndex>=0){
+    if(status)status.textContent=pointageEmployeeName(employee)+" est déjà en service.";
+    input.value="";
+    return;
+  }
+  if(action==="departure"&&activeIndex<0){
+    if(status)status.textContent="Aucune arrivée en cours pour "+pointageEmployeeName(employee)+".";
+    input.value="";
+    return;
+  }
+  const previousEntries=JSON.parse(JSON.stringify(employeeTimeEntriesData||[]));
+  const previousEmployeeAccess=employee.accessEnabled;
+  const previousInviteAccess=invitation.accessEnabled;
+  const timestamp=new Date().toISOString();
+  if(action==="arrival"){
+    employeeTimeEntriesData.push({id:"pointage-"+makeId(),employeeId,startedAt:timestamp,endedAt:null});
+    employee.accessEnabled=true;
+    invitation.accessEnabled=true;
+    invitation.accessUpdatedAt=timestamp;
+  }else{
+    employeeTimeEntriesData[activeIndex].endedAt=timestamp;
+    employee.accessEnabled=false;
+    invitation.accessEnabled=false;
+    invitation.accessUpdatedAt=timestamp;
+  }
+  saveData();
+  renderPointage();
+  const synced=await flushEmployeeAdminChanges();
+  if(!synced){
+    employeeTimeEntriesData=previousEntries;
+    employee.accessEnabled=previousEmployeeAccess;
+    invitation.accessEnabled=previousInviteAccess;
+    saveData();
+    renderPointage();
+    if(status)status.textContent="Échec de synchronisation : aucun changement n'a été validé dans le cloud.";
+    return;
+  }
+  input.value="";
+  if(status)status.textContent=action==="arrival"
+    ?"Arrivée enregistrée pour "+pointageEmployeeName(employee)+". Accès PAD activé."
+    :"Départ enregistré pour "+pointageEmployeeName(employee)+". Accès PAD désactivé.";
+  renderEmployees();
+  renderPointage();
+}
+
 function renderEmployees() {
   const host = el("employeeList");
   if (!host) return;
@@ -4090,6 +4259,8 @@ function resetAtlas() {
   renderNotifications();
   renderMessages();
   renderEmployees();
+  renderPointage();
+  window.setInterval(renderPointage,10000);
   renderStock();
   renderFloorPlanOverview();
   updateDashboard();
