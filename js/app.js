@@ -3353,6 +3353,14 @@ async function copyEmployeeInviteLink() {
 }
 
 async function requestEmployeeAdminPin(actionLabel) {
+  if (!managerPinHashData && window.AtlasCloud && !window.AtlasCloud.isReady()) {
+    try {
+      const connection = await window.AtlasCloud.initialize();
+      if (connection?.managerPinHash) managerPinHashData = connection.managerPinHash;
+    } catch (error) {
+      console.warn("Chargement du code administrateur :", error);
+    }
+  }
   if (!managerPinHashData) {
     alert("Aucun code administrateur synchronisé. Configure ton code à 6 chiffres dans Paramètres puis réessaie.");
     showSection("settingsSection", document.querySelector(".settings-nav"));
@@ -3433,7 +3441,16 @@ async function requestEmployeeAdminPin(actionLabel) {
 }
 
 async function flushEmployeeAdminChanges() {
-  if (!window.AtlasCloud?.isReady()) return false;
+  if (!window.AtlasCloud) return false;
+  if (!window.AtlasCloud.isReady()) {
+    try {
+      const connection = await window.AtlasCloud.initialize();
+      if (!connection?.ready) return false;
+      if (connection.managerPinHash) managerPinHashData = connection.managerPinHash;
+    } catch (error) {
+      return false;
+    }
+  }
   for (let attempt = 0; attempt < 4; attempt++) {
     if (attempt > 0) saveData();
     try {
