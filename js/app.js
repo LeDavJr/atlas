@@ -4104,81 +4104,46 @@ async function hashPointagePin(pin){
 async function submitPointage(action){
   if(pointageProcessing)return;
   pointageProcessing=true;
-  const buttons=()=>[...document.querySelectorAll(".pointage-actions button")];
-  const setBusy=busy=>buttons().forEach(button=>button.disabled=busy);
+  const buttons=[...document.querySelectorAll(".pointage-actions button")];
   const input=el("pointagePin");
   const status=el("pointageStatus");
-  setBusy(true);
+  buttons.forEach(button=>button.disabled=true);
   try{
     const pin=String(input?.value||"").trim();
-    if(!/^\d{4}$/.test(pin)){
+    if(!/^\\d{4}$/.test(pin)){
       if(status)status.textContent="Saisis un code personnel à 4 chiffres.";
       return;
     }
-    const pinHash=await hashPointagePin(pin);
-    const employeeId=Object.keys(employeePinHashesData||{}).find(id=>employeePinHashesData[id]===pinHash);
-    const employee=employeesData.find(person=>String(person.id)===String(employeeId));
-    const invitation=employeeInvitationsData?.[employeeId];
-    if(!employee||!invitation){
-      if(status)status.textContent="Code inconnu ou non encore configuré sur le PAD.";
+    const response=await fetch("https://tlvnwsttxpqevxuhjtlm.supabase.co/functions/v1/employee-pad-sync",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "apikey":"sb_publishable_eOtXEoW3qa0M0wniO_wkHg_cKiJjDPV"
+      },
+      body:JSON.stringify({action:"record-pointage",pin,direction:action})
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||result.ok!==true){
+      if(status)status.textContent=result.error||"Impossible d'enregistrer le pointage. Réessaie.";
       if(input)input.value="";
-      return;
-    }
-    const activeIndex=employeeTimeEntriesData.findIndex(entry=>String(entry.employeeId)===String(employeeId)&&!entry.endedAt);
-    if(action==="arrival"&&activeIndex>=0){
-      if(status)status.textContent=pointageEmployeeName(employee)+" est déjà en service.";
-      if(input)input.value="";
-      return;
-    }
-    if(action==="departure"&&activeIndex<0){
-      if(status)status.textContent="Aucune arrivée en cours pour "+pointageEmployeeName(employee)+".";
-      if(input)input.value="";
-      return;
-    }
-    const previousEntries=JSON.parse(JSON.stringify(employeeTimeEntriesData||[]));
-    const previousEmployeeAccess=employee.accessEnabled;
-    const previousInviteAccess=invitation.accessEnabled;
-    const previousInviteUpdatedAt=invitation.accessUpdatedAt;
-    const previousInviteUpdatedBy=invitation.accessUpdatedBy;
-    const timestamp=new Date().toISOString();
-    if(action==="arrival"){
-      employeeTimeEntriesData.push({id:"pointage-"+makeId(),employeeId,startedAt:timestamp,endedAt:null});
-      if(!employeeTimePeriodStartedAtData)employeeTimePeriodStartedAtData=timestamp;
-      employee.accessEnabled=true;
-      invitation.accessEnabled=true;
-    }else{
-      employeeTimeEntriesData[activeIndex].endedAt=timestamp;
-      employee.accessEnabled=false;
-      invitation.accessEnabled=false;
-    }
-    invitation.accessUpdatedAt=timestamp;
-    invitation.accessUpdatedBy="timeclock";
-    saveData();
-    renderPointage();
-    const synced=await flushEmployeeAdminChanges();
-    if(!synced){
-      employeeTimeEntriesData=previousEntries;
-      employee.accessEnabled=previousEmployeeAccess;
-      invitation.accessEnabled=previousInviteAccess;
-      invitation.accessUpdatedAt=previousInviteUpdatedAt;
-      invitation.accessUpdatedBy=previousInviteUpdatedBy;
-      saveData();
-      renderPointage();
-      if(status)status.textContent="Échec de synchronisation : réessaie sans actualiser la page.";
       return;
     }
     if(input)input.value="";
     if(status)status.textContent=action==="arrival"
-      ?"Arrivée enregistrée pour "+pointageEmployeeName(employee)+". Accès PAD activé."
-      :"Départ enregistré pour "+pointageEmployeeName(employee)+". Accès PAD désactivé.";
-    renderEmployees();
-    renderPointage();
+      ?"Arrivée enregistrée pour "+result.employeeName+". Synchronisée dans le cloud."
+      :"Départ enregistré pour "+result.employeeName+". Synchronisé dans le cloud.";
+    if(!new URLSearchParams(window.location.search).has("pointeuse")){
+      if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();
+      loadData();
+      renderEmployees();
+      renderPointage();
+    }
   }catch(error){
-    console.error("Erreur de pointage :",error);
-    if(status)status.textContent="Une erreur est survenue pendant le pointage. Réessaie sans actualiser la page.";
+    console.error("Erreur de pointage cloud :",error);
+    if(status)status.textContent="Connexion au cloud impossible. Vérifie Internet puis réessaie.";
   }finally{
     pointageProcessing=false;
-    setBusy(false);
+    buttons.forEach(button=>button.disabled=false);
   }
 }
 
@@ -4522,7 +4487,7 @@ document.addEventListener("DOMContentLoaded", function() {
         : "Aucun code administrateur configuré pour le moment.";
     }
   });
-  if(window.AtlasCloud){
+  if(!pointageStandalone&&window.AtlasCloud){
     window.AtlasCloud.initialize().then(result=>{
       if(!result?.ready)return;
       if(typeof result.managerPinHash==="string"&&result.managerPinHash){
