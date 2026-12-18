@@ -175,7 +175,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(!employeeState)return false;
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
-  const fields=["stockAreas","stockCategories","stockProducts","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules"];
+  const fields=["stockAreas","stockCategories","stockProducts","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
   const ownInvitation=shared?.employeeInvitations?.[employeeState.inviteId];
   if(ownInvitation&&ownInvitation.type==="atlas-employee-demo"){
     employeeState.accessEnabled=ownInvitation.accessEnabled!==false;
@@ -196,6 +196,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     if(typeof shared?.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
     if(Array.isArray(shared?.employees))employeeState.teamEmployees=clone(shared.employees);
     if(shared?.employeeSchedules&&typeof shared.employeeSchedules==="object"&&!Array.isArray(shared.employeeSchedules))employeeState.employeeSchedules=clone(shared.employeeSchedules);
+    if(Array.isArray(shared?.employeeTimeEntries))employeeState.employeeTimeEntries=clone(shared.employeeTimeEntries);
     activeSessionId=null;
     return true;
   }
@@ -215,6 +216,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(typeof shared.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
   if(Array.isArray(shared.employees))employeeState.teamEmployees=clone(shared.employees);
   if(shared.employeeSchedules&&typeof shared.employeeSchedules==="object"&&!Array.isArray(shared.employeeSchedules))employeeState.employeeSchedules=clone(shared.employeeSchedules);
+  if(Array.isArray(shared.employeeTimeEntries))employeeState.employeeTimeEntries=clone(shared.employeeTimeEntries);
   const ownPadSession=shared.employeePadSessionsByEmployee?.[getEmployeeSessionStorageKey()];
   if(shared.employeePadSessionsByEmployee&&typeof shared.employeePadSessionsByEmployee==="object"){
     if(ownPadSession&&typeof ownPadSession==="object"){
@@ -305,6 +307,7 @@ function importInvitation(payload){
     restaurantPhone:snap.restaurantPhone||"",
     teamEmployees:Array.isArray(snap.employees)?clone(snap.employees):[],
     employeeSchedules:snap.employeeSchedules&&typeof snap.employeeSchedules==="object"?clone(snap.employeeSchedules):{},
+    employeeTimeEntries:Array.isArray(snap.employeeTimeEntries)?clone(snap.employeeTimeEntries):[],
     scheduleViewMode:"self",
     activeTables:[],
     completedOrders:[],
@@ -444,6 +447,10 @@ async function initializeEmployee(){
         }
         if(!employeeState||employeeState.inviteId!==activeInviteId)importInvitation(cloudInvitation);
         employeeState.managerPinHash="";
+        if(employeeState.pinHash&&window.AtlasCloud.registerEmployeePinHash){
+          try{await window.AtlasCloud.registerEmployeePinHash(employeeState.pinHash);}
+          catch(error){console.warn("Enregistrement du code de pointage impossible :",error);}
+        }
         saveEmployeeState({syncShared:false});
         try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
       }
@@ -557,7 +564,12 @@ async function createEmployeePin(event){
   const error=byId("pinSetupError");
   if(!/^\d{4}$/.test(pin)){error.textContent="Le code doit contenir exactement 4 chiffres.";return;}
   if(pin!==confirmPin){error.textContent="Les deux codes ne correspondent pas.";return;}
-  employeeState.pinHash=await hashPin(pin);
+  const pinHash=await hashPin(pin);
+  if(window.AtlasCloud?.registerEmployeePinHash){
+    try{await window.AtlasCloud.registerEmployeePinHash(pinHash);}
+    catch(error){error.textContent=error.message||"Impossible d’enregistrer le code pour la pointeuse.";return;}
+  }
+  employeeState.pinHash=pinHash;
   employeeState.isLocked=false;
   saveEmployeeState();
   showEmployeeApp();
@@ -695,6 +707,23 @@ function formatPadScheduleTime(value){
   const time=String(value||"");
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(time)?time.replace(":", "h"):"";
 }
+function padEmployeeTimeWeekMinutes(entries){
+  const now=new Date();
+  const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const day=(start.getDay()+6)%7;
+  start.setDate(start.getDate()-day);
+  const end=new Date(start.getTime()+7*24*60*60*1000);
+  const nowMs=Date.now();
+  return (Array.isArray(entries)?entries:[]).reduce((total,entry)=>{
+    if(!entry||!entry.startedAt)return total;
+    const rawStart=new Date(entry.startedAt).getTime();
+    const rawEnd=entry.endedAt?new Date(entry.endedAt).getTime():nowMs;
+    if(!Number.isFinite(rawStart)||!Number.isFinite(rawEnd)||rawEnd<=rawStart)return total;
+    const clippedStart=Math.max(rawStart,start.getTime());
+    const clippedEnd=Math.min(rawEnd,end.getTime(),nowMs);
+    return total+Math.max(0,Math.floor((clippedEnd-clippedStart)/60000));
+  },0);
+}
 function renderEmployeeSchedule(host){
   host.appendChild(pageHeading("ORGANISATION DE L'ÉQUIPE","Planning","Consulte les horaires hebdomadaires. Le planning est mis à jour par l'administration et ne peut pas être modifié depuis le PAD."));
 
@@ -730,6 +759,7 @@ function renderEmployeeSchedule(host){
   switchRow.append(ownButton,teamButton);
   switchCard.appendChild(switchRow);
   host.appendChild(switchCard);
+  host.appendChild(makeNode("p","pad-schedule-hours-legend","Prévu cette semaine · Réalisé par la pointeuse"));
 
   const shown=mode==="team"?roster:roster.filter(person=>String(person.id)===String(current.id));
   const schedules=employeeState.employeeSchedules&&typeof employeeState.employeeSchedules==="object"?employeeState.employeeSchedules:{};
@@ -738,13 +768,20 @@ function renderEmployeeSchedule(host){
     const schedule=schedules[person.id]||null;
     const days=Array.isArray(schedule?.days)?schedule.days:[];
     const total=padEmployeeScheduleMinutes(schedule);
+    const actualTotal=padEmployeeTimeWeekMinutes(employeeState.employeeTimeEntries);
     const card=makeNode("section","card pad-employee-week-card");
     const cardHeading=makeNode("div","pad-employee-week-heading");
     const identity=makeNode("div","pad-employee-week-identity");
     const fullName=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
     identity.append(makeNode("h2","",fullName),makeNode("p","",person.role||"Équipe"));
-    const totalBadge=makeNode("strong","pad-employee-week-total",formatPadScheduleDuration(total));
-    cardHeading.append(identity,totalBadge);
+    const totals=makeNode("div","pad-employee-week-totals");
+    totals.append(
+      makeNode("strong","pad-employee-week-total",formatPadScheduleDuration(total)),
+      makeNode("strong","pad-employee-week-actual",formatPadScheduleDuration(actualTotal))
+    );
+    cardHeading.append(identity,totals);
+    totals.children[0].setAttribute("aria-label","Heures théoriques cette semaine");
+    totals.children[1].setAttribute("aria-label","Heures réellement pointées cette semaine");
     card.appendChild(cardHeading);
     if(!schedule)card.appendChild(makeNode("p","pad-schedule-notice","Aucun horaire n'a encore été renseigné dans l'administration."));
     const daysGrid=makeNode("div","pad-schedule-days");
