@@ -3151,7 +3151,7 @@ async function saveManagerPin() {
   const pin = el("managerPin")?.value.trim() || "";
   const confirmation = el("managerPinConfirm")?.value.trim() || "";
   const status = el("managerPinStatus");
-  if (!/^\d{6}$/.test(pin)) {
+    if(!/^\d{4}$/.test(pin)){
     if (status) status.textContent = "Le code doit contenir exactement 6 chiffres.";
     return;
   }
