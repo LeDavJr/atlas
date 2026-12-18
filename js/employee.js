@@ -946,7 +946,7 @@ async function changeEmployeePinFromSettings(event){
   const error=byId("employeePinChangeError");
   const submit=event.currentTarget.querySelector('button[type="submit"]');
   error.textContent="";
-  if(!/^\\d{4}$/.test(currentPin)||!/^\\d{4}$/.test(nextPin)){error.textContent="Chaque code doit contenir exactement 4 chiffres.";return;}
+  if(!/^\d{4}$/.test(currentPin)||!/^\d{4}$/.test(nextPin)){error.textContent="Chaque code doit contenir exactement 4 chiffres.";return;}
   if(nextPin!==confirmPin){error.textContent="Les deux nouveaux codes ne correspondent pas.";return;}
   if(nextPin===currentPin){error.textContent="Choisis un code différent de l'ancien.";return;}
   submit.disabled=true;
