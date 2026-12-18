@@ -437,6 +437,7 @@ async function initializeEmployee(){
         const isEnabled=employeeState?.accessEnabled!==false;
         if(wasEnabled&&!isEnabled){
           managerAdminMode=false;
+          saveEmployeeState({syncShared:false});
           showAuthScreen("offDuty");
           return;
         }
@@ -498,7 +499,8 @@ async function initializeEmployee(){
   // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
   syncEmployeeSharedFromAtlas(true);
   if(employeeState.accessEnabled!==false)writeEmployeeSharedToAtlas();
-  if(migrateLegacyDraftStockFlags())saveEmployeeState();
+  else saveEmployeeState({syncShared:false});
+  if(employeeState.accessEnabled!==false&&migrateLegacyDraftStockFlags())saveEmployeeState();
   if(employeeState.accessEnabled===false){
     showAuthScreen("offDuty");
   }else if(employeeState.pinHash){
