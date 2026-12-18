@@ -372,19 +372,18 @@ async function initializeEmployee(){
     try{
       const cloudResult=await window.AtlasCloud.initialize();
       if(!cloudResult?.ready)return;
-      if(shortInviteId){
+      if(cloudResult.employeePad){
+        const activeInviteId=shortInviteId||cloudResult.inviteId||"";
         const sharedState=window.AtlasCloud.getState?.()||{};
-        const cloudInvitation=sharedState.employeeInvitations?.[shortInviteId];
-        if(!cloudInvitation||cloudInvitation.type!=="atlas-employee-demo"||cloudInvitation.version!==1||cloudInvitation.inviteId!==shortInviteId||!cloudInvitation.employee){
+        const cloudInvitation=sharedState.employeeInvitations?.[activeInviteId];
+        if(!cloudInvitation||cloudInvitation.type!=="atlas-employee-demo"||cloudInvitation.version!==1||cloudInvitation.inviteId!==activeInviteId||!cloudInvitation.employee){
           showAuthScreen("invalid");
           return;
         }
-        if(!employeeState||employeeState.inviteId!==shortInviteId)importInvitation(cloudInvitation);
-        try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
-      }
-      if(cloudResult.employeePad&&employeeState){
+        if(!employeeState||employeeState.inviteId!==activeInviteId)importInvitation(cloudInvitation);
         employeeState.managerPinHash="";
         saveEmployeeState({syncShared:false});
+        try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
       }
       window.AtlasCloud.onState(()=>{
         syncEmployeeSharedFromAtlas(false);
