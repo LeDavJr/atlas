@@ -4035,6 +4035,20 @@ function downloadPointagePdf(employeeId=null,periodId="current"){
   doc.save("pointage_"+(employeeId?(clean(pointageEmployeeName(people[0]))||"employe"):"tout_le_personnel")+"_"+(period.id==="current"?"actuel":clean(period.label)||"archive")+".pdf");
 }
 
+async function copyKdsLink(station){
+  if(station!=="bar"&&station!=="cuisine")return;
+  const link=new URL("kds.html?station="+station,window.location.href).href;
+  try{
+    if(navigator.clipboard&&window.isSecureContext) await navigator.clipboard.writeText(link);
+    else {
+      const field=document.createElement("textarea");field.value=link;field.style.position="fixed";field.style.opacity="0";
+      document.body.appendChild(field);field.select();const copied=document.execCommand("copy");field.remove();
+      if(!copied)throw new Error("copy unavailable");
+    }
+    alert("Lien de l'écran "+(station==="bar"?"Bar":"Cuisine")+" copié.");
+  }catch(error){window.prompt("Copie ce lien pour l'écran "+(station==="bar"?"Bar":"Cuisine")+" :",link);}
+}
+
 async function copyPointageKioskLink(){
   const link=new URL("pointeuse.html?build=2",window.location.href).href;
   try{
