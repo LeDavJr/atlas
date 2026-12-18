@@ -4153,7 +4153,7 @@ async function resetEmployeePin(inviteId) {
   if (!confirm("Réinitialiser le PIN de " + employee.firstName + " " + employee.lastName + " ?\\n\\nSon ancien PIN sera invalidé. Son compte, sa photo, son planning et son lien PAD seront conservés.")) return;
   const adminPin = prompt("Saisis le code administrateur à 6 chiffres pour confirmer la réinitialisation :");
   if (adminPin === null) return;
-  if (!/^\\d{6}$/.test(adminPin.trim())) {
+  if (!/^\d{6}$/.test(adminPin.trim())) {
     alert("Le code administrateur doit contenir exactement 6 chiffres.");
     return;
   }
