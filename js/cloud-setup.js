@@ -117,6 +117,15 @@
       showMessage("restaurantMessage","Impossible de charger tes restaurants : "+friendlyError(error),"error");
     }
   }
+  function continueToRequestedPage(){
+    const next=new URLSearchParams(location.search).get("next");
+    if(!next)return false;
+    const base=location.pathname.split("/").filter(Boolean)[0];
+    const allowedPrefix="/"+(base||"")+"/";
+    if(!next.startsWith(allowedPrefix)||next.startsWith("//"))return false;
+    location.replace(next);
+    return true;
+  }
   function selectRestaurant(restaurant,user){
     selectedRestaurant=restaurant;
     try{
@@ -128,7 +137,8 @@
       }));
     }catch(error){}
     byId("selectedRestaurantLabel").textContent="Sélectionné : "+restaurant.name;
-    showMessage("restaurantMessage","Ton compte est connecté à « "+restaurant.name+" ». La base cloud est prête ; la prochaine étape consiste à relier les écrans et le pad à ces données.","success");
+    showMessage("restaurantMessage","Ton compte est connecté à « "+restaurant.name+" ». Tu peux maintenant ouvrir l'interface demandée.","success");
+    continueToRequestedPage();
   }
   async function createRestaurant(){
     const name=byId("restaurantName").value.trim();
