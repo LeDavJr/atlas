@@ -100,6 +100,47 @@
     });
     global.dispatchEvent(new CustomEvent("atlascloud:conflict",{detail:details}));
   }
+  async function loadOrSyncManagerPinHash(localHash=""){
+    if(!context||!client)return localHash||"";
+    try{
+      const {data,error}=await client.from("restaurant_settings")
+        .select("settings")
+        .eq("restaurant_id",context.restaurantId)
+        .maybeSingle();
+      if(error)throw error;
+      const settings=data?.settings&&typeof data.settings==="object"&&!Array.isArray(data.settings)?data.settings:{};
+      const cloudHash=typeof settings.managerPinHash==="string"?settings.managerPinHash:"";
+      if(cloudHash)return cloudHash;
+      if(localHash&&/^[a-f0-9]{64}$/i.test(localHash)){
+        const {error:saveError}=await client.from("restaurant_settings").upsert({
+          restaurant_id:context.restaurantId,
+          settings:{...settings,managerPinHash:localHash},
+          updated_at:new Date().toISOString()
+        },{onConflict:"restaurant_id"});
+        if(saveError)throw saveError;
+        return localHash;
+      }
+    }catch(error){
+      console.warn("Synchronisation du code administrateur indisponible:",error);
+    }
+    return localHash||"";
+  }
+  async function setManagerPinHash(hash){
+    if(!context||!client||!/^[a-f0-9]{64}$/i.test(String(hash||"")))return false;
+    const {data,error}=await client.from("restaurant_settings")
+      .select("settings")
+      .eq("restaurant_id",context.restaurantId)
+      .maybeSingle();
+    if(error)throw error;
+    const settings=data?.settings&&typeof data.settings==="object"&&!Array.isArray(data.settings)?data.settings:{};
+    const {error:saveError}=await client.from("restaurant_settings").upsert({
+      restaurant_id:context.restaurantId,
+      settings:{...settings,managerPinHash:String(hash)},
+      updated_at:new Date().toISOString()
+    },{onConflict:"restaurant_id"});
+    if(saveError)throw saveError;
+    return true;
+  }
   function setContext(next,userId){
     context={
       restaurantId:next.restaurantId,
@@ -335,9 +376,10 @@
     const hasContext=await resolveContext();
     if(!hasContext)return {ready:false,redirecting:true};
     const payload=await seedOrLoadState();
+    const managerPinHash=await loadOrSyncManagerPinHash(localState().managerPinHash||"");
     ready=true;
     subscribeToState();
-    return {ready:true,context,revision,payload:clone(payload),userId:user.id};
+    return {ready:true,context,revision,payload:clone(payload),userId:user.id,managerPinHash};
   }
   global.AtlasCloud={
     initialize,
@@ -346,6 +388,7 @@
     onConflict,
     getClient:()=>client,
     getContext:()=>context?clone(context):null,
+    setManagerPinHash,
     getRevision:()=>revision,
     getState:()=>clone(localState()),
     isReady:()=>ready,
