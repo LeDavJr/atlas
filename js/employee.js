@@ -179,6 +179,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   const ownInvitation=shared?.employeeInvitations?.[employeeState.inviteId];
   if(ownInvitation&&ownInvitation.type==="atlas-employee-demo"){
     employeeState.accessEnabled=ownInvitation.accessEnabled!==false;
+    employeeState.accessGrantedBy=String(ownInvitation.accessUpdatedBy||"");
   }
   const hasShared=Boolean(shared&&fields.some(field=>Object.prototype.hasOwnProperty.call(shared,field)));
   if(employeeState.accessEnabled===false){
@@ -291,6 +292,7 @@ function importInvitation(payload){
     inviteId:payload.inviteId||"",
     employee:payload.employee,
     accessEnabled:payload.accessEnabled!==false,
+    accessGrantedBy:String(payload.accessUpdatedBy||""),
     avatarDataUrl:"",
     restaurantName:payload.restaurantName||"Le restaurant",
     createdAt:payload.createdAt||new Date().toISOString(),
@@ -466,7 +468,11 @@ async function initializeEmployee(){
         }
         if(!wasEnabled&&isEnabled){
           managerAdminMode=false;
-          if(employeeState.pinHash){
+          if(employeeState.accessGrantedBy==="timeclock"){
+            employeeState.isLocked=false;
+            saveEmployeeState({syncShared:false});
+            showEmployeeApp();
+          }else if(employeeState.pinHash){
             employeeState.isLocked=true;
             saveEmployeeState({syncShared:false});
             byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
@@ -526,6 +532,10 @@ async function initializeEmployee(){
   if(employeeState.accessEnabled!==false&&migrateLegacyDraftStockFlags())saveEmployeeState();
   if(employeeState.accessEnabled===false){
     showAuthScreen("offDuty");
+  }else if(employeeState.accessGrantedBy==="timeclock"){
+    employeeState.isLocked=false;
+    saveEmployeeState({syncShared:false});
+    showEmployeeApp();
   }else if(employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
@@ -707,7 +717,7 @@ function formatPadScheduleTime(value){
   const time=String(value||"");
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(time)?time.replace(":", "h"):"";
 }
-function padEmployeeTimeWeekMinutes(entries){
+function padEmployeeTimeWeekMinutes(entries,employeeId){
   const now=new Date();
   const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   const day=(start.getDay()+6)%7;
@@ -715,7 +725,7 @@ function padEmployeeTimeWeekMinutes(entries){
   const end=new Date(start.getTime()+7*24*60*60*1000);
   const nowMs=Date.now();
   return (Array.isArray(entries)?entries:[]).reduce((total,entry)=>{
-    if(!entry||!entry.startedAt)return total;
+    if(!entry||!entry.startedAt||String(entry.employeeId)!==String(employeeId))return total;
     const rawStart=new Date(entry.startedAt).getTime();
     const rawEnd=entry.endedAt?new Date(entry.endedAt).getTime():nowMs;
     if(!Number.isFinite(rawStart)||!Number.isFinite(rawEnd)||rawEnd<=rawStart)return total;
@@ -768,7 +778,7 @@ function renderEmployeeSchedule(host){
     const schedule=schedules[person.id]||null;
     const days=Array.isArray(schedule?.days)?schedule.days:[];
     const total=padEmployeeScheduleMinutes(schedule);
-    const actualTotal=padEmployeeTimeWeekMinutes(employeeState.employeeTimeEntries);
+    const actualTotal=padEmployeeTimeWeekMinutes(employeeState.employeeTimeEntries,person.id);
     const card=makeNode("section","card pad-employee-week-card");
     const cardHeading=makeNode("div","pad-employee-week-heading");
     const identity=makeNode("div","pad-employee-week-identity");
