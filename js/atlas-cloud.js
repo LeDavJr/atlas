@@ -1,4 +1,4 @@
-/* Atlas Cloud bridge — temporary compatibility layer for the existing local state model. */
+/* Atlas Cloud bridge — manager sessions + restricted employee-pad access. */
 (function(global){
   "use strict";
 
@@ -7,6 +7,7 @@
   const APP_STATE_KEY="atlasDataV1";
   const CONTEXT_KEY="atlasCloudContext";
   const CLIENT_KEY="atlasCloudClientId";
+  const EMPLOYEE_ACCESS_KEY="atlasEmployeeAccessTokenV1";
   let client=null;
   let context=null;
   let user=null;
@@ -16,6 +17,9 @@
   let saveTimer=null;
   let sending=false;
   let subscription=null;
+  let employeeInviteId="";
+  let employeePollTimer=null;
+  let employeePolling=false;
   const listeners=new Set();
   const conflictListeners=new Set();
 
@@ -44,25 +48,43 @@
     }
     return id;
   }
-  function projectBasePath(){
-    const parts=location.pathname.split("/").filter(Boolean);
-    return parts.length?"/"+parts[0]:"";
+  function ensureClient(){
+    if(!global.supabase||typeof global.supabase.createClient!=="function"){
+      throw new Error("La bibliothèque Supabase n'a pas été chargée.");
+    }
+    if(!client){
+      client=global.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
+        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+      });
+    }
+    return client;
   }
-  function redirectToLogin(){
-    const next=location.pathname+location.search+location.hash;
-    const target=projectBasePath()+"/cloud-setup.html?next="+encodeURIComponent(next);
-    location.replace(target);
+  function detectEmployeeInviteId(){
+    if(!location.pathname.endsWith("/employee.html"))return "";
+    const parameters=new URLSearchParams(location.hash.slice(1));
+    const fromUrl=parameters.get("i")||"";
+    if(/^[A-Za-z0-9_-]{20,32}$/.test(fromUrl)){
+      try{localStorage.setItem(EMPLOYEE_ACCESS_KEY,fromUrl);}catch(error){}
+      return fromUrl;
+    }
+    const stored=localStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
+    return /^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
   }
-  function sanitizePayload(payload){
-    const safe=payload&&typeof payload==="object"&&!Array.isArray(payload)?clone(payload):{};
-    // Keep the low-entropy manager PIN hash device-local; never publish it in shared cloud state.
-    delete safe.managerPinHash;
-    return safe;
+  async function invokeEmployeeSync(action,extra={}){
+    const activeClient=ensureClient();
+    const {data,error}=await activeClient.functions.invoke("employee-pad-sync",{
+      body:{action,inviteId:employeeInviteId,...extra}
+    });
+    if(error)throw new Error(error.message||"Impossible de joindre le service sécurisé du PAD.");
+    if(!data||data.ok!==true)throw new Error(data?.error||"La réponse du service PAD est invalide.");
+    return data;
   }
   function persistPayload(payload){
     const local=localState();
     const next=payload&&typeof payload==="object"?clone(payload):{};
-    if(local.managerPinHash&&!next.managerPinHash)next.managerPinHash=local.managerPinHash;
+    if(local.managerPinHash&&!Object.prototype.hasOwnProperty.call(next,"managerPinHash")){
+      next.managerPinHash=local.managerPinHash;
+    }
     localStorage.setItem(APP_STATE_KEY,JSON.stringify(next));
     return next;
   }
@@ -86,6 +108,20 @@
       selectedAt:new Date().toISOString()
     };
     localStorage.setItem(CONTEXT_KEY,JSON.stringify(context));
+  }
+  function projectBasePath(){
+    const parts=location.pathname.split("/").filter(Boolean);
+    return parts.length?"/"+parts[0]:"";
+  }
+  function redirectToLogin(){
+    const next=location.pathname+location.search+location.hash;
+    const target=projectBasePath()+"/cloud-setup.html?next="+encodeURIComponent(next);
+    location.replace(target);
+  }
+  function sanitizePayload(payload){
+    const safe=payload&&typeof payload==="object"&&!Array.isArray(payload)?clone(payload):{};
+    delete safe.managerPinHash;
+    return safe;
   }
   async function resolveContext(){
     const stored=parseJson(localStorage.getItem(CONTEXT_KEY)||"null",null);
@@ -168,31 +204,76 @@
         global.dispatchEvent(new CustomEvent("atlascloud:connection",{detail:{status}}));
       });
   }
-  async function initialize(){
-    if(ready)return {ready:true,context,revision};
-    if(!global.supabase||typeof global.supabase.createClient!=="function"){
-      throw new Error("La bibliothèque Supabase n'a pas été chargée.");
-    }
-    if(!client){
-      client=global.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
-        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
-      });
-    }
-    const {data:sessionData,error:sessionError}=await client.auth.getSession();
-    if(sessionError)throw sessionError;
-    if(!sessionData.session){
-      redirectToLogin();
-      return {ready:false,redirecting:true};
-    }
-    user=sessionData.session.user;
-    const hasContext=await resolveContext();
-    if(!hasContext)return {ready:false,redirecting:true};
-    const payload=await seedOrLoadState();
+  async function initializeEmployeeAccess(){
+    const data=await invokeEmployeeSync("load");
+    revision=Number(data.revision)||0;
+    const payload=persistPayload(data.payload||{});
     ready=true;
-    subscribeToState();
-    return {ready:true,context,revision,payload:clone(payload),userId:user.id};
+    if(employeePollTimer)global.clearInterval(employeePollTimer);
+    employeePollTimer=global.setInterval(pollEmployeeState,5000);
+    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true};
+  }
+  async function pollEmployeeState(){
+    if(!ready||!employeeInviteId||employeePolling)return;
+    employeePolling=true;
+    try{
+      const data=await invokeEmployeeSync("load");
+      const nextRevision=Number(data.revision)||revision;
+      if(nextRevision>revision){
+        if(saveTimer||pendingPayload||sending){
+          global.clearTimeout(saveTimer);
+          saveTimer=null;
+          pendingPayload=null;
+          emitConflict({message:"Les données du restaurant ont changé sur un autre appareil. Les dernières données ont été rechargées.",revision:nextRevision});
+        }
+        revision=nextRevision;
+        const payload=persistPayload(data.payload||{});
+        emit(payload,{revision,source:"remote"});
+      }
+    }catch(error){
+      console.warn("Synchronisation du PAD momentanément indisponible:",error);
+      global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
+    }finally{
+      employeePolling=false;
+    }
+  }
+  async function flushEmployeeSave(){
+    if(sending||!ready||!pendingPayload||!employeeInviteId)return false;
+    sending=true;
+    const payload=pendingPayload;
+    pendingPayload=null;
+    global.clearTimeout(saveTimer);
+    saveTimer=null;
+    let saved=false;
+    try{
+      const data=await invokeEmployeeSync("save",{
+        payload,
+        expectedRevision:revision,
+        sourceClientId:clientId()
+      });
+      if(data.saved){
+        revision=Number(data.revision)||revision+1;
+        const next=persistPayload(data.payload||payload);
+        emit(next,{revision,source:"saved"});
+        global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision}}));
+        saved=true;
+      }else if(data.conflict){
+        revision=Number(data.revision)||revision;
+        const remote=persistPayload(data.payload||{});
+        emit(remote,{revision,source:"conflict"});
+        emitConflict({message:"Une autre session a modifié Atlas en même temps. Les dernières données du cloud ont été rechargées.",revision});
+      }
+    }catch(error){
+      console.error("Erreur de synchronisation du PAD:",error);
+      global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
+    }finally{
+      sending=false;
+      if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,500);
+    }
+    return saved;
   }
   async function flushSave(){
+    if(employeeInviteId)return flushEmployeeSave();
     if(sending||!ready||!pendingPayload)return false;
     sending=true;
     const payload=pendingPayload;
@@ -231,11 +312,33 @@
     if(!ready)return false;
     pendingPayload=clone(payload||{});
     clearTimeout(saveTimer);
-    saveTimer=setTimeout(flushSave,300);
+    saveTimer=setTimeout(flushSave,employeeInviteId?300:300);
     return true;
   }
   function onState(callback){if(typeof callback==="function")listeners.add(callback);return()=>listeners.delete(callback);}
   function onConflict(callback){if(typeof callback==="function")conflictListeners.add(callback);return()=>conflictListeners.delete(callback);}
+  async function initialize(){
+    if(ready)return {ready:true,context,revision,employeePad:Boolean(employeeInviteId)};
+    const inviteId=detectEmployeeInviteId();
+    if(inviteId){
+      employeeInviteId=inviteId;
+      return initializeEmployeeAccess();
+    }
+    ensureClient();
+    const {data:sessionData,error:sessionError}=await client.auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!sessionData.session){
+      redirectToLogin();
+      return {ready:false,redirecting:true};
+    }
+    user=sessionData.session.user;
+    const hasContext=await resolveContext();
+    if(!hasContext)return {ready:false,redirecting:true};
+    const payload=await seedOrLoadState();
+    ready=true;
+    subscribeToState();
+    return {ready:true,context,revision,payload:clone(payload),userId:user.id};
+  }
   global.AtlasCloud={
     initialize,
     queueSave,
@@ -248,8 +351,10 @@
     isReady:()=>ready,
     flush:flushSave,
     async signOut(){
+      if(employeePollTimer)global.clearInterval(employeePollTimer);
+      employeePollTimer=null;
       if(subscription&&client)await client.removeChannel(subscription);
-      subscription=null;ready=false;context=null;user=null;revision=0;
+      subscription=null;ready=false;context=null;user=null;revision=0;employeeInviteId="";
       if(client)await client.auth.signOut();
       localStorage.removeItem(CONTEXT_KEY);
     }
