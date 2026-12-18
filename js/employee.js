@@ -589,13 +589,45 @@ function formatPadElapsed(milliseconds){
   const seconds=total%60;
   return hours>0?hours+":"+pad(minutes)+":"+pad(seconds):pad(Math.floor(total/60))+":"+pad(seconds);
 }
-function getPadOrderTimer(order){
-  const start=Date.parse(order.serverSentAt||order.createdAt);
-  const stations=["bar","cuisine"].filter(station=>order.stationStatus?.[station]&&order.stationStatus[station]!=="none");
-  const allAcknowledged=stations.length>0&&stations.every(station=>Boolean(order.stationAcknowledgedAt?.[station]));
-  const acknowledgedTimes=stations.map(station=>Date.parse(order.stationAcknowledgedAt?.[station]||"")).filter(Number.isFinite);
-  const stop=allAcknowledged&&acknowledgedTimes.length?Math.max(...acknowledgedTimes):Date.now();
-  return {start:Number.isFinite(start)?start:Date.now(),stop,finished:allAcknowledged};
+function getPadStationTimerData(order,station){
+  const status=order.stationStatus?.[station]||"none";
+  const sentValue=order.stationReceivedAt?.[station]||order.serverSentAt||order.createdAt;
+  const sentAt=Date.parse(sentValue);
+  const completedValue=order.stationCompletedAt?.[station]||order.updatedAt||sentValue;
+  const completedAt=Date.parse(completedValue);
+  const acknowledgedAt=Date.parse(order.stationAcknowledgedAt?.[station]||"");
+  const preparingStart=Number.isFinite(sentAt)?sentAt:Date.now();
+  if(status==="done"){
+    const readyStart=Number.isFinite(completedAt)?completedAt:preparingStart;
+    const acknowledged=Number.isFinite(acknowledgedAt);
+    return {
+      start:readyStart,
+      stop:acknowledged?acknowledgedAt:Date.now(),
+      finished:acknowledged,
+      label:acknowledged?"Délai avant envoi":"Prête depuis",
+      phase:acknowledged?"sent":"ready"
+    };
+  }
+  return {
+    start:preparingStart,
+    stop:Date.now(),
+    finished:false,
+    label:"Temps de préparation",
+    phase:"preparing"
+  };
+}
+function createPadStationTimer(order,station,compact=false){
+  const data=getPadStationTimerData(order,station);
+  const row=makeNode("div","pad-station-timer-row pad-station-timer-"+station+(compact?" compact":""));
+  const label=station==="bar"?"Bar":"Cuisine";
+  row.appendChild(makeNode("span","pad-station-timer-label",label+" · "+data.label));
+  const timer=makeNode("strong","pad-order-elapsed pad-order-elapsed-"+station,formatPadElapsed(data.stop-data.start));
+  timer.dataset.padOrderTimer="true";
+  timer.dataset.startTime=String(data.start);
+  timer.dataset.stopTime=String(data.stop);
+  timer.dataset.finished=String(data.finished);
+  row.appendChild(timer);
+  return row;
 }
 function acknowledgePadOrderStation(orderId,station){
   let shared;
@@ -632,13 +664,7 @@ function renderPadSentOrders(host,session){
     const card=makeNode("article","pad-sent-order");
     const head=makeNode("div","pad-sent-order-head");
     const title=makeNode("strong","","Commande envoyée à "+formatEmployeeDate(order.serverSentAt||order.createdAt));
-    const timerData=getPadOrderTimer(order);
-    const timer=makeNode("strong","pad-order-elapsed",formatPadElapsed(timerData.stop-timerData.start));
-    timer.dataset.padOrderTimer="true";
-    timer.dataset.startTime=String(timerData.start);
-    timer.dataset.stopTime=String(timerData.stop);
-    timer.dataset.finished=String(timerData.finished);
-    head.append(title,makeNode("span","pad-order-timer-label","Temps depuis l’envoi :"),timer);
+    head.appendChild(title);
     card.appendChild(head);
     const lines=makeNode("div","pad-sent-order-lines");
     (order.items||[]).forEach(item=>{
@@ -651,18 +677,17 @@ function renderPadSentOrders(host,session){
       if(status==="none")return;
       const stationLabel=station==="bar"?"Bar":"Cuisine";
       const acknowledged=Boolean(order.stationAcknowledgedAt?.[station]);
+      const row=makeNode("div","pad-order-station-card pad-station-card-"+station+(status==="done"&&!acknowledged?" pad-ready-"+station:""));
+      const stateLabel=status==="done"
+        ?(acknowledged?stationLabel+" · commande envoyée":stationLabel+" prêt · en attente d’envoi")
+        :stationLabel+" · en préparation";
+      row.appendChild(makeNode("strong","pad-ready-label",stateLabel));
+      row.appendChild(createPadStationTimer(order,station));
       if(status==="done"&&!acknowledged){
         readyStations.push(station);
-        const row=makeNode("div","pad-order-ready-row pad-ready-"+station);
-        row.append(makeNode("strong","pad-ready-label",stationLabel+" prêt"));
         row.appendChild(makeButton("Commande envoyée",()=>acknowledgePadOrderStation(order.id,station),"pad-acknowledge-button"));
-        stationWrap.appendChild(row);
-      }else{
-        const label=status==="done"
-          ?stationLabel+" · commande envoyée"
-          :stationLabel+" · en préparation";
-        stationWrap.appendChild(makeNode("div","pad-order-station-state pad-station-"+station,label));
       }
+      stationWrap.appendChild(row);
     });
     card.appendChild(stationWrap);
     section.appendChild(card);
@@ -740,13 +765,12 @@ function renderHome(host){
     const homeOrders=entry.session?getPadOrdersForSession(entry.session):[];
     const latestOrder=homeOrders[homeOrders.length-1];
     if(latestOrder){
-      const timerData=getPadOrderTimer(latestOrder);
-      const timer=makeNode("small","pad-home-order-timer","Envoyée depuis "+formatPadElapsed(timerData.stop-timerData.start));
-      timer.dataset.padOrderTimer="true";
-      timer.dataset.startTime=String(timerData.start);
-      timer.dataset.stopTime=String(timerData.stop);
-      timer.dataset.finished=String(timerData.finished);
-      button.appendChild(timer);
+      const timers=makeNode("div","pad-home-order-timers");
+      ["bar","cuisine"].forEach(station=>{
+        if((latestOrder.stationStatus?.[station]||"none")==="none")return;
+        timers.appendChild(createPadStationTimer(latestOrder,station,true));
+      });
+      button.appendChild(timers);
     }
     grid.appendChild(button);
   });
