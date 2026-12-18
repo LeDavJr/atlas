@@ -1968,7 +1968,7 @@ body.floor-plan-editing{overflow:hidden}
 .employee-delete-all-button{flex:0 0 auto;padding:10px 13px;border:1px solid #a34a55;border-radius:9px;background:transparent;color:#e58b96;font-size:12px;font-weight:800}
 .employee-delete-all-button:hover{background:rgba(163,74,85,.12)}
 .employee-table-wrap{width:100%;overflow-x:auto}
-.employee-table{width:100%;min-width:620px;border-collapse:collapse;text-align:left}
+.employee-table{width:100%;min-width:760px;border-collapse:collapse;text-align:left}
 .employee-table th{padding:12px 10px;border-bottom:1px solid var(--border);color:var(--muted);font-size:11px;font-weight:800;white-space:nowrap}
 .employee-table td{padding:13px 10px;border-bottom:1px solid var(--border);font-size:12px;vertical-align:middle}
 .employee-table tbody tr:last-child td{border-bottom:0}
@@ -1995,3 +1995,30 @@ body.floor-plan-editing{overflow:hidden}
 .employee-email-status{display:inline-block;margin-top:3px;color:var(--muted);font-size:10px}
 .employee-table td:last-child{min-width:145px}
 .employee-table td:last-child button+button{margin-top:6px}
+
+
+/* PLANNING HEBDOMADAIRE — ADMIN */
+.employee-schedule-total-cell{font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--text)}
+.employee-schedule-toggle{min-width:105px;margin:0 0 6px;padding:8px 11px;font-size:11px}
+.employee-schedule-detail-row>td{padding:0!important;background:var(--surface2)}
+.employee-schedule-editor{padding:18px;border:1px solid var(--border);border-radius:14px;margin:12px;background:var(--surface)}
+.employee-schedule-editor-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
+.employee-schedule-editor-heading h3{margin:0 0 5px;font-size:15px}
+.employee-schedule-editor-heading p{margin:0;color:var(--muted);font-size:11px;line-height:1.45}
+.employee-schedule-week-total{display:inline-flex;flex:0 0 auto;align-items:center;padding:9px 12px;border-radius:10px;background:rgba(95,125,225,.14);color:var(--accent);font-size:13px;font-weight:900;white-space:nowrap}
+.employee-schedule-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.employee-schedule-day{min-width:0;padding:11px;border:1px solid var(--border);border-radius:11px;background:var(--surface2)}
+.employee-schedule-day-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+.employee-schedule-day-heading strong{font-size:12px}
+.employee-schedule-day-heading span{font-size:11px;font-weight:850;color:var(--accent);white-space:nowrap}
+.employee-schedule-time-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.employee-schedule-time-grid label{display:grid;gap:4px;min-width:0;color:var(--muted);font-size:9px;font-weight:750}
+.employee-schedule-time-grid input{width:100%;min-width:0;min-height:36px;padding:4px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:11px}
+.employee-schedule-editor-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:14px}
+.employee-schedule-editor-actions button{margin:0}
+@media(max-width:700px){
+  .employee-schedule-editor{margin:8px;padding:12px}
+  .employee-schedule-editor-heading{flex-direction:column}
+  .employee-schedule-days{grid-template-columns:1fr}
+  .employee-schedule-time-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
