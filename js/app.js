@@ -4179,7 +4179,7 @@ function requestAdminPinForReset() {
     const onCancel = () => finish(null);
     const onConfirm = () => {
       const pin = input.value.trim();
-      if (!/^\\d{6}$/.test(pin)) {
+      if (!/^\d{6}$/.test(pin)) {
         error.textContent = "Le code administrateur doit contenir exactement 6 chiffres.";
         input.focus();
         return;
