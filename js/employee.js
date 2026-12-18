@@ -153,6 +153,10 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
   const fields=["stockAreas","stockCategories","stockProducts","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone"];
+  const ownInvitation=shared?.employeeInvitations?.[employeeState.inviteId];
+  if(ownInvitation&&ownInvitation.type==="atlas-employee-demo"){
+    employeeState.accessEnabled=ownInvitation.accessEnabled!==false;
+  }
   const hasShared=Boolean(shared&&fields.some(field=>Object.prototype.hasOwnProperty.call(shared,field)));
   if(!hasShared){
     if(seedIfMissing)writeEmployeeSharedToAtlas();
@@ -241,6 +245,7 @@ function importInvitation(payload){
   employeeState={
     inviteId:payload.inviteId||"",
     employee:payload.employee,
+    accessEnabled:payload.accessEnabled!==false,
     avatarDataUrl:"",
     restaurantName:payload.restaurantName||"Le restaurant",
     createdAt:payload.createdAt||new Date().toISOString(),
@@ -300,6 +305,7 @@ function showAuthScreen(which){
   byId("invalidInvite").hidden=which!=="invalid";
   byId("setupScreen").hidden=which!=="setup";
   byId("lockScreen").hidden=which!=="lock";
+  if(byId("offDutyScreen"))byId("offDutyScreen").hidden=which!=="offDuty";
   byId("employeeApp").hidden=which!=="app";
   refreshEmployeeAvatars();
 }
@@ -371,6 +377,7 @@ async function initializeEmployee(){
   if(window.AtlasCloud){
     try{
       const cloudResult=await window.AtlasCloud.initialize();
+      if(cloudResult?.revoked){showAuthScreen("invalid");return;}
       if(!cloudResult?.ready)return;
       if(cloudResult.employeePad){
         const activeInviteId=shortInviteId||cloudResult.inviteId||"";
@@ -386,11 +393,41 @@ async function initializeEmployee(){
         try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
       }
       window.AtlasCloud.onState(()=>{
+        const wasEnabled=employeeState?.accessEnabled!==false;
         syncEmployeeSharedFromAtlas(false);
+        const isEnabled=employeeState?.accessEnabled!==false;
+        if(wasEnabled&&!isEnabled){
+          managerAdminMode=false;
+          showAuthScreen("offDuty");
+          return;
+        }
+        if(!wasEnabled&&isEnabled){
+          managerAdminMode=false;
+          if(employeeState.pinHash){
+            employeeState.isLocked=true;
+            saveEmployeeState({syncShared:false});
+            byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+            byId("unlockPin").value="";
+            showAuthScreen("lock");
+          }else{
+            byId("setupWelcome").textContent="Bienvenue "+employeeState.employee.firstName+" !";
+            byId("setupRestaurant").textContent="Tu rejoins l'équipe de "+employeeState.restaurantName+" en tant que "+employeeState.employee.role+".";
+            showAuthScreen("setup");
+          }
+          return;
+        }
+        if(employeeState?.accessEnabled===false){
+          if(!byId("employeeApp").hidden)showEmployeeView("reservations");
+          return;
+        }
         if(!byId("employeeApp").hidden&&!employeeState.isLocked){
           if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId))activeSessionId=null;
           showEmployeeView(employeeView);
         }
+      });
+      window.addEventListener("atlascloud:revoked",()=>{
+        managerAdminMode=false;
+        showAuthScreen("invalid");
       });
       window.AtlasCloud.onConflict(detail=>{
         console.warn("Conflit de synchronisation du pad :",detail);
@@ -423,7 +460,9 @@ async function initializeEmployee(){
   syncEmployeeSharedFromAtlas(true);
   writeEmployeeSharedToAtlas();
   if(migrateLegacyDraftStockFlags())saveEmployeeState();
-  if(employeeState.pinHash){
+  if(employeeState.accessEnabled===false){
+    showAuthScreen("offDuty");
+  }else if(employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
     showAuthScreen("lock");
@@ -433,6 +472,9 @@ async function initializeEmployee(){
 
     showAuthScreen("setup");
   }
+  byId("offDutyReservationsButton")?.addEventListener("click",()=>{
+    if(employeeState?.accessEnabled===false)showEmployeeApp();
+  });
   byId("pinSetupForm").addEventListener("submit",createEmployeePin);
   byId("pinUnlockForm").addEventListener("submit",unlockEmployee);
   byId("lockButton").addEventListener("click",lockEmployee);
@@ -481,7 +523,7 @@ function showEmployeeApp(){
   showAuthScreen("app");
   byId("headerEmployeeName").textContent=employeeState.employee.firstName+" "+employeeState.employee.lastName;
   byId("headerEmployeeRole").textContent=employeeState.employee.role;
-  showEmployeeView("home");
+  showEmployeeView(employeeState.accessEnabled===false?"reservations":"home");
 }
 function requestManagerAuthorization(onAuthorized){
   if(!employeeState.managerPinHash){
@@ -544,12 +586,17 @@ function showToast(message){
   setTimeout(()=>toast.remove(),2600);
 }
 function showEmployeeView(view){
+  const offDuty=employeeState?.accessEnabled===false;
+  if(offDuty)view="reservations";
   if(view==="adminStocks"&&!managerAdminMode)view="more";
   employeeView=view;
   const navView=view==="adminStocks"?"more":view;
   document.querySelectorAll(".employee-nav button").forEach(button=>{
+    button.hidden=offDuty&&button.dataset.view!=="reservations";
     button.classList.toggle("active",button.dataset.view===navView);
   });
+  const offDutyBanner=byId("offDutyBanner");
+  if(offDutyBanner)offDutyBanner.hidden=!offDuty;
   const pending=employeeState.requests.filter(r=>r.status==="pending"||r.status==="later").length;
   const badge=byId("requestBadge");
   badge.hidden=!pending;
@@ -1205,7 +1252,10 @@ function renderReservations(host){
     if(reservation.notes)main.appendChild(makeNode("p","reservation-note","Note : "+reservation.notes));
     main.appendChild(makeNode("span","status-pill "+(reservation.status==="confirmed"?"accepted":"pending"),reservation.status==="confirmed"?"Confirmée":reservation.status==="cancelled"?"Annulée":"À attribuer"));
     const actions=makeNode("div","list-actions");
-    actions.append(makeButton("Réservation arrivée",()=>markEmployeeReservationArrived(reservation.id),"small-button arrival-button"),
+    const arrivedButton=makeButton("Réservation arrivée",()=>markEmployeeReservationArrived(reservation.id),"small-button arrival-button");
+    arrivedButton.disabled=employeeState.accessEnabled===false;
+    if(arrivedButton.disabled)arrivedButton.title="Disponible uniquement pendant le service.";
+    actions.append(arrivedButton,
       makeButton("Modifier",()=>editReservation(reservation.id),"small-button"),
       makeButton("Supprimer",()=>deleteReservation(reservation.id),"small-button danger"));
     card.append(main,actions);
@@ -1256,7 +1306,7 @@ function saveReservationFromForm(event){
     name,phone:get("phone"),email:get("email"),guests,date,table:get("table"),notes:get("notes"),
     status:"confirmed",source:"employee-demo"
   });
-  saveEmployeeState();showEmployeeView("reservations");showToast("Réservation ajoutée à la simulation.");
+  saveEmployeeState();showEmployeeView("reservations");showToast("Réservation enregistrée.");
 }
 function editReservation(id){
   const item=employeeState.reservations.find(r=>r.id===id);if(!item)return;
@@ -1739,15 +1789,15 @@ document.addEventListener("touchstart",unlockPadAudio,{passive:true});
 document.addEventListener("keydown",unlockPadAudio);
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"&&employeeState&&employeeState.pinHash){
+  if(document.visibilityState==="hidden"&&employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){
     employeeWasHidden=true;
     employeeState.isLocked=true;
     saveEmployeeState();
-  }else if(document.visibilityState==="visible"&&employeeWasHidden&&employeeState&&employeeState.pinHash){
+  }else if(document.visibilityState==="visible"&&employeeWasHidden&&employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){
     employeeWasHidden=false;
     lockEmployee();
   }
 });
 window.addEventListener("pagehide",()=>{
-  if(employeeState&&employeeState.pinHash){employeeState.isLocked=true;saveEmployeeState();}
+  if(employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){employeeState.isLocked=true;saveEmployeeState();}
 });
