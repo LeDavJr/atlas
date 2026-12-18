@@ -416,6 +416,10 @@
     if(result.saved)revision=Number(result.revision)||revision;
     return result;
   }
+  async function validateEmployeePinChange(currentPinHash,pinHash){
+    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
+    return await invokeEmployeeSync("validate-pin-change",{currentPinHash:String(currentPinHash||""),pinHash:String(pinHash||"")});
+  }
   async function changeEmployeePin(currentPinHash,pinHash){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     const result=await invokeEmployeeSync("change-pin",{currentPinHash:String(currentPinHash||""),pinHash:String(pinHash||"")});
@@ -458,6 +462,7 @@
     queueSave,
     registerEmployeePinHash,
     changeEmployeePin,
+    validateEmployeePinChange,
     requestEmployeePinReset,
     onState,
     onConflict,
