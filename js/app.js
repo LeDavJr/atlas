@@ -20,6 +20,7 @@ let employeeInvitationsData = {};
 let employeeSchedulesData = {};
 let employeePinHashesData = {};
 let employeeTimeEntriesData = [];
+let pointageProcessing = false;
 let employeeScheduleExpandedId = null;
 let editingReservationId = null;
 let restaurantPhoneData = "";
@@ -3869,7 +3870,8 @@ function pointageWeekBounds(){
   const today=new Date();
   const start=new Date(today.getFullYear(),today.getMonth(),today.getDate());
   start.setDate(start.getDate()-(start.getDay()+6)%7);
-  const end=new Date(start.getTime()+7*24*60*60*1000);
+  const end=new Date(start);
+  end.setDate(end.getDate()+7);
   return {start,end};
 }
 function pointageMinutesForEmployee(employeeId,bounds=pointageWeekBounds()){
@@ -3964,10 +3966,15 @@ async function hashPointagePin(pin){
   return "demo-"+(hash>>>0).toString(16);
 }
 async function submitPointage(action){
+  if(pointageProcessing)return;
+  pointageProcessing=true;
+  const buttons=[...document.querySelectorAll(".pointage-actions button")];
+  buttons.forEach(button=>button.disabled=true);
+  const finish=()=>{pointageProcessing=false;buttons.forEach(button=>button.disabled=false);};
   const input=el("pointagePin");
   const status=el("pointageStatus");
   const pin=String(input?.value||"").trim();
-  if(!/^\d{4}$/.test(pin)){if(status)status.textContent="Saisis un code personnel à 4 chiffres.";return;}
+  if(!/^\d{4}$/.test(pin)){if(status)status.textContent="Saisis un code personnel à 4 chiffres.";finish();return;}
   const pinHash=await hashPointagePin(pin);
   const employeeId=Object.keys(employeePinHashesData||{}).find(id=>employeePinHashesData[id]===pinHash);
   const employee=employeesData.find(person=>String(person.id)===String(employeeId));
@@ -3975,22 +3982,27 @@ async function submitPointage(action){
   if(!employee||!invitation){
     if(status)status.textContent="Code inconnu ou non encore configuré sur le PAD.";
     input.value="";
+    finish();
     return;
   }
   const activeIndex=employeeTimeEntriesData.findIndex(entry=>String(entry.employeeId)===String(employeeId)&&!entry.endedAt);
   if(action==="arrival"&&activeIndex>=0){
     if(status)status.textContent=pointageEmployeeName(employee)+" est déjà en service.";
     input.value="";
+    finish();
     return;
   }
   if(action==="departure"&&activeIndex<0){
     if(status)status.textContent="Aucune arrivée en cours pour "+pointageEmployeeName(employee)+".";
     input.value="";
+    finish();
     return;
   }
   const previousEntries=JSON.parse(JSON.stringify(employeeTimeEntriesData||[]));
   const previousEmployeeAccess=employee.accessEnabled;
   const previousInviteAccess=invitation.accessEnabled;
+  const previousInviteUpdatedAt=invitation.accessUpdatedAt;
+  const previousInviteUpdatedBy=invitation.accessUpdatedBy;
   const timestamp=new Date().toISOString();
   if(action==="arrival"){
     employeeTimeEntriesData.push({id:"pointage-"+makeId(),employeeId,startedAt:timestamp,endedAt:null});
@@ -4012,9 +4024,12 @@ async function submitPointage(action){
     employeeTimeEntriesData=previousEntries;
     employee.accessEnabled=previousEmployeeAccess;
     invitation.accessEnabled=previousInviteAccess;
+    invitation.accessUpdatedAt=previousInviteUpdatedAt;
+    invitation.accessUpdatedBy=previousInviteUpdatedBy;
     saveData();
     renderPointage();
     if(status)status.textContent="Échec de synchronisation : aucun changement n'a été validé dans le cloud.";
+    finish();
     return;
   }
   input.value="";
@@ -4023,6 +4038,7 @@ async function submitPointage(action){
     :"Départ enregistré pour "+pointageEmployeeName(employee)+". Accès PAD désactivé.";
   renderEmployees();
   renderPointage();
+  finish();
 }
 
 function renderEmployees() {
