@@ -468,11 +468,7 @@ async function initializeEmployee(){
         }
         if(!wasEnabled&&isEnabled){
           managerAdminMode=false;
-          if(employeeState.accessGrantedBy==="timeclock"){
-            employeeState.isLocked=false;
-            saveEmployeeState({syncShared:false});
-            showEmployeeApp();
-          }else if(employeeState.pinHash){
+          if(employeeState.pinHash){
             employeeState.isLocked=true;
             saveEmployeeState({syncShared:false});
             byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
@@ -532,10 +528,6 @@ async function initializeEmployee(){
   if(employeeState.accessEnabled!==false&&migrateLegacyDraftStockFlags())saveEmployeeState();
   if(employeeState.accessEnabled===false){
     showAuthScreen("offDuty");
-  }else if(employeeState.accessGrantedBy==="timeclock"){
-    employeeState.isLocked=false;
-    saveEmployeeState({syncShared:false});
-    showEmployeeApp();
   }else if(employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
