@@ -131,16 +131,17 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
   const avatars = isObject(source.employeeAvatars) && avatarKey && typeof source.employeeAvatars[avatarKey] === "string"
     ? { [avatarKey]: source.employeeAvatars[avatarKey] }
     : {};
+  const teamEmployees = safeTeamEmployees(source, inviteId, invitation);
+  const employeeSchedules = safeEmployeeSchedules(source, teamEmployees);
   if (invitation.accessEnabled === false) {
     return {
       employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) },
+      employees: teamEmployees,
+      employeeSchedules,
       reservations: Array.isArray(source.reservations) ? source.reservations : [],
       restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : ""
     };
   }
-
-  const teamEmployees = safeTeamEmployees(source, inviteId, invitation);
-  const employeeSchedules = safeEmployeeSchedules(source, teamEmployees);
   return {
     employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) },
     employees: teamEmployees,
