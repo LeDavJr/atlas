@@ -57,3 +57,17 @@ La page collaborateur accepte un lien court `employee.html#i=<token>`. Le token 
 La fonction Edge `employee-pad-sync` vérifie le token dans les invitations stockées côté serveur. Elle ne renvoie au PAD qu'un sous-ensemble des données nécessaires (catalogue, plan de salle, réservations, demandes et session de ce collaborateur). À l'enregistrement, elle n'accepte que les mises à jour prévues pour un PAD : quantités de stock, états des tables, réservations/demandes, commandes envoyées et session du collaborateur. Elle ne donne pas accès aux invitations des autres employés ni à l'administration et ne transmet pas le code PIN administrateur.
 
 La fonction utilise la clé `SUPABASE_SERVICE_ROLE_KEY` uniquement côté serveur. Elle est déployée avec `verify_jwt=false` parce qu'elle authentifie elle-même chaque appel à l'aide du token d'invitation aléatoire. Un lien doit rester privé et être communiqué uniquement au collaborateur concerné.
+
+
+## Gestion des accès employés
+
+Chaque invitation possède un champ `accessEnabled` (actif par défaut). Le responsable peut le désactiver ou le réactiver depuis l'administration, après saisie du code administrateur à 6 chiffres. Les invitations sont supprimées en retirant leurs tokens du snapshot `employeeInvitations`, ce qui révoque immédiatement les anciens liens au prochain contrôle du PAD.
+
+Le code administrateur est conservé sous forme d'empreinte SHA-256 dans `restaurant_settings.settings.managerPinHash`, et non dans le snapshot partagé avec les employés. La politique de lecture de `restaurant_settings` est réservée aux rôles `owner` et `manager`. La passerelle PAD ne renvoie jamais cette empreinte au navigateur d'un employé.
+
+La fonction Edge `employee-pad-sync` vérifie le token court à chaque chargement et chaque synchronisation :
+- accès actif : données nécessaires au PAD et synchronisation des sessions, commandes, stocks et réservations ;
+- accès désactivé : écran « Vous n'êtes pas en services », puis accès limité aux réservations ; côté serveur, seules les modifications de réservations sont acceptées ;
+- invitation supprimée : le PAD reçoit un statut révoqué et quitte l'espace collaborateur.
+
+Le mode hors service continue à autoriser la prise de réservations, mais pas la prise de commande, l'occupation des tables ni la gestion des stocks.
