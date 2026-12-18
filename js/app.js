@@ -3336,6 +3336,11 @@ function resetAtlas() {
   ordersData = [];
   serviceOrdersData = [];
   employeePadSessionsData = { activeTables: [], completedOrders: [], employee: null, updatedAt: "" };
+  try{
+    const shared=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};
+    shared.employeePadSessionsByEmployee={};
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(shared));
+  }catch(error){}
   serviceOrderDraftItems = [];
   tablesData = Array(20).fill(false);
   tableCapacitiesData = Array(20).fill(4);
