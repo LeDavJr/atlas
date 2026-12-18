@@ -68,7 +68,8 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     reservations: Array.isArray(source.reservations) ? source.reservations : [],
     requests: Array.isArray(source.requests) ? source.requests : [],
     restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : "",
-    employeePadSessionsByEmployee: session ? { [inviteId]: session } : {}
+    employeePadSessionsByEmployee: session ? { [inviteId]: session } : {},
+    employeeAvatars: avatars
   };
 }
 async function findInviteState(admin: ReturnType<typeof createClient>, inviteId: string) {
@@ -165,6 +166,15 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     next.requests = clone(incoming.requests);
   }
   next.serviceOrders = mergeServiceOrders(next.serviceOrders, incoming.serviceOrders);
+
+  const avatarKey = getAvatarKey(invitation.employee || {});
+  if (avatarKey && isObject(incoming.employeeAvatars) && Object.prototype.hasOwnProperty.call(incoming.employeeAvatars, avatarKey)) {
+    const avatar = incoming.employeeAvatars[avatarKey];
+    const avatars = isObject(next.employeeAvatars) ? { ...next.employeeAvatars } : {};
+    if (typeof avatar === "string" && avatar.startsWith("data:image/") && avatar.length <= 700000) avatars[avatarKey] = avatar;
+    else if (avatar === null || avatar === "") delete avatars[avatarKey];
+    next.employeeAvatars = avatars;
+  }
 
   const incomingSessions = isObject(incoming.employeePadSessionsByEmployee)
     ? incoming.employeePadSessionsByEmployee[inviteId]
