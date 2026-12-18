@@ -188,7 +188,7 @@ async function hashPin(pin){
 }
 function getEmployeeAvatarKey(){
   const name=[employeeState?.employee?.firstName,employeeState?.employee?.lastName].filter(Boolean).join(" ").trim();
-  return name.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/\\s+/g," ");
+  return name.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ");
 }
 function getEmployeeInitials(){
   const first=String(employeeState?.employee?.firstName||"").trim();
@@ -256,7 +256,7 @@ function removeProfilePhoto(){
   if(!confirm("Supprimer la photo de profil ?"))return;
   const previous=employeeState.avatarDataUrl;
   employeeState.avatarDataUrl="";
-  if(!saveEmployeeState({syncShared:false})){
+  if(!saveEmployeeState()){
     employeeState.avatarDataUrl=previous;
     return;
   }
