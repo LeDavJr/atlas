@@ -3193,6 +3193,10 @@ async function createEmployeeInvite() {
     alert("Renseignez au minimum le prénom, le nom et le poste de l'employé.");
     return;
   }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    alert("Saisissez une adresse e-mail valide ou laissez le champ vide pour copier uniquement le lien.");
+    return;
+  }
   const inviteId = makeEmployeeInviteToken();
   if (!inviteId) {
     alert("Ce navigateur ne permet pas de générer un identifiant d'invitation sécurisé.");
@@ -3214,7 +3218,10 @@ async function createEmployeeInvite() {
   employeeInvitationsData[inviteId] = payload;
   employeesData.unshift({
     id: inviteId, firstName, lastName, role, email,
-    restaurantName, createdAt: payload.createdAt, mode: "cloud"
+    restaurantName, createdAt: payload.createdAt, mode: "cloud",
+    emailStatus: email ? "pending" : "not_requested",
+    emailSentAt: null,
+    emailError: ""
   });
   saveData();
 
@@ -3227,9 +3234,12 @@ async function createEmployeeInvite() {
     }
   }
   if (!synced) {
+    employeesData = employeesData.filter(item => item.id !== inviteId);
+    delete employeeInvitationsData[inviteId];
+    saveData();
     const status = el("employeeInviteStatus");
-    if (status) status.textContent = "L'invitation n'a pas encore été confirmée dans le cloud. Ne transmets pas ce lien pour le moment ; vérifie la connexion puis réessaie.";
-    alert("Atlas n'a pas confirmé l'enregistrement de cette invitation dans le cloud. Le lien n'est pas affiché pour éviter un lien inutilisable.");
+    if (status) status.textContent = "L'invitation n'a pas été confirmée dans le cloud. Vérifie la connexion puis réessaie.";
+    alert("Atlas n'a pas confirmé l'enregistrement de cette invitation dans le cloud. Aucun lien n'a été affiché.");
     renderEmployees();
     return;
   }
@@ -3239,12 +3249,75 @@ async function createEmployeeInvite() {
   const copy = el("copyEmployeeInviteButton");
   if (copy) copy.hidden = false;
   const status = el("employeeInviteStatus");
-  if (status) status.textContent = "Lien court créé et enregistré dans le cloud. Le pad retrouvera les données du restaurant après connexion.";
+
+  let emailResult = null;
+  if (email) {
+    if (status) status.textContent = "Invitation créée. Envoi de l'e-mail à " + email + "…";
+    emailResult = await sendEmployeeInviteEmail(inviteId);
+  } else if (status) {
+    status.textContent = "Lien court créé et enregistré dans le cloud. Copiez-le pour l'envoyer vous-même.";
+  }
+
+  if (email && status) {
+    status.textContent = emailResult?.sent
+      ? "Invitation envoyée à " + email + ". Le lien reste disponible ci-dessous si tu souhaites aussi le copier."
+      : "Lien créé et copiable, mais e-mail non envoyé : " + (emailResult?.error || "erreur inconnue") + ". Tu peux réessayer depuis la liste des invitations.";
+  }
+
   renderEmployees();
   if (el("employeeFirstName")) el("employeeFirstName").value = "";
   if (el("employeeLastName")) el("employeeLastName").value = "";
   if (el("employeeRole")) el("employeeRole").value = "";
   if (el("employeeEmail")) el("employeeEmail").value = "";
+}
+
+async function sendEmployeeInviteEmail(inviteId) {
+  const employee = employeesData.find(item => item.id === inviteId);
+  if (!employee || employee.mode !== "cloud" || !employee.email) {
+    return { sent: false, error: "Adresse e-mail ou invitation introuvable." };
+  }
+  if (!employeeInvitationsData[inviteId]) {
+    return { sent: false, error: "Cette invitation n'est plus disponible dans Atlas." };
+  }
+  const client = window.AtlasCloud?.getClient?.();
+  const context = window.AtlasCloud?.getContext?.();
+  if (!client || !context?.restaurantId) {
+    return { sent: false, error: "Atlas n'est pas connecté au restaurant dans le cloud." };
+  }
+
+  employee.emailStatus = "sending";
+  employee.emailError = "";
+  renderEmployees();
+
+  try {
+    const { data, error } = await client.functions.invoke("send-employee-invite", {
+      body: { inviteId, restaurantId: context.restaurantId }
+    });
+    if (error) {
+      let detail = null;
+      try {
+        if (error.context && typeof error.context.json === "function") {
+          detail = await error.context.json();
+        }
+      } catch (readError) {}
+      throw new Error(detail?.error || detail?.message || error.message || "L'envoi de l'e-mail a échoué.");
+    }
+    if (!data?.sent) throw new Error(data?.error || "Le fournisseur n'a pas confirmé l'envoi.");
+
+    employee.emailStatus = "sent";
+    employee.emailSentAt = new Date().toISOString();
+    employee.emailError = "";
+    saveData();
+    renderEmployees();
+    return { sent: true, recipient: data.recipient || employee.email };
+  } catch (error) {
+    const message = error?.message || "Erreur inconnue pendant l'envoi.";
+    employee.emailStatus = "failed";
+    employee.emailError = message;
+    saveData();
+    renderEmployees();
+    return { sent: false, error: message };
+  }
 }
 
 async function copyEmployeeInviteLink() {
@@ -3285,6 +3358,38 @@ function renderEmployees() {
     mode.className = "employee-demo-label";
     mode.textContent = employee.mode === "cloud" ? "Invitation cloud" : "Lien de démonstration";
     info.append(title, details, date);
+
+    if (employee.mode === "cloud" && employee.email) {
+      const emailStatus = document.createElement("small");
+      if (employee.emailStatus === "sent") {
+        emailStatus.textContent = "E-mail envoyé le " + formatDate(employee.emailSentAt);
+      } else if (employee.emailStatus === "sending") {
+        emailStatus.textContent = "Envoi de l'e-mail en cours…";
+      } else if (employee.emailStatus === "failed") {
+        emailStatus.textContent = "E-mail non envoyé : " + (employee.emailError || "erreur inconnue");
+      } else {
+        emailStatus.textContent = "E-mail en attente d'envoi";
+      }
+      info.appendChild(emailStatus);
+
+      if (employee.emailStatus !== "sent" && employee.emailStatus !== "sending") {
+        const resendButton = document.createElement("button");
+        resendButton.type = "button";
+        resendButton.className = "secondary-button";
+        resendButton.textContent = employee.emailStatus === "failed" ? "Réessayer l'envoi" : "Envoyer par e-mail";
+        resendButton.addEventListener("click", async () => {
+          const result = await sendEmployeeInviteEmail(employee.id);
+          const status = el("employeeInviteStatus");
+          if (status) {
+            status.textContent = result.sent
+              ? "Invitation envoyée à " + employee.email + "."
+              : "Envoi non abouti : " + result.error;
+          }
+        });
+        info.appendChild(resendButton);
+      }
+    }
+
     card.append(info, mode);
     list.appendChild(card);
   });
