@@ -722,7 +722,7 @@ function padEmployeeTimeWeekMinutes(entries,employeeId){
   const start=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   const day=(start.getDay()+6)%7;
   start.setDate(start.getDate()-day);
-  const end=new Date(start.getTime()+7*24*60*60*1000);
+  const end=new Date(start);end.setDate(end.getDate()+7);
   const nowMs=Date.now();
   return (Array.isArray(entries)?entries:[]).reduce((total,entry)=>{
     if(!entry||!entry.startedAt||String(entry.employeeId)!==String(employeeId))return total;
