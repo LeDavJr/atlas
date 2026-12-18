@@ -3507,6 +3507,8 @@ async function deleteAllEmployeeInvites() {
     return;
   }
   if (!confirm("Supprimer définitivement tous les liens d’invitation et tous les accès employés créés ?\n\nLes anciens liens ne permettront plus d’ouvrir un PAD. Cette action est irréversible.")) return;
+  const pinConfirmed = await requestEmployeeAdminPin("la suppression de tous les liens d’invitation");
+  if (!pinConfirmed) return;
 
   const previousEmployees = employeesData.map(item => ({ ...item }));
   const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
