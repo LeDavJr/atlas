@@ -3444,4 +3444,45 @@ document.addEventListener("DOMContentLoaded", function() {
         : "Aucun code administrateur configuré pour le moment.";
     }
   });
+  if(window.AtlasCloud){
+    window.AtlasCloud.initialize().then(result=>{
+      if(!result?.ready)return;
+      const refreshFromCloud=()=>{
+        loadData();
+        initializeTables();
+        renderTableCapacities();
+        renderOrders();
+        renderEmployeePadSessions();
+        renderReservations();
+        renderRequests();
+        renderWeeklyPlanning();
+        renderExceptionList();
+        renderExceptionServices();
+        renderNotifications();
+        renderMessages();
+        renderEmployees();
+        renderStock();
+        renderFloorPlanOverview();
+        updateAllTableSelects();
+        updateDashboard();
+        if(el("restaurantPhone")&&document.activeElement!==el("restaurantPhone"))el("restaurantPhone").value=restaurantPhoneData;
+        if(el("managerPinStatus"))el("managerPinStatus").textContent=managerPinHashData
+          ?"Un code administrateur est déjà configuré."
+          :"Aucun code administrateur configuré pour le moment.";
+      };
+      refreshFromCloud();
+      window.AtlasCloud.onState(()=>refreshFromCloud());
+      window.AtlasCloud.onConflict(detail=>{
+        console.warn("Conflit de synchronisation Atlas :",detail);
+        alert(detail?.message||"Atlas a détecté une modification simultanée. Les données du cloud ont été rechargées.");
+      });
+      window.addEventListener("atlascloud:error",event=>{
+        console.error("Atlas Cloud :",event.detail?.message||"Erreur");
+      });
+    }).catch(error=>{
+      console.error("Connexion Atlas Cloud impossible :",error);
+      alert("Connexion cloud Atlas impossible : "+(error.message||"Erreur inconnue")+". Réactualise la page.");
+    });
+  }
+
 });
