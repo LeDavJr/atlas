@@ -4151,10 +4151,10 @@ async function resetEmployeePin(inviteId) {
   const employee = employeesData.find(item => item.id === inviteId);
   if (!employee || employee.mode !== "cloud") return;
   if (!confirm("Réinitialiser le PIN de " + employee.firstName + " " + employee.lastName + " ?\\n\\nSon ancien PIN sera invalidé. Son compte, sa photo, son planning et son lien PAD seront conservés.")) return;
-  const adminPin = prompt("Saisis le code administrateur à 6 chiffres pour confirmer la réinitialisation :");
+  const adminPin = prompt("Saisis ton code administrateur pour confirmer la réinitialisation :");
   if (adminPin === null) return;
-  if (!/^\d{6}$/.test(adminPin.trim())) {
-    alert("Le code administrateur doit contenir exactement 6 chiffres.");
+  if (!/^(?:\d{4}|\d{6})$/.test(adminPin.trim())) {
+    alert("Le code administrateur doit contenir 4 ou 6 chiffres.");
     return;
   }
   try {
