@@ -3510,7 +3510,7 @@ async function deleteEmployeeInvite(inviteId) {
 
   const details = employee || invitation?.employee || {};
   const fullName = [details.firstName, details.lastName].filter(Boolean).join(" ") || "cet employé";
-  if (!confirm("Supprimer définitivement " + fullName + " et son accès PAD ?\\n\\nSon ancien lien d’invitation sera révoqué. Les réservations déjà enregistrées seront conservées. Cette action est irréversible.")) return;
+  if (!confirm("Supprimer définitivement " + fullName + " et son accès PAD ?\n\nSon ancien lien d’invitation sera révoqué. Les réservations déjà enregistrées seront conservées. Cette action est irréversible.")) return;
 
   const pinConfirmed = await requestEmployeeAdminPin("la suppression de l’accès de " + fullName);
   if (!pinConfirmed) return;
