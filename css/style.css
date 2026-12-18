@@ -2062,3 +2062,10 @@ body.floor-plan-editing{overflow:hidden}
 
 .pointage-pdf-button{white-space:nowrap;flex-shrink:0}
 @media(max-width:700px){.pointage-pdf-button{width:100%}}
+
+.pointage-export-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pointage-period-select{min-width:190px;max-width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:12px}
+.pointage-reset-card{border-color:var(--border)}
+.pointage-reset-card .danger-button{white-space:nowrap}
+.pointage-employee-row .pointage-export-controls{flex-shrink:0}
+@media(max-width:700px){.pointage-export-controls{width:100%;flex-direction:column;align-items:stretch}.pointage-period-select{width:100%;min-width:0}.pointage-export-controls button{width:100%}.pointage-reset-card .danger-button{width:100%}}
