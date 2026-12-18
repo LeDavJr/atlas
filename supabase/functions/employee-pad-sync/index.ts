@@ -160,6 +160,42 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     employeeAvatars: avatars
   };
 }
+
+const kioskPinAttempts = new Map<string, { count: number; resetAt: number }>();
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string) {
+  const now = Date.now();
+  const attempt = kioskPinAttempts.get(ip);
+  if (attempt && attempt.resetAt > now && attempt.count >= 8) return { limited: true, inviteId: null };
+  if (!attempt || attempt.resetAt <= now) kioskPinAttempts.set(ip, { count: 1, resetAt: now + 900000 });
+  else kioskPinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
+  const pinHash = await sha256Hex(pin);
+  let match: string | null = null;
+  for (let offset = 0; offset < 10000; offset += 500) {
+    const { data, error } = await admin.from("restaurant_app_state").select("payload").range(offset, offset + 499);
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [];
+    for (const row of rows) {
+      const payload = isObject(row.payload) ? row.payload : {};
+      const hashes = isObject(payload.employeePinHashes) ? payload.employeePinHashes : {};
+      const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
+      for (const [id, savedHash] of Object.entries(hashes)) {
+        const invitation = invitations[id];
+        if (savedHash === pinHash && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee)) {
+          if (match) return { limited: false, inviteId: null };
+          match = id;
+        }
+      }
+    }
+    if (rows.length < 500) break;
+  }
+  if (match) { kioskPinAttempts.delete(ip); return { limited: false, inviteId: match }; }
+  return { limited: false, inviteId: null };
+}
+
 async function findInviteState(admin: ReturnType<typeof createClient>, inviteId: string) {
   const pageSize = 500;
   for (let offset = 0; offset < 10000; offset += pageSize) {
@@ -338,16 +374,20 @@ Deno.serve(async (request: Request) => {
     const body = await request.json().catch(() => ({}));
     const inviteId = String(body?.inviteId || "");
     const action = String(body?.action || "");
-    if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) {
-      return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    }
-    if (action !== "load" && action !== "save") {
-      return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
-    }
-
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }
     });
+    if (action === "authenticate-pin") {
+      const pin = String(body?.pin || "");
+      if (!/^\d{4}$/.test(pin)) return jsonResponse({ ok: false, error: "Code incorrect." }, 400);
+      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
+      const result = await authenticateKioskPin(admin, pin, ip);
+      if (result.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      if (!result.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
+      return jsonResponse({ ok: true, inviteId: result.inviteId });
+    }
+    if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
