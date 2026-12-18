@@ -2118,3 +2118,8 @@ body.pointage-standalone #pointageSection .page-heading {
 body.pointage-standalone #pointageSection .pointage-weekly-card {
   display: none !important;
 }
+
+.service-order-screen-actions{display:grid;gap:12px;margin-top:12px}
+.service-order-screen-action{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.service-order-copy-link{white-space:nowrap;padding:10px 13px;font-size:12px}
+@media(max-width:480px){.service-order-screen-action{grid-template-columns:1fr}.service-order-copy-link{width:100%}}
