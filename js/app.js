@@ -3500,6 +3500,92 @@ async function toggleEmployeeAccess(inviteId) {
     : "Accès désactivé pour " + employee.firstName + " " + employee.lastName + ". Son PAD passera en mode réservations uniquement.";
 }
 
+async function deleteEmployeeInvite(inviteId) {
+  const employee = employeesData.find(item => item.id === inviteId);
+  const invitation = employeeInvitationsData?.[inviteId];
+  if (!employee && !invitation) {
+    alert("Cet employé n’est plus disponible dans Atlas. Actualise la page puis réessaie.");
+    return;
+  }
+
+  const details = employee || invitation?.employee || {};
+  const fullName = [details.firstName, details.lastName].filter(Boolean).join(" ") || "cet employé";
+  if (!confirm("Supprimer définitivement " + fullName + " et son accès PAD ?\\n\\nSon ancien lien d’invitation sera révoqué. Les réservations déjà enregistrées seront conservées. Cette action est irréversible.")) return;
+
+  const pinConfirmed = await requestEmployeeAdminPin("la suppression de l’accès de " + fullName);
+  if (!pinConfirmed) return;
+
+  const previousEmployees = employeesData.map(item => ({ ...item }));
+  const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
+  let previousState = {};
+  try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
+  const hadPreviousSessions = Object.prototype.hasOwnProperty.call(previousState, "employeePadSessionsByEmployee");
+  const previousSessions = hadPreviousSessions
+    ? JSON.parse(JSON.stringify(previousState.employeePadSessionsByEmployee || {}))
+    : null;
+  const previousAggregate = JSON.parse(JSON.stringify(employeePadSessionsData || {}));
+
+  employeesData = employeesData.filter(item => item.id !== inviteId);
+  if (Object.prototype.hasOwnProperty.call(employeeInvitationsData || {}, inviteId)) {
+    delete employeeInvitationsData[inviteId];
+  }
+
+  if (hadPreviousSessions) {
+    const sessionsByEmployee = previousState.employeePadSessionsByEmployee &&
+      typeof previousState.employeePadSessionsByEmployee === "object" &&
+      !Array.isArray(previousState.employeePadSessionsByEmployee)
+      ? previousState.employeePadSessionsByEmployee
+      : {};
+    delete sessionsByEmployee[inviteId];
+    previousState.employeePadSessionsByEmployee = sessionsByEmployee;
+    const remainingSessions = Object.values(sessionsByEmployee).filter(entry => entry && typeof entry === "object");
+    employeePadSessionsData = {
+      employee: remainingSessions.length === 1 ? remainingSessions[0].employee || null : null,
+      activeTables: remainingSessions.flatMap(entry => Array.isArray(entry.activeTables) ? entry.activeTables : []),
+      completedOrders: remainingSessions.flatMap(entry => Array.isArray(entry.completedOrders) ? entry.completedOrders : []),
+      updatedAt: new Date().toISOString()
+    };
+  } else {
+    const normalizedName = fullName.toLocaleLowerCase("fr-FR");
+    const isDeletedEmployee = value => String(value || "").trim().toLocaleLowerCase("fr-FR") === normalizedName;
+    const aggregateEmployeeName = [employeePadSessionsData?.employee?.firstName, employeePadSessionsData?.employee?.lastName].filter(Boolean).join(" ");
+    employeePadSessionsData = {
+      employee: isDeletedEmployee(aggregateEmployeeName) ? null : employeePadSessionsData?.employee || null,
+      activeTables: (employeePadSessionsData?.activeTables || []).filter(session => !isDeletedEmployee(session.employeeName)),
+      completedOrders: (employeePadSessionsData?.completedOrders || []).filter(session => !isDeletedEmployee(session.employeeName)),
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(previousState));
+  saveData();
+  renderEmployees();
+  renderEmployeePadSessions();
+
+  const synced = await flushEmployeeAdminChanges();
+  if (!synced) {
+    employeesData = previousEmployees;
+    employeeInvitationsData = previousInvitations;
+    employeePadSessionsData = previousAggregate;
+    try {
+      const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
+      if (hadPreviousSessions) restored.employeePadSessionsByEmployee = previousSessions;
+      else delete restored.employeePadSessionsByEmployee;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(restored));
+    } catch (error) {}
+    saveData();
+    renderEmployees();
+    renderEmployeePadSessions();
+    alert("La suppression n’a pas été confirmée dans le cloud. L’employé et son lien ont été conservés.");
+    return;
+  }
+
+  renderEmployees();
+  renderEmployeePadSessions();
+  const status = el("employeeInviteStatus");
+  if (status) status.textContent = "Accès de " + fullName + " supprimé. Son ancien lien PAD est révoqué ; ses réservations sont conservées.";
+}
+
 async function deleteAllEmployeeInvites() {
   const inviteCount = Object.keys(employeeInvitationsData || {}).length;
   if (!employeesData.length && !inviteCount) {
@@ -3655,6 +3741,13 @@ function renderEmployees() {
       });
       actionCell.appendChild(resendButton);
     }
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "secondary-button employee-delete-button";
+    deleteButton.textContent = "Supprimer";
+    deleteButton.addEventListener("click", () => deleteEmployeeInvite(employee.id));
+    actionCell.appendChild(deleteButton);
 
     row.append(nameCell, roleCell, emailCell, accessCell, actionCell);
     body.appendChild(row);
