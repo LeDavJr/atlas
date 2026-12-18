@@ -3968,77 +3968,81 @@ async function hashPointagePin(pin){
 async function submitPointage(action){
   if(pointageProcessing)return;
   pointageProcessing=true;
-  const buttons=[...document.querySelectorAll(".pointage-actions button")];
-  buttons.forEach(button=>button.disabled=true);
-  const finish=()=>{pointageProcessing=false;buttons.forEach(button=>button.disabled=false);};
+  const buttons=()=>[...document.querySelectorAll(".pointage-actions button")];
+  const setBusy=busy=>buttons().forEach(button=>button.disabled=busy);
   const input=el("pointagePin");
   const status=el("pointageStatus");
-  const pin=String(input?.value||"").trim();
-  if(!/^\d{4}$/.test(pin)){if(status)status.textContent="Saisis un code personnel à 4 chiffres.";finish();return;}
-  const pinHash=await hashPointagePin(pin);
-  const employeeId=Object.keys(employeePinHashesData||{}).find(id=>employeePinHashesData[id]===pinHash);
-  const employee=employeesData.find(person=>String(person.id)===String(employeeId));
-  const invitation=employeeInvitationsData?.[employeeId];
-  if(!employee||!invitation){
-    if(status)status.textContent="Code inconnu ou non encore configuré sur le PAD.";
-    input.value="";
-    finish();
-    return;
-  }
-  const activeIndex=employeeTimeEntriesData.findIndex(entry=>String(entry.employeeId)===String(employeeId)&&!entry.endedAt);
-  if(action==="arrival"&&activeIndex>=0){
-    if(status)status.textContent=pointageEmployeeName(employee)+" est déjà en service.";
-    input.value="";
-    finish();
-    return;
-  }
-  if(action==="departure"&&activeIndex<0){
-    if(status)status.textContent="Aucune arrivée en cours pour "+pointageEmployeeName(employee)+".";
-    input.value="";
-    finish();
-    return;
-  }
-  const previousEntries=JSON.parse(JSON.stringify(employeeTimeEntriesData||[]));
-  const previousEmployeeAccess=employee.accessEnabled;
-  const previousInviteAccess=invitation.accessEnabled;
-  const previousInviteUpdatedAt=invitation.accessUpdatedAt;
-  const previousInviteUpdatedBy=invitation.accessUpdatedBy;
-  const timestamp=new Date().toISOString();
-  if(action==="arrival"){
-    employeeTimeEntriesData.push({id:"pointage-"+makeId(),employeeId,startedAt:timestamp,endedAt:null});
-    employee.accessEnabled=true;
-    invitation.accessEnabled=true;
+  setBusy(true);
+  try{
+    const pin=String(input?.value||"").trim();
+    if(!/^\\d{4}$/.test(pin)){
+      if(status)status.textContent="Saisis un code personnel à 4 chiffres.";
+      return;
+    }
+    const pinHash=await hashPointagePin(pin);
+    const employeeId=Object.keys(employeePinHashesData||{}).find(id=>employeePinHashesData[id]===pinHash);
+    const employee=employeesData.find(person=>String(person.id)===String(employeeId));
+    const invitation=employeeInvitationsData?.[employeeId];
+    if(!employee||!invitation){
+      if(status)status.textContent="Code inconnu ou non encore configuré sur le PAD.";
+      if(input)input.value="";
+      return;
+    }
+    const activeIndex=employeeTimeEntriesData.findIndex(entry=>String(entry.employeeId)===String(employeeId)&&!entry.endedAt);
+    if(action==="arrival"&&activeIndex>=0){
+      if(status)status.textContent=pointageEmployeeName(employee)+" est déjà en service.";
+      if(input)input.value="";
+      return;
+    }
+    if(action==="departure"&&activeIndex<0){
+      if(status)status.textContent="Aucune arrivée en cours pour "+pointageEmployeeName(employee)+".";
+      if(input)input.value="";
+      return;
+    }
+    const previousEntries=JSON.parse(JSON.stringify(employeeTimeEntriesData||[]));
+    const previousEmployeeAccess=employee.accessEnabled;
+    const previousInviteAccess=invitation.accessEnabled;
+    const previousInviteUpdatedAt=invitation.accessUpdatedAt;
+    const previousInviteUpdatedBy=invitation.accessUpdatedBy;
+    const timestamp=new Date().toISOString();
+    if(action==="arrival"){
+      employeeTimeEntriesData.push({id:"pointage-"+makeId(),employeeId,startedAt:timestamp,endedAt:null});
+      employee.accessEnabled=true;
+      invitation.accessEnabled=true;
+    }else{
+      employeeTimeEntriesData[activeIndex].endedAt=timestamp;
+      employee.accessEnabled=false;
+      invitation.accessEnabled=false;
+    }
     invitation.accessUpdatedAt=timestamp;
     invitation.accessUpdatedBy="timeclock";
-  }else{
-    employeeTimeEntriesData[activeIndex].endedAt=timestamp;
-    employee.accessEnabled=false;
-    invitation.accessEnabled=false;
-    invitation.accessUpdatedAt=timestamp;
-    invitation.accessUpdatedBy="timeclock";
-  }
-  saveData();
-  renderPointage();
-  const synced=await flushEmployeeAdminChanges();
-  if(!synced){
-    employeeTimeEntriesData=previousEntries;
-    employee.accessEnabled=previousEmployeeAccess;
-    invitation.accessEnabled=previousInviteAccess;
-    invitation.accessUpdatedAt=previousInviteUpdatedAt;
-    invitation.accessUpdatedBy=previousInviteUpdatedBy;
     saveData();
     renderPointage();
-    if(status)status.textContent="Échec de synchronisation : aucun changement n'a été validé dans le cloud.";
-    finish();
-    return;
+    const synced=await flushEmployeeAdminChanges();
+    if(!synced){
+      employeeTimeEntriesData=previousEntries;
+      employee.accessEnabled=previousEmployeeAccess;
+      invitation.accessEnabled=previousInviteAccess;
+      invitation.accessUpdatedAt=previousInviteUpdatedAt;
+      invitation.accessUpdatedBy=previousInviteUpdatedBy;
+      saveData();
+      renderPointage();
+      if(status)status.textContent="Échec de synchronisation : réessaie sans actualiser la page.";
+      return;
+    }
+    if(input)input.value="";
+    if(status)status.textContent=action==="arrival"
+      ?"Arrivée enregistrée pour "+pointageEmployeeName(employee)+". Accès PAD activé."
+      :"Départ enregistré pour "+pointageEmployeeName(employee)+". Accès PAD désactivé.";
+    renderEmployees();
+    renderPointage();
+  }catch(error){
+    console.error("Erreur de pointage :",error);
+    if(status)status.textContent="Une erreur est survenue pendant le pointage. Réessaie sans actualiser la page.";
+  }finally{
+    pointageProcessing=false;
+    setBusy(false);
   }
-  input.value="";
-  if(status)status.textContent=action==="arrival"
-    ?"Arrivée enregistrée pour "+pointageEmployeeName(employee)+". Accès PAD activé."
-    :"Départ enregistré pour "+pointageEmployeeName(employee)+". Accès PAD désactivé.";
-  renderEmployees();
-  renderPointage();
-  finish();
 }
 
 function renderEmployees() {
