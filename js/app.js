@@ -3496,6 +3496,7 @@ async function toggleEmployeeAccess(inviteId) {
   employee.accessEnabled = nextEnabled;
   invitation.accessEnabled = nextEnabled;
   invitation.accessUpdatedAt = new Date().toISOString();
+  invitation.accessUpdatedBy = "admin";
   saveData();
   renderEmployees();
 
@@ -3996,11 +3997,13 @@ async function submitPointage(action){
     employee.accessEnabled=true;
     invitation.accessEnabled=true;
     invitation.accessUpdatedAt=timestamp;
+    invitation.accessUpdatedBy="timeclock";
   }else{
     employeeTimeEntriesData[activeIndex].endedAt=timestamp;
     employee.accessEnabled=false;
     invitation.accessEnabled=false;
     invitation.accessUpdatedAt=timestamp;
+    invitation.accessUpdatedBy="timeclock";
   }
   saveData();
   renderPointage();
