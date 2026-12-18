@@ -385,7 +385,7 @@ async function initializeEmployee(){
   }
   // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
   syncEmployeeSharedFromAtlas(true);
-  if(employeeState.avatarDataUrl)writeEmployeeSharedToAtlas();
+  writeEmployeeSharedToAtlas();
   if(migrateLegacyDraftStockFlags())saveEmployeeState();
   if(employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
@@ -1364,7 +1364,10 @@ function openEmployeeTable(event){
   if(!tableName||!Number.isInteger(guests)||guests<1){showToast("Renseigne un numéro de table et un nombre de couverts valide.");return;}
   const session={
     id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-    tableName,guests,openedAt:new Date().toISOString(),items:[]
+    tableName,guests,openedAt:new Date().toISOString(),
+    employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" "),
+    employeeSessionKey:getEmployeeSessionStorageKey(),
+    items:[]
   };
   employeeState.activeTables.unshift(session);
   activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;
