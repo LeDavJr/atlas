@@ -325,3 +325,41 @@ button{cursor:pointer}
   .pad-order-station-card .pad-station-timer-row{grid-column:1}
   .pad-home-order-timers{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Accueil du pad : uniquement les tables réellement ouvertes */
+.home-open-empty{
+  min-height:min(62vh,620px);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px 0;
+}
+.home-open-table-button{
+  width:min(100%,420px);
+  min-height:64px;
+  margin:0 auto;
+  font-size:16px;
+  font-weight:850;
+  box-shadow:0 12px 30px #0003;
+}
+.home-open-table-grid .employee-table-button{
+  align-items:flex-start;
+}
+.home-open-table-items{
+  color:var(--muted);
+  font-size:10px;
+}
+.home-open-table-footer{
+  justify-content:center;
+  margin-top:18px;
+}
+.home-open-table-footer .button{
+  width:min(100%,420px);
+  min-height:52px;
+  margin:0;
+}
+@media(max-width:600px){
+  .home-open-empty{min-height:55vh}
+  .home-open-table-button{min-height:58px}
+  .home-open-table-footer .button{width:100%}
+}
