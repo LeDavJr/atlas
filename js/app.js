@@ -4165,6 +4165,12 @@ async function resetEmployeePin(inviteId) {
     const adminPinHash = await hashManagerPin(adminPin.trim());
     if (!adminPinHash) throw new Error("Impossible de sécuriser le code administrateur.");
     await cloud.requestEmployeePinReset(inviteId, adminPinHash);
+    delete employeePinHashesData[inviteId];
+    try {
+      const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      if (local.employeePinHashes) delete local.employeePinHashes[inviteId];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
+    } catch (storageError) { console.warn("Nettoyage du PIN local impossible :", storageError); }
     alert("PIN réinitialisé. " + employee.firstName + " retrouvera l’écran de création d’un nouveau PIN à sa prochaine synchronisation. Toutes ses autres données sont conservées.");
     renderEmployees();
   } catch (error) {
