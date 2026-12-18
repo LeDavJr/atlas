@@ -4364,6 +4364,7 @@ document.addEventListener("DOMContentLoaded", function() {
         renderNotifications();
         renderMessages();
         renderEmployees();
+        renderPointage();
         renderStock();
         renderFloorPlanOverview();
         updateAllTableSelects();
