@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=19">
+  <link rel="stylesheet" href="css/style.css?v=20">
 </head>
 <body>
   <div class="app-shell">
@@ -547,6 +547,12 @@
             <p class="settings-hint">Le nouveau code est transmis automatiquement au pad ouvert dans ce même navigateur. Pour un autre appareil, le prototype ne dispose pas encore de synchronisation distante.</p>
           </div>
           <div class="panel-card">
+            <h3>Remise à zéro du service</h3>
+            <p>Libère toutes les tables et annule les commandes en cours, y compris celles envoyées depuis le pad. L’historique des commandes et le chiffre d’affaires affiché seront également remis à zéro.</p>
+            <p class="settings-hint">Les réservations, le plan de salle, les capacités, les produits, les stocks, les employés et les paramètres du restaurant seront conservés.</p>
+            <button type="button" class="danger-button" onclick="resetService()">Réinitialiser les tables et commandes</button>
+          </div>
+          <div class="panel-card">
             <h3>Zone de maintenance</h3>
             <p>Cette action supprime les données locales de démonstration de cet appareil.</p>
             <button class="danger-button" onclick="resetAtlas()">Réinitialiser Atlas</button>
@@ -664,6 +670,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=29" defer></script>
+  <script src="js/app.js?v=30" defer></script>
 </body>
 </html>
