@@ -663,7 +663,7 @@ function showEmployeeView(view){
 function padEmployeeShiftMinutes(slot){
   const start=String(slot?.start||"");
   const end=String(slot?.end||"");
-  if(!start||!end||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end))return 0;
+  if(!start||!end||!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end))return 0;
   const startMinutes=Number(start.slice(0,2))*60+Number(start.slice(3,5));
   const endMinutes=Number(end.slice(0,2))*60+Number(end.slice(3,5));
   let duration=endMinutes-startMinutes;
@@ -682,7 +682,7 @@ function formatPadScheduleDuration(minutes){
 }
 function formatPadScheduleTime(value){
   const time=String(value||"");
-  return /^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)?time.replace(":", "h"):"";
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(time)?time.replace(":", "h"):"";
 }
 function renderEmployeeSchedule(host){
   host.appendChild(pageHeading("ORGANISATION DE L'ÉQUIPE","Planning","Consulte les horaires hebdomadaires. Le planning est mis à jour par l'administration et ne peut pas être modifié depuis le PAD."));
