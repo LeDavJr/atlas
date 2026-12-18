@@ -448,6 +448,14 @@ async function initializeEmployee(){
           showAuthScreen("invalid");
           return;
         }
+        const resetAt=String(cloudInvitation.pinResetAt||"");
+        if(resetAt&&employeeState?.pinResetAt!==resetAt){
+          employeeState=employeeState||{};
+          employeeState.pinHash="";
+          employeeState.isLocked=false;
+          employeeState.pinResetAt=resetAt;
+          saveEmployeeState({syncShared:false});
+        }
         if(!employeeState||employeeState.inviteId!==activeInviteId)importInvitation(cloudInvitation);
         try{const kioskAccess=JSON.parse(sessionStorage.getItem("atlasKioskUnlockV1")||"null");if(kioskAccess&&kioskAccess.inviteId===activeInviteId&&kioskAccess.expiresAt>Date.now()&&/^[a-f0-9]{64}$/i.test(kioskAccess.pinHash||"")){employeeState.pinHash=kioskAccess.pinHash;employeeState.isLocked=false;kioskAutoUnlocked=true;}sessionStorage.removeItem("atlasKioskUnlockV1");}catch(error){}
         employeeState.managerPinHash="";
@@ -466,6 +474,19 @@ async function initializeEmployee(){
         if(cloudInvitation&&cloudInvitation.type==="atlas-employee-demo"){
           employeeState.accessEnabled=cloudInvitation.accessEnabled!==false;
           employeeState.accessGrantedBy=String(cloudInvitation.accessUpdatedBy||"");
+        }
+        const resetAt=String(cloudInvitation?.pinResetAt||"");
+        if(resetAt&&employeeState?.pinResetAt!==resetAt){
+          employeeState.pinHash="";
+          employeeState.isLocked=false;
+          employeeState.pinResetAt=resetAt;
+          managerAdminMode=false;
+          saveEmployeeState({syncShared:false});
+          byId("newPin").value="";byId("confirmPin").value="";byId("pinSetupError").textContent="";
+          byId("setupWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+          byId("setupRestaurant").textContent="Ton responsable a réinitialisé ton code. Crée un nouveau PIN à 4 chiffres.";
+          showAuthScreen("setup");
+          return;
         }
         syncEmployeeSharedFromAtlas(false);
         const isEnabled=employeeState?.accessEnabled!==false;
@@ -870,6 +891,28 @@ function renderMore(host){
   photoCard.appendChild(photoRow);
   host.appendChild(photoCard);
 
+  const pinCard=makeNode("section","card employee-pin-settings-card");
+  pinCard.append(makeNode("p","kicker","SÉCURITÉ DU COMPTE"),makeNode("h2","","Code personnel"));
+  pinCard.appendChild(makeNode("p","product-help","Modifie ton code PIN à 4 chiffres. Ton ancien code sera remplacé sur le cloud."));
+  const pinForm=makeNode("form","employee-pin-change-form");
+  pinForm.id="employeePinChangeForm";
+  const pinFields=[
+    ["employeeCurrentPin","Ancien code PIN"],
+    ["employeeNewPin","Nouveau code PIN"],
+    ["employeeConfirmPin","Confirmer le nouveau code"]
+  ];
+  pinFields.forEach(([id,labelText])=>{
+    const label=makeNode("label","",labelText);label.htmlFor=id;
+    const input=makeNode("input");input.id=id;input.type="password";input.inputMode="numeric";input.maxLength=4;input.pattern="[0-9]{4}";input.autocomplete="off";input.required=true;
+    pinForm.append(label,input);
+  });
+  const pinError=makeNode("p","auth-error","");pinError.id="employeePinChangeError";pinError.setAttribute("aria-live","polite");
+  const pinSubmit=makeNode("button","button button-primary","Enregistrer le nouveau PIN");pinSubmit.type="submit";
+  pinForm.append(pinError,pinSubmit);
+  pinForm.addEventListener("submit",changeEmployeePinFromSettings);
+  pinCard.appendChild(pinForm);
+  host.appendChild(pinCard);
+
   const card=makeNode("section","card admin-settings-card");
   card.append(makeNode("p","kicker","PARAMÈTRES ADMIN"),makeNode("h2","","Gestion du restaurant"));
   card.appendChild(makeNode("p","","L’accès administrateur permet de modifier le catalogue et les stocks directement depuis ce pad."));
@@ -894,6 +937,31 @@ function renderMore(host){
   const info=makeNode("section","card");
   info.append(makeNode("h2","","Espace collaborateur"),makeNode("p","","Les fonctions habituelles de service restent disponibles dans les autres onglets. Le mode administrateur est temporaire et se désactive lorsque l’espace est verrouillé ou lorsque tu le quittes."));
   host.appendChild(info);
+}
+async function changeEmployeePinFromSettings(event){
+  event.preventDefault();
+  const currentPin=byId("employeeCurrentPin").value.trim();
+  const nextPin=byId("employeeNewPin").value.trim();
+  const confirmPin=byId("employeeConfirmPin").value.trim();
+  const error=byId("employeePinChangeError");
+  const submit=event.currentTarget.querySelector('button[type="submit"]');
+  error.textContent="";
+  if(!/^\\d{4}$/.test(currentPin)||!/^\\d{4}$/.test(nextPin)){error.textContent="Chaque code doit contenir exactement 4 chiffres.";return;}
+  if(nextPin!==confirmPin){error.textContent="Les deux nouveaux codes ne correspondent pas.";return;}
+  if(nextPin===currentPin){error.textContent="Choisis un code différent de l'ancien.";return;}
+  submit.disabled=true;
+  try{
+    const currentHash=await hashPin(currentPin);
+    const nextHash=await hashPin(nextPin);
+    if(!window.AtlasCloud?.changeEmployeePin)throw new Error("Le service cloud de changement de PIN est indisponible.");
+    await window.AtlasCloud.changeEmployeePin(currentHash,nextHash);
+    employeeState.pinHash=nextHash;
+    employeeState.isLocked=false;
+    saveEmployeeState({syncShared:false});
+    byId("employeeCurrentPin").value="";byId("employeeNewPin").value="";byId("employeeConfirmPin").value="";
+    showToast("Ton nouveau code PIN est enregistré. L'ancien code ne fonctionne plus.");
+  }catch(err){error.textContent=err.message||"Impossible de modifier le code PIN.";}
+  finally{submit.disabled=false;}
 }
 function leaveManagerAdminMode(){
   managerAdminMode=false;
