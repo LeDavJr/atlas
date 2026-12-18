@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="fr-FR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#101522">
+  <title>Atlas — Pointeuse équipe</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
+  <style>
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at top,#202b42,#101522 65%);color:#f4f6fb;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    .card{width:min(100%,440px);padding:36px 28px;border:1px solid #ffffff18;border-radius:24px;background:#171f30;box-shadow:0 24px 80px #0005;text-align:center}
+    .logo{width:54px;height:54px;margin:0 auto 20px;display:grid;place-items:center;border-radius:17px;background:#e6b85c;color:#171f30;font-size:30px;font-weight:900}
+    .eyebrow{font-size:11px;letter-spacing:2px;color:#e6b85c;font-weight:800}h1{font-size:28px;margin:12px 0}p{color:#aab4c7;line-height:1.55}
+    input{width:100%;margin:18px 0 14px;padding:18px;border:1px solid #3a4760;border-radius:14px;background:#101827;color:white;text-align:center;font-size:30px;letter-spacing:12px;outline:none}
+    button{width:100%;padding:16px;border:0;border-radius:13px;background:#e6b85c;color:#171f30;font-size:16px;font-weight:800;cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}.error{min-height:24px;color:#ff9999;font-size:14px}.hint{font-size:12px;margin-top:22px}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo">A</div>
+    <div class="eyebrow">ATLAS · POINTEUSE</div>
+    <h1>Accès équipe</h1>
+    <p>Saisis ton code personnel à 4 chiffres pour ouvrir ton espace collaborateur.</p>
+    <form id="kioskForm">
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" placeholder="••••" aria-label="Code personnel à quatre chiffres" required autofocus>
+      <button id="submit" type="submit">Accéder au PAD</button>
+      <p class="error" id="error" aria-live="polite"></p>
+    </form>
+    <p class="hint">Chaque collaborateur utilise son propre code. L'administration et les exports ne sont pas accessibles depuis cette page.</p>
+  </main>
+  <script>
+    const SUPABASE_URL="https://tlvnwsttxpqevxuhjtlm.supabase.co";
+    const SUPABASE_KEY="sb_publishable_eOtXEoW3qa0M0wniO_wkHg_cKiJjDPV";
+    const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+    async function hashPin(pin){
+      const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pin));
+      return Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,"0")).join("");
+    }
+    document.getElementById("kioskForm").addEventListener("submit",async event=>{
+      event.preventDefault();
+      const input=document.getElementById("pin"),button=document.getElementById("submit"),error=document.getElementById("error");
+      const pin=input.value.trim();
+      if(!/^\d{4}$/.test(pin)){error.textContent="Saisis un code à 4 chiffres.";return;}
+      button.disabled=true;error.textContent="";
+      try{
+        const pinHash=await hashPin(pin);
+        const {data,error:requestError}=await client.functions.invoke("employee-pad-sync",{body:{action:"authenticate-pin",pin}});
+        if(requestError)throw new Error(requestError.message||"Connexion impossible.");
+        if(!data?.ok||!data.inviteId)throw new Error(data?.error||"Code incorrect.");
+        sessionStorage.setItem("atlasKioskUnlockV1",JSON.stringify({inviteId:data.inviteId,pinHash,expiresAt:Date.now()+60000}));
+        location.href=new URL("employee.html#i="+encodeURIComponent(data.inviteId),location.href).href;
+      }catch(err){
+        error.textContent=err.message||"Impossible de vérifier le code.";
+        input.value="";input.focus();
+      }finally{button.disabled=false;}
+    });
+  </script>
+</body>
+</html>
