@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=18">
+  <link rel="stylesheet" href="css/style.css?v=19">
 </head>
 <body>
   <div class="app-shell">
@@ -110,6 +110,30 @@
               <p>Demandes en attente</p>
               <strong id="pendingRequests">0</strong>
               <small>À traiter</small>
+            </div>
+          </div>
+
+          <div class="panel-card dashboard-preparation-panel">
+            <div class="dashboard-preparation-heading">
+              <div>
+                <span class="eyebrow">SUIVI DU SERVICE</span>
+                <h2>Préparations par table</h2>
+              </div>
+              <span id="dashboardPreparationCount" class="dashboard-preparation-count">0 commande ouverte</span>
+            </div>
+            <div class="dashboard-preparation-table-wrap">
+              <table class="dashboard-preparation-table">
+                <thead>
+                  <tr>
+                    <th>Table</th>
+                    <th>Bar prêt depuis</th>
+                    <th>Cuisine prête depuis</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboardPreparationRows">
+                  <tr><td colspan="3" class="dashboard-preparation-empty">Aucune table ouverte pour le moment.</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -640,6 +664,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=28" defer></script>
+  <script src="js/app.js?v=29" defer></script>
 </body>
 </html>
