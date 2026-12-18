@@ -3218,10 +3218,13 @@ async function createEmployeeInvite() {
   });
   saveData();
 
-  let synced = await window.AtlasCloud.flush();
-  if (!synced) {
-    await new Promise(resolve => window.setTimeout(resolve, 400));
+  let synced = false;
+  for (let attempt = 0; attempt < 4 && !synced; attempt++) {
+    if (attempt > 0) saveData();
     synced = await window.AtlasCloud.flush();
+    if (!synced && attempt < 3) {
+      await new Promise(resolve => window.setTimeout(resolve, 350));
+    }
   }
   if (!synced) {
     const status = el("employeeInviteStatus");
