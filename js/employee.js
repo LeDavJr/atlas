@@ -456,8 +456,15 @@ async function initializeEmployee(){
         saveEmployeeState({syncShared:false});
         try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
       }
-      window.AtlasCloud.onState(()=>{
+      window.AtlasCloud.onState((cloudPayload)=>{
         const wasEnabled=employeeState?.accessEnabled!==false;
+        // Utiliser directement l'état reçu du cloud : le PAD peut être resté
+        // sur l'écran hors service après un pointage départ.
+        const cloudInvitation=cloudPayload?.employeeInvitations?.[employeeState?.inviteId];
+        if(cloudInvitation&&cloudInvitation.type==="atlas-employee-demo"){
+          employeeState.accessEnabled=cloudInvitation.accessEnabled!==false;
+          employeeState.accessGrantedBy=String(cloudInvitation.accessUpdatedBy||"");
+        }
         syncEmployeeSharedFromAtlas(false);
         const isEnabled=employeeState?.accessEnabled!==false;
         if(wasEnabled&&!isEnabled){
