@@ -194,6 +194,8 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     employeeState.completedOrders=[];
     if(Array.isArray(shared?.reservations))employeeState.reservations=clone(shared.reservations);
     if(typeof shared?.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
+    if(Array.isArray(shared?.employees))employeeState.teamEmployees=clone(shared.employees);
+    if(shared?.employeeSchedules&&typeof shared.employeeSchedules==="object"&&!Array.isArray(shared.employeeSchedules))employeeState.employeeSchedules=clone(shared.employeeSchedules);
     activeSessionId=null;
     return true;
   }
@@ -642,12 +644,12 @@ function showToast(message){
 }
 function showEmployeeView(view){
   const offDuty=employeeState?.accessEnabled===false;
-  if(offDuty)view="reservations";
+  if(offDuty&&!["reservations","schedule"].includes(view))view="reservations";
   if(view==="adminStocks"&&!managerAdminMode)view="more";
   employeeView=view;
   const navView=view==="adminStocks"?"more":view;
   document.querySelectorAll(".employee-nav button").forEach(button=>{
-    button.hidden=offDuty&&button.dataset.view!=="reservations";
+    button.hidden=offDuty&&!["reservations","schedule"].includes(button.dataset.view);
     button.classList.toggle("active",button.dataset.view===navView);
   });
   const offDutyBanner=byId("offDutyBanner");
