@@ -3551,6 +3551,24 @@ async function deleteAllEmployeeInvites() {
 function renderEmployees() {
   const host = el("employeeList");
   if (!host) return;
+  Object.entries(employeeInvitationsData || {}).forEach(([inviteId, invitation]) => {
+    if (!employeesData.some(item => item.id === inviteId) && invitation?.employee) {
+      employeesData.push({
+        id: inviteId,
+        firstName: invitation.employee.firstName || "",
+        lastName: invitation.employee.lastName || "",
+        role: invitation.employee.role || "équipe",
+        email: invitation.employee.email || "",
+        restaurantName: invitation.restaurantName || "Le restaurant",
+        createdAt: invitation.createdAt || "",
+        mode: "cloud",
+        accessEnabled: invitation.accessEnabled !== false,
+        emailStatus: invitation.employee.email ? "pending" : "not_requested",
+        emailSentAt: null,
+        emailError: ""
+      });
+    }
+  });
   host.innerHTML = "";
   if (!employeesData.length) {
     const empty = document.createElement("p");
