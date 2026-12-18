@@ -175,7 +175,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(!employeeState)return false;
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
-  const fields=["stockAreas","stockCategories","stockProducts","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone"];
+  const fields=["stockAreas","stockCategories","stockProducts","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules"];
   const ownInvitation=shared?.employeeInvitations?.[employeeState.inviteId];
   if(ownInvitation&&ownInvitation.type==="atlas-employee-demo"){
     employeeState.accessEnabled=ownInvitation.accessEnabled!==false;
@@ -211,6 +211,8 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(Array.isArray(shared.reservations))employeeState.reservations=clone(shared.reservations);
   if(Array.isArray(shared.requests))employeeState.requests=clone(shared.requests);
   if(typeof shared.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
+  if(Array.isArray(shared.employees))employeeState.teamEmployees=clone(shared.employees);
+  if(shared.employeeSchedules&&typeof shared.employeeSchedules==="object"&&!Array.isArray(shared.employeeSchedules))employeeState.employeeSchedules=clone(shared.employeeSchedules);
   const ownPadSession=shared.employeePadSessionsByEmployee?.[getEmployeeSessionStorageKey()];
   if(shared.employeePadSessionsByEmployee&&typeof shared.employeePadSessionsByEmployee==="object"){
     if(ownPadSession&&typeof ownPadSession==="object"){
@@ -299,6 +301,9 @@ function importInvitation(payload){
     reservations:Array.isArray(snap.reservations)?clone(snap.reservations):[],
     requests:Array.isArray(snap.requests)?clone(snap.requests):[],
     restaurantPhone:snap.restaurantPhone||"",
+    teamEmployees:Array.isArray(snap.employees)?clone(snap.employees):[],
+    employeeSchedules:snap.employeeSchedules&&typeof snap.employeeSchedules==="object"?clone(snap.employeeSchedules):{},
+    scheduleViewMode:"self",
     activeTables:[],
     completedOrders:[],
     pinHash:"",
@@ -655,11 +660,115 @@ function showEmployeeView(view){
   badge.textContent=String(pending);
   renderEmployeeView();
 }
+function padEmployeeShiftMinutes(slot){
+  const start=String(slot?.start||"");
+  const end=String(slot?.end||"");
+  if(!start||!end||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end))return 0;
+  const startMinutes=Number(start.slice(0,2))*60+Number(start.slice(3,5));
+  const endMinutes=Number(end.slice(0,2))*60+Number(end.slice(3,5));
+  let duration=endMinutes-startMinutes;
+  if(duration<=0)duration+=24*60;
+  return duration;
+}
+function padEmployeeScheduleMinutes(schedule){
+  const days=Array.isArray(schedule?.days)?schedule.days:[];
+  return days.reduce((total,day)=>total+(Array.isArray(day?.slots)?day.slots:[]).reduce((sum,slot)=>sum+padEmployeeShiftMinutes(slot),0),0);
+}
+function formatPadScheduleDuration(minutes){
+  const value=Math.max(0,Math.round(Number(minutes)||0));
+  const hours=Math.floor(value/60);
+  const rest=value%60;
+  return rest?hours+" h "+String(rest).padStart(2,"0"):hours+" h";
+}
+function formatPadScheduleTime(value){
+  const time=String(value||"");
+  return /^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)?time.replace(":", "h"):"";
+}
+function renderEmployeeSchedule(host){
+  host.appendChild(pageHeading("ORGANISATION DE L'ÉQUIPE","Planning","Consulte les horaires hebdomadaires. Le planning est mis à jour par l'administration et ne peut pas être modifié depuis le PAD."));
+
+  const roster=Array.isArray(employeeState.teamEmployees)?employeeState.teamEmployees.filter(person=>person&&person.id):[];
+  const current={
+    id:employeeState.inviteId,
+    firstName:employeeState.employee?.firstName||"",
+    lastName:employeeState.employee?.lastName||"",
+    role:employeeState.employee?.role||"équipe"
+  };
+  if(!roster.some(person=>String(person.id)===String(current.id)))roster.unshift(current);
+  const collator=new Intl.Collator("fr",{sensitivity:"base"});
+  roster.sort((left,right)=>collator.compare(String(left.lastName||""),String(right.lastName||""))||collator.compare(String(left.firstName||""),String(right.firstName||"")));
+  const mode=employeeState.scheduleViewMode==="team"&&roster.length>1?"team":"self";
+  if(employeeState.scheduleViewMode!==mode)employeeState.scheduleViewMode=mode;
+
+  const switchCard=makeNode("section","card pad-schedule-switch-card");
+  switchCard.append(makeNode("p","kicker","AFFICHAGE"),makeNode("h2","","Quel planning consulter ?"));
+  const switchRow=makeNode("div","pad-schedule-view-tabs");
+  const ownButton=makeButton("Mon planning",()=>{
+    employeeState.scheduleViewMode="self";
+    saveEmployeeState({syncShared:false});
+    renderEmployeeView();
+  },mode==="self"?"active":"");
+  const teamButton=makeButton("Planning de l'équipe",()=>{
+    employeeState.scheduleViewMode="team";
+    saveEmployeeState({syncShared:false});
+    renderEmployeeView();
+  },mode==="team"?"active":"");
+  ownButton.classList.add("pad-schedule-tab");
+  teamButton.classList.add("pad-schedule-tab");
+  if(roster.length<=1)teamButton.disabled=true;
+  switchRow.append(ownButton,teamButton);
+  switchCard.appendChild(switchRow);
+  host.appendChild(switchCard);
+
+  const shown=mode==="team"?roster:roster.filter(person=>String(person.id)===String(current.id));
+  const schedules=employeeState.employeeSchedules&&typeof employeeState.employeeSchedules==="object"?employeeState.employeeSchedules:{};
+  const dayNames=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+  shown.forEach(person=>{
+    const schedule=schedules[person.id]||null;
+    const days=Array.isArray(schedule?.days)?schedule.days:[];
+    const total=padEmployeeScheduleMinutes(schedule);
+    const card=makeNode("section","card pad-employee-week-card");
+    const cardHeading=makeNode("div","pad-employee-week-heading");
+    const identity=makeNode("div","pad-employee-week-identity");
+    const fullName=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
+    identity.append(makeNode("h2","",fullName),makeNode("p","",person.role||"Équipe"));
+    const totalBadge=makeNode("strong","pad-employee-week-total",formatPadScheduleDuration(total));
+    cardHeading.append(identity,totalBadge);
+    card.appendChild(cardHeading);
+    if(!schedule)card.appendChild(makeNode("p","pad-schedule-notice","Aucun horaire n'a encore été renseigné dans l'administration."));
+    const daysGrid=makeNode("div","pad-schedule-days");
+    dayNames.forEach((dayName,index)=>{
+      const day=days[index]||{};
+      const slots=(Array.isArray(day.slots)?day.slots:[]).filter(slot=>slot&&slot.start&&slot.end);
+      const dayCard=makeNode("div","pad-schedule-day");
+      const dayHeader=makeNode("div","pad-schedule-day-heading");
+      const dayTotal=slots.reduce((sum,slot)=>sum+padEmployeeShiftMinutes(slot),0);
+      dayHeader.append(makeNode("strong","",dayName),makeNode("span","",formatPadScheduleDuration(dayTotal)));
+      dayCard.appendChild(dayHeader);
+      if(!slots.length){
+        dayCard.appendChild(makeNode("p","pad-schedule-rest","Repos"));
+      }else{
+        const shifts=makeNode("div","pad-schedule-shifts");
+        slots.forEach(slot=>{
+          const start=formatPadScheduleTime(slot.start);
+          const end=formatPadScheduleTime(slot.end);
+          const overnight=slot.end<=slot.start?" (+1 j)":"";
+          shifts.appendChild(makeNode("p","",start+" – "+end+overnight));
+        });
+        dayCard.appendChild(shifts);
+      }
+      daysGrid.appendChild(dayCard);
+    });
+    card.appendChild(daysGrid);
+    host.appendChild(card);
+  });
+}
 function renderEmployeeView(){
   const host=byId("employeeContent");
   host.innerHTML="";
   if(employeeView==="home")renderHome(host);
   else if(employeeView==="reservations")renderReservations(host);
+  else if(employeeView==="schedule")renderEmployeeSchedule(host);
   else if(employeeView==="requests")renderRequests(host);
   else if(employeeView==="plan")renderPlan(host);
   else if(employeeView==="service")renderService(host);
