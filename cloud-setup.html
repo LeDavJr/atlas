@@ -1,88 +1,200 @@
-<!DOCTYPE html>
-<html lang="fr-FR">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#111827">
-  <title>Atlas — Configuration cloud</title>
-  <style>
-    *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;background:#0e1420;color:#f4f7fb;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:grid;place-items:center;padding:24px}
-    .shell{width:min(100%,520px);border:1px solid #34435a;border-radius:22px;background:#182233;padding:clamp(22px,5vw,36px);box-shadow:0 24px 70px #0005}
-    .brand{display:flex;align-items:center;gap:12px;margin-bottom:28px}
-    .mark{width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(145deg,#8da8ff,#596fd0);font-weight:950;font-size:25px}
-    .brand strong{display:block;letter-spacing:1.6px}.brand small{display:block;color:#a3afc1;margin-top:3px;font-size:10px;letter-spacing:1.2px}
-    h1{font-size:clamp(25px,5vw,32px);line-height:1.12;margin:0 0 9px;letter-spacing:-.7px}
-    .intro{color:#a3afc1;font-size:13px;line-height:1.6;margin:0 0 24px}
-    .tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:5px;border:1px solid #34435a;border-radius:12px;background:#101927;margin-bottom:20px}
-    .tabs button{border:0;border-radius:8px;min-height:40px;background:transparent;color:#a3afc1;font-weight:800;cursor:pointer}
-    .tabs button[aria-pressed=true]{background:#293a56;color:#fff}
-    label{display:block;margin:14px 0 7px;font-size:12px;font-weight:750;color:#d9e2f0}
-    input{width:100%;min-height:47px;border:1px solid #40516a;border-radius:10px;background:#0e1725;color:#fff;padding:0 13px;font:inherit;outline:none}
-    input:focus{border-color:#8da8ff;box-shadow:0 0 0 3px #8da8ff22}
-    button.primary{width:100%;min-height:49px;border:0;border-radius:11px;background:#8da8ff;color:#101827;font-weight:900;font-size:14px;margin-top:18px;cursor:pointer}
-    button.primary:disabled{opacity:.55;cursor:wait}
-    .message{margin-top:14px;padding:12px 13px;border:1px solid #34435a;border-radius:10px;background:#111b2a;color:#c5d0df;font-size:12px;line-height:1.5;white-space:pre-wrap}
-    .message.error{border-color:#87414a;color:#ffb5bb;background:#351f2a}
-    .message.success{border-color:#2d765f;color:#a6f0d2;background:#16352e}
-    .muted{color:#8f9db0;font-size:11px;line-height:1.55;margin-top:16px}
-    .restaurant{border:1px solid #34435a;background:#111b2a;padding:15px;border-radius:12px;margin:12px 0;display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .restaurant strong{display:block}.restaurant small{display:block;color:#a3afc1;font-size:11px;margin-top:4px}
-    .restaurant button{border:1px solid #536a90;border-radius:9px;background:#293a56;color:#fff;padding:9px 12px;font-weight:800;cursor:pointer}
-    .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-    .plain{background:transparent;border:0;color:#a9bdff;text-decoration:underline;cursor:pointer;font:inherit;font-size:12px}
-    .hidden{display:none!important}
-    .pill{display:inline-flex;padding:5px 9px;border-radius:30px;background:#193b33;color:#8ce4c2;font-size:10px;font-weight:900;letter-spacing:.4px}
-    @media(max-width:420px){body{padding:12px}.shell{padding:22px;border-radius:16px}}
-  </style>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
-  <script src="js/cloud-setup.js?v=1" defer></script>
-</head>
-<body>
-  <main class="shell">
-    <div class="brand"><span class="mark">A</span><div><strong>ATLAS</strong><small>CONFIGURATION CLOUD</small></div></div>
+/* Atlas cloud bootstrap. Uses only the Supabase publishable key; RLS protects tenant data. */
+(function(){
+  "use strict";
+  const SUPABASE_URL="https://tlvnwsttxpqevxuhjtlm.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY="sb_publishable_eOtXEoW3qa0M0wniO_wkHg_cKiJjDPV";
+  const STORAGE_CONTEXT_KEY="atlasCloudContext";
+  let client=null;
+  let authMode="signin";
+  let selectedRestaurant=null;
 
-    <section id="authView">
-      <span class="pill">ENVIRONNEMENT DE TEST</span>
-      <h1 style="margin-top:16px">Connecter Atlas au cloud.</h1>
-      <p class="intro">Crée ton compte propriétaire ou connecte-toi. Ton compte sera ensuite associé à un restaurant Atlas et à ses données sécurisées.</p>
-      <div class="tabs">
-        <button id="signInTab" type="button" aria-pressed="true">Connexion</button>
-        <button id="signUpTab" type="button" aria-pressed="false">Créer un compte</button>
-      </div>
-      <form id="authForm">
-        <label for="email">Adresse e-mail</label>
-        <input id="email" type="email" autocomplete="email" required placeholder="toi@exemple.fr">
-        <label for="password">Mot de passe</label>
-        <input id="password" type="password" autocomplete="current-password" minlength="8" required placeholder="8 caractères minimum">
-        <div id="confirmWrap" class="hidden">
-          <label for="passwordConfirm">Confirmer le mot de passe</label>
-          <input id="passwordConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Répète le mot de passe">
-        </div>
-        <button id="authSubmit" class="primary" type="submit">Se connecter</button>
-      </form>
-      <div id="authMessage" class="message hidden" role="status" aria-live="polite"></div>
-      <p class="muted">Utilise un mot de passe unique. La clé publique du projet est prévue pour le navigateur ; aucune clé secrète ou service_role n'est utilisée dans cette page.</p>
-    </section>
-
-    <section id="restaurantView" class="hidden">
-      <span class="pill">COMPTE CONNECTÉ</span>
-      <h1 style="margin-top:16px">Bienvenue sur Atlas.</h1>
-      <p id="accountLabel" class="intro"></p>
-      <div id="restaurantList"></div>
-      <div id="createRestaurantWrap" class="hidden">
-        <h2 style="font-size:17px;margin:24px 0 5px">Créer ton premier restaurant</h2>
-        <p class="intro" style="margin-bottom:10px">Tu deviendras automatiquement propriétaire de cet espace.</p>
-        <label for="restaurantName">Nom de l'établissement</label>
-        <input id="restaurantName" type="text" maxlength="120" placeholder="Ex. Atlas Brasserie">
-        <button id="createRestaurantButton" class="primary" type="button">Créer le restaurant</button>
-      </div>
-      <div id="restaurantMessage" class="message hidden" role="status" aria-live="polite"></div>
-      <div class="row" style="margin-top:20px">
-        <small class="muted" id="selectedRestaurantLabel">Aucun restaurant sélectionné</small>
-        <button id="signOutButton" class="plain" type="button">Déconnexion</button>
-      </div>
-    </section>
-  </main>
-</body>
-</html>
+  function byId(id){return document.getElementById(id);}
+  function showMessage(id,message,type){
+    const target=byId(id);
+    target.textContent=message;
+    target.classList.remove("hidden","error","success");
+    if(type)target.classList.add(type);
+  }
+  function hideMessage(id){byId(id).classList.add("hidden");}
+  function setBusy(button,busy,label){
+    button.disabled=busy;
+    if(busy)button.dataset.previousLabel=button.textContent;
+    button.textContent=busy?"Connexion en cours…":(label||button.dataset.previousLabel||button.textContent);
+  }
+  function setAuthMode(mode){
+    authMode=mode;
+    byId("signInTab").setAttribute("aria-pressed",String(mode==="signin"));
+    byId("signUpTab").setAttribute("aria-pressed",String(mode==="signup"));
+    byId("confirmWrap").classList.toggle("hidden",mode!=="signup");
+    byId("password").autocomplete=mode==="signup"?"new-password":"current-password";
+    byId("authSubmit").textContent=mode==="signup"?"Créer mon compte":"Se connecter";
+    hideMessage("authMessage");
+  }
+  function friendlyError(error){
+    const message=String(error?.message||"Une erreur inconnue est survenue.");
+    if(/Invalid login credentials/i.test(message))return "Adresse e-mail ou mot de passe incorrect.";
+    if(/Email not confirmed/i.test(message))return "Ton adresse e-mail n'est pas encore confirmée. Ouvre le lien reçu par e-mail puis reconnecte-toi.";
+    if(/already registered/i.test(message))return "Cette adresse possède déjà un compte. Utilise l'onglet Connexion.";
+    if(/redirect.*not allowed|redirect.*allow/i.test(message))return "L'adresse de redirection n'est pas autorisée dans Supabase Auth. Ajoute l'URL de cette page dans Authentication → URL Configuration → Redirect URLs.";
+    return message;
+  }
+  async function handleAuth(event){
+    event.preventDefault();
+    hideMessage("authMessage");
+    const email=byId("email").value.trim().toLowerCase();
+    const password=byId("password").value;
+    const button=byId("authSubmit");
+    if(authMode==="signup"&&password!==byId("passwordConfirm").value){
+      showMessage("authMessage","Les deux mots de passe ne correspondent pas.","error");
+      return;
+    }
+    setBusy(button,true);
+    try{
+      if(authMode==="signup"){
+        const {data,error}=await client.auth.signUp({
+          email,password,
+          options:{emailRedirectTo:window.location.origin+window.location.pathname}
+        });
+        if(error)throw error;
+        if(data.session&&data.user){
+          await loadAccount(data.user);
+        }else{
+          showMessage("authMessage","Compte créé. Confirme ton adresse e-mail avec le lien reçu, puis reviens ici pour te connecter.","success");
+          setAuthMode("signin");
+        }
+      }else{
+        const {data,error}=await client.auth.signInWithPassword({email,password});
+        if(error)throw error;
+        await loadAccount(data.user);
+      }
+    }catch(error){
+      showMessage("authMessage",friendlyError(error),"error");
+    }finally{
+      setBusy(button,false,authMode==="signup"?"Créer mon compte":"Se connecter");
+    }
+  }
+  async function loadAccount(user){
+    byId("authView").classList.add("hidden");
+    byId("restaurantView").classList.remove("hidden");
+    byId("accountLabel").textContent=user.email||"Compte Atlas";
+    hideMessage("restaurantMessage");
+    byId("restaurantList").textContent="Chargement des restaurants…";
+    byId("createRestaurantWrap").classList.add("hidden");
+    try{
+      const {data,error}=await client
+        .from("restaurant_members")
+        .select("id,restaurant_id,roles,restaurants(id,name,slug)")
+        .eq("user_id",user.id)
+        .eq("status","active");
+      if(error)throw error;
+      byId("restaurantList").replaceChildren();
+      if(!data||!data.length){
+        byId("createRestaurantWrap").classList.remove("hidden");
+        byId("selectedRestaurantLabel").textContent="Aucun restaurant associé";
+        return;
+      }
+      data.forEach(membership=>{
+        const restaurant=membership.restaurants;
+        if(!restaurant)return;
+        const row=document.createElement("div");
+        row.className="restaurant";
+        const text=document.createElement("div");
+        const title=document.createElement("strong");
+        title.textContent=restaurant.name;
+        const sub=document.createElement("small");
+        sub.textContent=(membership.roles||[]).join(" · ")+" · "+restaurant.slug;
+        text.append(title,sub);
+        const choose=document.createElement("button");
+        choose.type="button";
+        choose.textContent="Sélectionner";
+        choose.addEventListener("click",()=>selectRestaurant(restaurant,user));
+        row.append(text,choose);
+        byId("restaurantList").appendChild(row);
+      });
+      if(data.length===1&&data[0].restaurants)selectRestaurant(data[0].restaurants,user);
+    }catch(error){
+      byId("restaurantList").textContent="";
+      showMessage("restaurantMessage","Impossible de charger tes restaurants : "+friendlyError(error),"error");
+    }
+  }
+  function continueToRequestedPage(){
+    const next=new URLSearchParams(location.search).get("next");
+    if(!next)return false;
+    const base=location.pathname.split("/").filter(Boolean)[0];
+    const allowedPrefix="/"+(base||"")+"/";
+    if(!next.startsWith(allowedPrefix)||next.startsWith("//"))return false;
+    location.replace(next);
+    return true;
+  }
+  function selectRestaurant(restaurant,user){
+    selectedRestaurant=restaurant;
+    try{
+      localStorage.setItem(STORAGE_CONTEXT_KEY,JSON.stringify({
+        restaurantId:restaurant.id,
+        restaurantName:restaurant.name,
+        userId:user.id,
+        selectedAt:new Date().toISOString()
+      }));
+    }catch(error){}
+    byId("selectedRestaurantLabel").textContent="Sélectionné : "+restaurant.name;
+    showMessage("restaurantMessage","Ton compte est connecté à « "+restaurant.name+" ». Tu peux maintenant ouvrir l'interface demandée.","success");
+    continueToRequestedPage();
+  }
+  async function createRestaurant(){
+    const name=byId("restaurantName").value.trim();
+    if(name.length<2){showMessage("restaurantMessage","Saisis un nom d'établissement d'au moins deux caractères.","error");return;}
+    const button=byId("createRestaurantButton");
+    button.disabled=true;
+    button.textContent="Création…";
+    try{
+      const {data,error}=await client.rpc("create_restaurant",{p_name:name,p_timezone:"Europe/Paris"});
+      if(error)throw error;
+      const {data:userData,error:userError}=await client.auth.getUser();
+      if(userError)throw userError;
+      const {data:restaurant,error:restaurantError}=await client
+        .from("restaurants").select("id,name,slug").eq("id",data).single();
+      if(restaurantError)throw restaurantError;
+      selectRestaurant(restaurant,userData.user);
+      await loadAccount(userData.user);
+    }catch(error){
+      showMessage("restaurantMessage","Impossible de créer le restaurant : "+friendlyError(error),"error");
+    }finally{
+      button.disabled=false;
+      button.textContent="Créer le restaurant";
+    }
+  }
+  async function init(){
+    if(!window.supabase||typeof window.supabase.createClient!=="function"){
+      showMessage("authMessage","La bibliothèque Supabase n'a pas pu être chargée. Vérifie la connexion Internet puis actualise.","error");
+      return;
+    }
+    client=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{
+      auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+    });
+    byId("authForm").addEventListener("submit",handleAuth);
+    byId("signInTab").addEventListener("click",()=>setAuthMode("signin"));
+    byId("signUpTab").addEventListener("click",()=>setAuthMode("signup"));
+    byId("createRestaurantButton").addEventListener("click",createRestaurant);
+    byId("signOutButton").addEventListener("click",async()=>{
+      await client.auth.signOut();
+      selectedRestaurant=null;
+      localStorage.removeItem(STORAGE_CONTEXT_KEY);
+      byId("restaurantView").classList.add("hidden");
+      byId("authView").classList.remove("hidden");
+      setAuthMode("signin");
+    });
+    const {data,error}=await client.auth.getSession();
+    if(!error&&data.session)await loadAccount(data.session.user);
+    client.auth.onAuthStateChange((event,session)=>{
+      if(event==="SIGNED_OUT"){
+        selectedRestaurant=null;
+        localStorage.removeItem(STORAGE_CONTEXT_KEY);
+        byId("restaurantView").classList.add("hidden");
+        byId("authView").classList.remove("hidden");
+      }else if(session){
+        Promise.resolve().then(()=>loadAccount(session.user));
+      }
+    });
+  }
+  document.addEventListener("DOMContentLoaded",init);
+})();
