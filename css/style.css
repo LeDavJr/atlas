@@ -2059,3 +2059,6 @@ body.floor-plan-editing{overflow:hidden}
   .pointage-employee-stats>span{text-align:left}
   .pointage-active-row{align-items:flex-start}
 }
+
+.pointage-pdf-button{white-space:nowrap;flex-shrink:0}
+@media(max-width:700px){.pointage-pdf-button{width:100%}}
