@@ -732,45 +732,55 @@ function getConfiguredEmployeeTables(){
 }
 
 function renderHome(host){
-  const tables=getConfiguredEmployeeTables();
-  const active=employeeState.activeTables||[];
-  const entries=tables.map(table=>{
-    const session=active.find(item=>item.floorTableId===table.id||
-      (!item.floorTableId&&item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
-    return {...table,session:session||null,isManual:false,
-      displayName:session?session.tableName:table.name,
-      occupied:Boolean(session||employeeState.floorPlanTableStates[table.id])};
-  });
+  const active=(employeeState.activeTables||[]).slice()
+    .sort((a,b)=>String(a.tableName||"").localeCompare(String(b.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
+
+  // Aucun plan de salle ni table libre sur l'accueil : une seule action pour démarrer.
+  if(!active.length){
+    const action=makeButton("＋ Ouvrir une table",()=>{
+      activeSessionId=null;
+      selectedStockArea=null;
+      selectedCategoryId=null;
+      showEmployeeView("service");
+    },"button button-primary home-open-table-button");
+    const wrap=makeNode("div","home-open-empty");
+    wrap.appendChild(action);
+    host.appendChild(wrap);
+    return;
+  }
+
+  host.append(pageHeading("ATLAS COLLABORATEUR","Tables ouvertes","Sélectionne une table pour reprendre le service."));
+  const grid=makeNode("div","employee-table-grid home-open-table-grid");
+
   active.forEach(session=>{
-    if(entries.some(entry=>entry.session&&entry.session.id===session.id))return;
-    entries.push({id:session.id,name:session.tableName,displayName:session.tableName,
-      seats:session.guests,roomName:"Table temporaire",session,isManual:true,occupied:true});
-  });
-  const collator=new Intl.Collator("fr",{numeric:true,sensitivity:"base"});
-  entries.sort((a,b)=>collator.compare(a.displayName,b.displayName));
-  host.append(pageHeading("ATLAS COLLABORATEUR","Tables","Sélectionne une table pour commencer ou reprendre le service."));
-  if(!entries.length)host.appendChild(makeNode("div","empty-state","Aucune table n'est configurée. Tu peux tout de même ouvrir une table manuellement."));
-  const grid=makeNode("div","employee-table-grid");
-  entries.forEach(entry=>{
-    const readyStations=entry.session?getPadReadyStationsForSession(entry.session):[];
+    const readyStations=getPadReadyStationsForSession(session);
     const readyClass=readyStations.length
       ?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
     const button=makeButton("",()=>{
-      if(entry.session){
-        activeSessionId=entry.session.id;selectedStockArea=null;selectedCategoryId=null;
-        showEmployeeView("service");
-      }else openConfiguredEmployeeTable(entry);
-    },"employee-table-button"+(entry.occupied?" is-open":"")+readyClass);
-    button.setAttribute("aria-label","Table "+entry.displayName+", "+entry.seats+" couverts"+(entry.occupied?", occupée":"")+(readyStations.length?", commande prête":""));
+      activeSessionId=session.id;
+      selectedStockArea=null;
+      selectedCategoryId=null;
+      showEmployeeView("service");
+    },"employee-table-button is-open"+readyClass);
+
+    button.setAttribute("aria-label","Reprendre la table "+session.tableName+", "+session.guests+" couverts"+(readyStations.length?", commande prête":""));
     const top=makeNode("div","employee-table-top");
-    top.append(makeNode("strong","employee-table-number",entry.displayName),
-      makeNode("span","employee-table-status",entry.session?"Ouverte":entry.occupied?"Occupée":"Disponible"));
-    button.append(top,makeNode("small","employee-table-room",entry.roomName||"Table temporaire"),
-      makeNode("span","employee-table-seats",(entry.session?entry.session.guests:entry.seats)+" couverts"));
+    top.append(
+      makeNode("strong","employee-table-number",session.tableName||"Table"),
+      makeNode("span","employee-table-status","Ouverte")
+    );
+    button.append(
+      top,
+      makeNode("small","employee-table-room",session.roomName||"Service en cours"),
+      makeNode("span","employee-table-seats",(Number(session.guests)||0)+" couverts"),
+      makeNode("span","home-open-table-items",(session.items||[]).length+" article(s) dans le panier")
+    );
+
     if(readyStations.length){
       button.appendChild(makeNode("span","pad-table-ready-label",readyStations.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · ")));
     }
-    const homeOrders=entry.session?getPadOrdersForSession(entry.session):[];
+
+    const homeOrders=getPadOrdersForSession(session);
     const latestOrder=homeOrders[homeOrders.length-1];
     if(latestOrder){
       const timers=makeNode("div","pad-home-order-timers");
@@ -778,15 +788,21 @@ function renderHome(host){
         if((latestOrder.stationStatus?.[station]||"none")==="none")return;
         timers.appendChild(createPadStationTimer(latestOrder,station,true));
       });
-      button.appendChild(timers);
+      if(timers.childNodes.length)button.appendChild(timers);
     }
+
     grid.appendChild(button);
   });
   host.appendChild(grid);
-  const manual=makeNode("div","employee-table-footer");
-  manual.append(makeNode("p","","Tu peux également ouvrir une table temporaire qui sera ajoutée ici automatiquement."),
-    makeButton("＋ Ouvrir une table manuellement",()=>{activeSessionId=null;showEmployeeView("service");},"small-button"));
-  host.appendChild(manual);
+
+  const footer=makeNode("div","employee-table-footer home-open-table-footer");
+  footer.appendChild(makeButton("＋ Ouvrir une nouvelle table",()=>{
+    activeSessionId=null;
+    selectedStockArea=null;
+    selectedCategoryId=null;
+    showEmployeeView("service");
+  },"button button-primary"));
+  host.appendChild(footer);
 }
 
 function openConfiguredEmployeeTable(table){
