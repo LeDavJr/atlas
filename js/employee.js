@@ -587,7 +587,8 @@ async function initializeEmployee(){
     }
   });
   byId("pinSetupForm").addEventListener("submit",createEmployeePin);
-  byId("pinUnlockForm").addEventListener("submit",unlockEmployee);
+  byId("pinUnlockForm").addEventListener("submit",event=>event.preventDefault());
+  byId("unlockPin").addEventListener("input",handleAutomaticUnlockInput);
   byId("lockButton").addEventListener("click",lockEmployee);
   byId("setupPhotoButton").addEventListener("click",()=>byId("setupPhotoInput").click());
   byId("setupPhotoInput").addEventListener("change",handleProfilePhotoChange);
@@ -612,16 +613,45 @@ async function createEmployeePin(event){
   saveEmployeeState();
   showEmployeeApp();
 }
-async function unlockEmployee(event){
-  event.preventDefault();
-  const pin=byId("unlockPin").value;
+let automaticUnlockInProgress=false;
+async function handleAutomaticUnlockInput(){
+  const input=byId("unlockPin");
   const error=byId("pinUnlockError");
-  if(!/^\d{4}$/.test(pin)){error.textContent="Saisis ton code à 4 chiffres.";return;}
-  const candidate=await hashPin(pin);
-  if(candidate!==employeeState.pinHash){error.textContent="Code incorrect. Réessaie.";byId("unlockPin").value="";return;}
-  employeeState.isLocked=false;
-  saveEmployeeState();
-  showEmployeeApp();
+  if(!input||automaticUnlockInProgress)return;
+  const clean=input.value.replace(/[^0-9]/g,"").slice(0,4);
+  if(input.value!==clean)input.value=clean;
+  error.textContent="";
+  error.classList.remove("pin-unlock-error-invalid","pin-unlock-error-success");
+  if(clean.length!==4)return;
+  automaticUnlockInProgress=true;
+  input.disabled=true;
+  try{
+    const candidate=await hashPin(clean);
+    if(candidate!==employeeState.pinHash){
+      error.textContent="✕ Code incorrect. Réessaie.";
+      error.classList.add("pin-unlock-error-invalid");
+      input.value="";
+      input.disabled=false;
+      input.focus();
+      return;
+    }
+    error.textContent="✓ Code correct";
+    error.classList.add("pin-unlock-error-success");
+    employeeState.isLocked=false;
+    saveEmployeeState();
+    showEmployeeApp();
+  }catch(err){
+    error.textContent="Impossible de vérifier le code. Réessaie.";
+    input.value="";
+    input.disabled=false;
+    input.focus();
+  }finally{
+    automaticUnlockInProgress=false;
+  }
+}
+async function unlockEmployee(event){
+  event?.preventDefault();
+  await handleAutomaticUnlockInput();
 }
 function lockEmployee(){
   if(!employeeState||!employeeState.pinHash)return;
