@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=24">
+  <link rel="stylesheet" href="css/style.css?v=25">
 </head>
 <body>
   <div class="app-shell">
@@ -29,6 +29,7 @@
         <button onclick="showSection('reservationsSection',this)"><span>▣</span>Réservations</button>
         <button onclick="showSection('requestsSection',this)"><span>↗</span>Demandes clients</button>
         <button onclick="showSection('planningSection',this)"><span>▦</span>Planning</button>
+        <button onclick="showSection('pointageSection',this)"><span>◷</span>Pointeuse</button>
         <button onclick="showSection('messagesSection',this)"><span>✉</span>Messages</button>
         <button onclick="showSection('teamSection',this)"><span>♙</span>Équipe</button>
       </nav>
@@ -433,6 +434,34 @@
           </div>
         </section>
 
+        <!-- POINTEUSE -->
+        <section id="pointageSection" class="section">
+          <div class="page-heading">
+            <div><span class="eyebrow">TEMPS DE TRAVAIL</span><h1>Pointeuse</h1><p>Enregistre les arrivées et les départs. Chaque pointage met automatiquement à jour l'accès au PAD.</p></div>
+          </div>
+          <div class="panel-card pointage-terminal">
+            <span class="eyebrow">BADGE PERSONNEL</span>
+            <h2>Identification du serveur</h2>
+            <p>Saisis le code personnel à 4 chiffres configuré sur le PAD du collaborateur.</p>
+            <label for="pointagePin">Code personnel</label>
+            <input id="pointagePin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" placeholder="••••" aria-label="Code personnel du serveur">
+            <div class="pointage-actions">
+              <button type="button" class="primary pointage-arrival-button" onclick="submitPointage('arrival')">▶ Arrivée</button>
+              <button type="button" class="pointage-departure-button" onclick="submitPointage('departure')">■ Départ</button>
+            </div>
+            <p id="pointageStatus" class="pointage-status" aria-live="polite">Le serveur saisit son code puis sélectionne Arrivée ou Départ.</p>
+          </div>
+          <div class="panel-card">
+            <div class="pointage-list-heading"><div><h2>Suivi de la semaine</h2><p>Heures prévues selon le planning et heures réellement pointées.</p></div><span id="pointageWeekLabel" class="beta-tag"></span></div>
+            <div id="pointageEmployeeList" class="pointage-employee-list"></div>
+          </div>
+          <div class="panel-card">
+            <h2>Présences en cours</h2>
+            <p>Les chronomètres restent actifs même si la page est fermée.</p>
+            <div id="pointageActiveList" class="pointage-active-list"></div>
+          </div>
+        </section>
+
         <!-- MESSAGES -->
         <section id="messagesSection" class="section">
           <div class="page-heading">
@@ -679,7 +708,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
-  <script src="js/atlas-cloud.js?v=7" defer></script>
-  <script src="js/app.js?v=46" defer></script>
+  <script src="js/atlas-cloud.js?v=8" defer></script>
+  <script src="js/app.js?v=47" defer></script>
 </body>
 </html>
