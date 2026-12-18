@@ -338,7 +338,7 @@ function applyEmployeeAvatar(element){
   element.setAttribute("aria-label","Photo de profil de "+getEmployeeInitials());
 }
 function refreshEmployeeAvatars(){
-  ["setupAvatar","lockAvatar","headerEmployeeAvatar","profileAvatarPreview"].forEach(id=>applyEmployeeAvatar(byId(id)));
+  ["setupAvatar","lockAvatar","offDutyAvatar","headerEmployeeAvatar","profileAvatarPreview"].forEach(id=>applyEmployeeAvatar(byId(id)));
 }
 function showAuthScreen(which){
   byId("invalidInvite").hidden=which!=="invalid";
@@ -346,6 +346,15 @@ function showAuthScreen(which){
   byId("lockScreen").hidden=which!=="lock";
   if(byId("offDutyScreen"))byId("offDutyScreen").hidden=which!=="offDuty";
   byId("employeeApp").hidden=which!=="app";
+  if(which==="offDuty"&&employeeState){
+    const firstName=String(employeeState.employee?.firstName||"").trim();
+    const fullName=[firstName,employeeState.employee?.lastName||""].filter(Boolean).join(" ").trim();
+    const role=String(employeeState.employee?.role||"").trim();
+    const welcome=byId("offDutyWelcome");
+    const identity=byId("offDutyIdentity");
+    if(welcome)welcome.textContent=firstName?"Bonjour "+firstName+" !":"Bonjour !";
+    if(identity)identity.textContent=[fullName,role].filter(Boolean).join(" · ");
+  }
   refreshEmployeeAvatars();
 }
 function handleProfilePhotoChange(event){
