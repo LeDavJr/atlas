@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="css/employee.css?v=18">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=12" defer></script>
-  <script src="js/employee.js?v=49" defer></script>
+  <script src="js/employee.js?v=50" defer></script>
 </head>
 <body>
   <div id="invalidInvite" class="auth-shell" hidden>
@@ -52,8 +52,7 @@
       <label for="unlockPin">Code personnel à 4 chiffres</label>
       <input id="unlockPin" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4" type="password" placeholder="••••" required>
       <p id="pinUnlockError" class="auth-error" aria-live="polite"></p>
-      <button class="button button-primary" type="submit">Déverrouiller</button>
-      <small class="auth-footnote">Pour cette démonstration, le code est lié à ce navigateur.</small>
+      <small class="auth-footnote">La vérification se lance automatiquement après les 4 chiffres.</small>
     </form>
   </div>
 
