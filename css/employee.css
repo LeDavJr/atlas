@@ -462,3 +462,8 @@ button{cursor:pointer}
   .pad-employee-week-card{padding:13px}
   .pad-schedule-tab{padding:8px 6px;font-size:11px}
 }
+
+
+/* Accès rapides depuis l'écran hors service */
+.off-duty-actions{display:grid;grid-template-columns:1fr;gap:12px;width:100%}
+.off-duty-actions .button{width:100%;margin:0}
