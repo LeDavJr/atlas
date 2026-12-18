@@ -68,17 +68,15 @@ function safeTeamEmployees(source: Record<string, any>, currentInviteId: string,
     }
   }
 
-  if (people.size === 0) {
-    const invitations = isObject(source.employeeInvitations) ? source.employeeInvitations : {};
-    for (const [id, raw] of Object.entries(invitations)) {
-      if (!isObject(raw) || !isObject(raw.employee) || !/^[A-Za-z0-9_-]{20,32}$/.test(id)) continue;
-      people.set(id, {
-        id,
-        firstName: String(raw.employee.firstName || "").slice(0, 80),
-        lastName: String(raw.employee.lastName || "").slice(0, 80),
-        role: String(raw.employee.role || "équipe").slice(0, 80)
-      });
-    }
+  const invitations = isObject(source.employeeInvitations) ? source.employeeInvitations : {};
+  for (const [id, raw] of Object.entries(invitations)) {
+    if (people.has(id) || !isObject(raw) || !isObject(raw.employee) || !/^[A-Za-z0-9_-]{20,32}$/.test(id)) continue;
+    people.set(id, {
+      id,
+      firstName: String(raw.employee.firstName || "").slice(0, 80),
+      lastName: String(raw.employee.lastName || "").slice(0, 80),
+      role: String(raw.employee.role || "équipe").slice(0, 80)
+    });
   }
 
   if (!people.has(currentInviteId)) {
