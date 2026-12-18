@@ -91,7 +91,17 @@
     const {data,error}=await activeClient.functions.invoke("employee-pad-sync",{
       body:{action,inviteId:employeeInviteId,...extra}
     });
-    if(error)throw new Error(error.message||"Impossible de joindre le service sécurisé du PAD.");
+    if(error){
+      let detail="";
+      try{
+        const response=error.context;
+        if(response&&typeof response.clone==="function"){
+          const body=await response.clone().json();
+          detail=String(body?.error||body?.message||"");
+        }
+      }catch(parseError){}
+      throw new Error(detail||error.message||"Impossible de joindre le service sécurisé du PAD.");
+    }
     if(!data||data.ok!==true)throw new Error(data?.error||"La réponse du service PAD est invalide.");
     return data;
   }
