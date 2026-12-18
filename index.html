@@ -544,15 +544,15 @@
             </div>
           </div>
           <div class="panel-card settings-subcategory">
-            <h3>Autorisation administrateur sur le pad</h3>
-            <p>Ce code distinct du code personnel des employés sera demandé avant toute création ou suppression d’un espace ou d’une sous-catégorie depuis le pad.</p>
+            <h3>Code administrateur</h3>
+            <p>Ce code à 6 chiffres protège les changements d’accès des employés depuis l’administration Atlas.</p>
             <label for="managerPin">Code responsable à 6 chiffres</label>
             <input id="managerPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6}" maxlength="6" placeholder="••••••">
             <label for="managerPinConfirm">Confirmer le code responsable</label>
             <input id="managerPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6}" maxlength="6" placeholder="••••••">
             <p id="managerPinStatus" class="settings-hint" aria-live="polite"></p>
             <button type="button" class="primary" onclick="saveManagerPin()">Enregistrer le code administrateur</button>
-            <p class="settings-hint">Le code est partagé avec les pads du restaurant via le cloud.</p>
+            <p class="settings-hint">Le code est synchronisé entre les appareils d’administration et n’est jamais communiqué aux PAD des employés.</p>
           </div>
           <div class="panel-card">
             <h3>Remise à zéro du service</h3>
