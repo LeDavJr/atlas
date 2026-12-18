@@ -113,22 +113,41 @@ function writeEmployeeSharedToAtlas(options={}){
   if(!shared.employeeAvatars||typeof shared.employeeAvatars!=="object"||Array.isArray(shared.employeeAvatars))shared.employeeAvatars={};
   if(avatarKey&&employeeState.avatarDataUrl)shared.employeeAvatars[avatarKey]=employeeState.avatarDataUrl;
   else if(avatarKey)delete shared.employeeAvatars[avatarKey];
+
   if(options.serviceOrder){
     if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
     if(!shared.serviceOrders.some(order=>order.id===options.serviceOrder.id)){
       shared.serviceOrders.unshift(clone(options.serviceOrder));
     }
   }
-  shared.employeePadSessions={
-    employee:clone(employeeState.employee||{}),
-    activeTables:clone(employeeState.activeTables||[]),
-    completedOrders:clone(employeeState.completedOrders||[]),
+
+  // Keep each employee's pad session separate so several pads can be active at once.
+  if(!shared.employeePadSessionsByEmployee||typeof shared.employeePadSessionsByEmployee!=="object"||Array.isArray(shared.employeePadSessionsByEmployee)){
+    shared.employeePadSessionsByEmployee={};
+  }
+  const sessionKey=getEmployeeSessionStorageKey();
+  const employeeSnapshot=clone(employeeState.employee||{});
+  const employeeName=[employeeSnapshot.firstName,employeeSnapshot.lastName].filter(Boolean).join(" ").trim();
+  shared.employeePadSessionsByEmployee[sessionKey]={
+    inviteId:sessionKey,
+    employee:employeeSnapshot,
+    activeTables:(employeeState.activeTables||[]).map(session=>({...clone(session),employeeName})),
+    completedOrders:(employeeState.completedOrders||[]).map(session=>({...clone(session),employeeName})),
     updatedAt:new Date().toISOString()
   };
+  const employeeEntries=Object.values(shared.employeePadSessionsByEmployee).filter(entry=>entry&&typeof entry==="object");
+  shared.employeePadSessions={
+    employee:employeeEntries.length===1?clone(employeeEntries[0].employee||{}):null,
+    activeTables:employeeEntries.flatMap(entry=>Array.isArray(entry.activeTables)?entry.activeTables:[]),
+    completedOrders:employeeEntries.flatMap(entry=>Array.isArray(entry.completedOrders)?entry.completedOrders:[]),
+    updatedAt:new Date().toISOString()
+  };
+
   const serialized=JSON.stringify(shared);
   if(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)!==serialized){
     localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,serialized);
   }
+  if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(shared);
 }
 function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(!employeeState)return false;
@@ -151,11 +170,16 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(Array.isArray(shared.requests))employeeState.requests=clone(shared.requests);
   if(typeof shared.managerPinHash==="string")employeeState.managerPinHash=shared.managerPinHash;
   if(typeof shared.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
-  if(shared.employeePadSessions&&typeof shared.employeePadSessions==="object"){
+  const ownPadSession=shared.employeePadSessionsByEmployee?.[getEmployeeSessionStorageKey()];
+  if(ownPadSession&&typeof ownPadSession==="object"){
+    if(Array.isArray(ownPadSession.activeTables))employeeState.activeTables=clone(ownPadSession.activeTables);
+    if(Array.isArray(ownPadSession.completedOrders))employeeState.completedOrders=clone(ownPadSession.completedOrders);
+  }else if(!shared.employeePadSessionsByEmployee&&shared.employeePadSessions&&typeof shared.employeePadSessions==="object"){
+    // Compatibility with the original single-pad local data format.
     if(Array.isArray(shared.employeePadSessions.activeTables))employeeState.activeTables=clone(shared.employeePadSessions.activeTables);
     if(Array.isArray(shared.employeePadSessions.completedOrders))employeeState.completedOrders=clone(shared.employeePadSessions.completedOrders);
-    if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId))activeSessionId=null;
   }
+  if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId))activeSessionId=null;
   return true;
 }
 function migrateLegacyDraftStockFlags(){
@@ -244,6 +268,9 @@ function getEmployeeAvatarKey(){
   const name=[employeeState?.employee?.firstName,employeeState?.employee?.lastName].filter(Boolean).join(" ").trim();
   return name.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ");
 }
+function getEmployeeSessionStorageKey(){
+  return String(employeeState?.inviteId||getEmployeeAvatarKey()||"employee");
+}
 function getEmployeeInitials(){
   const first=String(employeeState?.employee?.firstName||"").trim();
   const last=String(employeeState?.employee?.lastName||"").trim();
@@ -318,13 +345,34 @@ function removeProfilePhoto(){
   showEmployeeView("more");
   showToast("Photo de profil supprimée.");
 }
-function initializeEmployee(){
+async function initializeEmployee(){
   const payload=parseInvite();
   if(payload)importInvitation(payload);
   if(!employeeState){
     try{employeeState=JSON.parse(localStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");}catch(error){employeeState=null;}
   }
   if(!employeeState){showAuthScreen("invalid");return;}
+  if(window.AtlasCloud){
+    try{
+      const cloudResult=await window.AtlasCloud.initialize();
+      if(!cloudResult?.ready)return;
+      window.AtlasCloud.onState(()=>{
+        syncEmployeeSharedFromAtlas(false);
+        if(!byId("employeeApp").hidden&&!employeeState.isLocked){
+          if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId))activeSessionId=null;
+          showEmployeeView(employeeView);
+        }
+      });
+      window.AtlasCloud.onConflict(detail=>{
+        console.warn("Conflit de synchronisation du pad :",detail);
+        showToast(detail?.message||"Les données du cloud ont changé. Vérifie la table avant de continuer.");
+      });
+    }catch(error){
+      console.error("Connexion cloud du pad impossible :",error);
+      alert("Connexion cloud Atlas impossible : "+(error.message||"Erreur inconnue")+". Réactualise la page.");
+      return;
+    }
+  }
   if(!employeeState.floorPlanTableStates||typeof employeeState.floorPlanTableStates!=="object")employeeState.floorPlanTableStates={};
   if(!Array.isArray(employeeState.stockAreas)||!employeeState.stockAreas.length){
     const labels={salle:"Bar",cuisine:"Cuisine",dessert:"Dessert","mini-moi":"Mini Moi"};
