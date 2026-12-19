@@ -536,7 +536,11 @@ async function initializeEmployee(){
         saveEmployeeState({syncShared:false});
         try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
       }
-      window.AtlasCloud.onState((cloudPayload)=>{
+      window.AtlasCloud.onState((cloudPayload,meta={})=>{
+        // A successful echo of our own save can contain an older in-flight
+        // table snapshot than the latest local cart. Keep the local session;
+        // genuine remote updates and conflicts are still applied below.
+        if(meta.source==="saved")return;
         const wasEnabled=employeeState?.accessEnabled!==false;
         // Utiliser directement l'état reçu du cloud : le PAD peut être resté
         // sur l'écran hors service après un pointage départ.
