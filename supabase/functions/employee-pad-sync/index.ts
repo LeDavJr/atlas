@@ -402,7 +402,12 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       activeTables: Array.isArray(incomingSessions.activeTables) ? clone(incomingSessions.activeTables.slice(0, 100)) : [],
       completedOrders: Array.isArray(incomingSessions.completedOrders) ? clone(incomingSessions.completedOrders.slice(0, 100)) : [],
       preferences: {
-        scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "all" ? "all" : "self"
+        scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "all" ? "all" : "self",
+        view: ["home", "reservations", "schedule", "requests", "plan", "service", "more"].includes(incomingSessions.preferences?.view) ? incomingSessions.preferences.view : "home",
+        selectedRoomId: String(incomingSessions.preferences?.selectedRoomId || "").slice(0, 160),
+        selectedCategoryId: String(incomingSessions.preferences?.selectedCategoryId || "").slice(0, 160),
+        selectedStockArea: String(incomingSessions.preferences?.selectedStockArea || "").slice(0, 160),
+        activeTableId: String(incomingSessions.preferences?.activeTableId || "").slice(0, 160)
       },
       updatedAt: new Date().toISOString()
     };
