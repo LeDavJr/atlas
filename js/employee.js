@@ -692,21 +692,6 @@ function showEmployeeApp(){
   showEmployeeView(employeeState.accessEnabled===false?"reservations":"home");
 }
 async function requestManagerAuthorization(onAuthorized){
-  // Recharge toujours le hash depuis Supabase : aucune dépendance au navigateur du responsable.
-  try{
-    if(!window.AtlasCloud?.isReady?.())throw new Error("Connexion cloud indisponible.");
-    const cloudState=window.AtlasCloud.getState?.()||{};
-    const cloudHash=typeof cloudState.managerPinHash==="string"?cloudState.managerPinHash:"";
-    const connection=await window.AtlasCloud.initialize();
-    employeeState.managerPinHash=connection?.managerPinHash||cloudHash||"";
-  }catch(error){
-    showToast(error.message||"Impossible de vérifier le code administrateur dans le cloud.");
-    return;
-  }
-  if(!employeeState.managerPinHash){
-    showToast("Aucun code administrateur configuré dans le cloud. Configure-le dans les paramètres Atlas puis réessaie.");
-    return;
-  }
   document.querySelector(".manager-auth-overlay")?.remove();
   const overlay=makeNode("div","manager-auth-overlay");
   const form=makeNode("form","manager-auth-card");
@@ -734,21 +719,27 @@ async function requestManagerAuthorization(onAuthorized){
   form.addEventListener("submit",async event=>{
     event.preventDefault();
     const pin=input.value.trim();
-    if(!/^\d{6}$/.test(pin)){
+    if(!/^\\d{6}$/.test(pin)){
       error.textContent="Le code doit contenir exactement 6 chiffres.";
       return;
     }
     submit.disabled=true;
-    const candidate=await hashPin(pin);
-    if(candidate!==employeeState.managerPinHash){
-      error.textContent="Code administrateur incorrect.";
-      input.value="";
+    try{
+      const candidate=await hashPin(pin);
+      const valid=await window.AtlasCloud.verifyManagerPin(candidate);
+      if(!valid){
+        error.textContent="Code administrateur incorrect.";
+        input.value="";
+        submit.disabled=false;
+        input.focus();
+        return;
+      }
+      overlay.remove();
+      onAuthorized();
+    }catch(err){
+      error.textContent=err.message||"Impossible de vérifier le code dans le cloud.";
       submit.disabled=false;
-      input.focus();
-      return;
     }
-    overlay.remove();
-    onAuthorized();
   });
   overlay.appendChild(form);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
