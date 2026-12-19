@@ -2334,3 +2334,54 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   .stock-product-modal-actions{flex-direction:column-reverse}
   .stock-product-modal-actions button{width:100%}
 }
+
+
+/* STOCK - menu compact des groupes d'options */
+.stock-groups-dropdown{margin-top:16px;position:relative}
+.stock-groups-toggle{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  width:100%;
+  min-height:42px;
+  padding:10px 14px;
+  margin:0 !important;
+  border:1px solid var(--border);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--text);
+  font-weight:750;
+}
+.stock-groups-menu{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:7px;
+  margin-top:9px;
+  padding:10px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:var(--surface);
+}
+.stock-groups-menu[hidden]{display:none !important}
+.stock-groups-menu-item{
+  min-height:40px;
+  padding:9px 12px;
+  margin:0 !important;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:var(--surface);
+  color:var(--text);
+  text-align:left;
+  font-weight:650;
+}
+.stock-groups-menu-item.selected{
+  border-color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 12%,var(--surface));
+  color:var(--accent);
+}
+.stock-option-group-detail{margin-top:14px}
+.stock-option-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stock-option-row>span{flex:1 1 180px;min-width:0}
+.stock-option-row button{flex:0 0 auto}
+.stock-option-group-detail .stock-option-group-top{align-items:center}
