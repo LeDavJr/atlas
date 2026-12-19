@@ -2201,3 +2201,12 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  .stock-delivery-amount input{width:76px}
  .stock-delivery-footer>*{flex:1}
 }
+
+
+/* Recherche de produits dans les stocks et les livraisons */
+.stock-search-wrap{display:flex;align-items:center;gap:10px;width:100%;margin:16px 0;padding:0 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--muted)}
+.stock-search-wrap>span{font-size:23px;line-height:1}
+.stock-search-input{width:100%;min-height:46px;margin:0;padding:10px 0;border:0!important;outline:none!important;box-shadow:none!important;background:transparent!important;color:var(--text);font:inherit}
+.stock-search-input:focus{outline:none!important;box-shadow:none!important}
+.stock-delivery-search-wrap{margin:14px 0 0}
+.stock-delivery-area[hidden],.stock-delivery-category[hidden],.stock-delivery-row[hidden]{display:none!important}
