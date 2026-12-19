@@ -127,8 +127,7 @@
     global.dispatchEvent(new CustomEvent("atlascloud:conflict",{detail:details}));
   }
   async function loadOrSyncManagerPinHash(localHash=""){
-    if(!context||!client)return localHash||"";
-    let resolvedHash=localHash||"";
+    if(!context||!client)return "";
     try{
       const {data,error}=await client.from("restaurant_settings")
         .select("settings")
@@ -137,32 +136,13 @@
       if(error)throw error;
       const settings=data?.settings&&typeof data.settings==="object"&&!Array.isArray(data.settings)?data.settings:{};
       const cloudHash=typeof settings.managerPinHash==="string"?settings.managerPinHash:"";
-      if(cloudHash){
-        resolvedHash=cloudHash;
-      }else if(localHash&&/^[a-f0-9]{64}$/i.test(localHash)){
-        const {error:saveError}=await client.from("restaurant_settings").upsert({
-          restaurant_id:context.restaurantId,
-          settings:{...settings,managerPinHash:localHash},
-          updated_at:new Date().toISOString()
-        },{onConflict:"restaurant_id"});
-        if(saveError)throw saveError;
-        resolvedHash=localHash;
-      }
+      // Le cloud est la source de vérité : ne jamais réimporter un ancien hash local.
+      if(cloudHash)return cloudHash;
+      return "";
     }catch(error){
-      console.warn("Synchronisation du code administrateur indisponible:",error);
+      console.warn("Lecture du code administrateur cloud impossible:",error);
+      throw new Error("Impossible de vérifier le code administrateur dans le cloud. Vérifie la connexion puis réessaie.");
     }
-    // Le hash reste dans les paramètres sécurisés du restaurant et dans l'état local
-    // de l'appareil d'administration. Il est toujours retiré des payloads partagés aux PAD.
-    if(resolvedHash&&/^[a-f0-9]{64}$/i.test(resolvedHash)){
-      try{
-        const saved=localState();
-        saved.managerPinHash=resolvedHash;
-        localStorage.setItem(APP_STATE_KEY,JSON.stringify(saved));
-      }catch(error){
-        console.warn("Impossible de mémoriser le code administrateur localement:",error);
-      }
-    }
-    return resolvedHash;
   }
   async function setManagerPinHash(hash){
     if(!context||!client||!/^[a-f0-9]{64}$/i.test(String(hash||"")))return false;
