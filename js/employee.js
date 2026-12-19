@@ -1696,7 +1696,7 @@ function renderReservations(host){
     const main=makeNode("div","list-main");
     main.append(makeNode("strong","",reservation.name+" · "+(reservation.guests||0)+" personne(s)"),
       makeNode("p","",formatEmployeeDate(reservation.date)+" · "+(reservation.table?"Table "+reservation.table:"Table à attribuer")),
-      makeNode("p","",reservation.phone||"Téléphone non renseigné"));
+      makeNode("p","",reservation.phone?"Tél. - "+reservation.phone:"Tél. - Non renseigné"));
     if(reservation.notes)main.appendChild(makeNode("p","reservation-note","Note : "+reservation.notes));
     main.appendChild(makeNode("span","status-pill "+(reservation.status==="confirmed"?"accepted":"pending"),reservation.status==="confirmed"?"Confirmée":reservation.status==="cancelled"?"Annulée":"À attribuer"));
     const actions=makeNode("div","list-actions");
