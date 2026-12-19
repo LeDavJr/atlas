@@ -2458,6 +2458,13 @@ function saveEmployeeTableField(event){
   saveEmployeeState();showEmployeeView("service");showToast("Table mise à jour.");
 }
 
+function getEmployeeProductOptionGroupIds(product){
+  const category=employeeState.stockCategories.find(item=>item.id===product?.categoryId);
+  const categoryIds=Array.isArray(category?.optionGroupIds)?category.optionGroupIds:[];
+  const productIds=Array.isArray(product?.optionGroupIds)?product.optionGroupIds:[];
+  return Array.from(new Set([...categoryIds,...productIds]));
+}
+
 function selectEmployeeStockProduct(productId){
   syncEmployeeSharedFromAtlas(false);
   const product=employeeState.stockProducts.find(item=>item.id===productId);
@@ -2465,7 +2472,7 @@ function selectEmployeeStockProduct(productId){
   if((Number(product.quantity)||0)<=0){alert(product.name+" : stock insuffisant.");return;}
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
   const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
-  const assigned=Array.isArray(product.optionGroupIds)?product.optionGroupIds:[];
+  const assigned=getEmployeeProductOptionGroupIds(product);
   const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
   if(categoryName.includes("viande")&&!groups.length){openMeatCookingChoice(productId);return;}
   addProductToEmployeeOrder(productId);
@@ -2476,7 +2483,8 @@ function openProductOptions(productId,lineIndex=null){
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   const session=employeeState.activeTables.find(item=>item.id===activeSessionId);
   if(!product||!session)return;
-  const groups=(employeeState.optionGroups||[]).filter(group=>(product.optionGroupIds||[]).includes(group.id)&&Array.isArray(group.options)&&group.options.length);
+  const assigned=getEmployeeProductOptionGroupIds(product);
+  const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
   if(!groups.length){if(lineIndex===null)addProductToEmployeeOrder(productId);return;}
   const existing=lineIndex===null?null:session.items[lineIndex];
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
