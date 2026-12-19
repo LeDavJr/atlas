@@ -721,7 +721,7 @@ function showEmployeeApp(){
   showAuthScreen("app");
   byId("headerEmployeeName").textContent=employeeState.employee.firstName+" "+employeeState.employee.lastName;
   byId("headerEmployeeRole").textContent=employeeState.employee.role;
-  showEmployeeView(employeeState.accessEnabled===false?"reservations":"home");
+  showEmployeeView(employeeState.accessEnabled===false?"reservations":(["home","reservations","schedule","requests","plan","service","more"].includes(employeeView)?employeeView:"home"));
 }
 async function requestManagerAuthorization(onAuthorized){
   document.querySelector(".manager-auth-overlay")?.remove();
