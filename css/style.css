@@ -2210,3 +2210,9 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-search-input:focus{outline:none!important;box-shadow:none!important}
 .stock-delivery-search-wrap{margin:14px 0 0}
 .stock-delivery-area[hidden],.stock-delivery-category[hidden],.stock-delivery-row[hidden]{display:none!important}
+
+.stock-search-input{flex:1;min-width:0}
+.stock-search-icon{flex:0 0 auto}
+.stock-search-clear{flex:0 0 32px;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:var(--surface-2);color:var(--muted);font-size:23px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.stock-search-clear[hidden]{display:none}
+.stock-search-clear:hover{background:var(--border);color:var(--text)}
