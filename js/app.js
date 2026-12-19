@@ -1622,7 +1622,7 @@ function openStaffReservationModal(prefilledDate = "") {
   staffReservationModalState={overlay,parent,nextSibling,panel};
   if(prefilledDate)el("staffReservationDate").value=prefilledDate;
   updateAllTableSelects();
-  requestAnimationFrame(()=>el("staffReservationName")?.focus());
+  requestAnimationFrame(()=>{const guests=el("staffReservationGuests");guests?.focus();guests?.select?.();});
 }
 
 function closeStaffReservationModal() {
@@ -2010,9 +2010,16 @@ function renderReservations() {
   const stats=document.createElement("div");stats.className="reservation-admin-stats";
   [
     ["Réservations",dayReservations.filter(r=>r.status!=="cancelled").length],
-    ["Couverts",dayReservations.filter(r=>r.status!=="cancelled").reduce((n,r)=>n+(Number(r.guests)||0),0)],
-    ["Tables à attribuer",dayReservations.filter(r=>r.status!=="cancelled"&&!r.table).length]
+    ["Couverts",dayReservations.filter(r=>r.status!=="cancelled").reduce((n,r)=>n+(Number(r.guests)||0),0)]
   ].forEach(([label,value])=>{const box=document.createElement("div");box.className="reservation-admin-stat";const strong=document.createElement("strong");strong.textContent=String(value);const small=document.createElement("span");small.textContent=label;box.append(strong,small);stats.appendChild(box);});
+  const unassignedCount=reservationsData.filter(r=>!r.table&&!["cancelled","arrived","no_show"].includes(r.status)).length;
+  const unassignedButton=document.createElement("button");unassignedButton.type="button";unassignedButton.className="reservation-admin-stat reservation-admin-unassigned-button";
+  const unassignedValue=document.createElement("strong");unassignedValue.textContent=String(unassignedCount);
+  const unassignedLabel=document.createElement("span");unassignedLabel.textContent="Tables à attribuer";
+  unassignedButton.append(unassignedValue,unassignedLabel);
+  unassignedButton.onclick=openUnassignedReservationsModal;
+  unassignedButton.setAttribute("aria-label",unassignedCount+" réservation(s) sans table. Ouvrir la liste.");
+  stats.appendChild(unassignedButton);
   list.appendChild(stats);
 
   const calendar=document.createElement("section");calendar.className="reservation-admin-calendar";
@@ -2093,6 +2100,79 @@ function renderReservations() {
     actions.append(details,edit);line.appendChild(actions);historical.appendChild(line);
   });
   list.appendChild(historical);
+}
+
+
+function getUnassignedReservations(){
+  return reservationsData
+    .filter(item=>!item.table&&!["cancelled","arrived","no_show"].includes(item.status))
+    .sort((a,b)=>new Date(a.date)-new Date(b.date));
+}
+
+function openUnassignedReservationsModal(){
+  document.querySelector(".unassigned-reservations-overlay")?.remove();
+  const overlay=document.createElement("div");overlay.className="edit-overlay unassigned-reservations-overlay";
+  const panel=document.createElement("section");panel.className="panel-card edit-modal unassigned-reservations-modal";
+  panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+  const header=document.createElement("div");header.className="unassigned-reservations-header";
+  const title=document.createElement("h2");title.textContent="Réservations sans table";
+  const close=document.createElement("button");close.type="button";close.className="secondary-button";close.textContent="Fermer";close.onclick=()=>overlay.remove();
+  header.append(title,close);panel.appendChild(header);
+  const records=getUnassignedReservations();
+  const count=document.createElement("p");count.className="muted";count.textContent=records.length+" réservation(s) à attribuer";panel.appendChild(count);
+  const list=document.createElement("div");list.className="unassigned-reservations-list";
+  if(!records.length){const empty=document.createElement("p");empty.className="empty-state";empty.textContent="Toutes les réservations ont une table attribuée.";list.appendChild(empty);}
+  records.forEach(reservation=>{
+    const card=document.createElement("button");card.type="button";card.className="unassigned-reservation-option";
+    const main=document.createElement("span");main.className="unassigned-reservation-main";
+    const name=document.createElement("strong");name.textContent=reservation.name||"Client";
+    const meta=document.createElement("span");meta.textContent=(Number(reservation.guests)||0)+" couvert(s) · "+formatDate(reservation.date);
+    main.append(name,meta);
+    const note=document.createElement("span");note.className="unassigned-reservation-note";note.textContent=reservation.notes?"Note : "+reservation.notes:"Aucune note";
+    const arrow=document.createElement("span");arrow.className="unassigned-reservation-arrow";arrow.textContent="›";
+    card.append(main,note,arrow);card.onclick=()=>{overlay.remove();openAssignReservationTableModal(reservation.id);};list.appendChild(card);
+  });
+  panel.appendChild(list);overlay.appendChild(panel);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+}
+
+function openAssignReservationTableModal(id){
+  const reservation=reservationsData.find(item=>item.id===id);
+  if(!reservation)return;
+  document.querySelector(".assign-reservation-overlay")?.remove();
+  const overlay=document.createElement("div");overlay.className="edit-overlay assign-reservation-overlay";
+  const panel=document.createElement("section");panel.className="panel-card edit-modal assign-reservation-modal";
+  panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+  const title=document.createElement("h2");title.textContent="Attribuer une table";
+  const summary=document.createElement("p");summary.className="muted";
+  summary.textContent=reservation.name+" · "+(Number(reservation.guests)||0)+" couvert(s) · "+formatDate(reservation.date);
+  const note=document.createElement("p");note.className="assign-reservation-note";note.textContent=reservation.notes?"Note : "+reservation.notes:"Aucune note pour cette réservation.";
+  const label=document.createElement("label");label.textContent="Choisir une table";
+  const select=document.createElement("select");select.id="unassignedReservationTable";
+  populateTableSelect(select,Number(reservation.guests),reservation.date,reservation.id);
+  const actions=document.createElement("div");actions.className="reservation-admin-actions";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary-button";cancel.textContent="Retour";cancel.onclick=()=>{overlay.remove();openUnassignedReservationsModal();};
+  const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Attribuer la table";
+  save.onclick=()=>{
+    const table=select.value;
+    if(!table){alert("Choisissez une table.");return;}
+    const error=validateBooking(Number(reservation.guests),reservation.date,table,reservation.id);
+    if(error){alert(error);return;}
+    if(!confirmTableOverbooking(table,reservation.date,reservation.id))return;
+    reservation.table=table;reservation.status="confirmed";
+    addHistory(reservation,"Table "+table+" attribuée depuis la liste des réservations sans table.");
+    if(reservation.requestId){
+      const request=reservationRequests.find(item=>item.id===reservation.requestId);
+      if(request){request.status="accepted";request.history=request.history||[];request.history.unshift({action:"Table "+table+" attribuée.",date:new Date().toISOString()});}
+    }
+    saveData();overlay.remove();renderReservations();renderRequests();updateDashboard();
+    notify("Table attribuée",reservation.name+" — Table "+table);
+  };
+  actions.append(cancel,save);panel.append(title,summary,note,label,select,actions);
+  overlay.appendChild(panel);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+  requestAnimationFrame(()=>select.focus());
 }
 
 function openReservationAdminDetails(id){
