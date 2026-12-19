@@ -312,13 +312,22 @@ async function mutateEmployeeTableLock(
       if (currentLock && (currentLock.ownerInviteId !== inviteId || currentLock.sessionId !== sessionId)) {
         return { ok: false, conflict: true, ownerName: String(currentLock.ownerName || "un autre employé"), revision: currentRevision };
       }
+      for (const [otherKey, rawLock] of Object.entries(locks)) {
+        if (otherKey === tableKey || !isObject(rawLock)) continue;
+        const sameLockedTable = floorTableId
+          ? String(rawLock.floorTableId || "") === floorTableId || normalizeEmployeeTableName(rawLock.tableName) === normalizeEmployeeTableName(tableName)
+          : normalizeEmployeeTableName(rawLock.tableName) === normalizeEmployeeTableName(tableName);
+        if (sameLockedTable && (rawLock.ownerInviteId !== inviteId || rawLock.sessionId !== sessionId)) {
+          return { ok: false, conflict: true, ownerName: String(rawLock.ownerName || "un autre employé"), revision: currentRevision };
+        }
+      }
       const sessions = isObject(payload.employeePadSessionsByEmployee) ? payload.employeePadSessionsByEmployee : {};
       for (const [ownerId, rawSession] of Object.entries(sessions)) {
         if (!isObject(rawSession) || !Array.isArray(rawSession.activeTables)) continue;
         for (const table of rawSession.activeTables) {
           if (!isObject(table)) continue;
           const sameTable = floorTableId
-            ? String(table.floorTableId || "") === floorTableId
+            ? String(table.floorTableId || "") === floorTableId || normalizeEmployeeTableName(table.tableName) === normalizeEmployeeTableName(tableName)
             : normalizeEmployeeTableName(table.tableName) === normalizeEmployeeTableName(tableName);
           if (!sameTable) continue;
           if (ownerId !== inviteId || String(table.id || "") !== sessionId) {
