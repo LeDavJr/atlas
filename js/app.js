@@ -3303,8 +3303,6 @@ async function saveManagerPin() {
   }
   const hash = await hashManagerPin(pin);
   if (!hash) return;
-  managerPinHashData = hash;
-  saveData();
   let cloudSaved = false;
   try {
     if (window.AtlasCloud) {
@@ -3317,12 +3315,14 @@ async function saveManagerPin() {
     }
   } catch (error) {
     console.error("Impossible de synchroniser le code administrateur :", error);
+    if (status) status.textContent = "Échec de l’enregistrement cloud. Le code précédent est conservé. Vérifie la connexion puis réessaie.";
   }
   el("managerPin").value = "";
   el("managerPinConfirm").value = "";
-  if (status) status.textContent = cloudSaved
-    ? "Code administrateur enregistré et synchronisé sur les appareils d’administration."
-    : "Code administrateur enregistré sur cet appareil. La synchronisation cloud n’a pas abouti.";
+  if (!cloudSaved) return;
+  managerPinHashData = hash;
+  saveData();
+  if (status) status.textContent = "Code administrateur enregistré dans le cloud et disponible sur tous les appareils de cet établissement.";
 }
 
 function encodeEmployeeInvitePayload(payload) {
