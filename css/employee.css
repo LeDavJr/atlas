@@ -600,3 +600,7 @@ button{cursor:pointer}
 .reservation-slot-panel .pad-action-confirm-buttons{position:sticky;bottom:0;background:var(--surface);padding-top:10px}
 .reservation-detail-overlay{z-index:10060;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
 .reservation-detail-panel{max-height:min(78dvh,720px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+
+.reservation-calendar-date-picker-wrap{position:relative;display:flex;align-items:center;justify-content:center;flex:1;min-width:0}
+.reservation-calendar-date-button{border:0;background:transparent;color:var(--text);font-size:clamp(13px,3.8vw,18px);font-weight:750;text-align:center;padding:12px 6px;min-width:0;line-height:1.35}
+.reservation-calendar-native-date{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:50%;top:50%}
