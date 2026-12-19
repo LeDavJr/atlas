@@ -408,6 +408,30 @@
     saveTimer=setTimeout(flushSave,employeeInviteId?300:300);
     return true;
   }
+  async function claimEmployeeTable(tableKey,sessionId,tableName,floorTableId=""){
+    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
+    await flushEmployeeSave();
+    const result=await invokeEmployeeSync("claim-table",{
+      tableKey:String(tableKey||""),
+      sessionId:String(sessionId||""),
+      tableName:String(tableName||""),
+      floorTableId:String(floorTableId||"")
+    });
+    if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
+    return {claimed:result.claimed===true,conflict:result.conflict===true,ownerName:String(result.ownerName||"")};
+  }
+  async function releaseEmployeeTable(tableKey,sessionId,tableName,floorTableId=""){
+    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
+    await flushEmployeeSave();
+    const result=await invokeEmployeeSync("release-table",{
+      tableKey:String(tableKey||""),
+      sessionId:String(sessionId||""),
+      tableName:String(tableName||""),
+      floorTableId:String(floorTableId||"")
+    });
+    if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
+    return result.released===true;
+  }
   async function registerEmployeePinHash(pinHash){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!/^[a-f0-9]{64}$/i.test(String(pinHash||"")))throw new Error("Code personnel invalide.");
@@ -471,6 +495,8 @@
     initialize,
     queueSave,
     registerEmployeePinHash,
+    claimEmployeeTable,
+    releaseEmployeeTable,
     verifyEmployeePin,
     changeEmployeePin,
     validateEmployeePinChange,
