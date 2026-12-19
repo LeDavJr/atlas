@@ -691,9 +691,20 @@ function showEmployeeApp(){
   byId("headerEmployeeRole").textContent=employeeState.employee.role;
   showEmployeeView(employeeState.accessEnabled===false?"reservations":"home");
 }
-function requestManagerAuthorization(onAuthorized){
+async function requestManagerAuthorization(onAuthorized){
+  // Recharge toujours le hash depuis Supabase : aucune dépendance au navigateur du responsable.
+  try{
+    if(!window.AtlasCloud?.isReady?.())throw new Error("Connexion cloud indisponible.");
+    const cloudState=window.AtlasCloud.getState?.()||{};
+    const cloudHash=typeof cloudState.managerPinHash==="string"?cloudState.managerPinHash:"";
+    const connection=await window.AtlasCloud.initialize();
+    employeeState.managerPinHash=connection?.managerPinHash||cloudHash||"";
+  }catch(error){
+    showToast(error.message||"Impossible de vérifier le code administrateur dans le cloud.");
+    return;
+  }
   if(!employeeState.managerPinHash){
-    showToast("Aucun code responsable configuré. Le responsable peut le définir directement dans l'administration de ce navigateur.");
+    showToast("Aucun code administrateur configuré dans le cloud. Configure-le dans les paramètres Atlas puis réessaie.");
     return;
   }
   document.querySelector(".manager-auth-overlay")?.remove();
@@ -991,7 +1002,7 @@ function renderMore(host){
   }else{
     card.appendChild(makeNode("p","product-help",employeeState.managerPinHash
       ?"L’accès est protégé par le code responsable configuré dans l’administration."
-      :"Aucun code responsable configuré. Le responsable peut le définir depuis l'administration sur ce navigateur."));
+      :"Aucun code responsable configuré. Le responsable doit le configurer dans les paramètres Atlas pour cet établissement."));
     card.appendChild(makeButton("Accéder au mode admin",()=>{
       requestManagerAuthorization(()=>{
         managerAdminMode=true;
