@@ -261,7 +261,7 @@
         let payload=persistPayload(row.payload);
         if(pendingLocal){
           // Preserve stock edits made locally while another screen writes unrelated state.
-          ["stockAreas","stockCategories","stockProducts"].forEach(key=>{
+          ["stockAreas","stockCategories","stockProducts","optionGroups"].forEach(key=>{
             if(Array.isArray(pendingLocal[key]))payload[key]=pendingLocal[key];
           });
           payload=persistPayload(payload);
