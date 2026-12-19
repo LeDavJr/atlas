@@ -664,3 +664,10 @@ button{cursor:pointer}
 .product-option-choice:last-of-type{border-bottom:0}.product-option-choice input{width:20px;height:20px;flex:none}.product-option-limit{display:block;color:var(--muted,#aab4c3);margin-top:8px}
 .product-options-actions{display:flex;gap:10px;margin-top:16px}.product-options-actions button{flex:1}
 .employee-order-line{cursor:pointer}.employee-order-options-label{color:#9ed8bb!important;font-weight:700}
+
+/* Groupes d’options présentés sous forme de boutons de sélection */
+.product-option-choices-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}
+.product-option-choice-button{display:flex;align-items:center;justify-content:center;min-height:54px;padding:10px!important;border:1px solid var(--border,#344055)!important;border-radius:12px;background:rgba(255,255,255,.035);text-align:center;font-weight:700}
+.product-option-choice-button input{accent-color:var(--primary,#72a7ff)}
+.product-option-choice-button:has(input:checked){border-color:var(--primary,#72a7ff)!important;background:rgba(80,140,255,.16)}
+.product-option-choices-list{display:flex;flex-direction:column}
