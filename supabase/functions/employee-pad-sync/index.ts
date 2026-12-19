@@ -134,6 +134,9 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     : {};
   const teamEmployees = safeTeamEmployees(source, inviteId, invitation);
   const employeeSchedules = safeEmployeeSchedules(source, teamEmployees);
+  const employeeTimeEntries = (Array.isArray(source.employeeTimeEntries) ? source.employeeTimeEntries : [])
+    .filter((entry: any) => isObject(entry) && String(entry.employeeId || "") === inviteId)
+    .slice(0, 2000);
   const employeeSessionIds = new Set(
     [
       ...(Array.isArray(session?.activeTables) ? session.activeTables : []),
@@ -152,6 +155,7 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
       employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) },
       employees: teamEmployees,
       employeeSchedules,
+      employeeTimeEntries,
       reservations: Array.isArray(source.reservations) ? source.reservations : [],
       restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : "",
       employeeAvatars: avatars
@@ -161,6 +165,7 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) },
     employees: teamEmployees,
     employeeSchedules,
+    employeeTimeEntries,
     stockAreas: Array.isArray(source.stockAreas) ? source.stockAreas : [],
     stockCategories: Array.isArray(source.stockCategories) ? source.stockCategories : [],
     stockProducts: Array.isArray(source.stockProducts) ? source.stockProducts : [],
@@ -402,7 +407,7 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       activeTables: Array.isArray(incomingSessions.activeTables) ? clone(incomingSessions.activeTables.slice(0, 100)) : [],
       completedOrders: Array.isArray(incomingSessions.completedOrders) ? clone(incomingSessions.completedOrders.slice(0, 100)) : [],
       preferences: {
-        scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "all" ? "all" : "self",
+        scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "team" ? "team" : "self",
         view: ["home", "reservations", "schedule", "requests", "plan", "service", "more"].includes(incomingSessions.preferences?.view) ? incomingSessions.preferences.view : "home",
         selectedRoomId: String(incomingSessions.preferences?.selectedRoomId || "").slice(0, 160),
         selectedCategoryId: String(incomingSessions.preferences?.selectedCategoryId || "").slice(0, 160),
