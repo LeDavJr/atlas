@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=43">
+  <link rel="stylesheet" href="css/style.css?v=44">
 </head>
 <body>
   <div class="app-shell">
@@ -372,7 +372,7 @@
             <label for="staffReservationEmail">E-mail</label>
             <input id="staffReservationEmail" type="email" placeholder="Adresse e-mail">
             <label for="staffReservationGuests">Nombre de personnes</label>
-            <input id="staffReservationGuests" type="number" min="1" placeholder="Nombre de personnes">
+            <input id="staffReservationGuests" type="number" inputmode="numeric" pattern="[0-9]*" min="1" step="1" placeholder="Nombre de personnes">
             <label for="staffReservationDate">Date et heure</label>
             <input id="staffReservationDate" type="datetime-local">
             <label for="staffReservationTable">Table (facultatif)</label>
@@ -738,6 +738,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=13" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
-  <script src="js/app.js?v=95" defer></script>
+  <script src="js/app.js?v=96" defer></script>
 </body>
 </html>
