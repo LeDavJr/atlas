@@ -2378,16 +2378,41 @@ document.addEventListener("visibilitychange",()=>{
 window.addEventListener("pagehide",()=>{
   if(employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){employeeState.isLocked=true;saveEmployeeState();}
 });
+function reactivatePadPinInput(clearValue=false){
+  if(!employeeState||!employeeState.pinHash||employeeState.accessEnabled===false)return;
+  const lockScreen=byId("lockScreen");
+  if(!lockScreen||lockScreen.hidden)return;
+  const pinInput=byId("unlockPin");
+  if(!pinInput)return;
+  pinInput.disabled=false;
+  pinInput.readOnly=false;
+  pinInput.removeAttribute("disabled");
+  pinInput.removeAttribute("readonly");
+  pinInput.style.pointerEvents="auto";
+  pinInput.style.touchAction="manipulation";
+  if(clearValue)pinInput.value="";
+  // Force Safari/iOS to rebuild the hit-testing layer after restoring the page from its cache.
+  void lockScreen.offsetHeight;
+}
 window.addEventListener("pageshow",event=>{
   if(!employeeState||!employeeState.pinHash||employeeState.accessEnabled===false)return;
   if(event.persisted||employeeState.isLocked){
     employeeWasHidden=false;
     employeeState.isLocked=true;
-    const pinInput=byId("unlockPin");
-    if(pinInput){pinInput.disabled=false;pinInput.readOnly=false;pinInput.value="";}
-    const pinError=byId("pinUnlockError");
-    if(pinError)pinError.textContent="";
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     showAuthScreen("lock");
+    reactivatePadPinInput(true);
   }
 });
+window.addEventListener("focus",()=>reactivatePadPinInput(false));
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="visible")reactivatePadPinInput(false);
+});
+document.addEventListener("pointerdown",event=>{
+  const pinInput=byId("unlockPin");
+  if(pinInput&&event.target===pinInput){
+    pinInput.disabled=false;
+    pinInput.readOnly=false;
+    pinInput.focus();
+  }
+},true);
