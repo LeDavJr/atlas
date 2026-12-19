@@ -1919,60 +1919,130 @@ function rejectRequest(id) {
 // ==========================================
 
 
+let reservationAdminDate = new Date();
+
 function renderReservations() {
   const list = el("reservationList");
   if (!list) return;
-  list.innerHTML = "";
-  if (!reservationsData.length) {
-    list.textContent = "Aucune réservation confirmée.";
-    return;
-  }
+  list.replaceChildren();
 
-  [...reservationsData].sort((a, b) => a.date.localeCompare(b.date)).forEach(reservation => {
-    const card = document.createElement("div");
-    card.className = "card";
-    card.style.marginBottom = "15px";
-    const title = document.createElement("h3");
-    title.textContent = reservation.name;
-    const details = document.createElement("p");
-    details.textContent = reservation.guests + " personne(s) — " + formatDate(reservation.date) +
-      " — " + (reservation.table ? "Table " + reservation.table : "Table à attribuer");
-    const phone = document.createElement("p");
-    phone.textContent = reservation.phone || "Téléphone non renseigné";
-    const notes = document.createElement("p");
-    notes.className = "reservation-note";
-    notes.textContent = reservation.notes ? "Note : " + reservation.notes : "";
+  const toolbar = document.createElement("div");
+  toolbar.className = "reservation-admin-toolbar";
+  const dateNav = document.createElement("div");
+  dateNav.className = "reservation-admin-date-nav";
+  const previous = document.createElement("button");
+  previous.type = "button";
+  previous.className = "secondary-button";
+  previous.textContent = "‹";
+  previous.setAttribute("aria-label", "Jour précédent");
+  previous.onclick = () => { reservationAdminDate.setDate(reservationAdminDate.getDate()-1); renderReservations(); };
+  const dateButton = document.createElement("button");
+  dateButton.type = "button";
+  dateButton.className = "reservation-admin-date-button";
+  dateButton.textContent = new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(reservationAdminDate);
+  dateButton.onclick = () => {
+    const picker=document.createElement("input");picker.type="date";picker.value=localDateKey(reservationAdminDate);
+    picker.addEventListener("change",()=>{if(picker.value){reservationAdminDate=new Date(picker.value+"T12:00:00");renderReservations();}});
+    picker.click();
+  };
+  const next = document.createElement("button");
+  next.type = "button";
+  next.className = "secondary-button";
+  next.textContent = "›";
+  next.setAttribute("aria-label", "Jour suivant");
+  next.onclick = () => { reservationAdminDate.setDate(reservationAdminDate.getDate()+1); renderReservations(); };
+  dateNav.append(previous,dateButton,next);
+  const today=document.createElement("button");today.type="button";today.className="secondary-button";today.textContent="Aujourd'hui";
+  today.onclick=()=>{reservationAdminDate=new Date();renderReservations();};
+  const add=document.createElement("button");add.type="button";add.className="primary";add.textContent="＋ Nouvelle réservation";
+  add.onclick=()=>{el("staffReservationName")?.focus();el("staffReservationName")?.scrollIntoView({behavior:"smooth",block:"center"});};
+  toolbar.append(dateNav,today,add);
+  list.appendChild(toolbar);
 
-    const conflicts = reservation.table
-      ? getReservationsForTableService(reservation.table, reservation.date, reservation.id) : [];
-    const status = document.createElement("p");
-    status.textContent = statusLabel(reservation.status);
-    const arrived = document.createElement("button");
-    arrived.textContent = "Réservation arrivée";
-    arrived.className = "primary";
-    arrived.onclick = () => markReservationArrived(reservation.id);
-    const edit = document.createElement("button");
-    edit.textContent = "Modifier";
-    edit.onclick = () => openReservationEdit(reservation.id);
-    const history = document.createElement("button");
-    history.textContent = "Historique";
-    history.onclick = () => showReservationHistory(reservation.id);
-    const cancel = document.createElement("button");
-    cancel.textContent = "Annuler";
-    cancel.onclick = () => cancelReservation(reservation.id);
+  const dayKey=localDateKey(reservationAdminDate);
+  const dayReservations=reservationsData.filter(item=>{
+    const d=new Date(item.date);return Number.isFinite(d.getTime())&&localDateKey(d)===dayKey;
+  }).sort((a,b)=>new Date(a.date)-new Date(b.date));
+  const stats=document.createElement("div");stats.className="reservation-admin-stats";
+  [
+    ["Réservations",dayReservations.filter(r=>r.status!=="cancelled").length],
+    ["Couverts",dayReservations.filter(r=>r.status!=="cancelled").reduce((n,r)=>n+(Number(r.guests)||0),0)],
+    ["Tables à attribuer",dayReservations.filter(r=>r.status!=="cancelled"&&!r.table).length]
+  ].forEach(([label,value])=>{const box=document.createElement("div");box.className="reservation-admin-stat";const strong=document.createElement("strong");strong.textContent=String(value);const small=document.createElement("span");small.textContent=label;box.append(strong,small);stats.appendChild(box);});
+  list.appendChild(stats);
 
-    card.append(title, details, phone);
-    if (notes.textContent) card.appendChild(notes);
-    if (conflicts.length) {
-      const conflictNote = document.createElement("p");
-      conflictNote.className = "table-conflict-note";
-      conflictNote.textContent = "Également réservée ce service : " +
-        conflicts.map(item => item.name + " à " + formatTimeOnly(item.date)).join(" · ");
-      card.appendChild(conflictNote);
+  const calendar=document.createElement("section");calendar.className="reservation-admin-calendar";
+  const heading=document.createElement("div");heading.className="reservation-admin-calendar-heading";
+  const headingTitle=document.createElement("div");const kicker=document.createElement("span");kicker.className="eyebrow";kicker.textContent="CALENDRIER DES RÉSERVATIONS";
+  const h2=document.createElement("h2");h2.textContent="Planning journalier";headingTitle.append(kicker,h2);
+  const count=document.createElement("span");count.className="reservation-admin-count";count.textContent=dayReservations.length+" réservation(s)";
+  heading.append(headingTitle,count);calendar.appendChild(heading);
+  const grid=document.createElement("div");grid.className="reservation-admin-grid";
+  const head=document.createElement("div");head.className="reservation-admin-row reservation-admin-head";
+  const timeHead=document.createElement("div");timeHead.textContent="Heure";const slotHead=document.createElement("div");slotHead.textContent="Réservations";
+  head.append(timeHead,slotHead);grid.appendChild(head);
+  const services=getServicesForDate(dayKey);
+  const startHour=services.length?Math.min(...services.map(s=>Number(s.start.slice(0,2)))):10;
+  const endHour=services.length?Math.max(...services.map(s=>Number(s.end.slice(0,2)))):23;
+  for(let hour=startHour;hour<=endHour;hour++){
+    const row=document.createElement("div");row.className="reservation-admin-row";
+    const time=document.createElement("div");time.className="reservation-admin-time";time.textContent=String(hour).padStart(2,"0")+":00";
+    const slot=document.createElement("div");slot.className="reservation-admin-slot";
+    const matches=dayReservations.filter(item=>new Date(item.date).getHours()===hour);
+    if(matches.length){
+      matches.forEach(item=>{
+        const chip=document.createElement("button");chip.type="button";chip.className="reservation-admin-chip";
+        chip.textContent=new Date(item.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+" · "+item.name+" · "+(item.guests||0)+" pers.";
+        chip.onclick=()=>openReservationAdminDetails(item.id);slot.appendChild(chip);
+      });
+    }else{
+      const addSlot=document.createElement("button");addSlot.type="button";addSlot.className="reservation-admin-add-slot";addSlot.textContent="+ Ajouter";
+      addSlot.onclick=()=>{const input=el("staffReservationDate");if(input){input.value=localDateKey(reservationAdminDate)+"T"+String(hour).padStart(2,"0")+":00";updateAllTableSelects();input.scrollIntoView({behavior:"smooth",block:"center"});el("staffReservationName")?.focus();}};
+      slot.appendChild(addSlot);
     }
-    card.append(status, arrived, edit, history, cancel);
-    list.appendChild(card);
+    row.append(time,slot);grid.appendChild(row);
+  }
+  calendar.appendChild(grid);list.appendChild(calendar);
+
+  const upcoming=document.createElement("section");upcoming.className="reservation-admin-upcoming";
+  const upcomingTitle=document.createElement("h2");upcomingTitle.textContent="Réservations du jour";upcoming.appendChild(upcomingTitle);
+  if(!dayReservations.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Aucune réservation pour cette journée.";upcoming.appendChild(empty);}
+  dayReservations.forEach(reservation=>{
+    const card=document.createElement("article");card.className="reservation-admin-card";
+    const main=document.createElement("div");main.className="reservation-admin-card-main";
+    const title=document.createElement("strong");title.textContent=reservation.name+" · "+(reservation.guests||0)+" pers.";
+    const details=document.createElement("p");details.textContent=new Date(reservation.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+" · "+(reservation.table?"Table "+reservation.table:"Table à attribuer");
+    const contact=document.createElement("small");contact.textContent=[reservation.phone,reservation.email].filter(Boolean).join(" · ")||"Aucun contact renseigné";
+    const status=document.createElement("span");status.className="reservation-admin-status";status.textContent=statusLabel(reservation.status);
+    main.append(title,details,contact,status);card.appendChild(main);
+    const actions=document.createElement("div");actions.className="reservation-admin-actions";
+    const detailsBtn=document.createElement("button");detailsBtn.type="button";detailsBtn.textContent="Détails";detailsBtn.onclick=()=>openReservationAdminDetails(reservation.id);
+    actions.appendChild(detailsBtn);
+    if(reservation.status!=="cancelled"){
+      const arrived=document.createElement("button");arrived.type="button";arrived.className="primary";arrived.textContent="Arrivé";arrived.onclick=()=>markReservationArrived(reservation.id);
+      const edit=document.createElement("button");edit.type="button";edit.textContent="Modifier";edit.onclick=()=>openReservationEdit(reservation.id);
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="danger-button";cancel.textContent="Annuler";cancel.onclick=()=>cancelReservation(reservation.id);
+      actions.append(arrived,edit,cancel);
+    }
+    card.appendChild(actions);upcoming.appendChild(card);
   });
+  list.appendChild(upcoming);
+}
+
+function openReservationAdminDetails(id){
+  const reservation=reservationsData.find(item=>item.id===id);if(!reservation)return;
+  const overlay=document.createElement("div");overlay.className="edit-overlay reservation-admin-overlay";
+  const panel=document.createElement("section");panel.className="panel-card edit-modal reservation-admin-detail";
+  panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+  const title=document.createElement("h2");title.textContent=reservation.name+" · "+(reservation.guests||0)+" personne(s)";
+  const makeLine=(label,value)=>{const p=document.createElement("p");p.textContent=label+" : "+(value||"Non renseigné");return p;};
+  panel.append(title,makeLine("Date et heure",formatDate(reservation.date)),makeLine("Téléphone",reservation.phone),makeLine("E-mail",reservation.email),makeLine("Table",reservation.table||"À attribuer"),makeLine("Note",reservation.notes),makeLine("Statut",statusLabel(reservation.status)));
+  const actions=document.createElement("div");actions.className="reservation-admin-actions";
+  const close=document.createElement("button");close.type="button";close.textContent="Fermer";close.onclick=()=>overlay.remove();
+  const edit=document.createElement("button");edit.type="button";edit.className="primary";edit.textContent="Modifier";edit.onclick=()=>{overlay.remove();openReservationEdit(id);};
+  const history=document.createElement("button");history.type="button";history.textContent="Historique";history.onclick=()=>showReservationHistory(id);
+  actions.append(close,edit,history);panel.appendChild(actions);overlay.appendChild(panel);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
 }
 function openReservationEdit(id) {
   const reservation = reservationsData.find(item => item.id === id);
