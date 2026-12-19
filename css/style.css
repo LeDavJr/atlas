@@ -2385,3 +2385,50 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-option-row>span{flex:1 1 180px;min-width:0}
 .stock-option-row button{flex:0 0 auto}
 .stock-option-group-detail .stock-option-group-top{align-items:center}
+
+
+/* ADMIN RESERVATIONS — PAD-LIKE DAILY CALENDAR */
+.reservation-admin-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 18px}
+.reservation-admin-date-nav{display:flex;align-items:center;gap:8px;min-width:0}
+.reservation-admin-date-button{background:var(--surface-2);border-color:var(--border);text-transform:capitalize;min-width:190px}
+.reservation-admin-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 18px}
+.reservation-admin-stat{display:flex;flex-direction:column;gap:4px;padding:15px 17px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.reservation-admin-stat strong{font-size:24px;line-height:1.2}
+.reservation-admin-stat span{font-size:11px;color:var(--muted)}
+.reservation-admin-calendar{padding:20px;border:1px solid var(--border);border-radius:14px;background:var(--surface);margin-bottom:20px}
+.reservation-admin-calendar-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.reservation-admin-calendar-heading h2{font-size:18px;margin-top:4px}
+.reservation-admin-count{font-size:11px;color:var(--muted);padding:6px 10px;border:1px solid var(--border);border-radius:20px;white-space:nowrap}
+.reservation-admin-grid{width:100%;overflow-x:auto}
+.reservation-admin-row{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;min-height:54px;border-top:1px solid var(--border);align-items:stretch}
+.reservation-admin-head{min-height:36px;color:var(--muted);font-size:11px;font-weight:700}
+.reservation-admin-row>div{padding:10px 4px;min-width:0}
+.reservation-admin-time{font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.reservation-admin-slot{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.reservation-admin-chip{background:#496fe421;border-color:#496fe455;color:var(--accent);font-size:11px;text-align:left;white-space:normal}
+.reservation-admin-add-slot{background:transparent;border-style:dashed;color:var(--muted);font-size:11px;min-height:32px;padding:5px 10px}
+.reservation-admin-upcoming{margin-top:22px}
+.reservation-admin-upcoming>h2{font-size:18px;margin-bottom:12px}
+.reservation-admin-card{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-top:1px solid var(--border)}
+.reservation-admin-card-main{min-width:0;display:grid;gap:3px}
+.reservation-admin-card-main>strong{font-size:14px}
+.reservation-admin-card-main>p,.reservation-admin-card-main>small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.reservation-admin-status{font-size:10px;font-weight:700;color:var(--accent)}
+.reservation-admin-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}
+.reservation-admin-actions button{font-size:11px;min-height:34px;padding:7px 10px}
+.reservation-admin-detail{width:min(520px,calc(100vw - 28px));max-height:85vh;overflow:auto}
+.reservation-admin-detail h2{margin-bottom:16px}
+.reservation-admin-detail>p{padding:8px 0;border-bottom:1px solid var(--border);color:var(--muted)}
+@media(max-width:700px){
+ .reservation-admin-toolbar{align-items:stretch}
+ .reservation-admin-date-nav{width:100%;justify-content:space-between}
+ .reservation-admin-date-button{flex:1;min-width:0}
+ .reservation-admin-stats{gap:7px}
+ .reservation-admin-stat{padding:11px 9px}
+ .reservation-admin-stat strong{font-size:20px}
+ .reservation-admin-stat span{font-size:10px}
+ .reservation-admin-calendar{padding:13px}
+ .reservation-admin-row{grid-template-columns:54px minmax(0,1fr);gap:7px}
+ .reservation-admin-card{align-items:flex-start;flex-direction:column}
+ .reservation-admin-actions{justify-content:flex-start;width:100%}
+}
