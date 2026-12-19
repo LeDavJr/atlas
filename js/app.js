@@ -2098,13 +2098,10 @@ function saveReservationEdit() {
     alert("Le nom du client est obligatoire.");
     return;
   }
-  const error = validateBooking(guests, date, table, reservation.id);
-  if (error) {
-    alert(error);
+  if (!Number.isInteger(guests) || guests < 1 || !date || !Number.isFinite(new Date(date).getTime())) {
+    alert("Vérifiez le nombre de personnes et la date.");
     return;
   }
-  if (!confirmTableOverbooking(table, date, reservation.id)) return;
-
   const changes = [];
   if (reservation.name !== name) changes.push("Nom modifié");
   if (Number(reservation.guests) !== guests) changes.push("Nombre de personnes : " + guests);
