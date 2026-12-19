@@ -1734,9 +1734,23 @@ function renderReservationCalendar(host){
   const day=new Date(reservationCalendarDate);day.setHours(0,0,0,0);
   const dateLabel=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(day);
   const top=makeNode("div","reservation-calendar-top");
-  top.append(makeButton("‹",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()-1);showEmployeeView("reservations");},"small-button"),
-    makeNode("strong","",dateLabel),
-    makeButton("›",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()+1);showEmployeeView("reservations");},"small-button"));
+  const previousDay=makeButton("‹",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()-1);showEmployeeView("reservations");},"small-button");
+  const datePickerWrap=makeNode("div","reservation-calendar-date-picker-wrap");
+  const dateButton=makeButton(dateLabel+"  ▾",()=>{try{if(typeof dateInput.showPicker==="function")dateInput.showPicker();else dateInput.click();}catch(error){dateInput.click();}},"reservation-calendar-date-button");
+  const dateInput=document.createElement("input");
+  dateInput.type="date";
+  dateInput.className="reservation-calendar-native-date";
+  dateInput.value=reservationDateKey(day);
+  dateInput.setAttribute("aria-label","Choisir une date");
+  dateInput.addEventListener("change",()=>{
+    if(!dateInput.value)return;
+    const parts=dateInput.value.split("-").map(Number);
+    reservationCalendarDate=new Date(parts[0],parts[1]-1,parts[2],12,0,0,0);
+    showEmployeeView("reservations");
+  });
+  datePickerWrap.append(dateButton,dateInput);
+  const nextDay=makeButton("›",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()+1);showEmployeeView("reservations");},"small-button");
+  top.append(previousDay,datePickerWrap,nextDay);
   card.append(makeNode("p","kicker","CALENDRIER DES RÉSERVATIONS"),makeNode("h2","","Planning journalier"),top);
   const grid=makeNode("div","reservation-calendar-grid reservation-calendar-daily");
   const head=makeNode("div","reservation-calendar-row reservation-calendar-head");
