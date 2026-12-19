@@ -192,6 +192,11 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     employeeState.accessGrantedBy=String(ownInvitation.accessUpdatedBy||"");
   }
   const hasShared=Boolean(shared&&fields.some(field=>Object.prototype.hasOwnProperty.call(shared,field)));
+  const avatarKey=getEmployeeAvatarKey();
+  if(avatarKey&&shared.employeeAvatars&&Object.prototype.hasOwnProperty.call(shared.employeeAvatars,avatarKey)){
+    const remoteAvatar=shared.employeeAvatars[avatarKey];
+    employeeState.avatarDataUrl=typeof remoteAvatar==="string"&&remoteAvatar.startsWith("data:image/")?remoteAvatar:"";
+  }
   if(employeeState.accessEnabled===false){
     employeeState.stockAreas=[];
     employeeState.stockCategories=[];
@@ -237,11 +242,6 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(Array.isArray(shared.reservations))employeeState.reservations=clone(shared.reservations);
   if(Array.isArray(shared.requests))employeeState.requests=clone(shared.requests);
   if(typeof shared.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
-  const avatarKey=getEmployeeAvatarKey();
-  if(avatarKey&&shared.employeeAvatars&&Object.prototype.hasOwnProperty.call(shared.employeeAvatars,avatarKey)){
-    const remoteAvatar=shared.employeeAvatars[avatarKey];
-    employeeState.avatarDataUrl=typeof remoteAvatar==="string"&&remoteAvatar.startsWith("data:image/")?remoteAvatar:"";
-  }
   if(Array.isArray(shared.employees))employeeState.teamEmployees=clone(shared.employees);
   if(shared.employeeSchedules&&typeof shared.employeeSchedules==="object"&&!Array.isArray(shared.employeeSchedules))employeeState.employeeSchedules=clone(shared.employeeSchedules);
   if(Array.isArray(shared.employeeTimeEntries))employeeState.employeeTimeEntries=padOwnTimeEntries(shared.employeeTimeEntries);
