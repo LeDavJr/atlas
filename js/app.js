@@ -1622,7 +1622,7 @@ function openStaffReservationModal(prefilledDate = "") {
   staffReservationModalState={overlay,parent,nextSibling,panel};
   if(prefilledDate)el("staffReservationDate").value=prefilledDate;
   updateAllTableSelects();
-  const guestsInput=el("staffReservationGuests");if(guestsInput)guestsInput.focus();
+  // Aucun champ n’est ouvert automatiquement : le personnel choisit où saisir.
 }
 
 function closeStaffReservationModal() {
