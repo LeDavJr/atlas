@@ -549,3 +549,8 @@ button{cursor:pointer}
 .pad-action-confirm-dialog h2{margin:4px 0 22px;font-size:21px}
 .pad-action-confirm-buttons{display:flex;justify-content:center;gap:12px}
 .pad-action-confirm-buttons button{min-width:110px;min-height:46px}
+
+.employee-order-quantity-controls{display:flex;align-items:center;justify-content:center;gap:7px;min-width:104px}
+.employee-order-quantity-button{width:34px;height:34px;min-width:34px;padding:0;border:1px solid var(--border);border-radius:9px;background:var(--surface2);color:var(--text);font-size:21px;font-weight:800;line-height:1;display:grid;place-items:center}
+.employee-order-quantity-value{min-width:18px;text-align:center;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.employee-order-line{grid-template-columns:minmax(0,1fr) auto}.employee-order-line .employee-order-quantity-controls{grid-column:1/-1;justify-content:flex-end}.employee-order-line .employee-order-subtotal{grid-column:2;grid-row:1}}
