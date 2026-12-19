@@ -1693,7 +1693,7 @@ function isCompletedRequest(request){
 function openRequestHistory(filter="all"){
   renderRequestHistoryModal(filter);
 }
-function renderRequestHistoryModal(filter="all"){
+function renderRequestHistoryModal(filter="all",showFilters=false){
   document.querySelector(".request-history-overlay")?.remove();
   const overlay=document.createElement("div");
   overlay.className="edit-overlay request-history-overlay";
@@ -1714,10 +1714,12 @@ function renderRequestHistoryModal(filter="all"){
     const button=document.createElement("button");button.type="button";button.textContent=label;
     button.className="small-button"+(filter===value?" active":"");
     button.setAttribute("aria-pressed",String(filter===value));
-    button.onclick=()=>renderRequestHistoryModal(value);
+    button.onclick=()=>renderRequestHistoryModal(value,true);
     filters.appendChild(button);
   });
-  modal.appendChild(filters);
+  const filterToggle=document.createElement("button");filterToggle.type="button";filterToggle.className="small-button";filterToggle.textContent="Filtrer";filterToggle.setAttribute("aria-expanded",String(showFilters));filterToggle.onclick=()=>renderRequestHistoryModal(filter,!showFilters);
+  modal.appendChild(filterToggle);
+  if(showFilters)modal.appendChild(filters);
   const list=document.createElement("div");list.className="request-history-list";
   const records=reservationRequests
     .filter(isCompletedRequest)
