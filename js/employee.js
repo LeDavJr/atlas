@@ -136,7 +136,7 @@ function writeEmployeeSharedToAtlas(options={}){
   const avatarKey=getEmployeeAvatarKey();
   if(!shared.employeeAvatars||typeof shared.employeeAvatars!=="object"||Array.isArray(shared.employeeAvatars))shared.employeeAvatars={};
   if(avatarKey&&employeeState.avatarDataUrl)shared.employeeAvatars[avatarKey]=employeeState.avatarDataUrl;
-  else if(avatarKey)delete shared.employeeAvatars[avatarKey];
+  else if(avatarKey)shared.employeeAvatars[avatarKey]="";
 
   if(options.serviceOrder){
     if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
@@ -157,6 +157,7 @@ function writeEmployeeSharedToAtlas(options={}){
     employee:employeeSnapshot,
     activeTables:(employeeState.activeTables||[]).map(session=>({...clone(session),employeeName})),
     completedOrders:(employeeState.completedOrders||[]).map(session=>({...clone(session),employeeName})),
+    preferences:{scheduleViewMode:employeeState.scheduleViewMode==="all"?"all":"self"},
     updatedAt:new Date().toISOString()
   };
   const employeeEntries=Object.values(shared.employeePadSessionsByEmployee).filter(entry=>entry&&typeof entry==="object");
@@ -229,6 +230,11 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(Array.isArray(shared.reservations))employeeState.reservations=clone(shared.reservations);
   if(Array.isArray(shared.requests))employeeState.requests=clone(shared.requests);
   if(typeof shared.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
+  const avatarKey=getEmployeeAvatarKey();
+  if(avatarKey&&shared.employeeAvatars&&Object.prototype.hasOwnProperty.call(shared.employeeAvatars,avatarKey)){
+    const remoteAvatar=shared.employeeAvatars[avatarKey];
+    employeeState.avatarDataUrl=typeof remoteAvatar==="string"&&remoteAvatar.startsWith("data:image/")?remoteAvatar:"";
+  }
   if(Array.isArray(shared.employees))employeeState.teamEmployees=clone(shared.employees);
   if(shared.employeeSchedules&&typeof shared.employeeSchedules==="object"&&!Array.isArray(shared.employeeSchedules))employeeState.employeeSchedules=clone(shared.employeeSchedules);
   if(Array.isArray(shared.employeeTimeEntries))employeeState.employeeTimeEntries=padOwnTimeEntries(shared.employeeTimeEntries);
@@ -241,6 +247,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
       if(!localIsNewer){
         if(Array.isArray(ownPadSession.activeTables))employeeState.activeTables=clone(ownPadSession.activeTables);
         if(Array.isArray(ownPadSession.completedOrders))employeeState.completedOrders=clone(ownPadSession.completedOrders);
+        if(ownPadSession.preferences&&typeof ownPadSession.preferences==="object")employeeState.scheduleViewMode=ownPadSession.preferences.scheduleViewMode==="all"?"all":"self";
         employeeState.updatedAt=ownPadSession.updatedAt||employeeState.updatedAt||"";
       }else{
         // A cloud snapshot can arrive while a local order send is still being saved.
