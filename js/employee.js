@@ -2045,7 +2045,7 @@ function isEmployeeRequestCompleted(request){
 function openEmployeeRequestHistory(filter="all"){
   renderEmployeeRequestHistory(filter);
 }
-function renderEmployeeRequestHistory(filter="all"){
+function renderEmployeeRequestHistory(filter="all",showFilters=false){
   document.querySelector(".pad-request-history-overlay")?.remove();
   const overlay=makeNode("div","pad-request-history-overlay");
   const modal=makeNode("section","pad-request-history-modal");
@@ -2056,9 +2056,10 @@ function renderEmployeeRequestHistory(filter="all"){
   modal.appendChild(header);
   const filters=makeNode("div","pad-request-history-filters");
   [["all","Toutes"],["accepted","Acceptées"],["rejected","Refusées"]].forEach(([value,label])=>{
-    filters.appendChild(makeButton(label,()=>renderEmployeeRequestHistory(value),"small-button"+(filter===value?" active":"")));
+    filters.appendChild(makeButton(label,()=>renderEmployeeRequestHistory(value,true),"small-button"+(filter===value?" active":"")));
   });
-  modal.appendChild(filters);
+  modal.appendChild(makeButton("Filtrer",()=>renderEmployeeRequestHistory(filter,!showFilters),"small-button"));
+  if(showFilters)modal.appendChild(filters);
   const list=makeNode("div","pad-request-history-list");
   const records=employeeState.requests
     .filter(isEmployeeRequestCompleted)
