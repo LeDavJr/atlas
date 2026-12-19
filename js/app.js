@@ -1600,6 +1600,7 @@ let staffReservationModalState = null;
 function openStaffReservationModal(prefilledDate = "") {
   const panel=el("staffReservationPanel");
   if(!panel)return;
+  const opener=document.activeElement;
   if(staffReservationModalState){closeStaffReservationModal();}
 
   const parent=panel.parentElement;
@@ -1622,7 +1623,18 @@ function openStaffReservationModal(prefilledDate = "") {
   staffReservationModalState={overlay,parent,nextSibling,panel};
   if(prefilledDate)el("staffReservationDate").value=prefilledDate;
   updateAllTableSelects();
-  // Aucun champ n’est ouvert automatiquement : le personnel choisit où saisir.
+
+  // Sur mobile, le formulaire peut conserver le focus d'une saisie précédente
+  // lorsqu'il est déplacé hors de son conteneur masqué. On force le retour
+  // du focus sur le bouton déclencheur pour empêcher l'ouverture du clavier.
+  requestAnimationFrame(() => {
+    if (panel.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    if (opener && opener.isConnected && typeof opener.focus === "function") {
+      opener.focus({ preventScroll: true });
+    }
+  });
 }
 
 function closeStaffReservationModal() {
