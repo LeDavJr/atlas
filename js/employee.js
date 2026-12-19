@@ -2039,11 +2039,67 @@ function deleteReservation(id){
   employeeState.reservations=employeeState.reservations.filter(r=>r.id!==id);
   saveEmployeeState();showEmployeeView("reservations");
 }
+function isEmployeeRequestCompleted(request){
+  return ["accepted","accepted-unassigned","rejected"].includes(request?.status);
+}
+function openEmployeeRequestHistory(filter="all"){
+  renderEmployeeRequestHistory(filter);
+}
+function renderEmployeeRequestHistory(filter="all"){
+  document.querySelector(".pad-request-history-overlay")?.remove();
+  const overlay=makeNode("div","pad-request-history-overlay");
+  const modal=makeNode("section","pad-request-history-modal");
+  const header=makeNode("div","pad-request-history-header");
+  const heading=makeNode("div","");
+  heading.append(makeNode("span","eyebrow","DEMANDES TRAITÉES"),makeNode("h2","","Historique des demandes"));
+  header.append(heading,makeButton("Fermer",()=>overlay.remove(),"small-button"));
+  modal.appendChild(header);
+  const filters=makeNode("div","pad-request-history-filters");
+  [["all","Toutes"],["accepted","Acceptées"],["rejected","Refusées"]].forEach(([value,label])=>{
+    filters.appendChild(makeButton(label,()=>renderEmployeeRequestHistory(value),"small-button"+(filter===value?" active":"")));
+  });
+  modal.appendChild(filters);
+  const list=makeNode("div","pad-request-history-list");
+  const records=employeeState.requests
+    .filter(isEmployeeRequestCompleted)
+    .filter(request=>filter==="all"||(filter==="accepted"?["accepted","accepted-unassigned"].includes(request.status):request.status==="rejected"))
+    .sort((a,b)=>new Date(b.resolvedAt||b.createdAt||0)-new Date(a.resolvedAt||a.createdAt||0));
+  if(!records.length)list.appendChild(makeNode("p","empty-state","Aucune demande dans cette catégorie."));
+  records.forEach(request=>{
+    const card=makeNode("article","card list-card");
+    const main=makeNode("div","list-main");
+    main.append(
+      makeNode("strong","",request.name+" · "+request.guests+" personne(s)"),
+      makeNode("p","",formatEmployeeDate(request.date)),
+      makeNode("p","",(request.phone||"Téléphone non renseigné")+" · "+(request.email||"E-mail non renseigné"))
+    );
+    main.appendChild(makeNode("span","status-pill "+(request.status==="rejected"?"rejected":"accepted"),request.status==="rejected"?"Refusée":request.status==="accepted-unassigned"?"Acceptée · table à attribuer":"Acceptée"));
+    if(request.notes)main.appendChild(makeNode("p","",request.notes));
+    card.appendChild(main);
+    if(request.status==="accepted-unassigned"){
+      card.appendChild(makeButton("Attribuer une table",()=>{overlay.remove();showToast("Cette demande a été acceptée. Attribue la table depuis Atlas Admin.");},"small-button"));
+    }
+    list.appendChild(card);
+  });
+  modal.appendChild(list);overlay.appendChild(modal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+}
 function renderRequests(host){
-  const pending=employeeState.requests.filter(r=>r.status==="pending"||r.status==="later").length;
-  host.append(pageHeading("RÉSERVATIONS ENTRANTES","Demandes clients",pending+" demande(s) à traiter · synchronisation locale avec l'administration."));
-  if(!employeeState.requests.length){host.appendChild(makeNode("div","empty-state","Aucune demande client pour le moment."));return;}
-  employeeState.requests.forEach(request=>{
+  const pendingRequests=employeeState.requests
+    .filter(r=>r.status==="pending"||r.status==="later")
+    .sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0));
+  const completedCount=employeeState.requests.filter(isEmployeeRequestCompleted).length;
+  host.append(pageHeading("RÉSERVATIONS ENTRANTES","Demandes clients",pendingRequests.length+" demande(s) à traiter · synchronisation avec Atlas Admin."));
+  const toolbar=makeNode("div","pad-request-toolbar");
+  toolbar.append(makeNode("strong","","Demandes en attente : "+pendingRequests.length),
+    makeButton("Historique ("+completedCount+")",()=>openEmployeeRequestHistory("all"),"small-button"));
+  host.appendChild(toolbar);
+  if(!pendingRequests.length){
+    host.appendChild(makeNode("div","empty-state",employeeState.requests.length?"Toutes les demandes ont été traitées. Consulte l'historique.":"Aucune demande client pour le moment."));
+    return;
+  }
+  pendingRequests.forEach(request=>{
     const card=makeNode("article","card list-card");
     const main=makeNode("div","list-main");
     main.append(
@@ -2052,25 +2108,27 @@ function renderRequests(host){
       makeNode("p","",(request.phone||"Téléphone non renseigné")+" · "+(request.email||"E-mail non renseigné")),
       makeNode("p","",request.notes||"Aucun message")
     );
-    main.appendChild(makeNode("span","status-pill "+(request.status==="pending"||request.status==="later"?"pending":"accepted"),request.status==="pending"?"En attente":request.status==="later"?"À traiter":request.status==="rejected"?"Refusée":"Acceptée"));
+    main.appendChild(makeNode("span","status-pill pending",request.status==="pending"?"En attente":"À traiter"));
     const actions=makeNode("div","list-actions");
-    if(request.status==="pending"||request.status==="later"){
-      actions.append(
-        makeButton("Accepter",()=>acceptEmployeeRequest(request.id),"small-button"),
-        makeButton("Plus tard",()=>updateEmployeeRequest(request.id,"later"),"small-button"),
-        makeButton("Refuser",()=>updateEmployeeRequest(request.id,"rejected"),"small-button danger")
-      );
-    }
+    actions.append(
+      makeButton("Accepter",()=>acceptEmployeeRequest(request.id),"small-button"),
+      makeButton("Plus tard",()=>updateEmployeeRequest(request.id,"later"),"small-button"),
+      makeButton("Refuser",()=>updateEmployeeRequest(request.id,"rejected"),"small-button danger")
+    );
     card.append(main,actions);host.appendChild(card);
   });
 }
 function updateEmployeeRequest(id,status){
   const request=employeeState.requests.find(r=>r.id===id);if(!request)return;
-  request.status=status;saveEmployeeState();showEmployeeView("requests");
+  request.status=status;
+  if(status==="rejected"){request.resolvedAt=new Date().toISOString();request.history=Array.isArray(request.history)?request.history:[];request.history.unshift({action:"Demande refusée.",date:request.resolvedAt});}
+  saveEmployeeState();showEmployeeView("requests");
 }
 function acceptEmployeeRequest(id){
   const request=employeeState.requests.find(r=>r.id===id);if(!request)return;
-  request.status="accepted";
+  request.status="accepted";request.resolvedAt=new Date().toISOString();
+  request.history=Array.isArray(request.history)?request.history:[];
+  request.history.unshift({action:"Demande acceptée.",date:request.resolvedAt});
   employeeState.reservations.unshift({
     id:"emp-from-request-"+Date.now().toString(36),
     name:request.name,phone:request.phone||"",email:request.email||"",
