@@ -1735,7 +1735,9 @@ function showReservationDetails(reservation){
       const wrap=makeNode("label","reservation-edit-field");
       wrap.append(makeNode("span","",label));
       const input=document.createElement("input");input.name=name;input.type=type;input.value=value??"";
-      if(name==="guests"){input.min="1";input.step="1";input.inputMode="numeric";}
+      if(name==="guests"){input.min="1";input.step="1";input.inputMode="numeric";input.pattern="[0-9]*";}
+      if(name==="phone"){input.type="tel";input.inputMode="numeric";input.autocomplete="tel";}
+      if(name==="table"){input.inputMode="numeric";input.pattern="[0-9]*";input.autocomplete="off";}
       wrap.appendChild(input);form.appendChild(wrap);
     };
     addField("Nom du client","name",reservation.name);
