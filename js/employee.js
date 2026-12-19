@@ -2586,17 +2586,28 @@ function editEmployeeTableField(sessionId,field){
   editingEmployeeTableField={sessionId,field};
   showEmployeeView("service");
 }
-function saveEmployeeTableField(event){
+async function saveEmployeeTableField(event){
   event.preventDefault();
   const sessionId=editingEmployeeTableField?.sessionId;
   const field=editingEmployeeTableField?.field;
   const session=employeeState.activeTables.find(item=>item.id===sessionId);
   const value=event.currentTarget.elements.value.value.trim();
   if(!session)return;
+  let previousTableKey="",previousTableName="";
   if(field==="tableName"){
     if(!value){showToast("Le numéro de table ne peut pas être vide.");return;}
     const duplicate=employeeState.activeTables.some(item=>item.id!==sessionId&&item.tableName.toLocaleLowerCase("fr-FR")===value.toLocaleLowerCase("fr-FR"));
     if(duplicate){showToast("Une autre table porte déjà ce numéro.");return;}
+    previousTableName=session.tableName;
+    previousTableKey=employeeTableLockKey(session);
+    const nextSession={...session,tableName:value};
+    const nextTableKey=employeeTableLockKey(nextSession);
+    if(nextTableKey!==previousTableKey){
+      try{
+        const claim=await window.AtlasCloud?.claimEmployeeTable(nextTableKey,session.id,value,session.floorTableId||"");
+        if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}
+      }catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
+    }
     session.tableName=value;
   }else if(field==="guests"){
     const guests=Number(value);
@@ -2604,7 +2615,12 @@ function saveEmployeeTableField(event){
     session.guests=guests;
   }
   editingEmployeeTableField=null;
-  saveEmployeeState();showEmployeeView("service");showToast("Table mise à jour.");
+  saveEmployeeState({flush:true});
+  if(previousTableKey&&previousTableKey!==employeeTableLockKey(session)){
+    try{await window.AtlasCloud?.releaseEmployeeTable(previousTableKey,session.id,previousTableName,"");}
+    catch(error){console.warn("Libération de l'ancien numéro de table impossible:",error);}
+  }
+  showEmployeeView("service");showToast("Table mise à jour.");
 }
 
 function getEmployeeProductOptionGroupIds(product){
