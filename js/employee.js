@@ -2249,9 +2249,11 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
   if(delta>0){
     const available=Number(product.quantity)||0;
     if(available<1){alert("Stock insuffisant pour ajouter "+product.name+".");return;}
-    for(const option of (line.options||[])){if(option.stockProductId){const linked=employeeState.stockProducts.find(p=>p.id===option.stockProductId);const needed=Number(option.stockQuantity)||0;if(!linked||Number(linked.quantity||0)<needed){alert("Stock insuffisant pour le supplément "+option.name+".");return;}}}
+    const optionStockDeltas=new Map();
+    (line.options||[]).forEach(option=>{if(option.stockProductId)optionStockDeltas.set(option.stockProductId,(optionStockDeltas.get(option.stockProductId)||0)+(Number(option.stockQuantity)||0));});
+    for(const [stockId,needed] of optionStockDeltas){const linked=employeeState.stockProducts.find(p=>p.id===stockId);if(!linked||Number(linked.quantity||0)<needed){alert("Stock insuffisant pour un ou plusieurs suppléments.");return;}}
     product.quantity=Number((available-1).toFixed(3));
-    (line.options||[]).forEach(option=>{if(option.stockProductId){const linked=employeeState.stockProducts.find(p=>p.id===option.stockProductId);linked.quantity=Number(((Number(linked.quantity)||0)-(Number(option.stockQuantity)||0)).toFixed(3));}});
+    for(const [stockId,needed] of optionStockDeltas){const linked=employeeState.stockProducts.find(p=>p.id===stockId);linked.quantity=Number(((Number(linked.quantity)||0)-needed).toFixed(3));}
     line.quantity=Number((current+1).toFixed(3));
   }else{
     product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
@@ -2509,19 +2511,21 @@ function openProductOptions(productId,lineIndex=null){
     const quantity=Number(existing?.quantity)||1;
     const ids=new Set([...oldOptions.map(option=>option.id),...chosen.map(option=>option.id)]);
     if(existing){
+      const stockDeltas=new Map();
       for(const id of ids){
         const old=oldOptions.find(option=>option.id===id);const next=chosen.find(option=>option.id===id);
         const stockId=(next||old)?.stockProductId;if(!stockId)continue;
         const stock=employeeState.stockProducts.find(item=>item.id===stockId);
         if(!stock){alert("Le produit de stock lié à "+(next||old).name+" n’existe plus.");return;}
         const delta=((next?(Number(next.stockQuantity)||0):0)-(old?(Number(old.stockQuantity)||0):0))*quantity;
-        if(delta>0&&Number(stock.quantity||0)<delta){alert("Stock insuffisant pour "+(next||old).name+". Disponible : "+(Number(stock.quantity)||0)+" "+(stock.unit||"unité")+".");return;}
+        stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+delta);
       }
-      for(const id of ids){
-        const old=oldOptions.find(option=>option.id===id);const next=chosen.find(option=>option.id===id);
-        const stockId=(next||old)?.stockProductId;if(!stockId)continue;
-        const stock=employeeState.stockProducts.find(item=>item.id===stockId);if(!stock)continue;
-        const delta=((next?(Number(next.stockQuantity)||0):0)-(old?(Number(old.stockQuantity)||0):0))*quantity;
+      for(const [stockId,delta] of stockDeltas){
+        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
+        if(delta>0&&Number(stock.quantity||0)<delta){alert("Stock insuffisant pour "+stock.name+". Disponible : "+(Number(stock.quantity)||0)+" "+(stock.unit||"unité")+".");return;}
+      }
+      for(const [stockId,delta] of stockDeltas){
+        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
         stock.quantity=Number(((Number(stock.quantity)||0)-delta).toFixed(3));stock.updatedAt=new Date().toISOString();
       }
       existing.options=chosen;if(legacyMeatCooking)existing.cuisson=selectedCooking;existing.updatedAt=new Date().toISOString();
@@ -2529,24 +2533,22 @@ function openProductOptions(productId,lineIndex=null){
       const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen);
       if(!result)return;
       const addedLine=result.line;
-      for(const option of chosen){
-        if(!option.stockProductId)continue;
-        const stock=employeeState.stockProducts.find(item=>item.id===option.stockProductId);
-        const needed=(Number(option.stockQuantity)||0)*result.quantity;
+      const stockDeltas=new Map();
+      chosen.forEach(option=>{if(option.stockProductId)stockDeltas.set(option.stockProductId,(stockDeltas.get(option.stockProductId)||0)+(Number(option.stockQuantity)||0)*result.quantity);});
+      for(const [stockId,needed] of stockDeltas){
+        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
         if(!stock||Number(stock.quantity||0)<needed){
           addedLine.options=[];
           const index=session.items.indexOf(addedLine);
           if(index>=0)removeEmployeeOrderLine(session.id,index);
-          alert("Stock insuffisant pour le supplément "+option.name+". Le produit principal a été remis dans le stock.");
+          alert("Stock insuffisant pour un ou plusieurs suppléments. Le produit principal a été remis dans le stock.");
           return;
         }
       }
-      chosen.forEach(option=>{
-        if(!option.stockProductId)return;
-        const stock=employeeState.stockProducts.find(item=>item.id===option.stockProductId);
-        const needed=(Number(option.stockQuantity)||0)*result.quantity;
+      for(const [stockId,needed] of stockDeltas){
+        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
         stock.quantity=Number(((Number(stock.quantity)||0)-needed).toFixed(3));stock.updatedAt=new Date().toISOString();
-      });
+      }
     }
     overlay.remove();saveEmployeeState();showEmployeeView("service");
   },"button button-primary");
