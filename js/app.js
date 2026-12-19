@@ -3094,7 +3094,7 @@ function openNewStockDelivery(){
 }
 
 function normalizeStockSearch(value) {
-  return String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("fr-FR").trim();
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("fr-FR").trim();
 }
 
 function renderStock() {
