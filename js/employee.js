@@ -2530,7 +2530,9 @@ function openProductOptions(productId,lineIndex=null){
         }else set.delete(option.id);
       });
       const stock=option.stockProductId?employeeState.stockProducts.find(item=>item.id===option.stockProductId):null;
-      const details=makeNode("span","",option.name+" · +"+(Number(option.price)||0).toFixed(2)+" €"+(stock?" · stock lié":""));
+      const optionPrice=Number(option.price)||0;
+      const optionLabel=option.name+(optionPrice>0?" · +"+optionPrice.toFixed(2)+" €":"")+(stock?" · stock lié":"");
+      const details=makeNode("span","",optionLabel);
       label.append(control,details);choices.appendChild(label);
     });
     section.appendChild(choices);
