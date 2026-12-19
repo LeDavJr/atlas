@@ -2417,7 +2417,7 @@ function selectEmployeeStockProduct(productId){
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   if(!product)return;
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
-  const categoryName=String(category?.name||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("fr-FR");
+  const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
   if(categoryName.includes("viande")){
     openMeatCookingChoice(productId);
     return;
@@ -2532,7 +2532,7 @@ function sendEmployeeOrder(sessionId){
     const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
     orderItems.push({
       productId:product.id,
-      name:product.name+(line.cuisson?" · "+line.cuisson:""),
+      name:product.name,
       cuisson:line.cuisson,
       quantity:line.quantity,
       unit:product.unit||"unité",
