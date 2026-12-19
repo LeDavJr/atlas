@@ -3216,6 +3216,37 @@ function renderStock() {
     heading.append(titleGroup, actions);
     card.appendChild(heading);
 
+    const categoryGroups = document.createElement("fieldset");
+    categoryGroups.className = "stock-option-associations stock-category-option-associations";
+    const categoryGroupsLegend = document.createElement("legend");
+    categoryGroupsLegend.textContent = "Options pour toute la catégorie";
+    categoryGroups.appendChild(categoryGroupsLegend);
+    const categoryAssignedGroups = Array.isArray(category.optionGroupIds) ? category.optionGroupIds : [];
+    if (optionGroupsData.length) {
+      optionGroupsData.forEach(group => {
+        const label = document.createElement("label");
+        label.className = "stock-option-association";
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.checked = categoryAssignedGroups.includes(group.id);
+        check.addEventListener("change", () => {
+          const ids = new Set(Array.isArray(category.optionGroupIds) ? category.optionGroupIds : []);
+          if (check.checked) ids.add(group.id); else ids.delete(group.id);
+          category.optionGroupIds = Array.from(ids);
+          saveData();
+        });
+        const text = document.createElement("span");
+        text.textContent = group.name + (group.required ? " · obligatoire" : " · facultatif");
+        label.append(check, text);
+        categoryGroups.appendChild(label);
+      });
+    } else {
+      const hint = document.createElement("small");
+      hint.textContent = "Crée d’abord un groupe dans « Options & suppléments ».";
+      categoryGroups.appendChild(hint);
+    }
+    card.appendChild(categoryGroups);
+
     if (!products.length) {
       const empty = document.createElement("p");
       empty.className = "stock-category-empty";
@@ -3244,7 +3275,7 @@ function renderOptionGroupsManager(){
   host.innerHTML="";
   const heading=document.createElement("div");heading.className="stock-option-manager-heading";
   const title=document.createElement("h3");title.textContent="Options & suppléments";
-  const intro=document.createElement("p");intro.textContent="Crée les groupes (sirop, sauce, cuisson…) puis associe-les individuellement à chaque produit avec le bouton Modifier.";
+  const intro=document.createElement("p");intro.textContent="Crée les groupes (sirop, sauce, cuisson…), puis associe-les à une catégorie entière ou à un produit précis.";
   heading.append(title,intro);host.appendChild(heading);
   const form=document.createElement("div");form.className="stock-option-group-create";
   const name=document.createElement("input");name.placeholder="Nom du groupe · ex. Sirops";
