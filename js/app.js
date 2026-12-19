@@ -3021,9 +3021,13 @@ function openNewStockDelivery(){
   const close=document.createElement("button");close.type="button";close.className="stock-secondary-button";close.textContent="Fermer";close.onclick=()=>overlay.remove();
   header.append(heading,close);modal.appendChild(header);
   const searchWrap=document.createElement("div");searchWrap.className="stock-search-wrap stock-delivery-search-wrap";
-  const searchIcon=document.createElement("span");searchIcon.textContent="⌕";searchIcon.setAttribute("aria-hidden","true");
+  const searchIcon=document.createElement("span");searchIcon.className="stock-search-icon";searchIcon.textContent="⌕";searchIcon.setAttribute("aria-hidden","true");
   const search=document.createElement("input");search.type="search";search.className="stock-search-input";search.placeholder="Rechercher un produit (ex. Coca-Cola)…";search.setAttribute("aria-label","Rechercher un produit dans la livraison");
-  searchWrap.append(searchIcon,search);modal.appendChild(searchWrap);
+  const clearSearch=document.createElement("button");clearSearch.type="button";clearSearch.className="stock-search-clear";clearSearch.textContent="×";clearSearch.setAttribute("aria-label","Effacer la recherche");clearSearch.hidden=true;
+  const updateClearSearch=()=>{clearSearch.hidden=!search.value;};
+  clearSearch.addEventListener("click",()=>{search.value="";applyDeliverySearch();updateClearSearch();search.focus();});
+  search.addEventListener("input",updateClearSearch);
+  searchWrap.append(searchIcon,search,clearSearch);modal.appendChild(searchWrap);
   const form=document.createElement("div");form.className="stock-delivery-content";
   const fields=[];
   stockAreasData.forEach(area=>{
@@ -3060,7 +3064,7 @@ function openNewStockDelivery(){
     const empty=document.createElement("p");empty.className="stock-empty-state";empty.textContent="Ajoutez d'abord des produits dans votre stock pour enregistrer une livraison.";form.appendChild(empty);
   }
   const applyDeliverySearch=()=>{const query=normalizeStockSearch(search.value);form.querySelectorAll(".stock-delivery-area").forEach(area=>{let areaVisible=false;area.querySelectorAll(".stock-delivery-category").forEach(category=>{const categoryMatch=normalizeStockSearch(category.dataset.searchCategory||"").includes(query);let categoryVisible=false;category.querySelectorAll(".stock-delivery-row").forEach(row=>{const visible=!query||categoryMatch||normalizeStockSearch(row.dataset.searchProduct||"").includes(query);row.hidden=!visible;if(visible)categoryVisible=true;});category.hidden=!!query&&!categoryVisible;if(categoryVisible)areaVisible=true;});area.hidden=!!query&&!areaVisible;});};
-  search.addEventListener("input",applyDeliverySearch);
+  search.addEventListener("input",()=>{applyDeliverySearch();updateClearSearch();});
   modal.appendChild(form);
   const footer=document.createElement("div");footer.className="stock-delivery-footer";
   const cancel=document.createElement("button");cancel.type="button";cancel.className="stock-secondary-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();
@@ -3108,9 +3112,12 @@ function renderStock() {
   if (!searchWrap) {
     searchWrap = document.createElement("div"); searchWrap.id = "stockProductSearchWrap"; searchWrap.className = "stock-search-wrap";
     const icon = document.createElement("span"); icon.textContent = "⌕"; icon.setAttribute("aria-hidden", "true");
-    const input = document.createElement("input"); input.id = "stockProductSearch"; input.type = "search"; input.className = "stock-search-input"; input.placeholder = "Rechercher un produit dans cet espace…"; input.setAttribute("aria-label", "Rechercher un produit dans le stock");
-    input.addEventListener("input", () => renderStock());
-    searchWrap.append(icon, input); const areaTabs = el("stockAreaTabs"); if (areaTabs?.parentNode) areaTabs.parentNode.insertBefore(searchWrap, areaTabs); else container.parentNode.insertBefore(searchWrap, container);
+    icon.className = "stock-search-icon";
+    const input = document.createElement("input"); input.id = "stockProductSearch"; input.type = "search"; input.className = "stock-search-input"; input.placeholder = "Rechercher un produit dans tous les stocks…"; input.setAttribute("aria-label", "Rechercher un produit dans le stock");
+    const clear = document.createElement("button"); clear.type = "button"; clear.className = "stock-search-clear"; clear.textContent = "×"; clear.setAttribute("aria-label", "Effacer la recherche"); clear.hidden = true;
+    clear.addEventListener("click", () => { input.value = ""; renderStock(); input.focus(); });
+    input.addEventListener("input", () => { clear.hidden = !input.value; renderStock(); });
+    searchWrap.append(icon, input, clear); const areaTabs = el("stockAreaTabs"); if (areaTabs?.parentNode) areaTabs.parentNode.insertBefore(searchWrap, areaTabs); else container.parentNode.insertBefore(searchWrap, container);
   }
   const searchInput = searchWrap.querySelector("input");
   const searchQuery = normalizeStockSearch(searchInput.value);
