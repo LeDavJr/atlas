@@ -270,15 +270,27 @@
       },event=>{
         const row=event.new||{};
         if(!row.payload||row.source_client_id===clientId())return;
-        if(saveTimer||pendingPayload||sending){
+        const hasPendingLocalSave=Boolean(saveTimer||pendingPayload||sending);
+        const pendingLocal=hasPendingLocalSave&&pendingPayload?clone(pendingPayload):null;
+        if(hasPendingLocalSave){
           clearTimeout(saveTimer);
           saveTimer=null;
           pendingPayload=null;
-          emitConflict({message:"Une autre session a modifié Atlas en même temps. Les dernières données du cloud ont été rechargées.",revision:Number(row.revision)||0});
         }
         revision=Number(row.revision)||revision;
-        const payload=persistPayload(row.payload);
-        emit(payload,{revision,source:"remote"});
+        let payload=persistPayload(row.payload);
+        if(pendingLocal){
+          // Preserve stock edits made locally while another screen writes unrelated state.
+          ["stockAreas","stockCategories","stockProducts"].forEach(key=>{
+            if(Array.isArray(pendingLocal[key]))payload[key]=pendingLocal[key];
+          });
+          payload=persistPayload(payload);
+          queueSave(payload);
+        }
+        if(hasPendingLocalSave&&!pendingLocal){
+          emitConflict({message:"Une autre session a modifié Atlas en même temps. Les dernières données du cloud ont été rechargées.",revision});
+        }
+        emit(payload,{revision,source:pendingLocal?"remote-merged":"remote"});
       })
       .subscribe(status=>{
         global.dispatchEvent(new CustomEvent("atlascloud:connection",{detail:{status}}));
