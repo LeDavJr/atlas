@@ -128,6 +128,40 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
   const source = isObject(row.payload) ? row.payload : {};
   const sessionMap = isObject(source.employeePadSessionsByEmployee) ? source.employeePadSessionsByEmployee : {};
   const session = isObject(sessionMap[inviteId]) ? sessionMap[inviteId] : null;
+  const invitations = isObject(source.employeeInvitations) ? source.employeeInvitations : {};
+  const sharedSessions: Record<string, unknown> = {};
+  for (const [ownerId, rawSession] of Object.entries(sessionMap).slice(0, 200)) {
+    if (!isObject(rawSession)) continue;
+    if (ownerId === inviteId) {
+      sharedSessions[ownerId] = rawSession;
+      continue;
+    }
+    const ownerInvitation = isObject(invitations[ownerId]) ? invitations[ownerId] : {};
+    const ownerEmployee = isObject(rawSession.employee) ? rawSession.employee : ownerInvitation.employee || {};
+    const ownerName = [ownerEmployee.firstName, ownerEmployee.lastName].filter(Boolean).join(" ").slice(0, 120);
+    const activeTables = (Array.isArray(rawSession.activeTables) ? rawSession.activeTables : []).slice(0, 100)
+      .filter((table: any) => isObject(table))
+      .map((table: any) => ({
+        id: String(table.id || "").slice(0, 100),
+        tableName: String(table.tableName || "Table").slice(0, 80),
+        guests: Math.max(1, Math.min(50, Number(table.guests) || 1)),
+        roomId: String(table.roomId || "").slice(0, 160),
+        roomName: String(table.roomName || "").slice(0, 80),
+        floorTableId: String(table.floorTableId || "").slice(0, 160),
+        openedAt: String(table.openedAt || "").slice(0, 60),
+        employeeName: ownerName,
+        employeeSessionKey: ownerId,
+        ownerInviteId: ownerId,
+        items: []
+      }));
+    sharedSessions[ownerId] = {
+      inviteId: ownerId,
+      employee: { firstName: String(ownerEmployee.firstName || "").slice(0, 80), lastName: String(ownerEmployee.lastName || "").slice(0, 80), role: String(ownerEmployee.role || "équipe").slice(0, 80) },
+      activeTables,
+      completedOrders: [],
+      updatedAt: String(rawSession.updatedAt || "").slice(0, 60)
+    };
+  }
   const avatarKey = getAvatarKey(invitation.employee || {});
   const avatars = isObject(source.employeeAvatars) && avatarKey && typeof source.employeeAvatars[avatarKey] === "string"
     ? { [avatarKey]: source.employeeAvatars[avatarKey] }
@@ -177,7 +211,7 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     reservations: Array.isArray(source.reservations) ? source.reservations : [],
     requests: Array.isArray(source.requests) ? source.requests : [],
     restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : "",
-    employeePadSessionsByEmployee: session ? { [inviteId]: session } : {},
+    employeePadSessionsByEmployee: sharedSessions,
     serviceOrders: employeeServiceOrders,
     employeeAvatars: avatars
   };
@@ -245,6 +279,76 @@ async function findInviteState(admin: ReturnType<typeof createClient>, inviteId:
     if (rows.length < pageSize) break;
   }
   return null;
+}
+
+function normalizeEmployeeTableName(value: unknown): string {
+  return String(value || "").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "").replace(/\\s+/g, " ");
+}
+async function mutateEmployeeTableLock(
+  admin: ReturnType<typeof createClient>,
+  inviteId: string,
+  tableKey: string,
+  sessionId: string,
+  tableName: string,
+  floorTableId: string,
+  release: boolean
+) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const found = await findInviteState(admin, inviteId);
+    if (!found) return { ok: false, error: "Compte employé introuvable.", status: 404 };
+    if (found.invitation.accessEnabled === false) return { ok: false, error: "Accès PAD désactivé.", status: 403 };
+    const row = found.row as Record<string, any>;
+    const payload = isObject(row.payload) ? clone(row.payload) : {};
+    const locks = isObject(payload.activeTableLocks) ? { ...payload.activeTableLocks } : {};
+    const currentLock = isObject(locks[tableKey]) ? locks[tableKey] : null;
+    const currentRevision = Number(row.revision) || 0;
+    if (release) {
+      if (!currentLock || currentLock.ownerInviteId !== inviteId || currentLock.sessionId !== sessionId) {
+        return { ok: true, released: false, revision: currentRevision };
+      }
+      delete locks[tableKey];
+    } else {
+      if (currentLock && (currentLock.ownerInviteId !== inviteId || currentLock.sessionId !== sessionId)) {
+        return { ok: false, conflict: true, ownerName: String(currentLock.ownerName || "un autre employé"), revision: currentRevision };
+      }
+      const sessions = isObject(payload.employeePadSessionsByEmployee) ? payload.employeePadSessionsByEmployee : {};
+      for (const [ownerId, rawSession] of Object.entries(sessions)) {
+        if (!isObject(rawSession) || !Array.isArray(rawSession.activeTables)) continue;
+        for (const table of rawSession.activeTables) {
+          if (!isObject(table)) continue;
+          const sameTable = floorTableId
+            ? String(table.floorTableId || "") === floorTableId
+            : normalizeEmployeeTableName(table.tableName) === normalizeEmployeeTableName(tableName);
+          if (!sameTable) continue;
+          if (ownerId !== inviteId || String(table.id || "") !== sessionId) {
+            const owner = isObject(rawSession.employee) ? rawSession.employee : {};
+            const ownerName = [owner.firstName, owner.lastName].filter(Boolean).join(" ") || String(table.employeeName || "un autre employé");
+            return { ok: false, conflict: true, ownerName, revision: currentRevision };
+          }
+        }
+      }
+      const employeeName = [found.invitation.employee?.firstName, found.invitation.employee?.lastName].filter(Boolean).join(" ");
+      locks[tableKey] = {
+        ownerInviteId: inviteId,
+        ownerName: employeeName || "Employé",
+        sessionId,
+        tableName: tableName.slice(0, 80),
+        floorTableId: floorTableId.slice(0, 160),
+        updatedAt: new Date().toISOString()
+      };
+    }
+    payload.activeTableLocks = locks;
+    const { data: updated, error } = await admin.from("restaurant_app_state")
+      .update({ payload, revision: currentRevision + 1, updated_at: new Date().toISOString() })
+      .eq("restaurant_id", row.restaurant_id)
+      .eq("revision", currentRevision)
+      .select("revision")
+      .maybeSingle();
+    if (error) throw error;
+    if (updated) return { ok: true, claimed: !release, released: release, revision: currentRevision + 1 };
+  }
+  return { ok: false, error: "Les tables ont changé en même temps. Réessaie.", status: 409 };
 }
 function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   const current = Array.isArray(existing) ? existing : [];
@@ -558,12 +662,24 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
     }
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
     const row = found.row as Record<string, any>;
     const invitation = found.invitation as Record<string, any>;
+    if (action === "claim-table" || action === "release-table") {
+      const tableKey = String(body.tableKey || "").slice(0, 180);
+      const sessionId = String(body.sessionId || "").slice(0, 100);
+      const tableName = String(body.tableName || "").trim().slice(0, 80);
+      const floorTableId = String(body.floorTableId || "").slice(0, 160);
+      if (!/^(floor|name):[A-Za-z0-9 _.-]{1,160}$/.test(tableKey) || !/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId) || !tableName) {
+        return jsonResponse({ ok: false, error: "Informations de table invalides." }, 400);
+      }
+      const result = await mutateEmployeeTableLock(admin, inviteId, tableKey, sessionId, tableName, floorTableId, action === "release-table");
+      if (!result.ok) return jsonResponse(result, Number(result.status) || (result.conflict ? 409 : 400));
+      return jsonResponse(result);
+    }
     if (action === "load") {
       const pinHashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
       return jsonResponse({
