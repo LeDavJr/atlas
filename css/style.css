@@ -2233,3 +2233,11 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-option-association{display:flex;align-items:center;gap:8px;padding:5px 0}
 .stock-option-association input{width:auto}
 @media(max-width:600px){.stock-option-add-form{grid-template-columns:1fr 1fr}.stock-option-add-form input:first-child,.stock-option-add-form select{grid-column:1/-1}.stock-option-add-form button{grid-column:1/-1}}
+
+
+/* Menu compact des groupes d’options par catégorie */
+.stock-category-option-associations{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.stock-category-option-associations legend{margin-bottom:0}
+.stock-category-options-toggle{width:30px;height:30px;min-width:30px;border:1px solid var(--border,#30394a);border-radius:8px;background:var(--card,#202938);color:var(--text,#fff);font-size:21px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.stock-category-options-menu{flex-basis:100%;padding:8px 10px;margin-top:4px;border:1px solid var(--border,#30394a);border-radius:8px;background:var(--card,#202938)}
+.stock-category-options-menu[hidden]{display:none}
