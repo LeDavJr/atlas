@@ -3138,17 +3138,19 @@ function renderStock() {
 
   const previousCategory = categorySelect.value;
   categorySelect.innerHTML = "";
-  areaCategories.forEach(category => {
+  stockCategoriesData.forEach(category => {
     const option = document.createElement("option");
     option.value = category.id;
     option.textContent = category.name;
     categorySelect.appendChild(option);
   });
-  if (areaCategories.some(category => category.id === previousCategory)) {
+  if (stockCategoriesData.some(category => category.id === previousCategory)) {
     categorySelect.value = previousCategory;
+  } else if (areaCategories.length) {
+    categorySelect.value = areaCategories[0].id;
   }
-  categorySelect.disabled = areaCategories.length === 0;
-  if (!areaCategories.length) {
+  categorySelect.disabled = stockCategoriesData.length === 0;
+  if (!stockCategoriesData.length) {
     const option = document.createElement("option");
     option.value = "";
     option.textContent = "Créez d'abord une catégorie";
@@ -3187,6 +3189,14 @@ function renderStock() {
     const title = document.createElement("h3");
     title.textContent = category.name;
     titleGroup.appendChild(title);
+    const addProduct = document.createElement("button");
+    addProduct.type = "button";
+    addProduct.className = "stock-category-add-button";
+    addProduct.textContent = "+";
+    addProduct.title = "Ajouter un produit dans " + category.name;
+    addProduct.setAttribute("aria-label", "Ajouter un produit dans " + category.name);
+    addProduct.addEventListener("click", () => openStockProductModal(category.id));
+    titleGroup.appendChild(addProduct);
     if (searchQuery) {
       const area = stockAreasData.find(item => item.id === category.area);
       if (area) { const areaLabel = document.createElement("small"); areaLabel.className = "stock-search-area-label"; areaLabel.textContent = area.name; titleGroup.appendChild(areaLabel); }
@@ -3549,34 +3559,123 @@ function deleteStockCategory(categoryId) {
   renderStock();
 }
 
-function addStockProduct() {
-  const categoryId = el("stockProductCategory")?.value;
-  const name = el("stockProductName")?.value.trim();
-  const priceRaw = el("stockProductPrice")?.value.trim();
-  const quantityRaw = el("stockProductQuantity")?.value.trim();
+function openStockProductModal(categoryId) {
+  const category = stockCategoriesData.find(item => item.id === categoryId);
+  if (!category) return;
+  document.querySelector(".stock-product-modal-overlay")?.remove();
+
+  const overlay = document.createElement("div");
+  overlay.className = "edit-overlay stock-product-modal-overlay";
+  overlay.setAttribute("role", "presentation");
+  const modal = document.createElement("section");
+  modal.className = "stock-product-modal";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-labelledby", "stockProductModalTitle");
+
+  const header = document.createElement("div");
+  header.className = "stock-product-modal-header";
+  const heading = document.createElement("div");
+  const title = document.createElement("h2");
+  title.id = "stockProductModalTitle";
+  title.textContent = "Ajouter un produit";
+  const subtitle = document.createElement("p");
+  subtitle.textContent = "Catégorie : " + category.name;
+  heading.append(title, subtitle);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "stock-product-modal-close";
+  close.textContent = "×";
+  close.setAttribute("aria-label", "Fermer");
+  header.append(heading, close);
+
+  const form = document.createElement("div");
+  form.className = "stock-product-modal-form";
+  const makeField = (labelText, type, placeholder, value = "") => {
+    const label = document.createElement("label");
+    label.className = "stock-edit-field";
+    label.textContent = labelText;
+    const input = document.createElement("input");
+    input.type = type;
+    input.placeholder = placeholder;
+    input.value = value;
+    if (type === "number") { input.min = "0"; input.step = "0.01"; }
+    label.appendChild(input);
+    form.appendChild(label);
+    return input;
+  };
+  const nameInput = makeField("Nom du produit", "text", "Ex. Coca-Cola, tomates, farine…");
+  const priceInput = makeField("Prix unitaire (€)", "number", "Ex. 1,20");
+  const quantityInput = makeField("Quantité en stock", "number", "Ex. 24");
+  const unitInput = makeField("Unité", "text", "Ex. bouteille, kg, L, carton…", "unité");
+
+  const actions = document.createElement("div");
+  actions.className = "stock-product-modal-actions";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "secondary-button";
+  cancel.textContent = "Annuler";
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "primary";
+  save.textContent = "Enregistrer le produit";
+  actions.append(cancel, save);
+
+  const closeModal = () => {
+    overlay.remove();
+    document.removeEventListener("keydown", onKeyDown);
+  };
+  const onKeyDown = event => {
+    if (event.key === "Escape") closeModal();
+  };
+  close.addEventListener("click", closeModal);
+  cancel.addEventListener("click", closeModal);
+  overlay.addEventListener("click", event => {
+    if (event.target === overlay) closeModal();
+  });
+  save.addEventListener("click", () => {
+    const saved = addStockProduct(category.id, {
+      name: nameInput.value,
+      price: priceInput.value,
+      quantity: quantityInput.value,
+      unit: unitInput.value
+    });
+    if (saved) closeModal();
+  });
+
+  modal.append(header, form, actions);
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+  document.addEventListener("keydown", onKeyDown);
+  requestAnimationFrame(() => nameInput.focus());
+}
+
+function addStockProduct(categoryIdOverride = null, values = null) {
+  const categoryId = categoryIdOverride || el("stockProductCategory")?.value;
+  const name = String(values?.name ?? el("stockProductName")?.value ?? "").trim();
+  const priceRaw = String(values?.price ?? el("stockProductPrice")?.value ?? "").trim();
+  const quantityRaw = String(values?.quantity ?? el("stockProductQuantity")?.value ?? "").trim();
   const price = Number(priceRaw);
   const quantity = Number(quantityRaw);
-  const unit = el("stockProductUnit")?.value.trim() || "unité";
+  const unit = String(values?.unit ?? el("stockProductUnit")?.value ?? "unité").trim() || "unité";
   if (!categoryId) {
     alert("Créez ou sélectionnez d'abord une catégorie.");
-    return;
+    return false;
   }
   if (!name || priceRaw === "" || quantityRaw === "" ||
       !Number.isFinite(price) || price < 0 ||
       !Number.isFinite(quantity) || quantity < 0) {
     alert("Saisissez un nom, un prix et une quantité valides.");
-    return;
+    return false;
   }
-  const category = stockCategoriesData.find(item =>
-    item.id === categoryId && item.area === stockActiveArea
-  );
+  const category = stockCategoriesData.find(item => item.id === categoryId);
   if (!category) {
     alert("La catégorie sélectionnée n'est pas valide.");
-    return;
+    return false;
   }
   stockProductsData.push({
     id: makeId(), categoryId, name, price, quantity, unit,
-    categoryOptionGroupIds: [...(category?.optionGroupIds || [])],
+    categoryOptionGroupIds: [...(category.optionGroupIds || [])],
     updatedAt: new Date().toISOString()
   });
   ["stockProductName", "stockProductPrice", "stockProductQuantity"].forEach(id => {
@@ -3585,6 +3684,7 @@ function addStockProduct() {
   if (el("stockProductUnit")) el("stockProductUnit").value = "unité";
   saveData();
   renderStock();
+  return true;
 }
 
 function deleteStockProduct(productId) {
