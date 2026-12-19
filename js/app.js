@@ -622,8 +622,19 @@ function updateDashboard() {
   const manualRevenue = ordersData.reduce(
     (total, order) => total + Number(order.price || 0), 0
   );
-  const closedTableRevenue = (Array.isArray(employeePadSessionsData.completedOrders)?employeePadSessionsData.completedOrders:[])
-    .reduce((total,session)=>total+Math.max(0,Number(session.revenue)||0),0);
+  const completedSessions = Array.isArray(employeePadSessionsData.completedOrders)?employeePadSessionsData.completedOrders:[];
+  const closedTableRevenue = completedSessions.reduce((total,session)=>{
+    const sessionId=String(session?.id||"");
+    const tableName=normalizeTableName(session?.tableName||"");
+    const matchingTickets=(Array.isArray(serviceOrdersData)?serviceOrdersData:[]).filter(order=>
+      order&&order.source==="employee-pad"&&(
+        (sessionId&&String(order.employeeSessionId||"")===sessionId)||
+        (!order.employeeSessionId&&tableName&&normalizeTableName(order.tableName||"")===tableName)
+      )
+    );
+    const ticketRevenue=matchingTickets.reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((lineSum,line)=>lineSum+Math.max(0,Number(line.quantity)||0)*Math.max(0,Number(line.price)||0),0):0),0);
+    return total+Math.max(0,Number(session?.revenue)||0,ticketRevenue);
+  },0);
   const revenue = manualRevenue + closedTableRevenue;
 
   if (el("revenue")) {
