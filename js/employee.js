@@ -1467,7 +1467,12 @@ function renderPadSentOrders(host,session){
   if(!orders.length)return [];
   const readyStations=[];
   const section=makeNode("section","card pad-sent-orders");
-  section.append(makeNode("p","kicker","SUIVI DES COMMANDES"),makeNode("h2","","Articles sur la table"));
+  section.appendChild(makeNode("p","kicker","SUIVI DES COMMANDES"));
+  const heading=makeNode("div","pad-sent-orders-heading");
+  heading.appendChild(makeNode("h2","","Articles sur la table"));
+  const tableTotal=makeNode("strong","pad-sent-orders-total","0,00 €");
+  heading.appendChild(tableTotal);
+  section.appendChild(heading);
 
   // Regroupe les mêmes produits de tous les tickets envoyés pour cette table.
   const groupedItems=new Map();
@@ -1480,9 +1485,12 @@ function renderPadSentOrders(host,session){
     });
   });
   const lines=makeNode("div","pad-sent-order-lines");
+  let tableAmount=0;
   groupedItems.forEach(item=>{
+    tableAmount+=(Number(item.price)||0)*(Number(item.quantity)||0);
     lines.appendChild(makeNode("p","",""+item.quantity+" × "+(item.name||"Article")));
   });
+  tableTotal.textContent=tableAmount.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
   section.appendChild(lines);
 
   // Les délais et actions ne restent visibles que tant que le poste n'a pas remis la commande.
