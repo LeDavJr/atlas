@@ -633,3 +633,16 @@ button{cursor:pointer}
 .reservation-edit-field:last-of-type{grid-column:1/-1}
 .reservation-edit-form .pad-action-confirm-buttons{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:0;padding:12px 0 0;background:var(--surface)}
 @media(max-width:480px){.reservation-edit-form{grid-template-columns:1fr}.reservation-edit-field:last-of-type{grid-column:auto}}
+
+/* Historique des demandes — PAD */
+.pad-request-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface2)}
+.pad-request-history-overlay{position:fixed;inset:0;z-index:10020;display:grid;place-items:center;padding:16px;background:rgba(3,8,18,.78);backdrop-filter:blur(5px)}
+.pad-request-history-modal{width:min(760px,100%);max-height:88dvh;display:flex;flex-direction:column;gap:14px;padding:20px;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:0 24px 80px rgba(0,0,0,.4)}
+.pad-request-history-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pad-request-history-header h2{margin:4px 0 0;font-size:20px}
+.pad-request-history-filters{display:flex;gap:8px;flex-wrap:wrap}
+.pad-request-history-filters button.active{border-color:var(--accent);background:rgba(113,139,236,.18);color:var(--text)}
+.pad-request-history-list{display:grid;gap:10px;overflow-y:auto;min-height:0}
+.pad-request-history-list .list-card{margin:0}
+.pad-request-history-list .status-pill.rejected{background:rgba(210,74,87,.16);color:#e98a95}
+@media(max-width:600px){.pad-request-history-modal{padding:15px}.pad-request-toolbar{align-items:flex-start}}
