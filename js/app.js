@@ -30,6 +30,7 @@ let managerPinHashData = "";
 let stockAreasData = defaultStockAreas();
 let stockCategoriesData = [];
 let stockProductsData = [];
+let optionGroupsData = [];
 let stockActiveArea = "salle";
 let editingStockProductId = null;
 let floorPlansData = { interior: [], terrace: [] };
@@ -135,6 +136,7 @@ function saveData() {
       stockAreas: stockAreasData,
       stockCategories: stockCategoriesData,
       stockProducts: stockProductsData,
+      optionGroups: optionGroupsData,
       floorPlans: floorPlansData,
       floorPlanRooms: floorPlanRoomsData,
       floorPlanConfigured: floorPlanConfiguredData,
@@ -232,6 +234,7 @@ function loadData() {
           item && item.id && item.categoryId && item.name
         )
       : [];
+    optionGroupsData = Array.isArray(saved.optionGroups) ? saved.optionGroups.filter(group => group && group.id && group.name).map(group => ({...group, options:Array.isArray(group.options)?group.options.filter(option=>option&&option.id&&option.name):[], required:Boolean(group.required), min:Number.isFinite(Number(group.min))?Math.max(0,Number(group.min)):0, max:group.max===null?null:Math.max(1,Number(group.max)||1)})) : [];
     const savedFloorPlans = saved.floorPlans && typeof saved.floorPlans === "object"
       ? saved.floorPlans : {};
     floorPlansData = {};
@@ -3163,6 +3166,7 @@ function renderStock() {
   if (el("stockValue")) el("stockValue").textContent = formatStockNumber(totalValue) + " €";
 
   container.innerHTML = "";
+  renderOptionGroupsManager();
   const categoriesToDisplay = searchQuery ? stockCategoriesData : areaCategories;
   if (!categoriesToDisplay.length) {
     const empty = document.createElement("div");
@@ -3231,6 +3235,60 @@ function renderStock() {
     empty.textContent = "Aucun produit trouvé pour « " + searchInput.value.trim() + " » dans cet espace.";
     container.appendChild(empty);
   }
+}
+
+
+function renderOptionGroupsManager(){
+  const host=el("optionGroupsManager");
+  if(!host)return;
+  host.innerHTML="";
+  const heading=document.createElement("div");heading.className="stock-option-manager-heading";
+  const title=document.createElement("h3");title.textContent="Options & suppléments";
+  const intro=document.createElement("p");intro.textContent="Crée les groupes (sirop, sauce, cuisson…) puis associe-les individuellement à chaque produit avec le bouton Modifier.";
+  heading.append(title,intro);host.appendChild(heading);
+  const form=document.createElement("div");form.className="stock-option-group-create";
+  const name=document.createElement("input");name.placeholder="Nom du groupe · ex. Sirops";
+  const requiredLabel=document.createElement("label");const required=document.createElement("input");required.type="checkbox";required.checked=false;requiredLabel.append(required,document.createTextNode(" Choix obligatoire"));
+  const min=document.createElement("input");min.type="number";min.min="0";min.max="20";min.value="0";min.setAttribute("aria-label","Nombre minimum de choix");
+  const max=document.createElement("input");max.type="number";max.min="1";max.max="20";max.value="1";max.setAttribute("aria-label","Nombre maximum de choix");
+  const add=document.createElement("button");add.type="button";add.className="primary";add.textContent="+ Créer le groupe";
+  add.addEventListener("click",()=>{
+    const label=name.value.trim();const minValue=Number(min.value);const maxValue=Number(max.value);
+    if(!label||!Number.isInteger(minValue)||!Number.isInteger(maxValue)||minValue<0||maxValue<1||minValue>maxValue){alert("Vérifie le nom et les limites de sélection du groupe.");return;}
+    optionGroupsData.push({id:makeId(),name:label,required:required.checked,min:required.checked?Math.max(1,minValue):minValue,max:maxValue,options:[]});
+    saveData();renderStock();
+  });
+  const minWrap=document.createElement("label");minWrap.textContent="Minimum";minWrap.appendChild(min);
+  const maxWrap=document.createElement("label");maxWrap.textContent="Maximum";maxWrap.appendChild(max);
+  form.append(name,requiredLabel,minWrap,maxWrap,add);host.appendChild(form);
+  if(!optionGroupsData.length){const empty=document.createElement("p");empty.className="stock-option-empty";empty.textContent="Aucun groupe créé pour le moment.";host.appendChild(empty);return;}
+  optionGroupsData.forEach(group=>{
+    const card=document.createElement("article");card.className="stock-option-group-card";
+    const top=document.createElement("div");top.className="stock-option-group-top";
+    const label=document.createElement("strong");label.textContent=group.name;
+    const rule=document.createElement("small");rule.textContent=(group.required?"Obligatoire":"Facultatif")+" · "+(group.min||0)+" à "+(group.max===null?"plusieurs":group.max)+" choix";
+    const remove=document.createElement("button");remove.type="button";remove.className="danger-button stock-secondary-button";remove.textContent="Supprimer le groupe";
+    remove.addEventListener("click",()=>{if(!confirm("Supprimer le groupe « "+group.name+" » et ses options ?"))return;optionGroupsData=optionGroupsData.filter(item=>item.id!==group.id);stockProductsData.forEach(product=>{product.optionGroupIds=(product.optionGroupIds||[]).filter(id=>id!==group.id);});saveData();renderStock();});
+    top.append(label,rule,remove);card.appendChild(top);
+    const optionList=document.createElement("div");optionList.className="stock-option-list";
+    (group.options||[]).forEach(option=>{
+      const row=document.createElement("div");row.className="stock-option-row";
+      const linked=stockProductsData.find(product=>product.id===option.stockProductId);
+      const info=document.createElement("span");info.textContent=option.name+" · +"+formatStockNumber(option.price)+" €"+(linked?" · stock : "+linked.name:"");
+      const del=document.createElement("button");del.type="button";del.className="stock-secondary-button";del.textContent="Retirer";del.addEventListener("click",()=>{group.options=group.options.filter(item=>item.id!==option.id);saveData();renderStock();});
+      row.append(info,del);optionList.appendChild(row);
+    });
+    card.appendChild(optionList);
+    const optionForm=document.createElement("div");optionForm.className="stock-option-add-form";
+    const optionName=document.createElement("input");optionName.placeholder="Nouvelle option · ex. Sirop grenadine";
+    const price=document.createElement("input");price.type="number";price.min="0";price.step="0.01";price.value="0";price.placeholder="Prix €";
+    const stock=document.createElement("select");stock.innerHTML='<option value="">Sans déduction de stock</option>';
+    stockProductsData.forEach(product=>{const opt=document.createElement("option");opt.value=product.id;opt.textContent=product.name+" · "+(product.unit||"unité");stock.appendChild(opt);});
+    const consumption=document.createElement("input");consumption.type="number";consumption.min="0.001";consumption.step="0.001";consumption.value="1";consumption.title="Quantité de stock consommée par supplément";
+    const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Ajouter l’option";
+    save.addEventListener("click",()=>{const n=optionName.value.trim();const p=Number(price.value);const q=Number(consumption.value);if(!n||price.value===""||!Number.isFinite(p)||p<0||!Number.isFinite(q)||q<=0){alert("Renseigne un nom et un prix valides.");return;}group.options=Array.isArray(group.options)?group.options:[];group.options.push({id:makeId(),name:n,price:p,stockProductId:stock.value||null,stockQuantity:q});saveData();renderStock();});
+    optionForm.append(optionName,price,stock,consumption,save);card.appendChild(optionForm);host.appendChild(card);
+  });
 }
 
 function renderStockProductRow(product) {
@@ -3313,6 +3371,25 @@ function renderStockProductEditor(product) {
   categoryLabel.appendChild(categorySelect);
   editor.appendChild(categoryLabel);
 
+  const groupsWrap = document.createElement("fieldset");
+  groupsWrap.className = "stock-option-associations";
+  const groupsLegend = document.createElement("legend");
+  groupsLegend.textContent = "Options disponibles sur le Pad";
+  groupsWrap.appendChild(groupsLegend);
+  const assignedGroups = Array.isArray(product.optionGroupIds) ? product.optionGroupIds : [];
+  if (!optionGroupsData.length) {
+    const hint = document.createElement("small"); hint.textContent = "Crée d’abord des groupes dans « Options & suppléments » ci-dessous.";
+    groupsWrap.appendChild(hint);
+  } else {
+    optionGroupsData.forEach(group => {
+      const label = document.createElement("label"); label.className = "stock-option-association";
+      const check = document.createElement("input"); check.type = "checkbox"; check.value = group.id; check.dataset.optionGroupId = group.id; check.checked = assignedGroups.includes(group.id);
+      const text = document.createElement("span"); text.textContent = group.name + (group.required ? " · obligatoire" : " · facultatif");
+      label.append(check,text); groupsWrap.appendChild(label);
+    });
+  }
+  editor.appendChild(groupsWrap);
+
   const actions = document.createElement("div");
   actions.className = "stock-editor-actions";
   const save = document.createElement("button");
@@ -3341,8 +3418,9 @@ function renderStockProductEditor(product) {
       alert("Choisissez une catégorie valide.");
       return;
     }
+    const optionGroupIds = Array.from(editor.querySelectorAll("[data-option-group-id]:checked")).map(input => input.value);
     Object.assign(product, {
-      name, price, quantity, unit, categoryId,
+      name, price, quantity, unit, categoryId, optionGroupIds,
       updatedAt: new Date().toISOString()
     });
     editingStockProductId = null;
