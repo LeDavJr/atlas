@@ -2243,3 +2243,16 @@ document.addEventListener("visibilitychange",()=>{
 window.addEventListener("pagehide",()=>{
   if(employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){employeeState.isLocked=true;saveEmployeeState();}
 });
+window.addEventListener("pageshow",event=>{
+  if(!employeeState||!employeeState.pinHash||employeeState.accessEnabled===false)return;
+  if(event.persisted||employeeState.isLocked){
+    employeeWasHidden=false;
+    employeeState.isLocked=true;
+    const pinInput=byId("unlockPin");
+    if(pinInput){pinInput.disabled=false;pinInput.readOnly=false;pinInput.value="";}
+    const pinError=byId("pinUnlockError");
+    if(pinError)pinError.textContent="";
+    byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+    showAuthScreen("lock");
+  }
+});
