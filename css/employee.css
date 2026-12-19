@@ -587,3 +587,8 @@ button{cursor:pointer}
 .reservation-detail-panel .pad-action-confirm-buttons{display:flex;flex-wrap:wrap;gap:8px}
 .reservation-editor-card{margin-top:16px}
 @media(max-width:600px){.reservation-calendar-top strong{font-size:12px}.reservation-calendar-grid{margin-right:-4px}.reservation-detail-panel{padding:18px}}
+
+.reservation-calendar-daily .reservation-calendar-row{grid-template-columns:76px minmax(0,1fr);min-width:0}
+.reservation-calendar-daily .reservation-calendar-row>div,.reservation-calendar-daily .reservation-calendar-row>button{min-height:62px}
+.reservation-calendar-daily .reservation-calendar-slot{font-size:14px;text-align:left;padding:10px 16px}
+.reservation-calendar-daily .reservation-calendar-head>*{min-height:54px}
