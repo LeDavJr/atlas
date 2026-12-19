@@ -7,8 +7,8 @@
   <title>Atlas — Espace collaborateur</title>
   <link rel="stylesheet" href="css/employee.css?v=33">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
-  <script src="js/atlas-cloud.js?v=13" defer></script>
-  <script src="js/employee.js?v=100" defer></script>
+  <script src="js/atlas-cloud.js?v=14" defer></script>
+  <script src="js/employee.js?v=101" defer></script>
 </head>
 <body>
   <div id="invalidInvite" class="auth-shell" hidden>
@@ -39,7 +39,7 @@
       <input id="confirmPin" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" maxlength="4" type="password" placeholder="••••" required>
       <p id="pinSetupError" class="auth-error" aria-live="polite"></p>
       <button class="button button-primary" type="submit">Créer mon code et continuer</button>
-      <small class="auth-footnote">Simulation : le code est conservé sur cet appareil uniquement.</small>
+      <small class="auth-footnote">Ton code est enregistré dans le cloud et reste utilisable sur un autre navigateur ou appareil.</small>
     </form>
   </div>
 
@@ -52,7 +52,7 @@
       <label for="unlockPin">Code personnel à 4 chiffres</label>
       <input id="unlockPin" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4" type="password" placeholder="••••" required>
       <p id="pinUnlockError" class="auth-error" aria-live="polite"></p>
-      <small class="auth-footnote">La vérification se lance automatiquement après les 4 chiffres.</small>
+      <small class="auth-footnote">Le code est vérifié dans le cloud et fonctionne sur tous tes appareils.</small>
     </form>
   </div>
 
