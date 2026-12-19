@@ -2037,14 +2037,24 @@ function openReservationAdminDetails(id){
   const overlay=document.createElement("div");overlay.className="edit-overlay reservation-admin-overlay";
   const panel=document.createElement("section");panel.className="panel-card edit-modal reservation-admin-detail";
   panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
-  const title=document.createElement("h2");title.textContent=reservation.name+" · "+(reservation.guests||0)+" personne(s)";
-  const makeLine=(label,value)=>{const p=document.createElement("p");p.textContent=label+" : "+(value||"Non renseigné");return p;};
-  panel.append(title,makeLine("Date et heure",formatDate(reservation.date)),makeLine("Téléphone",reservation.phone),makeLine("E-mail",reservation.email),makeLine("Table",reservation.table||"À attribuer"),makeLine("Note",reservation.notes),makeLine("Statut",statusLabel(reservation.status)));
-  const actions=document.createElement("div");actions.className="reservation-admin-actions";
-  const close=document.createElement("button");close.type="button";close.textContent="Fermer";close.onclick=()=>overlay.remove();
-  const edit=document.createElement("button");edit.type="button";edit.className="primary";edit.textContent="Modifier";edit.onclick=()=>{overlay.remove();openReservationEdit(id);};
-  const history=document.createElement("button");history.type="button";history.textContent="Historique";history.onclick=()=>showReservationHistory(id);
-  actions.append(close,edit,history);panel.appendChild(actions);overlay.appendChild(panel);
+  const render=()=>{
+    panel.replaceChildren();
+    const title=document.createElement("h2");title.textContent=reservation.name+" · "+(reservation.guests||0)+" personne(s)";
+    const makeLine=(label,value)=>{const p=document.createElement("p");p.textContent=label+" : "+(value||"Non renseigné");return p;};
+    panel.append(title,makeLine("Date et heure",formatDate(reservation.date)),makeLine("Téléphone",reservation.phone),makeLine("E-mail",reservation.email),makeLine("Table",reservation.table||"À attribuer"),makeLine("Note",reservation.notes),makeLine("Statut",statusLabel(reservation.status)));
+    const actions=document.createElement("div");actions.className="reservation-admin-actions";
+    const close=document.createElement("button");close.type="button";close.textContent="Fermer";close.onclick=()=>overlay.remove();
+    const edit=document.createElement("button");edit.type="button";edit.className="primary";edit.textContent="Modifier";edit.onclick=()=>{overlay.remove();openReservationEdit(id);};
+    const history=document.createElement("button");history.type="button";history.textContent="Historique";history.onclick=()=>showReservationHistory(id);
+    actions.append(close,edit,history);
+    if(reservation.status!=="cancelled"){
+      const arrived=document.createElement("button");arrived.type="button";arrived.className="primary";arrived.textContent="Marquer arrivé";arrived.onclick=()=>{overlay.remove();markReservationArrived(id);};
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="danger-button";cancel.textContent="Annuler";cancel.onclick=()=>{overlay.remove();cancelReservation(id);};
+      actions.append(arrived,cancel);
+    }
+    panel.appendChild(actions);
+  };
+  render();overlay.appendChild(panel);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
 }
 function openReservationEdit(id) {
