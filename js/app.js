@@ -3120,6 +3120,8 @@ function renderStock() {
     searchWrap.append(icon, input, clear); const areaTabs = el("stockAreaTabs"); if (areaTabs?.parentNode) areaTabs.parentNode.insertBefore(searchWrap, areaTabs); else container.parentNode.insertBefore(searchWrap, container);
   }
   const searchInput = searchWrap.querySelector("input");
+  const searchClearButton = searchWrap.querySelector(".stock-search-clear");
+  if (searchClearButton) searchClearButton.hidden = !searchInput.value;
   const searchQuery = normalizeStockSearch(searchInput.value);
 
   // Pendant une recherche, les résultats apparaissent immédiatement sous la barre.
