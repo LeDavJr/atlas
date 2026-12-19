@@ -1633,7 +1633,7 @@ function employeeTableLockKey(table){
   const floorId=String(table?.floorTableId||table?.id||"").trim();
   if(floorId)return "floor:"+floorId;
   const normalized=String(table?.tableName||table?.name||"").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9 _.-]/g," ").replace(/\\s+/g," ").trim();
+    .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 _.-]/g," ").replace(/\s+/g," ").trim();
   return "name:"+(normalized||"table");
 }
 function getAllEmployeeActiveTables(){
