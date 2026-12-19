@@ -2304,14 +2304,16 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
     });
   }
   if(delta>0){
-    const available=Number(product.quantity)||0;
-    if(available<1){alert("Stock insuffisant pour ajouter "+product.name+".");return;}
-    for(const [stockId,needed] of optionStockDeltas){
+    const stockDeltas=new Map([[String(product.id),1]]);
+    for(const [stockId,needed] of optionStockDeltas)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+needed);
+    for(const [stockId,needed] of stockDeltas){
       const linked=employeeState.stockProducts.find(p=>String(p.id)===stockId);
-      if(!linked||Number(linked.quantity||0)<needed){alert("Stock insuffisant pour un ou plusieurs suppléments.");return;}
+      if(!linked||Number(linked.quantity||0)<needed){
+        alert("Stock insuffisant pour "+(linked?.name||"un produit ou supplément lié")+".");
+        return;
+      }
     }
-    product.quantity=Number((available-1).toFixed(3));
-    for(const [stockId,needed] of optionStockDeltas){
+    for(const [stockId,needed] of stockDeltas){
       const linked=employeeState.stockProducts.find(p=>String(p.id)===stockId);
       linked.quantity=Number(((Number(linked.quantity)||0)-needed).toFixed(3));
     }
@@ -2791,8 +2793,9 @@ function sendEmployeeOrder(sessionId){
     const options=Array.isArray(line.options)?line.options:[];
     const optionKey=options.map(option=>String(option.id)).sort().join(",");
     const key=id+"|"+cuisson+"|"+optionKey;
-    const current=orderLines.get(key)||{productId:id,quantity:0,cuisson,options};
+    const current=orderLines.get(key)||{productId:id,quantity:0,optionStockDeductedQuantity:0,cuisson,options};
     current.quantity+=quantity;
+    current.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     orderLines.set(key,current);
     if(line.stockDeducted!==true){
       pendingDeductions.set(id,(pendingDeductions.get(id)||0)+quantity);
