@@ -620,3 +620,16 @@ button{cursor:pointer}
 .reservation-service-meta{margin:7px 0 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
 .reservation-service-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .reservation-service-actions>*{flex:1}
+
+.reservation-table-choice-overlay{z-index:10080;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+.reservation-table-choice-panel{width:min(100%,500px);max-height:80dvh;overflow-y:auto;overscroll-behavior:contain;padding:22px;box-sizing:border-box}
+.reservation-table-choice-panel h2{margin:4px 0 12px}
+.reservation-table-choice-actions{display:grid;gap:10px;margin-top:18px}
+.reservation-table-choice-actions>*{width:100%;min-height:52px}
+.reservation-detail-panel{width:min(100%,520px);max-height:82dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.reservation-edit-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.reservation-edit-field{display:flex;flex-direction:column;gap:6px;min-width:0;color:var(--muted);font-size:13px;font-weight:650}
+.reservation-edit-field input{width:100%;min-width:0;box-sizing:border-box;padding:13px;border:1px solid var(--border);border-radius:12px;background:var(--surface2);color:var(--text);font:inherit;font-size:16px}
+.reservation-edit-field:last-of-type{grid-column:1/-1}
+.reservation-edit-form .pad-action-confirm-buttons{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;position:sticky;bottom:0;padding:12px 0 0;background:var(--surface)}
+@media(max-width:480px){.reservation-edit-form{grid-template-columns:1fr}.reservation-edit-field:last-of-type{grid-column:auto}}
