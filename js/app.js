@@ -1595,6 +1595,48 @@ function validateBooking(guests, date, table, ignoredId = null) {
 // RESERVATIONS DU PERSONNEL
 // ==========================================
 
+let staffReservationModalState = null;
+
+function openStaffReservationModal(prefilledDate = "") {
+  const panel=el("staffReservationPanel");
+  if(!panel)return;
+  if(staffReservationModalState){closeStaffReservationModal();}
+
+  const parent=panel.parentElement;
+  const nextSibling=panel.nextSibling;
+  const overlay=document.createElement("div");
+  overlay.className="reservation-admin-modal-overlay";
+  overlay.setAttribute("role","presentation");
+  const header=document.createElement("div");
+  header.className="reservation-admin-modal-header";
+  const title=document.createElement("h2");title.textContent="Nouvelle réservation";
+  const close=document.createElement("button");close.type="button";close.className="secondary-button";close.textContent="Fermer";
+  close.onclick=closeStaffReservationModal;
+  header.append(title,close);
+  panel.prepend(header);
+  panel.classList.add("reservation-admin-modal-panel");
+  panel.hidden=false;
+  overlay.appendChild(panel);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)closeStaffReservationModal();});
+  document.body.appendChild(overlay);
+  staffReservationModalState={overlay,parent,nextSibling,panel};
+  if(prefilledDate)el("staffReservationDate").value=prefilledDate;
+  updateAllTableSelects();
+  requestAnimationFrame(()=>el("staffReservationName")?.focus());
+}
+
+function closeStaffReservationModal() {
+  if(!staffReservationModalState)return;
+  const {overlay,parent,nextSibling,panel}=staffReservationModalState;
+  panel.classList.remove("reservation-admin-modal-panel");
+  panel.querySelector(".reservation-admin-modal-header")?.remove();
+  panel.hidden=true;
+  if(nextSibling&&nextSibling.parentNode===parent)parent.insertBefore(panel,nextSibling);
+  else parent.appendChild(panel);
+  overlay.remove();
+  staffReservationModalState=null;
+}
+
 function addStaffReservation() {
   const name = el("staffReservationName").value.trim();
   const phone = el("staffReservationPhone").value.trim();
@@ -1634,6 +1676,7 @@ function addStaffReservation() {
    "staffReservationNotes"].forEach(id => { if (el(id)) el(id).value = ""; });
 
   alert("Réservation enregistrée.");
+  closeStaffReservationModal();
 }
 
 // ==========================================
@@ -1938,15 +1981,14 @@ function renderReservations() {
   previous.textContent = "‹";
   previous.setAttribute("aria-label", "Jour précédent");
   previous.onclick = () => { reservationAdminDate.setDate(reservationAdminDate.getDate()-1); renderReservations(); };
-  const dateButton = document.createElement("button");
-  dateButton.type = "button";
+  const dateButton = document.createElement("input");
+  dateButton.type = "date";
   dateButton.className = "reservation-admin-date-button";
-  dateButton.textContent = new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(reservationAdminDate);
-  dateButton.onclick = () => {
-    const picker=document.createElement("input");picker.type="date";picker.value=localDateKey(reservationAdminDate);
-    picker.addEventListener("change",()=>{if(picker.value){reservationAdminDate=new Date(picker.value+"T12:00:00");renderReservations();}});
-    picker.click();
-  };
+  dateButton.setAttribute("aria-label","Choisir la date des réservations");
+  dateButton.value = localDateKey(reservationAdminDate);
+  dateButton.addEventListener("change", () => {
+    if(dateButton.value){reservationAdminDate=new Date(dateButton.value+"T12:00:00");renderReservations();}
+  });
   const next = document.createElement("button");
   next.type = "button";
   next.className = "secondary-button";
@@ -1957,7 +1999,7 @@ function renderReservations() {
   const today=document.createElement("button");today.type="button";today.className="secondary-button";today.textContent="Aujourd'hui";
   today.onclick=()=>{reservationAdminDate=new Date();renderReservations();};
   const add=document.createElement("button");add.type="button";add.className="primary";add.textContent="＋ Nouvelle réservation";
-  add.onclick=()=>{el("staffReservationName")?.focus();el("staffReservationName")?.scrollIntoView({behavior:"smooth",block:"center"});};
+  add.onclick=()=>openStaffReservationModal();
   toolbar.append(dateNav,today,add);
   list.appendChild(toolbar);
 
@@ -2002,7 +2044,7 @@ function renderReservations() {
       });
     }else{
       const addSlot=document.createElement("button");addSlot.type="button";addSlot.className="reservation-admin-add-slot";addSlot.textContent="+ Ajouter";
-      addSlot.onclick=()=>{const input=el("staffReservationDate");if(input){input.value=localDateKey(reservationAdminDate)+"T"+String(hour).padStart(2,"0")+":00";updateAllTableSelects();input.scrollIntoView({behavior:"smooth",block:"center"});el("staffReservationName")?.focus();}};
+      addSlot.onclick=()=>openStaffReservationModal(localDateKey(reservationAdminDate)+"T"+String(hour).padStart(2,"0")+":00");
       slot.appendChild(addSlot);
     }
     row.append(time,slot);grid.appendChild(row);
