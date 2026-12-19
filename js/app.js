@@ -3006,6 +3006,87 @@ function stockField(labelText, fieldName, value, type = "text", step = "") {
   return label;
 }
 
+function openNewStockDelivery(){
+  document.querySelector(".stock-delivery-overlay")?.remove();
+  const overlay=document.createElement("div");
+  overlay.className="edit-overlay stock-delivery-overlay";
+  const modal=document.createElement("section");
+  modal.className="panel-card edit-modal stock-delivery-modal";
+  const header=document.createElement("div");header.className="stock-delivery-header";
+  const heading=document.createElement("div");
+  const eyebrow=document.createElement("span");eyebrow.className="eyebrow";eyebrow.textContent="APPROVISIONNEMENT";
+  const title=document.createElement("h2");title.textContent="Nouvelle livraison";
+  const subtitle=document.createElement("p");subtitle.textContent="Saisissez uniquement les quantités reçues. Elles seront ajoutées au stock actuel.";
+  heading.append(eyebrow,title,subtitle);
+  const close=document.createElement("button");close.type="button";close.className="stock-secondary-button";close.textContent="Fermer";close.onclick=()=>overlay.remove();
+  header.append(heading,close);modal.appendChild(header);
+  const form=document.createElement("div");form.className="stock-delivery-content";
+  const fields=[];
+  stockAreasData.forEach(area=>{
+    const areaCategories=stockCategoriesData.filter(category=>category.area===area.id);
+    const areaBlock=document.createElement("section");areaBlock.className="stock-delivery-area";
+    const areaTitle=document.createElement("h3");areaTitle.textContent=area.name;areaBlock.appendChild(areaTitle);
+    if(!areaCategories.length){
+      const empty=document.createElement("p");empty.className="stock-delivery-empty";empty.textContent="Aucune catégorie dans cet espace.";areaBlock.appendChild(empty);
+    }
+    areaCategories.forEach(category=>{
+      const categoryBlock=document.createElement("div");categoryBlock.className="stock-delivery-category";
+      const categoryTitle=document.createElement("h4");categoryTitle.textContent=category.name;categoryBlock.appendChild(categoryTitle);
+      const products=stockProductsData.filter(product=>product.categoryId===category.id);
+      if(!products.length){
+        const empty=document.createElement("p");empty.className="stock-delivery-empty";empty.textContent="Aucun produit dans cette catégorie.";categoryBlock.appendChild(empty);
+      }
+      products.forEach(product=>{
+        const row=document.createElement("label");row.className="stock-delivery-row";
+        const info=document.createElement("span");info.className="stock-delivery-product";
+        const name=document.createElement("strong");name.textContent=product.name;
+        const current=document.createElement("small");current.textContent="Actuel : "+formatStockNumber(product.quantity)+" "+(product.unit||"unité");
+        info.append(name,current);
+        const input=document.createElement("input");input.type="number";input.min="0";input.step="any";input.inputMode="decimal";input.placeholder="0";input.setAttribute("aria-label","Quantité reçue pour "+product.name);
+        input.dataset.productId=product.id;
+        const unit=document.createElement("small");unit.className="stock-delivery-unit";unit.textContent=product.unit||"unité";
+        const amount=document.createElement("span");amount.className="stock-delivery-amount";amount.append(input,unit);
+        row.append(info,amount);categoryBlock.appendChild(row);fields.push(input);
+      });
+      areaBlock.appendChild(categoryBlock);
+    });
+    form.appendChild(areaBlock);
+  });
+  if(!stockProductsData.length){
+    const empty=document.createElement("p");empty.className="stock-empty-state";empty.textContent="Ajoutez d'abord des produits dans votre stock pour enregistrer une livraison.";form.appendChild(empty);
+  }
+  modal.appendChild(form);
+  const footer=document.createElement("div");footer.className="stock-delivery-footer";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="stock-secondary-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();
+  const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Ajouter au stock";
+  save.disabled=fields.length===0;
+  save.onclick=()=>{
+    const additions=[];
+    for(const input of fields){
+      const raw=input.value.trim();
+      if(!raw)continue;
+      const quantity=Number(raw);
+      if(!Number.isFinite(quantity)||quantity<0){
+        alert("Saisissez une quantité reçue valide ou laissez le champ vide.");input.focus();return;
+      }
+      if(quantity>0)additions.push({productId:input.dataset.productId,quantity});
+    }
+    if(!additions.length){alert("Indiquez au moins une quantité reçue.");return;}
+    additions.forEach(({productId,quantity})=>{
+      const product=stockProductsData.find(item=>item.id===productId);
+      if(product)product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));
+    });
+    saveData();renderStock();overlay.remove();
+    const total=additions.length;
+    notify("Livraison enregistrée",total+" produit(s) mis à jour dans le stock.");
+    alert("Livraison enregistrée : les quantités reçues ont été ajoutées au stock existant.");
+  };
+  footer.append(cancel,save);modal.appendChild(footer);
+  overlay.appendChild(modal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+}
+
 function renderStock() {
   const container = el("stockCategoryList");
   const categorySelect = el("stockProductCategory");
