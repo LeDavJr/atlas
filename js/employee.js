@@ -2620,13 +2620,12 @@ function openProductOptions(productId,lineIndex=null){
         stock.quantity=Number(((Number(stock.quantity)||0)-delta).toFixed(3));stock.updatedAt=new Date().toISOString();
       }
       existing.options=chosen;if(legacyMeatCooking)existing.cuisson=selectedCooking;existing.updatedAt=new Date().toISOString();
+      saveEmployeeState({flush:true});
     }else{
       const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen);
       if(!result)return;
-      const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen);
-      if(!result)return;
     }
-    overlay.remove();saveEmployeeState();showEmployeeView("service");
+    overlay.remove();showEmployeeView("service");
   },"button button-primary");
   actions.append(cancel,confirmButton);modal.appendChild(actions);overlay.appendChild(modal);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
