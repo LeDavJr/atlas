@@ -3109,6 +3109,7 @@ function renderStock() {
     searchWrap = document.createElement("div"); searchWrap.id = "stockProductSearchWrap"; searchWrap.className = "stock-search-wrap";
     const icon = document.createElement("span"); icon.textContent = "⌕"; icon.setAttribute("aria-hidden", "true");
     const input = document.createElement("input"); input.id = "stockProductSearch"; input.type = "search"; input.className = "stock-search-input"; input.placeholder = "Rechercher un produit dans cet espace…"; input.setAttribute("aria-label", "Rechercher un produit dans le stock");
+    input.addEventListener("input", () => renderStock());
     searchWrap.append(icon, input); container.parentNode.insertBefore(searchWrap, container);
   }
   const searchInput = searchWrap.querySelector("input");
