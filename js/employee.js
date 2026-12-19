@@ -1770,7 +1770,6 @@ async function markEmployeeReservationArrived(id){
     String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized
   );
   if(existingSession&&!confirm("La table "+tableName+" est déjà ouverte. Associer cette réservation à la table existante ?"))return;
-  if(!existingSession&&!confirm("Marquer la réservation de "+reservation.name+" comme arrivée et ouvrir la table "+tableName+" ?"))return;
 
   const configuredTable=getConfiguredEmployeeTables().find(item=>
     item.name.toLocaleLowerCase("fr-FR")===normalized
