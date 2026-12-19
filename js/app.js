@@ -3115,6 +3115,15 @@ function renderStock() {
   const searchInput = searchWrap.querySelector("input");
   const searchQuery = normalizeStockSearch(searchInput.value);
 
+  // Pendant une recherche, les résultats apparaissent immédiatement sous la barre.
+  const areaTabs = el("stockAreaTabs");
+  if (searchQuery) {
+    searchWrap.parentNode.insertBefore(container, searchWrap.nextSibling);
+  } else {
+    const setupCard = document.querySelector(".stock-setup-card");
+    if (setupCard?.parentNode) setupCard.parentNode.insertBefore(container, setupCard.nextSibling);
+  }
+
   const previousCategory = categorySelect.value;
   categorySelect.innerHTML = "";
   areaCategories.forEach(category => {
@@ -3282,6 +3291,15 @@ function renderStockProductEditor(product) {
     option.textContent = category.name;
     categorySelect.appendChild(option);
   });
+  const productCategory = stockCategoriesData.find(category => category.id === product.categoryId);
+  const productAreaId = productCategory?.area || stockActiveArea;
+  categorySelect.innerHTML = "";
+  stockCategoriesData.filter(category => category.area === productAreaId).forEach(category => {
+    const option = document.createElement("option");
+    option.value = category.id;
+    option.textContent = category.name;
+    categorySelect.appendChild(option);
+  });
   categorySelect.value = product.categoryId;
   categoryLabel.appendChild(categorySelect);
   editor.appendChild(categoryLabel);
@@ -3306,8 +3324,9 @@ function renderStockProductEditor(product) {
       alert("Vérifiez le nom, le prix et la quantité du produit.");
       return;
     }
+    const originalCategory = stockCategoriesData.find(item => item.id === product.categoryId);
     const category = stockCategoriesData.find(item =>
-      item.id === categoryId && item.area === stockActiveArea
+      item.id === categoryId && item.area === (originalCategory?.area || stockActiveArea)
     );
     if (!category) {
       alert("Choisissez une catégorie valide.");
