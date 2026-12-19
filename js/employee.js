@@ -2198,7 +2198,11 @@ async function closeEmployeeTable(sessionId){
   if(index<0){showToast("Cette table n'est plus ouverte.");return;}
   const session=employeeState.activeTables[index];
   if(!(await showPadActionConfirmation("Clôturer la table")))return;
-  employeeState.completedOrders.unshift({...session,closedAt:new Date().toISOString()});
+  const tableTickets=readPadSharedOrders().filter(order=>order&&order.source==="employee-pad"&&(
+    order.employeeSessionId===session.id||(!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===String(session.tableName||"").toLocaleLowerCase("fr-FR"))
+  ));
+  const tableRevenue=Number(tableTickets.reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((lineSum,line)=>lineSum+(Math.max(0,Number(line.quantity)||0)*Math.max(0,Number(line.price)||0)),0):0),0).toFixed(2));
+  employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
   employeeState.activeTables.splice(index,1);
   if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
   activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
