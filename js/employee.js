@@ -158,7 +158,7 @@ function writeEmployeeSharedToAtlas(options={}){
     activeTables:(employeeState.activeTables||[]).map(session=>({...clone(session),employeeName})),
     completedOrders:(employeeState.completedOrders||[]).map(session=>({...clone(session),employeeName})),
     preferences:{
-      scheduleViewMode:employeeState.scheduleViewMode==="all"?"all":"self",
+      scheduleViewMode:employeeState.scheduleViewMode==="team"?"team":"self",
       view:["home","reservations","schedule","requests","plan","service","more"].includes(employeeView)?employeeView:"home",
       selectedRoomId:String(selectedRoomId||"").slice(0,160),
       selectedCategoryId:String(selectedCategoryId||"").slice(0,160),
@@ -256,7 +256,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
         if(Array.isArray(ownPadSession.completedOrders))employeeState.completedOrders=clone(ownPadSession.completedOrders);
         if(ownPadSession.preferences&&typeof ownPadSession.preferences==="object"){
           const preferences=ownPadSession.preferences;
-          employeeState.scheduleViewMode=preferences.scheduleViewMode==="all"?"all":"self";
+          employeeState.scheduleViewMode=preferences.scheduleViewMode==="team"?"team":"self";
           if(["home","reservations","schedule","requests","plan","service","more"].includes(preferences.view))employeeView=preferences.view;
           selectedRoomId=String(preferences.selectedRoomId||"");
           selectedCategoryId=String(preferences.selectedCategoryId||"");
