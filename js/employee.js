@@ -2488,25 +2488,46 @@ function openProductOptions(productId,lineIndex=null){
     const oldOptions=existing?.options||[];
     const quantity=Number(existing?.quantity)||1;
     const ids=new Set([...oldOptions.map(option=>option.id),...chosen.map(option=>option.id)]);
-    for(const id of ids){
-      const old=oldOptions.find(option=>option.id===id);const next=chosen.find(option=>option.id===id);
-      const stockId=(next||old)?.stockProductId;if(!stockId)continue;
-      const stock=employeeState.stockProducts.find(item=>item.id===stockId);
-      if(!stock){alert("Le produit de stock lié à "+(next||old).name+" n’existe plus.");return;}
-      const oldQty=old?(Number(old.stockQuantity)||0)*quantity:0;
-      const newQty=next?(Number(next.stockQuantity)||0)*quantity:0;
-      const delta=Number((newQty-oldQty).toFixed(3));
-      if(delta>0&&Number(stock.quantity||0)<delta){alert("Stock insuffisant pour "+(next||old).name+". Disponible : "+(Number(stock.quantity)||0)+" "+(stock.unit||"unité")+".");return;}
+    if(existing){
+      for(const id of ids){
+        const old=oldOptions.find(option=>option.id===id);const next=chosen.find(option=>option.id===id);
+        const stockId=(next||old)?.stockProductId;if(!stockId)continue;
+        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
+        if(!stock){alert("Le produit de stock lié à "+(next||old).name+" n’existe plus.");return;}
+        const delta=((next?(Number(next.stockQuantity)||0):0)-(old?(Number(old.stockQuantity)||0):0))*quantity;
+        if(delta>0&&Number(stock.quantity||0)<delta){alert("Stock insuffisant pour "+(next||old).name+". Disponible : "+(Number(stock.quantity)||0)+" "+(stock.unit||"unité")+".");return;}
+      }
+      for(const id of ids){
+        const old=oldOptions.find(option=>option.id===id);const next=chosen.find(option=>option.id===id);
+        const stockId=(next||old)?.stockProductId;if(!stockId)continue;
+        const stock=employeeState.stockProducts.find(item=>item.id===stockId);if(!stock)continue;
+        const delta=((next?(Number(next.stockQuantity)||0):0)-(old?(Number(old.stockQuantity)||0):0))*quantity;
+        stock.quantity=Number(((Number(stock.quantity)||0)-delta).toFixed(3));stock.updatedAt=new Date().toISOString();
+      }
+      existing.options=chosen;existing.updatedAt=new Date().toISOString();
+    }else{
+      const result=addProductToEmployeeOrder(productId,"",chosen);
+      if(!result)return;
+      const addedLine=result.line;
+      for(const option of chosen){
+        if(!option.stockProductId)continue;
+        const stock=employeeState.stockProducts.find(item=>item.id===option.stockProductId);
+        const needed=(Number(option.stockQuantity)||0)*result.quantity;
+        if(!stock||Number(stock.quantity||0)<needed){
+          addedLine.options=[];
+          const index=session.items.indexOf(addedLine);
+          if(index>=0)removeEmployeeOrderLine(session.id,index);
+          alert("Stock insuffisant pour le supplément "+option.name+". Le produit principal a été remis dans le stock.");
+          return;
+        }
+      }
+      chosen.forEach(option=>{
+        if(!option.stockProductId)return;
+        const stock=employeeState.stockProducts.find(item=>item.id===option.stockProductId);
+        const needed=(Number(option.stockQuantity)||0)*result.quantity;
+        stock.quantity=Number(((Number(stock.quantity)||0)-needed).toFixed(3));stock.updatedAt=new Date().toISOString();
+      });
     }
-    for(const id of ids){
-      const old=oldOptions.find(option=>option.id===id);const next=chosen.find(option=>option.id===id);
-      const stockId=(next||old)?.stockProductId;if(!stockId)continue;
-      const stock=employeeState.stockProducts.find(item=>item.id===stockId);if(!stock)continue;
-      const delta=((next?(Number(next.stockQuantity)||0):0)-(old?(Number(old.stockQuantity)||0):0))*quantity;
-      stock.quantity=Number(((Number(stock.quantity)||0)-delta).toFixed(3));stock.updatedAt=new Date().toISOString();
-    }
-    if(existing){existing.options=chosen;existing.updatedAt=new Date().toISOString();}
-    else addProductToEmployeeOrder(productId,"",chosen);
     overlay.remove();saveEmployeeState();showEmployeeView("service");
   },"button button-primary");
   actions.append(cancel,confirmButton);modal.appendChild(actions);overlay.appendChild(modal);
@@ -2539,19 +2560,19 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[]){
   syncEmployeeSharedFromAtlas(false);
   const session=employeeState.activeTables.find(s=>s.id===activeSessionId);
   const product=employeeState.stockProducts.find(p=>p.id===productId);
-  if(!session||!product)return;
+  if(!session||!product)return null;
   const available=Number(product.quantity)||0;
-  if(available<=0){alert(product.name+" : stock insuffisant.");return;}
+  if(available<=0){alert(product.name+" : stock insuffisant.");return null;}
   let quantity=1;
   if(available<5){
     const answer=prompt("Attention : il reste "+available+" "+(product.unit||"unité")+" disponibles. Quelle quantité veux-tu ajouter ?","1");
-    if(answer===null)return;
+    if(answer===null)return null;
     quantity=Number(answer);
-    if(!Number.isFinite(quantity)||quantity<=0||quantity>available){alert("Quantité invalide. Il reste "+available+" "+(product.unit||"unité")+" disponibles.");return;}
+    if(!Number.isFinite(quantity)||quantity<=0||quantity>available){alert("Quantité invalide. Il reste "+available+" "+(product.unit||"unité")+" disponibles.");return null;}
   }
   const now=new Date().toISOString();
   const optionKey=JSON.stringify((options||[]).map(option=>String(option.id)).sort());
-  const existingLine=session.items.find(item=>item.productId===productId&&String(item.cuisson||"")===String(cuisson||"")&&JSON.stringify((item.options||[]).map(option=>String(option.id)).sort())===optionKey);
+  const existingLine=options.length?null:session.items.find(item=>item.productId===productId&&String(item.cuisson||"")===String(cuisson||"")&&JSON.stringify((item.options||[]).map(option=>String(option.id)).sort())===optionKey);
   product.quantity=Number((available-quantity).toFixed(3));
   product.updatedAt=now;
   if(existingLine){
@@ -2562,6 +2583,7 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[]){
   }
   saveEmployeeState();
   showEmployeeView("service");
+  return {line:existingLine||session.items[session.items.length-1],quantity};
 }
 function removeEmployeeOrderLine(sessionId,index){
   syncEmployeeSharedFromAtlas(false);
