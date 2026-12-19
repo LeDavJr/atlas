@@ -2129,9 +2129,11 @@ function saveReservationEdit() {
   if (reservation.date !== date) changes.push("Nouvelle date et heure : " + formatDate(date));
   if (String(reservation.table || "") !== table) changes.push("Nouvelle table : " + (table || "à attribuer"));
 
+  const previousStatus = reservation.status;
+  const preservedStatus = ["arrived", "cancelled", "no_show"].includes(previousStatus);
   Object.assign(reservation, {
     name, phone, email, guests, date, table, notes,
-    status: table ? "confirmed" : "unassigned"
+    status: preservedStatus ? previousStatus : (table ? "confirmed" : "unassigned")
   });
 
   if (changes.length) {
