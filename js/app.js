@@ -1108,6 +1108,66 @@ function getTotalRestaurantSeats() {
   return getEffectiveTables().reduce((total, table) => total + table.seats, 0);
 }
 
+function closeAllOpenTablesFromAdmin(){
+  const storageKey=STORAGE_KEY;
+  let payload={};
+  try{payload=JSON.parse(localStorage.getItem(storageKey)||"{}")||{};}catch(error){}
+  const sessionsByEmployee=payload.employeePadSessionsByEmployee&&typeof payload.employeePadSessionsByEmployee==="object"&&!Array.isArray(payload.employeePadSessionsByEmployee)
+    ?payload.employeePadSessionsByEmployee:{};
+  const allSessions=[];
+  Object.values(sessionsByEmployee).forEach(entry=>{
+    if(Array.isArray(entry?.activeTables))allSessions.push(...entry.activeTables);
+  });
+  const aggregateActive=Array.isArray(employeePadSessionsData.activeTables)?employeePadSessionsData.activeTables:[];
+  const knownIds=new Set(allSessions.map(session=>String(session?.id||"")));
+  aggregateActive.forEach(session=>{if(session&&!knownIds.has(String(session.id||"")))allSessions.push(session);});
+  const openOrders=serviceOrdersData.filter(order=>order&&!order.closed);
+  const hasAny=allSessions.length>0||openOrders.length>0||tablesData.some(Boolean)||Object.values(floorPlanTableStatesData||{}).some(Boolean);
+  if(!hasAny){alert("Aucune table ouverte à fermer.");return;}
+  const count=allSessions.length;
+  if(!confirm("Fermer absolument toutes les tables ouvertes ? Cela clôturera les tables de tous les PAD et les commandes associées. Les tickets et l'historique seront conservés. Cette action est irréversible."))return;
+
+  const now=new Date().toISOString();
+  const closedById=new Map();
+  allSessions.forEach(session=>{
+    if(!session||!session.id)return;
+    const ticketRevenue=serviceOrdersData.filter(order=>order&&order.employeeSessionId===session.id)
+      .reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((subtotal,item)=>subtotal+(Number(item.price)||0)*(Number(item.quantity)||0),0):0),0);
+    const closed={...session,closedAt:now,revenue:Math.max(Number(session.revenue)||0,ticketRevenue)};
+    closedById.set(String(session.id),closed);
+  });
+  Object.entries(sessionsByEmployee).forEach(([inviteId,entry])=>{
+    if(!entry||typeof entry!=="object")return;
+    const active=Array.isArray(entry.activeTables)?entry.activeTables:[];
+    const completed=Array.isArray(entry.completedOrders)?entry.completedOrders:[];
+    const moved=active.map(session=>closedById.get(String(session?.id||""))||{...session,closedAt:now});
+    const completedIds=new Set(completed.map(session=>String(session?.id||"")));
+    sessionsByEmployee[inviteId]={...entry,activeTables:[],completedOrders:[...moved.filter(session=>!completedIds.has(String(session.id))),...completed],updatedAt:now};
+  });
+  const aggregateCompleted=Array.isArray(employeePadSessionsData.completedOrders)?employeePadSessionsData.completedOrders:[];
+  const completedMap=new Map(aggregateCompleted.map(session=>[String(session?.id||""),session]));
+  closedById.forEach((session,id)=>completedMap.set(id,session));
+  employeePadSessionsData={
+    ...employeePadSessionsData,
+    activeTables:[],
+    completedOrders:[...completedMap.values()],
+    updatedAt:now
+  };
+  serviceOrdersData=serviceOrdersData.map(order=>order&&!order.closed
+    ?{...order,closed:true,closedAt:now}
+    :order);
+  tablesData=tablesData.map(()=>false);
+  floorPlanTableStatesData=Object.fromEntries(Object.keys(floorPlanTableStatesData||{}).map(id=>[id,false]));
+  payload.employeePadSessionsByEmployee=sessionsByEmployee;
+  localStorage.setItem(storageKey,JSON.stringify(payload));
+  saveData();
+  renderEmployeePadSessions();
+  initializeTables();
+  renderFloorPlanOverview();
+  updateDashboard();
+  alert(count+" table(s) du PAD clôturée(s), ainsi que toutes les commandes ouvertes. L'historique et les tickets sont conservés.");
+}
+
 function renderEmployeePadSessions() {
   const host = el("employeePadSessions");
   if (!host) return;
@@ -1115,6 +1175,15 @@ function renderEmployeePadSessions() {
   const active = Array.isArray(employeePadSessionsData.activeTables) ? employeePadSessionsData.activeTables : [];
   const completed = Array.isArray(employeePadSessionsData.completedOrders) ? employeePadSessionsData.completedOrders : [];
   const employee = employeePadSessionsData.employee;
+  if(active.length){
+    const closeAll=document.createElement("button");
+    closeAll.type="button";
+    closeAll.className="button button-danger";
+    closeAll.textContent="Fermer toutes les tables ouvertes";
+    closeAll.style.margin="0 0 14px";
+    closeAll.addEventListener("click",closeAllOpenTablesFromAdmin);
+    host.appendChild(closeAll);
+  }
   if (employee && (employee.firstName || employee.lastName)) {
     const who = [employee.firstName, employee.lastName].filter(Boolean).join(" ");
     const role = employee.role ? " · " + employee.role : "";
