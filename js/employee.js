@@ -2609,12 +2609,10 @@ async function saveEmployeeTableField(event){
     previousTableKey=employeeTableLockKey(session);
     const nextSession={...session,tableName:value};
     const nextTableKey=employeeTableLockKey(nextSession);
-    if(nextTableKey!==previousTableKey){
-      try{
-        const claim=await window.AtlasCloud?.claimEmployeeTable(nextTableKey,session.id,value,session.floorTableId||"");
-        if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}
-      }catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
-    }
+    try{
+      const claim=await window.AtlasCloud?.claimEmployeeTable(nextTableKey,session.id,value,session.floorTableId||"");
+      if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}
+    }catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
     session.tableName=value;
   }else if(field==="guests"){
     const guests=Number(value);
