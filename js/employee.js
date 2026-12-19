@@ -1731,34 +1731,30 @@ function showReservationDetails(reservation){
 }
 function renderReservationCalendar(host){
   const card=makeNode("section","card reservation-calendar-card");
-  const week=reservationWeekStart(reservationCalendarDate);
-  const weekEnd=new Date(week);weekEnd.setDate(weekEnd.getDate()+6);
-  const dateLabel=new Intl.DateTimeFormat("fr-FR",{day:"numeric",month:"long",year:"numeric"}).format(week)+" – "+new Intl.DateTimeFormat("fr-FR",{day:"numeric",month:"long",year:"numeric"}).format(weekEnd);
+  const day=new Date(reservationCalendarDate);day.setHours(0,0,0,0);
+  const dateLabel=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(day);
   const top=makeNode("div","reservation-calendar-top");
-  top.append(makeButton("‹",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()-7);showEmployeeView("reservations");},"small-button"),
+  top.append(makeButton("‹",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()-1);showEmployeeView("reservations");},"small-button"),
     makeNode("strong","",dateLabel),
-    makeButton("›",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()+7);showEmployeeView("reservations");},"small-button"));
-  card.append(makeNode("p","kicker","CALENDRIER DES RÉSERVATIONS"),makeNode("h2","","Planning hebdomadaire"),top);
-  const grid=makeNode("div","reservation-calendar-grid");
+    makeButton("›",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()+1);showEmployeeView("reservations");},"small-button"));
+  card.append(makeNode("p","kicker","CALENDRIER DES RÉSERVATIONS"),makeNode("h2","","Planning journalier"),top);
+  const grid=makeNode("div","reservation-calendar-grid reservation-calendar-daily");
   const head=makeNode("div","reservation-calendar-row reservation-calendar-head");
-  head.appendChild(makeNode("div","reservation-calendar-time","Heure"));
-  const days=[];
-  for(let i=0;i<7;i++){const day=new Date(week);day.setDate(day.getDate()+i);days.push(day);head.appendChild(makeNode("div","reservation-calendar-day",new Intl.DateTimeFormat("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit"}).format(day)));}
+  head.append(makeNode("div","reservation-calendar-time","Heure"),
+    makeNode("div","reservation-calendar-day",dateLabel));
   grid.appendChild(head);
+  const key=reservationDateKey(day);
   for(let hour=10;hour<=22;hour++){
     const row=makeNode("div","reservation-calendar-row");
     row.appendChild(makeNode("div","reservation-calendar-time",String(hour).padStart(2,"0")+":00"));
-    days.forEach(day=>{
-      const key=reservationDateKey(day);
-      const matches=employeeState.reservations.filter(item=>{
-        const d=reservationLocalDate(item.date);return d&&reservationDateKey(d)===key&&d.getHours()===hour;
-      }).sort((a,b)=>new Date(a.date)-new Date(b.date));
-      const slot=makeButton(matches.length?matches.length+" réservation(s)":"+",
-        ()=>{reservationCalendarSlot={date:key,hour,reservations:matches};showReservationSlot(host,day,hour,matches);},
-        "reservation-calendar-slot"+(matches.length?" has-reservations":""));
-      slot.title=matches.length?matches.map(item=>item.name).join(", "):"Ajouter une réservation à "+hour+"h";
-      row.appendChild(slot);
-    });
+    const matches=employeeState.reservations.filter(item=>{
+      const d=reservationLocalDate(item.date);return d&&reservationDateKey(d)===key&&d.getHours()===hour;
+    }).sort((a,b)=>new Date(a.date)-new Date(b.date));
+    const slot=makeButton(matches.length?matches.length+" réservation(s)":"+",
+      ()=>{reservationCalendarSlot={date:key,hour,reservations:matches};showReservationSlot(host,day,hour,matches);},
+      "reservation-calendar-slot"+(matches.length?" has-reservations":""));
+    slot.title=matches.length?matches.map(item=>item.name).join(", "):"Ajouter une réservation à "+hour+"h";
+    row.appendChild(slot);
     grid.appendChild(row);
   }
   card.appendChild(grid);
