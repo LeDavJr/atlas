@@ -1713,19 +1713,53 @@ function showReservationDetails(reservation){
   const overlay=makeNode("div","pad-action-confirm-overlay reservation-detail-overlay");
   const panel=makeNode("section","pad-action-confirm-dialog reservation-detail-panel");
   panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
-  panel.append(makeNode("p","kicker","FICHE CLIENT"),makeNode("h2","",reservation.name+" · "+(reservation.guests||0)+" personne(s)"),
-    makeNode("p","",""+formatEmployeeDate(reservation.date)),
-    makeNode("p","","Tél. - "+(reservation.phone||"Non renseigné")),
-    makeNode("p","","E-mail - "+(reservation.email||"Non renseigné")),
-    makeNode("p","","Table - "+(reservation.table||"À attribuer")),
-    makeNode("p","","Note - "+(reservation.notes||"Aucune note")));
-  const actions=makeNode("div","pad-action-confirm-buttons");
-  actions.append(
-    makeButton("Fermer",()=>overlay.remove(),"small-button"),
-    makeButton("Modifier",()=>{overlay.remove();editReservation(reservation.id);},"button button-primary"),
-    makeButton("Supprimer",()=>{overlay.remove();deleteReservation(reservation.id);},"small-button danger")
-  );
-  panel.appendChild(actions);overlay.appendChild(panel);
+  const render=()=>{
+    panel.replaceChildren();
+    panel.append(makeNode("p","kicker","FICHE CLIENT"),makeNode("h2","",reservation.name+" · "+(reservation.guests||0)+" personne(s)"),
+      makeNode("p","","Date et heure : "+formatEmployeeDate(reservation.date)),
+      makeNode("p","","Téléphone : "+(reservation.phone||"Non renseigné")),
+      makeNode("p","","E-mail : "+(reservation.email||"Non renseigné")),
+      makeNode("p","","Table : "+(reservation.table||"À attribuer")),
+      makeNode("p","","Note : "+(reservation.notes||"Aucune note")));
+    const actions=makeNode("div","pad-action-confirm-buttons");
+    actions.append(makeButton("Fermer",()=>overlay.remove(),"small-button"),
+      makeButton("Modifier",()=>{renderEdit();},"button button-primary"),
+      makeButton("Supprimer",()=>{overlay.remove();deleteReservation(reservation.id);},"small-button danger"));
+    panel.appendChild(actions);
+  };
+  const renderEdit=()=>{
+    panel.replaceChildren(makeNode("p","kicker","MODIFIER LA RÉSERVATION"),makeNode("h2","","Informations du client"));
+    const form=makeNode("form","reservation-edit-form");
+    const addField=(label,name,value,type="text")=>{
+      const wrap=makeNode("label","reservation-edit-field");
+      wrap.append(makeNode("span","",label));
+      const input=document.createElement("input");input.name=name;input.type=type;input.value=value??"";
+      if(name==="guests"){input.min="1";input.step="1";input.inputMode="numeric";}
+      wrap.appendChild(input);form.appendChild(wrap);
+    };
+    addField("Nom du client","name",reservation.name);
+    addField("Nombre de personnes","guests",reservation.guests,"number");
+    addField("Date et heure","date",String(reservation.date||"").slice(0,16),"datetime-local");
+    addField("Téléphone","phone",reservation.phone);
+    addField("E-mail","email",reservation.email,"email");
+    addField("Table","table",reservation.table);
+    addField("Note / informations complémentaires","notes",reservation.notes);
+    const actions=makeNode("div","pad-action-confirm-buttons");
+    const cancel=makeButton("Retour",render,"small-button");
+    const save=makeNode("button","button button-primary","Enregistrer les modifications");save.type="submit";
+    actions.append(cancel,save);form.appendChild(actions);
+    form.addEventListener("submit",event=>{
+      event.preventDefault();
+      const data=new FormData(form);
+      const name=String(data.get("name")||"").trim(),guests=Number(data.get("guests"));
+      const date=String(data.get("date")||"");
+      if(!name||!Number.isInteger(guests)||guests<1||!date){showToast("Vérifie le nom, les couverts et la date.");return;}
+      Object.assign(reservation,{name,guests,date,phone:String(data.get("phone")||"").trim(),email:String(data.get("email")||"").trim(),table:String(data.get("table")||"").trim(),notes:String(data.get("notes")||"").trim()});
+      saveEmployeeState();overlay.remove();showEmployeeView("reservations");showToast("Réservation modifiée.");
+    });
+    panel.appendChild(form);
+  };
+  render();overlay.appendChild(panel);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
 }
@@ -1889,42 +1923,71 @@ function showPadTableNumberDialog(reservationName){
   });
 }
 
+function showReservationTableChoice(reservation,currentTable,otherTable){
+  return new Promise(resolve=>{
+    const overlay=makeNode("div","pad-action-confirm-overlay reservation-table-choice-overlay");
+    const panel=makeNode("section","pad-action-confirm-dialog reservation-table-choice-panel");
+    panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+    panel.append(makeNode("p","kicker","TABLE DÉJÀ OUVERTE"),makeNode("h2","","Choisir comment installer "+reservation.name),
+      makeNode("p","muted","La table "+currentTable+" est déjà ouverte. Tu peux y associer cette réservation ou choisir une autre table."));
+    const actions=makeNode("div","reservation-table-choice-actions");
+    const finish=value=>{overlay.remove();resolve(value);};
+    actions.append(
+      makeButton("Fusionner avec la table "+currentTable,()=>finish({mode:"merge",table:currentTable}),"button button-primary"),
+      makeButton("Choisir une autre table",()=>finish({mode:"other"}),"small-button"),
+      makeButton("Annuler",()=>finish(null),"small-button")
+    );
+    panel.appendChild(actions);overlay.appendChild(panel);
+    overlay.addEventListener("click",event=>{if(event.target===overlay)finish(null);});
+    document.body.appendChild(overlay);
+  });
+}
 async function markEmployeeReservationArrived(id){
   const index=employeeState.reservations.findIndex(item=>item.id===id);
   if(index<0)return;
   const reservation=employeeState.reservations[index];
   let tableName=String(reservation.table||"").trim();
+  const askTable=async()=>await showPadTableNumberDialog(reservation.name);
   if(!tableName){
-    const answer=await showPadTableNumberDialog(reservation.name);
-    if(answer===null)return;
-    tableName=answer;
+    tableName=await askTable();
+    if(tableName===null)return;
     if(!tableName){showToast("Saisis un numéro de table pour faire arriver la réservation.");return;}
   }
-  const normalized=tableName.toLocaleLowerCase("fr-FR");
-  const existingSession=employeeState.activeTables.find(item=>
-    String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized
-  );
-  if(existingSession&&!confirm("La table "+tableName+" est déjà ouverte. Associer cette réservation à la table existante ?"))return;
-
-  const configuredTable=getConfiguredEmployeeTables().find(item=>
-    item.name.toLocaleLowerCase("fr-FR")===normalized
-  );
+  let normalized=tableName.toLocaleLowerCase("fr-FR");
+  let existingSession=employeeState.activeTables.find(item=>String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized);
+  if(existingSession){
+    const choice=await showReservationTableChoice(reservation,tableName);
+    if(!choice)return;
+    if(choice.mode==="other"){
+      const alternative=await askTable();
+      if(alternative===null)return;
+      if(!alternative){showToast("Saisis un numéro de table.");return;}
+      tableName=alternative.trim();normalized=tableName.toLocaleLowerCase("fr-FR");
+      existingSession=employeeState.activeTables.find(item=>String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized);
+      if(existingSession){
+        const secondChoice=await showReservationTableChoice(reservation,tableName);
+        if(!secondChoice)return;
+        if(secondChoice.mode!=="merge"){showToast("Choisis un autre numéro de table.");return;}
+      }
+    }else tableName=choice.table;
+  }
+  const configuredTable=getConfiguredEmployeeTables().find(item=>item.name.toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
   if(configuredTable)employeeState.floorPlanTableStates[configuredTable.id]=true;
   if(!existingSession){
     const session={
       id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-      tableName,
-      guests:Math.max(1,Number(reservation.guests)||1),
-      openedAt:new Date().toISOString(),
+      tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),
       employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" "),
-      employeeSessionKey:getEmployeeSessionStorageKey(),
-      floorTableId:configuredTable?.id||"",
-      items:[],
-      arrivedReservation:true,
-      reservationId:reservation.id,
-      reservationName:reservation.name
+      employeeSessionKey:getEmployeeSessionStorageKey(),floorTableId:configuredTable?.id||"",items:[],
+      arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name
     };
     employeeState.activeTables.unshift(session);
+  }else{
+    existingSession.guests=(Number(existingSession.guests)||0)+(Number(reservation.guests)||0);
+    existingSession.reservationIds=Array.isArray(existingSession.reservationIds)?existingSession.reservationIds:[...(existingSession.reservationId?[existingSession.reservationId]:[])];
+    existingSession.reservationIds.push(reservation.id);
+    existingSession.reservationNames=Array.isArray(existingSession.reservationNames)?existingSession.reservationNames:[...(existingSession.reservationName?[existingSession.reservationName]:[])];
+    existingSession.reservationNames.push(reservation.name);
   }
   employeeState.reservations.splice(index,1);
   saveEmployeeState();
