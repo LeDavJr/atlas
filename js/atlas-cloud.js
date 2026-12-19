@@ -325,7 +325,7 @@
     }
   }
   async function flushEmployeeSave(){
-    if(!ready||!pendingPayload||!employeeInviteId)return false;
+    if(!ready||!employeeInviteId)return false;
     if(sending){
       // Wait for the in-flight write, then flush any newer snapshot before
       // performing a table lock mutation against the same revision.
@@ -334,6 +334,7 @@
       await new Promise(resolve=>employeeSaveWaiters.push(resolve));
       return flushEmployeeSave();
     }
+    if(!pendingPayload)return false;
     sending=true;
     const payload=pendingPayload;
     pendingPayload=null;
