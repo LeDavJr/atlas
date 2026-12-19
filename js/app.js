@@ -3164,6 +3164,7 @@ function renderStock() {
     titleGroup.className = "stock-category-title";
     const title = document.createElement("h3");
     title.textContent = category.name;
+    titleGroup.appendChild(title);
     if (searchQuery) {
       const area = stockAreasData.find(item => item.id === category.area);
       if (area) { const areaLabel = document.createElement("small"); areaLabel.className = "stock-search-area-label"; areaLabel.textContent = area.name; titleGroup.appendChild(areaLabel); }
@@ -3175,7 +3176,7 @@ function renderStock() {
     visibleProductCount += products.length;
     const count = document.createElement("small");
     count.textContent = products.length + (products.length > 1 ? " produits" : " produit");
-    titleGroup.append(title, count);
+    titleGroup.appendChild(count);
 
     const actions = document.createElement("div");
     actions.className = "stock-category-actions";
