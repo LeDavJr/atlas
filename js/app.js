@@ -2032,6 +2032,25 @@ function renderReservations() {
     card.appendChild(actions);upcoming.appendChild(card);
   });
   list.appendChild(upcoming);
+  const historical=document.createElement("section");historical.className="reservation-admin-upcoming reservation-admin-history";
+  const historyTitle=document.createElement("h2");historyTitle.textContent="Historique des réservations";historical.appendChild(historyTitle);
+  const oldReservations=reservationsData.filter(item=>{
+    const d=new Date(item.date);
+    return Number.isFinite(d.getTime())&&localDateKey(d)===dayKey&&["arrived","cancelled","no_show"].includes(item.status);
+  }).sort((a,b)=>new Date(a.date)-new Date(b.date));
+  if(!oldReservations.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Aucune réservation arrivée, annulée ou marquée absente pour cette journée.";historical.appendChild(empty);}
+  oldReservations.forEach(item=>{
+    const line=document.createElement("article");line.className="reservation-admin-card";
+    const info=document.createElement("div");info.className="reservation-admin-card-main";
+    const name=document.createElement("strong");name.textContent=item.name+" · "+(item.guests||0)+" pers.";
+    const meta=document.createElement("p");meta.textContent=new Date(item.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+" · "+(item.table?"Table "+item.table:"Table non attribuée")+" · "+statusLabel(item.status);
+    info.append(name,meta);line.appendChild(info);
+    const actions=document.createElement("div");actions.className="reservation-admin-actions";
+    const details=document.createElement("button");details.type="button";details.textContent="Détails";details.onclick=()=>openReservationAdminDetails(item.id);
+    const edit=document.createElement("button");edit.type="button";edit.textContent="Modifier";edit.onclick=()=>openReservationEdit(item.id);
+    actions.append(details,edit);line.appendChild(actions);historical.appendChild(line);
+  });
+  list.appendChild(historical);
 }
 
 function openReservationAdminDetails(id){
