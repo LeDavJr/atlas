@@ -2216,3 +2216,20 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-search-clear{flex:0 0 32px;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:var(--surface-2);color:var(--muted);font-size:23px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
 .stock-search-clear[hidden]{display:none}
 .stock-search-clear:hover{background:var(--border);color:var(--text)}
+
+/* Options & suppléments */
+.stock-option-manager{margin:18px 0}.stock-option-manager-heading h3{margin:0 0 6px}.stock-option-manager-heading p,.stock-option-empty{color:var(--muted,#9aa4b2);font-size:13px}
+.stock-option-group-create,.stock-option-add-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;align-items:end;margin:12px 0}
+.stock-option-group-create input,.stock-option-add-form input,.stock-option-add-form select{min-width:0;width:100%;box-sizing:border-box}
+.stock-option-group-create label{display:flex;align-items:center;gap:6px;font-size:13px}
+.stock-option-group-card{border:1px solid var(--border,#30394a);border-radius:12px;padding:12px;margin-top:12px}
+.stock-option-group-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.stock-option-group-top small{color:var(--muted,#9aa4b2)}
+.stock-option-list{display:grid;gap:6px;margin-top:10px}
+.stock-option-row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;padding:7px 0;border-top:1px solid var(--border,#30394a)}
+.stock-option-add-form{grid-template-columns:minmax(120px,2fr) minmax(75px,.7fr) minmax(130px,1.3fr) minmax(75px,.7fr) auto}
+.stock-option-associations{border:1px solid var(--border,#30394a);border-radius:10px;padding:10px;margin:12px 0}
+.stock-option-associations legend{font-weight:700;padding:0 5px}
+.stock-option-association{display:flex;align-items:center;gap:8px;padding:5px 0}
+.stock-option-association input{width:auto}
+@media(max-width:600px){.stock-option-add-form{grid-template-columns:1fr 1fr}.stock-option-add-form input:first-child,.stock-option-add-form select{grid-column:1/-1}.stock-option-add-form button{grid-column:1/-1}}
