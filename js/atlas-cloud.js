@@ -288,7 +288,7 @@
     ready=true;
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
-    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId,accessEnabled:employeeAccessEnabled};
+    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId,accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
   }
   async function pollEmployeeState(){
     if(!ready||!employeeInviteId||employeePolling)return;
@@ -408,6 +408,11 @@
     if(result.saved)revision=Number(result.revision)||revision;
     return result;
   }
+  async function verifyEmployeePin(pin){
+    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
+    const result=await invokeEmployeeSync("verify-pin",{pin:String(pin||"")});
+    return result.valid===true;
+  }
   async function validateEmployeePinChange(currentPinHash,pinHash){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     return await invokeEmployeeSync("validate-pin-change",{currentPinHash:String(currentPinHash||""),pinHash:String(pinHash||"")});
@@ -459,6 +464,7 @@
     initialize,
     queueSave,
     registerEmployeePinHash,
+    verifyEmployeePin,
     changeEmployeePin,
     validateEmployeePinChange,
     requestEmployeePinReset,
