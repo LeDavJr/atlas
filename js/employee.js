@@ -2463,17 +2463,31 @@ function renderActiveService(host,session){
       const label=qty===0?"Victime de son succès":"Restant : "+qty+" "+(product.unit||"unité");
       let longPressTimer=null;
       let longPressTriggered=false;
+      let activePointerId=null;
       const button=makeButton("",()=>{
         if(longPressTriggered){longPressTriggered=false;return;}
         selectEmployeeStockProduct(product.id);
       },"product-button "+cls);
       button.title="Appui court : ajouter · Appui long : options";
       button.style.touchAction="manipulation";
+      const cancelLongPress=(event)=>{
+        if(event&&activePointerId!==null&&event.pointerId!==activePointerId)return;
+        clearTimeout(longPressTimer);
+        longPressTimer=null;
+        activePointerId=null;
+      };
       button.addEventListener("pointerdown",event=>{
         if(event.button!==undefined&&event.button!==0)return;
+        if(event.isPrimary===false)return;
+        cancelLongPress();
         longPressTriggered=false;
-        clearTimeout(longPressTimer);
+        activePointerId=event.pointerId;
+        // Le pointerup est aussi écouté au niveau du document : sur mobile,
+        // le relâchement peut être distribué hors du bouton pendant des taps rapides.
+        document.addEventListener("pointerup",cancelLongPress,{capture:true,once:true});
+        document.addEventListener("pointercancel",cancelLongPress,{capture:true,once:true});
         longPressTimer=setTimeout(()=>{
+          longPressTimer=null;
           longPressTriggered=true;
           if(navigator.vibrate)navigator.vibrate(25);
           const assigned=getEmployeeProductOptionGroupIds(product);
@@ -2483,16 +2497,12 @@ function renderActiveService(host,session){
             const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
             if(String(category?.name||"").toLocaleLowerCase("fr-FR").includes("viande"))openMeatCookingChoice(product.id);
           }
-        },550);
+        },650);
       });
-      const cancelLongPress=()=>{
-        clearTimeout(longPressTimer);
-        longPressTimer=null;
-      };
       button.addEventListener("pointerup",cancelLongPress);
       button.addEventListener("pointerleave",cancelLongPress);
-      button.addEventListener("pointercancel",()=>{
-        cancelLongPress();
+      button.addEventListener("pointercancel",event=>{
+        cancelLongPress(event);
         longPressTriggered=false;
       });
       button.addEventListener("contextmenu",event=>event.preventDefault());
