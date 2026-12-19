@@ -3221,6 +3221,20 @@ function renderStock() {
     const categoryGroupsLegend = document.createElement("legend");
     categoryGroupsLegend.textContent = "Options pour toute la catégorie";
     categoryGroups.appendChild(categoryGroupsLegend);
+    const categoryGroupsToggle = document.createElement("button");
+    categoryGroupsToggle.type = "button";
+    categoryGroupsToggle.className = "stock-category-options-toggle";
+    categoryGroupsToggle.textContent = "+";
+    categoryGroupsToggle.setAttribute("aria-expanded", "false");
+    categoryGroupsToggle.setAttribute("aria-label", "Afficher les groupes d’options de cette catégorie");
+    const categoryGroupsMenu = document.createElement("div");
+    categoryGroupsMenu.className = "stock-category-options-menu";
+    categoryGroupsMenu.hidden = true;
+    categoryGroupsToggle.addEventListener("click", () => {
+      categoryGroupsMenu.hidden = !categoryGroupsMenu.hidden;
+      categoryGroupsToggle.textContent = categoryGroupsMenu.hidden ? "+" : "−";
+      categoryGroupsToggle.setAttribute("aria-expanded", String(!categoryGroupsMenu.hidden));
+    });
     const categoryAssignedGroups = Array.isArray(category.optionGroupIds) ? category.optionGroupIds : [];
     if (optionGroupsData.length) {
       optionGroupsData.forEach(group => {
@@ -3238,13 +3252,14 @@ function renderStock() {
         const text = document.createElement("span");
         text.textContent = group.name + (group.required ? " · obligatoire" : " · facultatif");
         label.append(check, text);
-        categoryGroups.appendChild(label);
+        categoryGroupsMenu.appendChild(label);
       });
     } else {
       const hint = document.createElement("small");
       hint.textContent = "Crée d’abord un groupe dans « Options & suppléments ».";
-      categoryGroups.appendChild(hint);
+      categoryGroupsMenu.appendChild(hint);
     }
+    categoryGroups.append(categoryGroupsToggle, categoryGroupsMenu);
     card.appendChild(categoryGroups);
 
     if (!products.length) {
