@@ -677,7 +677,8 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Informations de table invalides." }, 400);
       }
       const result = await mutateEmployeeTableLock(admin, inviteId, tableKey, sessionId, tableName, floorTableId, action === "release-table");
-      if (!result.ok) return jsonResponse(result, Number(result.status) || (result.conflict ? 409 : 400));
+      if (!result.ok && result.conflict) return jsonResponse({ ...result, ok: true, claimed: false });
+      if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
       return jsonResponse(result);
     }
     if (action === "load") {
