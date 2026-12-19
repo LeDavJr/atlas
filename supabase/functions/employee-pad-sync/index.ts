@@ -46,6 +46,7 @@ function safeInvitation(invitation: Record<string, any>, inviteId: string): Reco
     },
     restaurantName: String(invitation.restaurantName || "Le restaurant"),
     accessEnabled: invitation.accessEnabled !== false,
+    pinResetAt: String(invitation.pinResetAt || ""),
     snapshot: {}
   };
 }
@@ -133,6 +134,19 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     : {};
   const teamEmployees = safeTeamEmployees(source, inviteId, invitation);
   const employeeSchedules = safeEmployeeSchedules(source, teamEmployees);
+  const employeeSessionIds = new Set(
+    [
+      ...(Array.isArray(session?.activeTables) ? session.activeTables : []),
+      ...(Array.isArray(session?.completedOrders) ? session.completedOrders : [])
+    ].map((item: any) => String(item?.id || "")).filter(Boolean)
+  );
+  const employeeServiceOrders = (Array.isArray(source.serviceOrders) ? source.serviceOrders : [])
+    .filter((order: any) =>
+      isObject(order) &&
+      order.source === "employee-pad" &&
+      employeeSessionIds.has(String(order.employeeSessionId || ""))
+    )
+    .slice(0, 200);
   if (invitation.accessEnabled === false) {
     return {
       employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) },
@@ -149,6 +163,7 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     stockAreas: Array.isArray(source.stockAreas) ? source.stockAreas : [],
     stockCategories: Array.isArray(source.stockCategories) ? source.stockCategories : [],
     stockProducts: Array.isArray(source.stockProducts) ? source.stockProducts : [],
+    optionGroups: Array.isArray(source.optionGroups) ? source.optionGroups : [],
     floorPlans: isObject(source.floorPlans) ? source.floorPlans : {},
     floorPlanRooms: Array.isArray(source.floorPlanRooms) ? source.floorPlanRooms : [],
     floorPlanConfigured: Boolean(source.floorPlanConfigured),
@@ -157,11 +172,14 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     requests: Array.isArray(source.requests) ? source.requests : [],
     restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : "",
     employeePadSessionsByEmployee: session ? { [inviteId]: session } : {},
+    serviceOrders: employeeServiceOrders,
     employeeAvatars: avatars
   };
 }
 
 const kioskPinAttempts = new Map<string, { count: number; resetAt: number }>();
+const managerPinAttempts = new Map<string, { count: number; resetAt: number }>();
+const employeePinAttempts = new Map<string, { count: number; resetAt: number }>();
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
@@ -230,7 +248,32 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   for (const raw of incoming.slice(0, 100)) {
     if (!isObject(raw)) continue;
     const id = String(raw.id || "");
-    if (!/^ticket-[A-Za-z0-9_-]{6,80}$/.test(id) || seen.has(id) || raw.source !== "employee-pad") continue;
+    if (!/^ticket-[A-Za-z0-9_-]{6,80}$/.test(id) || raw.source !== "employee-pad") continue;
+    if (seen.has(id)) {
+      const existingIndex = output.findIndex((order: any) => String(order?.id || "") === id);
+      if (existingIndex >= 0) {
+        const existingOrder = output[existingIndex];
+        const acknowledgements = isObject(existingOrder.stationAcknowledgedAt)
+          ? { ...existingOrder.stationAcknowledgedAt }
+          : {};
+        if (isObject(raw.stationAcknowledgedAt)) {
+          for (const station of ["bar", "cuisine"]) {
+            const acknowledgedAt = String(raw.stationAcknowledgedAt[station] || "");
+            if (
+              existingOrder.stationStatus?.[station] === "done" &&
+              acknowledgedAt &&
+              Number.isFinite(Date.parse(acknowledgedAt))
+            ) acknowledgements[station] = acknowledgedAt;
+          }
+        }
+        output[existingIndex] = {
+          ...existingOrder,
+          stationAcknowledgedAt: acknowledgements,
+          updatedAt: String(raw.updatedAt || existingOrder.updatedAt || "")
+        };
+      }
+      continue;
+    }
     const items = Array.isArray(raw.items) ? raw.items.slice(0, 100).filter((item: any) => isObject(item)) : [];
     output.unshift({
       id,
@@ -243,6 +286,16 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
       items: items.map((item: any) => ({
         productId: String(item.productId || "").slice(0, 100),
         name: String(item.name || "").slice(0, 120),
+        cuisson: String(item.cuisson || "").slice(0, 40),
+        options: Array.isArray(item.options) ? item.options.slice(0, 30).filter((option: any) => isObject(option)).map((option: any) => ({
+          id: String(option.id || "").slice(0, 100),
+          groupId: String(option.groupId || "").slice(0, 100),
+          groupName: String(option.groupName || "").slice(0, 100),
+          name: String(option.name || "").slice(0, 120),
+          price: Math.max(0, Number(option.price) || 0),
+          stockProductId: option.stockProductId ? String(option.stockProductId).slice(0, 100) : null,
+          stockQuantity: Math.max(0, Number(option.stockQuantity) || 0)
+        })) : [],
         quantity: Math.max(0, Number(item.quantity) || 0),
         unit: String(item.unit || "unité").slice(0, 30),
         price: Math.max(0, Number(item.price) || 0),
@@ -386,22 +439,182 @@ Deno.serve(async (request: Request) => {
       if (!result.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
       return jsonResponse({ ok: true, inviteId: result.inviteId });
     }
+    if (action === "verify-manager-pin") {
+      if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
+      const pinHash = String(body.pinHash || "");
+      if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
+      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
+      const attemptKey = "manager:" + ip;
+      const now = Date.now();
+      const attempt = managerPinAttempts.get(attemptKey);
+      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
+      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
+      const found = await findInviteState(admin, inviteId);
+      if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
+      if (settingsError) throw settingsError;
+      const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
+      const valid = Boolean(settings.managerPinHash && settings.managerPinHash === pinHash);
+      if (valid) managerPinAttempts.delete(attemptKey);
+      return jsonResponse({ ok: true, valid });
+    }
+    if (action === "reset-pin") {
+      if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
+      const adminPinHash = String(body.adminPinHash || "");
+      if (!/^[a-f0-9]{64}$/i.test(adminPinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
+      const found = await findInviteState(admin, inviteId);
+      if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
+      if (settingsError) throw settingsError;
+      const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
+      if (!settings.managerPinHash || settings.managerPinHash !== adminPinHash) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
+      const payload = isObject(found.row.payload) ? clone(found.row.payload) : {};
+      const hashes = isObject(payload.employeePinHashes) ? { ...payload.employeePinHashes } : {};
+      delete hashes[inviteId];
+      payload.employeePinHashes = hashes;
+      const invitations = isObject(payload.employeeInvitations) ? { ...payload.employeeInvitations } : {};
+      const timestamp = new Date().toISOString();
+      invitations[inviteId] = { ...found.invitation, pinResetAt: timestamp };
+      payload.employeeInvitations = invitations;
+      const currentRevision = Number(found.row.revision) || 0;
+      const { data: updated, error: updateError } = await admin.from("restaurant_app_state")
+        .update({ payload, revision: currentRevision + 1, updated_at: timestamp })
+        .eq("restaurant_id", found.row.restaurant_id)
+        .eq("revision", currentRevision)
+        .select("revision")
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!updated) return jsonResponse({ ok: false, error: "Les données ont changé simultanément. Réessaie." }, 409);
+      return jsonResponse({ ok: true, reset: true, pinResetAt: timestamp, revision: currentRevision + 1 });
+    }
+    if (action === "record-pointage") {
+      const pin = String(body?.pin || "");
+      const direction = String(body?.direction || "");
+      if (!/^\d{4}$/.test(pin) || (direction !== "arrival" && direction !== "departure")) {
+        return jsonResponse({ ok: false, error: "Code ou opération invalide." }, 400);
+      }
+      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
+      const auth = await authenticateKioskPin(admin, pin, ip);
+      if (auth.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      if (!auth.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
+      const found = await findInviteState(admin, auth.inviteId);
+      if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const row = found.row as Record<string, any>;
+      const invitation = found.invitation as Record<string, any>;
+      const payload = isObject(row.payload) ? clone(row.payload) : {};
+      const entries = Array.isArray(payload.employeeTimeEntries) ? payload.employeeTimeEntries : [];
+      const activeIndex = entries.findIndex((entry: any) => String(entry?.employeeId) === auth.inviteId && !entry?.endedAt);
+      const employeeName = [invitation.employee?.firstName, invitation.employee?.lastName].filter(Boolean).join(" ") || "Employé";
+      if (direction === "arrival" && activeIndex >= 0) {
+        return jsonResponse({ ok: false, error: employeeName + " est déjà en service." }, 409);
+      }
+      if (direction === "departure" && activeIndex < 0) {
+        return jsonResponse({ ok: false, error: "Aucune arrivée en cours pour " + employeeName + "." }, 409);
+      }
+      const timestamp = new Date().toISOString();
+      if (direction === "arrival") {
+        entries.push({ id: "pointage-" + crypto.randomUUID(), employeeId: auth.inviteId, startedAt: timestamp, endedAt: null });
+        if (!payload.employeeTimePeriodStartedAt) payload.employeeTimePeriodStartedAt = timestamp;
+      } else {
+        entries[activeIndex] = { ...entries[activeIndex], endedAt: timestamp };
+      }
+      payload.employeeTimeEntries = entries;
+      const employees = Array.isArray(payload.employees) ? payload.employees : [];
+      payload.employees = employees.map((employee: any) => String(employee?.id) === auth.inviteId
+        ? { ...employee, accessEnabled: direction === "arrival" }
+        : employee);
+      const invitations = isObject(payload.employeeInvitations) ? { ...payload.employeeInvitations } : {};
+      invitations[auth.inviteId] = {
+        ...invitation,
+        accessEnabled: direction === "arrival",
+        accessUpdatedAt: timestamp,
+        accessUpdatedBy: "timeclock"
+      };
+      payload.employeeInvitations = invitations;
+      const currentRevision = Number(row.revision) || 0;
+      const { data: updated, error: updateError } = await admin.from("restaurant_app_state")
+        .update({ payload, revision: currentRevision + 1, updated_at: timestamp })
+        .eq("restaurant_id", row.restaurant_id)
+        .eq("revision", currentRevision)
+        .select("revision")
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!updated) return jsonResponse({ ok: false, error: "Les données ont changé simultanément. Réessaie." }, 409);
+      return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
+    }
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
     const row = found.row as Record<string, any>;
     const invitation = found.invitation as Record<string, any>;
     if (action === "load") {
+      const pinHashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
       return jsonResponse({
         ok: true,
         revision: Number(row.revision) || 0,
         accessEnabled: invitation.accessEnabled !== false,
+        hasPin: Boolean(pinHashes[inviteId]),
         payload: safeEmployeePayload(row, inviteId, invitation)
       });
     }
 
+    if (action === "verify-pin") {
+      const pin = String(body.pin || "");
+      if (!/^\\d{4}$/.test(pin)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
+      const attemptKey = "employee:" + inviteId + ":" + ip;
+      const now = Date.now();
+      const attempt = employeePinAttempts.get(attemptKey);
+      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      if (!attempt || attempt.resetAt <= now) employeePinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
+      else employeePinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
+      const hashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
+      const expectedHash = String(hashes[inviteId] || "");
+      const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
+      if (valid) employeePinAttempts.delete(attemptKey);
+      return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash) });
+    }
+
+    if (action === "validate-pin-change") {
+      const currentPinHash = String(body.currentPinHash || "");
+      const newPinHash = String(body.pinHash || "");
+      if ((currentPinHash && !/^[a-f0-9]{64}$/i.test(currentPinHash)) || (newPinHash && !/^[a-f0-9]{64}$/i.test(newPinHash))) {
+        return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      }
+      const found = await findInviteState(admin, inviteId);
+      if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const hashes = isObject(found.row.payload?.employeePinHashes) ? found.row.payload.employeePinHashes : {};
+      const currentValid = currentPinHash ? String(hashes[inviteId] || "") === currentPinHash : null;
+      const newAvailable = newPinHash ? !Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && String(otherHash) === newPinHash) : null;
+      return jsonResponse({ ok: true, currentValid, newAvailable });
+    }
+    if (action === "change-pin") {
+      const currentPinHash = String(body.currentPinHash || "");
+      const newPinHash = String(body.pinHash || "");
+      if (!/^[a-f0-9]{64}$/i.test(currentPinHash) || !/^[a-f0-9]{64}$/i.test(newPinHash)) {
+        return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      }
+      const found = await findInviteState(admin, inviteId);
+      if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const { data: result, error: rpcError } = await admin.rpc("atlas_change_employee_pin", {
+        p_restaurant_id: found.row.restaurant_id,
+        p_invite_id: inviteId,
+        p_current_hash: currentPinHash,
+        p_new_hash: newPinHash
+      });
+      if (rpcError) {
+        const message = String(rpcError.message || "");
+        if (message.includes("EMPLOYEE_PIN_OLD_CODE_MISMATCH")) return jsonResponse({ ok: false, error: "Ancien code incorrect. Vérifie ton PIN actuel." }, 401);
+        if (message.includes("EMPLOYEE_PIN_ALREADY_USED")) return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur." }, 409);
+        if (message.includes("RESTAURANT_STATE_NOT_FOUND")) return jsonResponse({ ok: false, error: "Données du restaurant introuvables." }, 404);
+        throw rpcError;
+      }
+      const revision = Number(Array.isArray(result) ? result[0]?.new_revision : result?.new_revision) || Number(found.row.revision) + 1;
+      return jsonResponse({ ok: true, saved: true, revision });
+    }
     if (action === "register-pin") {
       const pinHash = String(body.pinHash || "");
       if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
