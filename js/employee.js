@@ -1447,39 +1447,50 @@ function renderPadSentOrders(host,session){
   if(!orders.length)return [];
   const readyStations=[];
   const section=makeNode("section","card pad-sent-orders");
-  section.append(makeNode("p","kicker","SUIVI DES COMMANDES"),makeNode("h2","","Commandes envoyées"));
+  section.append(makeNode("p","kicker","SUIVI DES COMMANDES"),makeNode("h2","","Articles sur la table"));
+
+  // Regroupe les mêmes produits de tous les tickets envoyés pour cette table.
+  const groupedItems=new Map();
   orders.forEach(order=>{
-    const card=makeNode("article","pad-sent-order");
-    const head=makeNode("div","pad-sent-order-head");
-    const title=makeNode("strong","","Commande envoyée à "+formatEmployeeDate(order.serverSentAt||order.createdAt));
-    head.appendChild(title);
-    card.appendChild(head);
-    const lines=makeNode("div","pad-sent-order-lines");
     (order.items||[]).forEach(item=>{
-      lines.appendChild(makeNode("p","",""+(Number(item.quantity)||0)+" × "+(item.name||"Article")));
+      const key=String(item.productId||"")+"|"+String(item.name||"").trim().toLocaleLowerCase("fr-FR")+"|"+String(item.unit||"unité");
+      const current=groupedItems.get(key)||{...item,quantity:0};
+      current.quantity+=Number(item.quantity)||0;
+      groupedItems.set(key,current);
     });
-    card.appendChild(lines);
+  });
+  const lines=makeNode("div","pad-sent-order-lines");
+  groupedItems.forEach(item=>{
+    lines.appendChild(makeNode("p","",""+item.quantity+" × "+(item.name||"Article")));
+  });
+  section.appendChild(lines);
+
+  // Les délais et actions ne restent visibles que tant que le poste n'a pas remis la commande.
+  const pendingOrders=orders.filter(order=>
+    ["bar","cuisine"].some(station=>
+      (order.stationStatus?.[station]||"none")!=="none"&&!order.stationAcknowledgedAt?.[station]
+    )
+  );
+  pendingOrders.forEach(order=>{
     const stationWrap=makeNode("div","pad-order-stations");
     ["bar","cuisine"].forEach(station=>{
       const status=order.stationStatus?.[station]||"none";
-      if(status==="none")return;
+      if(status==="none"||order.stationAcknowledgedAt?.[station])return;
       const stationLabel=station==="bar"?"Bar":"Cuisine";
-      const acknowledged=Boolean(order.stationAcknowledgedAt?.[station]);
-      const stationOverdue=status==="done"&&!acknowledged&&getPadOverdueStations(order).includes(station);
-      const row=makeNode("div","pad-order-station-card pad-station-card-"+station+(status==="done"&&!acknowledged?" pad-ready-"+station:"")+(stationOverdue?" pad-overdue":""));
+      const stationOverdue=status==="done"&&getPadOverdueStations(order).includes(station);
+      const row=makeNode("div","pad-order-station-card pad-station-card-"+station+(status==="done"?" pad-ready-"+station:"")+(stationOverdue?" pad-overdue":""));
       const stateLabel=status==="done"
-        ?(acknowledged?stationLabel+" · commande envoyée":stationOverdue?stationLabel+" · À RÉCUPÉRER":stationLabel+" prêt · en attente d’envoi")
+        ?(stationOverdue?stationLabel+" · À RÉCUPÉRER":stationLabel+" prêt · en attente d’envoi")
         :stationLabel+" · en préparation";
       row.appendChild(makeNode("strong","pad-ready-label",stateLabel));
       row.appendChild(createPadStationTimer(order,station));
-      if(status==="done"&&!acknowledged){
+      if(status==="done"){
         readyStations.push(station);
         row.appendChild(makeButton("Commande envoyée",()=>acknowledgePadOrderStation(order.id,station),"pad-acknowledge-button"));
       }
       stationWrap.appendChild(row);
     });
-    card.appendChild(stationWrap);
-    section.appendChild(card);
+    if(stationWrap.childNodes.length) section.appendChild(stationWrap);
   });
   host.appendChild(section);
   return [...new Set(readyStations)];
