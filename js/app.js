@@ -1687,61 +1687,98 @@ function simulateClientRequest() {
   }
 }
 
+function isCompletedRequest(request){
+  return ["accepted","accepted-unassigned","rejected"].includes(request?.status);
+}
+function openRequestHistory(filter="all"){
+  renderRequestHistoryModal(filter);
+}
+function renderRequestHistoryModal(filter="all"){
+  document.querySelector(".request-history-overlay")?.remove();
+  const overlay=document.createElement("div");
+  overlay.className="edit-overlay request-history-overlay";
+  const modal=document.createElement("section");
+  modal.className="panel-card edit-modal request-history-modal";
+  const header=document.createElement("div");
+  header.className="request-history-header";
+  const heading=document.createElement("div");
+  const eyebrow=document.createElement("span");
+  eyebrow.className="eyebrow";eyebrow.textContent="DEMANDES TRAITÉES";
+  const title=document.createElement("h2");title.textContent="Historique des demandes";
+  heading.append(eyebrow,title);
+  const close=document.createElement("button");close.type="button";close.className="small-button";close.textContent="Fermer";
+  close.onclick=()=>overlay.remove();
+  header.append(heading,close);modal.appendChild(header);
+  const filters=document.createElement("div");filters.className="request-history-filters";
+  [["all","Toutes"],["accepted","Acceptées"],["rejected","Refusées"]].forEach(([value,label])=>{
+    const button=document.createElement("button");button.type="button";button.textContent=label;
+    button.className="small-button"+(filter===value?" active":"");
+    button.setAttribute("aria-pressed",String(filter===value));
+    button.onclick=()=>renderRequestHistoryModal(value);
+    filters.appendChild(button);
+  });
+  modal.appendChild(filters);
+  const list=document.createElement("div");list.className="request-history-list";
+  const records=reservationRequests
+    .filter(isCompletedRequest)
+    .filter(request=>filter==="all"||(filter==="accepted"?["accepted","accepted-unassigned"].includes(request.status):request.status==="rejected"))
+    .sort((a,b)=>new Date(b.resolvedAt||b.createdAt||0)-new Date(a.resolvedAt||a.createdAt||0));
+  if(!records.length){
+    const empty=document.createElement("p");empty.className="empty-state";empty.textContent="Aucune demande dans cette catégorie.";
+    list.appendChild(empty);
+  }
+  records.forEach(request=>{
+    const card=document.createElement("article");card.className="request-history-card";
+    const title=document.createElement("strong");title.textContent=request.name+" · "+request.guests+" personne(s)";
+    const date=document.createElement("p");date.textContent=formatDate(request.date);
+    const contact=document.createElement("p");contact.textContent=(request.phone||"Téléphone non fourni")+" — "+(request.email||"E-mail non fourni");
+    const status=document.createElement("span");status.className="status-pill "+(request.status==="rejected"?"rejected":"accepted");
+    status.textContent=request.status==="rejected"?"Refusée":request.status==="accepted-unassigned"?"Acceptée · table à attribuer":"Acceptée";
+    card.append(title,date,contact,status);
+    if(request.notes){const notes=document.createElement("p");notes.textContent="Message : "+request.notes;card.appendChild(notes);}
+    if(request.status==="accepted-unassigned"){
+      const assign=document.createElement("button");assign.type="button";assign.className="small-button";assign.textContent="Attribuer une table";
+      assign.onclick=()=>{overlay.remove();assignRequestTable(request.id);};
+      card.appendChild(assign);
+    }
+    list.appendChild(card);
+  });
+  modal.appendChild(list);overlay.appendChild(modal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+}
 function renderRequests() {
   const list = el("requestList");
   if (!list) return;
   list.innerHTML = "";
-
-  if (!reservationRequests.length) {
-    list.textContent = "Aucune demande reçue.";
-    updateDashboard();
-    return;
+  const pendingRequests=reservationRequests
+    .filter(request=>request.status==="pending"||request.status==="later")
+    .sort((a,b)=>new Date(b.createdAt||0)-new Date(a.createdAt||0));
+  const toolbar=document.createElement("div");toolbar.className="request-list-toolbar";
+  const count=document.createElement("strong");count.textContent=pendingRequests.length+" demande(s) à traiter";
+  const historyButton=document.createElement("button");historyButton.type="button";historyButton.className="small-button";
+  historyButton.textContent="Historique ("+reservationRequests.filter(isCompletedRequest).length+")";
+  historyButton.onclick=()=>openRequestHistory("all");
+  toolbar.append(count,historyButton);list.appendChild(toolbar);
+  if (!pendingRequests.length) {
+    const empty=document.createElement("p");empty.className="empty-state";empty.textContent=reservationRequests.length?"Toutes les demandes ont été traitées. Consultez l'historique.":"Aucune demande reçue pour le moment.";
+    list.appendChild(empty);updateDashboard();return;
   }
-
-  reservationRequests.forEach(request => {
+  pendingRequests.forEach(request => {
     const card = document.createElement("div");
     card.className = "card";
     card.style.marginBottom = "15px";
-
-    const title = document.createElement("h3");
-    title.textContent = request.name;
-    const details = document.createElement("p");
-    details.textContent = request.guests + " personne(s) — " + formatDate(request.date);
-    const contact = document.createElement("p");
-    contact.textContent = (request.phone || "Téléphone non fourni") + " — " +
-      (request.email || "E-mail non fourni");
-    const status = document.createElement("p");
-    status.textContent = "Statut : " + statusLabel(request.status);
+    const title = document.createElement("h3");title.textContent = request.name;
+    const details = document.createElement("p");details.textContent = request.guests + " personne(s) — " + formatDate(request.date);
+    const contact = document.createElement("p");contact.textContent = (request.phone || "Téléphone non fourni") + " — " + (request.email || "E-mail non fourni");
+    const status = document.createElement("p");status.textContent = "Statut : " + statusLabel(request.status);
     card.append(title, details, contact, status);
-
-    if (request.notes) {
-      const notes = document.createElement("p");
-      notes.textContent = "Message : " + request.notes;
-      card.appendChild(notes);
-    }
-
-    if (request.status === "pending" || request.status === "later") {
-      const actions = document.createElement("div");
-      const accept = document.createElement("button");
-      accept.textContent = "Accepter";
-      accept.onclick = () => acceptRequest(request.id);
-      const later = document.createElement("button");
-      later.textContent = "Traiter plus tard";
-      later.onclick = () => postponeRequest(request.id);
-      const reject = document.createElement("button");
-      reject.textContent = "Refuser";
-      reject.onclick = () => rejectRequest(request.id);
-      actions.append(accept, later, reject);
-      card.appendChild(actions);
-    }
-
-    if (request.status === "accepted-unassigned") {
-      const assign = document.createElement("button");
-      assign.textContent = "Attribuer une table";
-      assign.onclick = () => assignRequestTable(request.id);
-      card.appendChild(assign);
-    }
-    list.appendChild(card);
+    if (request.notes) {const notes = document.createElement("p");notes.textContent = "Message : " + request.notes;card.appendChild(notes);}
+    const actions = document.createElement("div");
+    const accept = document.createElement("button");accept.textContent = "Accepter";accept.onclick = () => acceptRequest(request.id);
+    const later = document.createElement("button");later.textContent = "Traiter plus tard";later.onclick = () => postponeRequest(request.id);
+    const reject = document.createElement("button");reject.textContent = "Refuser";reject.onclick = () => rejectRequest(request.id);
+    actions.append(accept, later, reject);card.appendChild(actions);list.appendChild(card);
   });
   updateDashboard();
 }
@@ -1791,6 +1828,7 @@ function acceptRequest(id) {
   reservationsData.push(reservation);
 
   request.status = table ? "accepted" : "accepted-unassigned";
+  request.resolvedAt = new Date().toISOString();
   request.reservationId = reservation.id;
   request.history = request.history || [];
   request.history.unshift({ action: "Demande acceptée.", date: new Date().toISOString() });
@@ -1850,6 +1888,7 @@ function rejectRequest(id) {
   if (!confirm("Refuser cette demande de réservation ?")) return;
 
   request.status = "rejected";
+  request.resolvedAt = new Date().toISOString();
   request.history = request.history || [];
   request.history.unshift({ action: "Demande refusée.", date: new Date().toISOString() });
 
