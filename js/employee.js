@@ -19,6 +19,7 @@ const PAD_READY_ALERT_DELAY_MS = 60 * 1000;
 let padAlertedOrderStations = new Set();
 let padAudioContext = null;
 let padBellPending = false;
+let employeeOrderRefreshTimer = null;
 
 function byId(id){return document.getElementById(id);}
 function makeNode(tag,cls,text){
@@ -2660,7 +2661,13 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[]){
     session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true});
   }
   saveEmployeeState();
-  showEmployeeView("service");
+  // Regroupe les rafraîchissements pendant les appuis rapides : les boutons du catalogue restent actifs.
+  clearTimeout(employeeOrderRefreshTimer);
+  const refreshSessionId=session.id;
+  employeeOrderRefreshTimer=setTimeout(()=>{
+    employeeOrderRefreshTimer=null;
+    if(employeeView==="service"&&activeSessionId===refreshSessionId)showEmployeeView("service");
+  },300);
   return {line:existingLine||session.items[session.items.length-1],quantity};
 }
 function removeEmployeeOrderLine(sessionId,index){
