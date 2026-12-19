@@ -558,3 +558,10 @@ button{cursor:pointer}
 .pad-sent-orders-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pad-sent-orders-heading h2{margin:0;min-width:0}
 .pad-sent-orders-total{white-space:nowrap;font-size:18px;font-variant-numeric:tabular-nums}
+
+.pad-table-number-dialog{width:min(100%,440px);padding:26px;gap:14px}
+.pad-table-number-dialog h2{margin:0;font-size:25px}
+.pad-table-number-dialog .muted{line-height:1.5;margin:0}
+.pad-table-number-input{display:block;width:100%;box-sizing:border-box;min-height:68px;padding:14px 18px;border:1px solid var(--border);border-radius:14px;background:var(--surface2);color:var(--text);font-size:30px;font-weight:750;text-align:center;letter-spacing:2px;outline:none}
+.pad-table-number-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.pad-table-number-dialog .pad-action-confirm-buttons{margin-top:8px}
