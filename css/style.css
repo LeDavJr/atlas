@@ -2447,3 +2447,26 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  .reservation-admin-modal-panel{width:100%;max-height:88dvh;border-radius:18px 18px 10px 10px;padding:18px}
  .reservation-admin-modal-header h2{font-size:18px}
 }
+
+
+/* RESERVATIONS SANS TABLE — ACTION ET MENUS */
+.reservation-admin-unassigned-button{font:inherit;text-align:left;color:var(--text);cursor:pointer;transition:border-color .15s,background .15s}
+.reservation-admin-unassigned-button:hover{border-color:var(--accent);background:var(--surface-2)}
+.reservation-admin-unassigned-button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.unassigned-reservations-modal,.assign-reservation-modal{width:min(560px,calc(100vw - 28px));max-height:85vh;overflow:auto}
+.unassigned-reservations-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.unassigned-reservations-header h2,.assign-reservation-modal h2{margin:0;font-size:20px}
+.unassigned-reservations-list{display:grid;gap:9px;margin-top:14px}
+.unassigned-reservation-option{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;width:100%;padding:13px;text-align:left;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);cursor:pointer}
+.unassigned-reservation-option:hover{border-color:var(--accent);background:var(--surface-2)}
+.unassigned-reservation-main{display:grid;gap:4px;min-width:0}
+.unassigned-reservation-main strong{font-size:14px}
+.unassigned-reservation-main span,.unassigned-reservation-note{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.unassigned-reservation-note{grid-column:1;line-height:1.4}
+.unassigned-reservation-arrow{grid-column:2;grid-row:1/3;align-self:center;font-size:25px;color:var(--accent)}
+.assign-reservation-modal{display:grid;gap:12px}
+.assign-reservation-modal>p{margin:0}
+.assign-reservation-modal label{font-weight:650}
+.assign-reservation-modal select{width:100%;min-height:46px}
+.assign-reservation-note{padding:10px 12px;border-radius:9px;background:var(--surface-2);color:var(--muted);font-size:13px}
+@media(max-width:600px){.unassigned-reservations-modal,.assign-reservation-modal{width:100%;max-height:88dvh}.unassigned-reservation-option{padding:12px}}
