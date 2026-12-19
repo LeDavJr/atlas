@@ -888,7 +888,7 @@ function renderOrders() {
       time.textContent = formatOrderTime(order.createdAt);
       heading.append(title, time);
       const lines = document.createElement("p");
-      lines.textContent = order.items.map(item => item.quantity + " " + item.name + (item.cuisson ? " · " + item.cuisson : "")).join(" · ");
+      lines.textContent = order.items.map(item => item.quantity + " " + item.name + (item.cuisson ? " · " + item.cuisson : "") + ((item.options||[]).length ? " · " + item.options.map(option=>option.name).join(", ") : "")).join(" · ");
       const statuses = document.createElement("div");
       statuses.className = "service-order-statuses";
       statuses.append(
@@ -1221,7 +1221,7 @@ function renderEmployeePadSessions() {
           const line = document.createElement("p");
           const quantity = Number(item.quantity) || 0;
           const unit = item.unit ? " " + item.unit : "";
-          line.textContent = quantity + " × " + (item.name || "Article") + (item.cuisson ? " · " + item.cuisson : "") + unit;
+          line.textContent = quantity + " × " + (item.name || "Article") + (item.cuisson ? " · " + item.cuisson : "") + ((item.options||[]).length ? " · " + item.options.map(option=>option.name).join(", ") : "") + unit;
           lines.appendChild(line);
         });
       }
