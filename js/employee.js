@@ -2444,11 +2444,25 @@ function openProductOptions(productId,lineIndex=null){
   const groups=(employeeState.optionGroups||[]).filter(group=>(product.optionGroupIds||[]).includes(group.id)&&Array.isArray(group.options)&&group.options.length);
   if(!groups.length){if(lineIndex===null)addProductToEmployeeOrder(productId);return;}
   const existing=lineIndex===null?null:session.items[lineIndex];
+  const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
+  const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
+  const legacyMeatCooking=categoryName.includes("viande")&&!groups.some(group=>String(group.name||"").toLocaleLowerCase("fr-FR").includes("cuisson"));
+  let selectedCooking=String(existing?.cuisson||"");
   const overlay=makeNode("div","product-options-overlay");
   const modal=makeNode("section","product-options-modal");
   modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
   modal.append(makeNode("p","kicker","PERSONNALISATION"),makeNode("h2","",product.name));
   const selections=new Map();
+  if(legacyMeatCooking){
+    const cookingGroup=makeNode("fieldset","product-option-group");
+    cookingGroup.appendChild(makeNode("legend","","Cuisson · obligatoire"));
+    ["Bleu","Saignant","À point","Bien cuit"].forEach(value=>{
+      const label=makeNode("label","product-option-choice");const control=makeNode("input");control.type="radio";control.name="legacy-meat-cooking";control.value=value;control.checked=selectedCooking===value;
+      control.addEventListener("change",()=>{if(control.checked)selectedCooking=value;});
+      label.append(control,makeNode("span","",value));cookingGroup.appendChild(label);
+    });
+    modal.appendChild(cookingGroup);
+  }
   groups.forEach(group=>{
     const current=(existing?.options||[]).filter(option=>(group.options||[]).some(candidate=>candidate.id===option.id)).map(option=>option.id);
     selections.set(group.id,new Set(current));
@@ -2480,6 +2494,7 @@ function openProductOptions(productId,lineIndex=null){
   const cancel=makeButton("Annuler",()=>overlay.remove(),"small-button");
   const confirmButton=makeButton(existing?"Enregistrer les modifications":"Ajouter à la commande",()=>{
     const chosen=[];
+    if(legacyMeatCooking&&!selectedCooking){alert("Choisis une cuisson avant d’ajouter ce plat.");return;}
     for(const group of groups){
       const ids=Array.from(selections.get(group.id)||[]);
       const min=Math.max(group.required?1:0,Number(group.min)||0);
@@ -2509,9 +2524,9 @@ function openProductOptions(productId,lineIndex=null){
         const delta=((next?(Number(next.stockQuantity)||0):0)-(old?(Number(old.stockQuantity)||0):0))*quantity;
         stock.quantity=Number(((Number(stock.quantity)||0)-delta).toFixed(3));stock.updatedAt=new Date().toISOString();
       }
-      existing.options=chosen;existing.updatedAt=new Date().toISOString();
+      existing.options=chosen;if(legacyMeatCooking)existing.cuisson=selectedCooking;existing.updatedAt=new Date().toISOString();
     }else{
-      const result=addProductToEmployeeOrder(productId,"",chosen);
+      const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen);
       if(!result)return;
       const addedLine=result.line;
       for(const option of chosen){
