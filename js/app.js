@@ -5272,6 +5272,7 @@ document.addEventListener("DOMContentLoaded", function() {
         renderReservations();
         renderReservationAdminForm();
         renderReservationAdminForm();
+        renderReservationAdminForm();
         renderRequests();
         renderWeeklyPlanning();
         renderExceptionList();
