@@ -157,7 +157,14 @@ function writeEmployeeSharedToAtlas(options={}){
     employee:employeeSnapshot,
     activeTables:(employeeState.activeTables||[]).map(session=>({...clone(session),employeeName})),
     completedOrders:(employeeState.completedOrders||[]).map(session=>({...clone(session),employeeName})),
-    preferences:{scheduleViewMode:employeeState.scheduleViewMode==="all"?"all":"self"},
+    preferences:{
+      scheduleViewMode:employeeState.scheduleViewMode==="all"?"all":"self",
+      view:["home","reservations","schedule","requests","plan","service","more"].includes(employeeView)?employeeView:"home",
+      selectedRoomId:String(selectedRoomId||"").slice(0,160),
+      selectedCategoryId:String(selectedCategoryId||"").slice(0,160),
+      selectedStockArea:String(selectedStockArea||"").slice(0,160),
+      activeTableId:String(activeSessionId||"").slice(0,160)
+    },
     updatedAt:new Date().toISOString()
   };
   const employeeEntries=Object.values(shared.employeePadSessionsByEmployee).filter(entry=>entry&&typeof entry==="object");
@@ -247,7 +254,15 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
       if(!localIsNewer){
         if(Array.isArray(ownPadSession.activeTables))employeeState.activeTables=clone(ownPadSession.activeTables);
         if(Array.isArray(ownPadSession.completedOrders))employeeState.completedOrders=clone(ownPadSession.completedOrders);
-        if(ownPadSession.preferences&&typeof ownPadSession.preferences==="object")employeeState.scheduleViewMode=ownPadSession.preferences.scheduleViewMode==="all"?"all":"self";
+        if(ownPadSession.preferences&&typeof ownPadSession.preferences==="object"){
+          const preferences=ownPadSession.preferences;
+          employeeState.scheduleViewMode=preferences.scheduleViewMode==="all"?"all":"self";
+          if(["home","reservations","schedule","requests","plan","service","more"].includes(preferences.view))employeeView=preferences.view;
+          selectedRoomId=String(preferences.selectedRoomId||"");
+          selectedCategoryId=String(preferences.selectedCategoryId||"");
+          selectedStockArea=String(preferences.selectedStockArea||"");
+          activeSessionId=String(preferences.activeTableId||"")||null;
+        }
         employeeState.updatedAt=ownPadSession.updatedAt||employeeState.updatedAt||"";
       }else{
         // A cloud snapshot can arrive while a local order send is still being saved.
