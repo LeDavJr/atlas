@@ -324,7 +324,14 @@
     }
   }
   async function flushEmployeeSave(){
-    if(sending||!ready||!pendingPayload||!employeeInviteId)return false;
+    if(!ready||!pendingPayload||!employeeInviteId)return false;
+    if(sending){
+      // A timer can fire while a previous save is still in flight. Clear its
+      // handle so the pending latest snapshot is scheduled again in finally.
+      global.clearTimeout(saveTimer);
+      saveTimer=null;
+      return false;
+    }
     sending=true;
     const payload=pendingPayload;
     pendingPayload=null;
