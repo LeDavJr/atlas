@@ -3145,7 +3145,8 @@ function renderStock() {
   if (el("stockValue")) el("stockValue").textContent = formatStockNumber(totalValue) + " €";
 
   container.innerHTML = "";
-  if (!areaCategories.length) {
+  const categoriesToDisplay = searchQuery ? stockCategoriesData : areaCategories;
+  if (!categoriesToDisplay.length) {
     const empty = document.createElement("div");
     empty.className = "stock-empty-state";
     empty.textContent = "Aucune catégorie pour le moment. Créez votre première catégorie ci-dessus.";
@@ -3154,7 +3155,7 @@ function renderStock() {
   }
 
   let visibleProductCount = 0;
-  areaCategories.forEach(category => {
+  categoriesToDisplay.forEach(category => {
     const card = document.createElement("article");
     card.className = "stock-category-card";
     const heading = document.createElement("div");
@@ -3163,6 +3164,10 @@ function renderStock() {
     titleGroup.className = "stock-category-title";
     const title = document.createElement("h3");
     title.textContent = category.name;
+    if (searchQuery) {
+      const area = stockAreasData.find(item => item.id === category.area);
+      if (area) { const areaLabel = document.createElement("small"); areaLabel.className = "stock-search-area-label"; areaLabel.textContent = area.name; titleGroup.appendChild(areaLabel); }
+    }
     const allCategoryProducts = stockProductsData.filter(product => product.categoryId === category.id);
     const categoryMatches = searchQuery && normalizeStockSearch(category.name).includes(searchQuery);
     const products = allCategoryProducts.filter(product => !searchQuery || categoryMatches || normalizeStockSearch(product.name).includes(searchQuery));
@@ -3238,6 +3243,8 @@ function renderStockProductRow(product) {
   edit.className = "stock-secondary-button";
   edit.textContent = "Modifier";
   edit.addEventListener("click", () => {
+    const productCategory = stockCategoriesData.find(category => category.id === product.categoryId);
+    if (productCategory) stockActiveArea = productCategory.area;
     editingStockProductId = product.id;
     renderStock();
   });
