@@ -592,3 +592,11 @@ button{cursor:pointer}
 .reservation-calendar-daily .reservation-calendar-row>div,.reservation-calendar-daily .reservation-calendar-row>button{min-height:62px}
 .reservation-calendar-daily .reservation-calendar-slot{font-size:14px;text-align:left;padding:10px 16px}
 .reservation-calendar-daily .reservation-calendar-head>*{min-height:54px}
+
+.reservation-slot-overlay{z-index:10050;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+.reservation-slot-panel{width:min(100%,520px);max-height:min(78dvh,720px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;box-sizing:border-box;padding:22px;gap:12px;scrollbar-width:thin}
+.reservation-slot-panel h2{margin:0 0 8px;position:sticky;top:0;background:var(--surface);padding:4px 0;z-index:1}
+.reservation-slot-panel .reservation-slot-item{flex:0 0 auto;min-height:58px}
+.reservation-slot-panel .pad-action-confirm-buttons{position:sticky;bottom:0;background:var(--surface);padding-top:10px}
+.reservation-detail-overlay{z-index:10060;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+.reservation-detail-panel{max-height:min(78dvh,720px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
