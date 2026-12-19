@@ -2469,6 +2469,7 @@ function renderActiveService(host,session){
       let activePointerId=null;
       let longPressTriggered=false;
       const button=makeNode("button","product-button "+cls);
+      button.dataset.stockProductId=String(product.id);
       button.type="button";
       button.title="Appui court : ajouter · Appui long : options";
       button.style.touchAction="manipulation";
@@ -2521,7 +2522,9 @@ function renderActiveService(host,session){
         if(event.detail===0)selectEmployeeStockProduct(product.id);
       });
       button.addEventListener("contextmenu",event=>event.preventDefault());
-      button.append(makeNode("strong","",product.name),makeNode("small","",label),makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
+      const stockLabel=makeNode("small","",label);
+      stockLabel.dataset.stockQuantityLabel="true";
+      button.append(makeNode("strong","",product.name),stockLabel,makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
       grid.appendChild(button);
     });
     areaSection.appendChild(grid);
@@ -2723,6 +2726,19 @@ function openMeatCookingChoice(productId){
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
 }
+function refreshEmployeeStockProductButton(productId){
+  const product=employeeState?.stockProducts?.find(item=>String(item.id)===String(productId));
+  if(!product)return;
+  const quantity=Number(product.quantity)||0;
+  const cls=quantity>=15?"product-rose":quantity>=10?"product-violet":quantity>0?"product-red":"product-black product-unavailable";
+  const label=quantity===0?"Victime de son succès":"Restant : "+quantity+" "+(product.unit||"unité");
+  document.querySelectorAll("[data-stock-product-id]").forEach(button=>{
+    if(button.dataset.stockProductId!==String(productId))return;
+    button.className="product-button "+cls;
+    const stockLabel=button.querySelector("[data-stock-quantity-label]");
+    if(stockLabel)stockLabel.textContent=label;
+  });
+}
 function addProductToEmployeeOrder(productId,cuisson="",options=[]){
   const session=employeeState.activeTables.find(s=>s.id===activeSessionId);
   const product=employeeState.stockProducts.find(p=>p.id===productId);
@@ -2776,7 +2792,9 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[]){
     session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true,optionStockDeductedQuantity:options.some(option=>option.stockProductId)?quantity:0});
   }
   saveEmployeeState({flush:true});
-  // Mise à jour immédiate du seul panier : le catalogue reste en place et accepte les clics suivants.
+  // Le catalogue reste monté pour préserver les appuis rapides, mais son indicateur
+  // de stock doit refléter immédiatement chaque déduction (produit et suppléments).
+  for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);
   refreshEmployeeOrderCart(session);
   return {line:existingLine||session.items[session.items.length-1],quantity};
 }
