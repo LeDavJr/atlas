@@ -1982,9 +1982,12 @@ function renderReservations() {
   const timeHead=document.createElement("div");timeHead.textContent="Heure";const slotHead=document.createElement("div");slotHead.textContent="Réservations";
   head.append(timeHead,slotHead);grid.appendChild(head);
   const services=getServicesForDate(dayKey);
-  const startHour=services.length?Math.min(...services.map(s=>Number(s.start.slice(0,2)))):10;
-  const endHour=services.length?Math.max(...services.map(s=>Number(s.end.slice(0,2)))):23;
-  for(let hour=startHour;hour<=endHour;hour++){
+  const serviceHours=services.flatMap(service=>{
+    const from=Number(service.start.slice(0,2)),to=Math.ceil(Number(service.end.slice(0,2))+(Number(service.end.slice(3,5))?1:0));
+    return Array.from({length:Math.max(0,to-from)},(_,offset)=>from+offset);
+  });
+  const hourList=[...new Set(serviceHours)].sort((a,b)=>a-b);
+  (hourList.length?hourList:Array.from({length:14},(_,n)=>10+n)).forEach(hour=>{
     const row=document.createElement("div");row.className="reservation-admin-row";
     const time=document.createElement("div");time.className="reservation-admin-time";time.textContent=String(hour).padStart(2,"0")+":00";
     const slot=document.createElement("div");slot.className="reservation-admin-slot";
@@ -2001,7 +2004,7 @@ function renderReservations() {
       slot.appendChild(addSlot);
     }
     row.append(time,slot);grid.appendChild(row);
-  }
+  });
   calendar.appendChild(grid);list.appendChild(calendar);
 
   const upcoming=document.createElement("section");upcoming.className="reservation-admin-upcoming";
