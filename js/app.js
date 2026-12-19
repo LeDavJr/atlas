@@ -3247,6 +3247,10 @@ function renderStock() {
           const ids = new Set(Array.isArray(category.optionGroupIds) ? category.optionGroupIds : []);
           if (check.checked) ids.add(group.id); else ids.delete(group.id);
           category.optionGroupIds = Array.from(ids);
+          // Duplique l’association sur les produits pour garantir sa présence dans tous les formats de synchronisation Pad.
+          stockProductsData.filter(product => product.categoryId === category.id).forEach(product => {
+            product.categoryOptionGroupIds = [...category.optionGroupIds];
+          });
           saveData();
         });
         const text = document.createElement("span");
@@ -3467,6 +3471,7 @@ function renderStockProductEditor(product) {
     const optionGroupIds = Array.from(editor.querySelectorAll("[data-option-group-id]:checked")).map(input => input.value);
     Object.assign(product, {
       name, price, quantity, unit, categoryId, optionGroupIds,
+      categoryOptionGroupIds: [...(category.optionGroupIds || [])],
       updatedAt: new Date().toISOString()
     });
     editingStockProductId = null;
@@ -3569,8 +3574,10 @@ function addStockProduct() {
     alert("La catégorie sélectionnée n'est pas valide.");
     return;
   }
+  const category = stockCategoriesData.find(item => item.id === categoryId);
   stockProductsData.push({
     id: makeId(), categoryId, name, price, quantity, unit,
+    categoryOptionGroupIds: [...(category?.optionGroupIds || [])],
     updatedAt: new Date().toISOString()
   });
   ["stockProductName", "stockProductPrice", "stockProductQuantity"].forEach(id => {
