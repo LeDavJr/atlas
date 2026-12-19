@@ -1346,7 +1346,20 @@ function acknowledgePadOrderStation(orderId,station){
   order.stationAcknowledgedAt[station]=new Date().toISOString();
   order.updatedAt=order.stationAcknowledgedAt[station];
   try{
+    const session=(employeeState?.activeTables||[]).find(item=>item.id===order.employeeSessionId);
+    if(session&&Array.isArray(session.sentOrders)){
+      const sessionOrder=session.sentOrders.find(item=>item.id===orderId);
+      if(sessionOrder){
+        if(!sessionOrder.stationAcknowledgedAt)sessionOrder.stationAcknowledgedAt={};
+        sessionOrder.stationAcknowledgedAt[station]=order.stationAcknowledgedAt[station];
+        sessionOrder.updatedAt=order.updatedAt;
+      }
+    }
     localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
+    if(!saveEmployeeState({syncShared:true})){
+      showToast("Confirmation enregistrée localement, mais synchronisation à vérifier.");
+      return;
+    }
     showEmployeeView(employeeView);
     showToast(station==="bar"?"Commande du bar envoyée à la table.":"Commande de cuisine envoyée à la table.");
   }catch(error){showToast("Impossible d’enregistrer la confirmation d’envoi.");}
