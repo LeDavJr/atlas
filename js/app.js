@@ -3574,7 +3574,6 @@ function addStockProduct() {
     alert("La catégorie sélectionnée n'est pas valide.");
     return;
   }
-  const category = stockCategoriesData.find(item => item.id === categoryId);
   stockProductsData.push({
     id: makeId(), categoryId, name, price, quantity, unit,
     categoryOptionGroupIds: [...(category?.optionGroupIds || [])],
