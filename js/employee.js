@@ -2374,7 +2374,35 @@ function renderActiveService(host,session){
       const qty=Number(product.quantity)||0;
       const cls=qty>=15?"product-rose":qty>=10?"product-violet":qty>0?"product-red":"product-black product-unavailable";
       const label=qty===0?"Victime de son succès":"Restant : "+qty+" "+(product.unit||"unité");
-      const button=makeButton("",()=>selectEmployeeStockProduct(product.id),"product-button "+cls);
+      let longPressTimer=null;
+      let longPressTriggered=false;
+      const button=makeButton("",()=>{
+        if(longPressTriggered){longPressTriggered=false;return;}
+        selectEmployeeStockProduct(product.id);
+      },"product-button "+cls);
+      button.title="Appui court : ajouter · Appui long : options";
+      button.style.touchAction="manipulation";
+      button.addEventListener("pointerdown",event=>{
+        if(event.button!==undefined&&event.button!==0)return;
+        longPressTriggered=false;
+        clearTimeout(longPressTimer);
+        longPressTimer=setTimeout(()=>{
+          longPressTriggered=true;
+          if(navigator.vibrate)navigator.vibrate(25);
+          openProductOptions(product.id);
+        },550);
+      });
+      const cancelLongPress=()=>{
+        clearTimeout(longPressTimer);
+        longPressTimer=null;
+      };
+      button.addEventListener("pointerup",cancelLongPress);
+      button.addEventListener("pointerleave",cancelLongPress);
+      button.addEventListener("pointercancel",()=>{
+        cancelLongPress();
+        longPressTriggered=false;
+      });
+      button.addEventListener("contextmenu",event=>event.preventDefault());
       button.append(makeNode("strong","",product.name),makeNode("small","",label),makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
       grid.appendChild(button);
     });
