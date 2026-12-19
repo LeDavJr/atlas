@@ -1135,7 +1135,7 @@ function closeAllOpenTablesFromAdmin(){
   allSessions.forEach(session=>{
     if(!session||!session.id)return;
     const ticketRevenue=serviceOrdersData.filter(order=>order&&order.employeeSessionId===session.id)
-      .reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((subtotal,item)=>subtotal+(Number(item.price)||0)*(Number(item.quantity)||0),0):0),0);
+      .reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((subtotal,item)=>subtotal+((Number(item.price)||0)+(Array.isArray(item.options)?item.options.reduce((optionSum,option)=>optionSum+(Number(option.price)||0),0):0))*(Number(item.quantity)||0),0):0),0);
     const closed={...session,closedAt:now,revenue:Math.max(Number(session.revenue)||0,ticketRevenue)};
     closedById.set(String(session.id),closed);
   });
