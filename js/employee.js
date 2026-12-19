@@ -2457,12 +2457,11 @@ function selectEmployeeStockProduct(productId){
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   if(!product)return;
   if((Number(product.quantity)||0)<=0){alert(product.name+" : stock insuffisant.");return;}
-  const assigned=Array.isArray(product.optionGroupIds)?product.optionGroupIds:[];
-  const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
-  if(groups.length){openProductOptions(productId);return;}
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
   const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
-  if(categoryName.includes("viande")){openMeatCookingChoice(productId);return;}
+  const assigned=Array.isArray(product.optionGroupIds)?product.optionGroupIds:[];
+  const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
+  if(categoryName.includes("viande")&&!groups.length){openMeatCookingChoice(productId);return;}
   addProductToEmployeeOrder(productId);
 }
 
