@@ -108,6 +108,12 @@ function kdsRender(){
         const name=document.createElement("span");
         name.textContent=item.name;
         row.append(qty,name);
+        if(item.cuisson){
+          const cooking=document.createElement("small");
+          cooking.className="kds-ticket-cooking";
+          cooking.textContent="Cuisson : "+item.cuisson;
+          row.appendChild(cooking);
+        }
         lines.appendChild(row);
       });
 
@@ -158,6 +164,12 @@ function kdsRender(){
         const name=document.createElement("span");
         name.textContent=item.name;
         row.append(qty,name);
+        if(item.cuisson){
+          const cooking=document.createElement("small");
+          cooking.className="kds-ticket-cooking";
+          cooking.textContent="Cuisson : "+item.cuisson;
+          row.appendChild(cooking);
+        }
         lines.appendChild(row);
       });
       const footer=document.createElement("div");
