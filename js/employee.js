@@ -2546,15 +2546,8 @@ function selectEmployeeStockProduct(productId){
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   if(!product)return;
   if((Number(product.quantity)||0)<=0){alert(product.name+" : stock insuffisant.");return;}
-  const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
-  const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
-  const assigned=getEmployeeProductOptionGroupIds(product);
-  const assignedGroups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id));
-  const missingRequired=assignedGroups.find(group=>group.required&&(!Array.isArray(group.options)||!group.options.length));
-  if(missingRequired){alert("Le groupe obligatoire « "+missingRequired.name+" » ne contient aucune option. Demande au responsable de le compléter.");return;}
-  const groups=assignedGroups.filter(group=>Array.isArray(group.options)&&group.options.length);
-  if(groups.length){openProductOptions(productId);return;}
-  if(categoryName.includes("viande")){openMeatCookingChoice(productId);return;}
+  // Le clic court ajoute toujours le produit. Les options (même facultatives)
+  // sont accessibles uniquement via le gestionnaire d'appui long du catalogue.
   addProductToEmployeeOrder(productId);
 }
 
