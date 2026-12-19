@@ -2275,19 +2275,56 @@ async function dismissEmptyEmployeeTable(sessionId){
   const index=employeeState.activeTables.findIndex(item=>item.id===sessionId);
   if(index<0){showToast("Cette table n'est plus ouverte.");return;}
   const session=employeeState.activeTables[index];
-  const sentOrders=readPadSharedOrders().some(order=>order&&order.source==="employee-pad"&&(
-    order.employeeSessionId===session.id||
-    (!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===String(session.tableName||"").toLocaleLowerCase("fr-FR"))
-  ));
-  if(sentOrders||(session.items||[]).length){
-    showToast("Cette table contient déjà des articles ou des commandes. Utilise « Clôturer la table » pour terminer le service.");
-    return;
-  }
-  if(!(await showPadActionConfirmation("Fermer la table")))return;
+  const sentOrders=getPadOrdersForSession(session);
+  const draftItems=Array.isArray(session.items)?session.items:[];
+  const hasArticles=sentOrders.some(order=>!order.cancelledAt&&!order.stockReturnedAt)||draftItems.length>0;
+  const promptText=hasArticles
+    ?"Fermer cette table et annuler toutes ses commandes ? Les articles envoyés et ceux du panier seront remis dans les stocks. Les commandes ne seront plus visibles en préparation."
+    :"Fermer cette table ? Aucun couvert ne sera comptabilisé.";
+  if(!(await showPadActionConfirmation(promptText)))return;
+
+  const now=new Date().toISOString();
+  const returnedByProduct=new Map();
+  const addReturn=(productId,quantity)=>{
+    const id=String(productId||"");
+    const amount=Number(quantity)||0;
+    if(id&&amount>0)returnedByProduct.set(id,(returnedByProduct.get(id)||0)+amount);
+  };
+  draftItems.forEach(line=>{
+    if(line.stockDeducted===true)addReturn(line.productId,line.quantity);
+  });
+
+  let shared={};
+  try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
+  if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
+  const orderIds=new Set(sentOrders.map(order=>String(order.id)));
+  const cancelOrder=order=>{
+    if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
+    (order.items||[]).forEach(item=>addReturn(item.productId,item.quantity));
+    return {...order,closed:true,cancelled:true,cancelledAt:now,stockReturnedAt:now,updatedAt:now};
+  };
+  shared.serviceOrders=shared.serviceOrders.map(cancelOrder);
+  if(Array.isArray(session.sentOrders))session.sentOrders=session.sentOrders.map(cancelOrder);
+
+  returnedByProduct.forEach((quantity,productId)=>{
+    const product=employeeState.stockProducts.find(item=>String(item.id)===productId);
+    if(product){
+      product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));
+      product.updatedAt=now;
+    }
+  });
+  session.items=[];
   employeeState.activeTables.splice(index,1);
   if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
   activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
-  saveEmployeeState();showEmployeeView("home");showToast("Table fermée. Aucun couvert n'a été comptabilisé.");
+  localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
+  const saved=saveEmployeeState();
+  if(!saved){showToast("La fermeture n'a pas pu être sauvegardée. Vérifie la table avant de recommencer.");return;}
+  showEmployeeView("home");
+  const returnedCount=[...returnedByProduct.values()].reduce((sum,value)=>sum+value,0);
+  showToast(hasArticles
+    ?"Table fermée. "+returnedCount+" article(s) remis en stock et commandes annulées."
+    :"Table fermée. Aucun couvert n'a été comptabilisé.");
 }
 async function closeEmployeeTable(sessionId){
   const index=employeeState.activeTables.findIndex(item=>item.id===sessionId);
