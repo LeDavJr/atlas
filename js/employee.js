@@ -2542,7 +2542,6 @@ function getEmployeeProductOptionGroupIds(product){
 }
 
 function selectEmployeeStockProduct(productId){
-  syncEmployeeSharedFromAtlas(false);
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   if(!product)return;
   if((Number(product.quantity)||0)<=0){alert(product.name+" : stock insuffisant.");return;}
@@ -2688,7 +2687,6 @@ function openMeatCookingChoice(productId){
   document.body.appendChild(overlay);
 }
 function addProductToEmployeeOrder(productId,cuisson="",options=[]){
-  syncEmployeeSharedFromAtlas(false);
   const session=employeeState.activeTables.find(s=>s.id===activeSessionId);
   const product=employeeState.stockProducts.find(p=>p.id===productId);
   if(!session||!product)return null;
