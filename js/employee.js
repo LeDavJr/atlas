@@ -178,6 +178,13 @@ function writeEmployeeSharedToAtlas(options={}){
     completedOrders:employeeEntries.flatMap(entry=>Array.isArray(entry.completedOrders)?entry.completedOrders:[]),
     updatedAt:new Date().toISOString()
   };
+  sharedActiveTables=Object.entries(shared.employeePadSessionsByEmployee).flatMap(([ownerId,entry])=>{
+    if(!entry||typeof entry!=="object")return [];
+    const owner=entry.employee||{};
+    const ownerName=[owner.firstName,owner.lastName].filter(Boolean).join(" ").trim()||"Employé";
+    return (Array.isArray(entry.activeTables)?entry.activeTables:[]).filter(session=>session&&session.id)
+      .map(session=>({...clone(session),ownerInviteId:ownerId,employeeName:session.employeeName||ownerName}));
+  });
 
   const serialized=JSON.stringify(shared);
   if(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)!==serialized){
