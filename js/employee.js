@@ -1714,15 +1714,55 @@ function renderReservations(host){
     host.appendChild(card);
   });
 }
-function markEmployeeReservationArrived(id){
+function showPadTableNumberDialog(reservationName){
+  return new Promise(resolve=>{
+    const overlay=makeNode("div","pad-action-confirm-overlay pad-table-number-overlay");
+    const dialog=makeNode("section","pad-action-confirm-dialog pad-table-number-dialog");
+    dialog.setAttribute("role","dialog");
+    dialog.setAttribute("aria-modal","true");
+    const kicker=makeNode("p","kicker","ARRIVÉE RÉSERVATION");
+    const heading=makeNode("h2","","Attribuer une table");
+    const description=makeNode("p","muted","La réservation de "+reservationName+" n'a pas encore de table. Saisis son numéro pour ouvrir directement la table sur le PAD.");
+    const input=document.createElement("input");
+    input.type="text";
+    input.inputMode="numeric";
+    input.pattern="[0-9]*";
+    input.autocomplete="off";
+    input.placeholder="N° de table";
+    input.className="pad-table-number-input";
+    input.setAttribute("aria-label","Numéro de table");
+    const actions=makeNode("div","pad-action-confirm-buttons");
+    let finished=false;
+    const finish=value=>{
+      if(finished)return;
+      finished=true;
+      overlay.remove();
+      resolve(value);
+    };
+    const cancel=makeButton("Annuler",()=>finish(null),"small-button");
+    const confirmButton=makeButton("Ouvrir la table",()=>finish(input.value.trim()),"button button-primary");
+    input.addEventListener("keydown",event=>{
+      if(event.key==="Enter"){event.preventDefault();confirmButton.click();}
+      if(event.key==="Escape")finish(null);
+    });
+    overlay.addEventListener("click",event=>{if(event.target===overlay)finish(null);});
+    dialog.append(kicker,heading,description,input,actions);
+    actions.append(cancel,confirmButton);
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+    requestAnimationFrame(()=>{input.focus();input.click();});
+  });
+}
+
+async function markEmployeeReservationArrived(id){
   const index=employeeState.reservations.findIndex(item=>item.id===id);
   if(index<0)return;
   const reservation=employeeState.reservations[index];
   let tableName=String(reservation.table||"").trim();
   if(!tableName){
-    const answer=prompt("La réservation de "+reservation.name+" n'a pas de table attribuée. Quel numéro de table ouvrir ?");
+    const answer=await showPadTableNumberDialog(reservation.name);
     if(answer===null)return;
-    tableName=answer.trim();
+    tableName=answer;
     if(!tableName){showToast("Saisis un numéro de table pour faire arriver la réservation.");return;}
   }
   const normalized=tableName.toLocaleLowerCase("fr-FR");
