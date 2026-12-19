@@ -2343,36 +2343,9 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
   showEmployeeView("service");
 }
 
-function renderActiveService(host,session){
-  const readyStations=getPadReadyStationsForSession(session);
-  const overdueStations=getPadOverdueStationsForSession(session);
-  const readyClass=readyStations.length
-    ?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
-  const overdueClass=overdueStations.length?" pad-table-overdue":"";
-  const section=makeNode("section","card service-session-heading"+readyClass+overdueClass);
-  section.dataset.padSessionHeading=session.id;
-  const heading=makeNode("div","service-session-title");
-  const title=makeNode("h2");
-  title.append(document.createTextNode("Table "));
-  appendEditableTableField(title,session,"tableName",session.tableName);
-  title.append(document.createTextNode(" · "));
-  appendEditableTableField(title,session,"guests",String(session.guests));
-  title.append(document.createTextNode(" couverts"));
-  heading.appendChild(title);
-  heading.appendChild(makeNode("p","service-edit-hint","Appuie sur le numéro de table ou le nombre de couverts pour le modifier."));
-  if(session.roomName)heading.appendChild(makeNode("p","",session.roomName));
-  const tableActions=makeNode("div","button-row");
-  tableActions.append(
-    makeButton("← Tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
-    makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"),
-    makeButton("Fermer la table",()=>dismissEmptyEmployeeTable(session.id),"small-button")
-  );
-  section.append(heading,tableActions);
-  host.appendChild(section);
-  renderPadSentOrders(host,session);
-
-  // The order panel is displayed before the catalogue so items are immediately visible.
+function renderEmployeeOrderCart(session){
   const cart=makeNode("section","card employee-order-card");
+  cart.dataset.padOrderCart=session.id;
   const cartHeading=makeNode("div","employee-order-heading");
   cartHeading.append(makeNode("h2","","Commande en cours"),makeNode("span","employee-order-count",session.items.length+" article(s)"));
   cart.appendChild(cartHeading);
@@ -2407,7 +2380,46 @@ function renderActiveService(host,session){
   sendButton.style.width="100%";
   sendButton.style.marginTop="12px";
   cart.appendChild(sendButton);
-  host.appendChild(cart);
+  return cart;
+}
+function refreshEmployeeOrderCart(session){
+  const current=Array.from(document.querySelectorAll("[data-pad-order-cart]"))
+    .find(element=>element.dataset.padOrderCart===String(session.id));
+  if(!current)return false;
+  current.replaceWith(renderEmployeeOrderCart(session));
+  return true;
+}
+
+function renderActiveService(host,session){
+  const readyStations=getPadReadyStationsForSession(session);
+  const overdueStations=getPadOverdueStationsForSession(session);
+  const readyClass=readyStations.length
+    ?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
+  const overdueClass=overdueStations.length?" pad-table-overdue":"";
+  const section=makeNode("section","card service-session-heading"+readyClass+overdueClass);
+  section.dataset.padSessionHeading=session.id;
+  const heading=makeNode("div","service-session-title");
+  const title=makeNode("h2");
+  title.append(document.createTextNode("Table "));
+  appendEditableTableField(title,session,"tableName",session.tableName);
+  title.append(document.createTextNode(" · "));
+  appendEditableTableField(title,session,"guests",String(session.guests));
+  title.append(document.createTextNode(" couverts"));
+  heading.appendChild(title);
+  heading.appendChild(makeNode("p","service-edit-hint","Appuie sur le numéro de table ou le nombre de couverts pour le modifier."));
+  if(session.roomName)heading.appendChild(makeNode("p","",session.roomName));
+  const tableActions=makeNode("div","button-row");
+  tableActions.append(
+    makeButton("← Tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
+    makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"),
+    makeButton("Fermer la table",()=>dismissEmptyEmployeeTable(session.id),"small-button")
+  );
+  section.append(heading,tableActions);
+  host.appendChild(section);
+  renderPadSentOrders(host,session);
+
+  // Le panier est rendu indépendamment du catalogue pour ne pas recréer les boutons produits.
+  host.appendChild(renderEmployeeOrderCart(session));
 
   const cats=employeeState.stockCategories||[];
   const areas=employeeState.stockAreas||[];
@@ -2739,13 +2751,8 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[]){
     session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true,optionStockDeductedQuantity:options.some(option=>option.stockProductId)?quantity:0});
   }
   saveEmployeeState({flush:true});
-  // Regroupe les rafraîchissements pendant les appuis rapides : les boutons du catalogue restent actifs.
-  clearTimeout(employeeOrderRefreshTimer);
-  const refreshSessionId=session.id;
-  employeeOrderRefreshTimer=setTimeout(()=>{
-    employeeOrderRefreshTimer=null;
-    if(employeeView==="service"&&activeSessionId===refreshSessionId)showEmployeeView("service");
-  },300);
+  // Mise à jour immédiate du seul panier : le catalogue reste en place et accepte les clics suivants.
+  refreshEmployeeOrderCart(session);
   return {line:existingLine||session.items[session.items.length-1],quantity};
 }
 function removeEmployeeOrderLine(sessionId,index){
