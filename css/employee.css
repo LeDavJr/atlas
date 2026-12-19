@@ -604,3 +604,19 @@ button{cursor:pointer}
 .reservation-calendar-date-picker-wrap{position:relative;display:flex;align-items:center;justify-content:center;flex:1;min-width:0}
 .reservation-calendar-date-button{border:0;background:transparent;color:var(--text);font-size:clamp(13px,3.8vw,18px);font-weight:750;text-align:center;padding:12px 6px;min-width:0;line-height:1.35}
 .reservation-calendar-native-date{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:50%;top:50%}
+
+.reservation-date-overlay{z-index:10070;display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
+.reservation-date-dialog{width:min(100%,440px);max-height:82dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:20px;box-sizing:border-box}
+.reservation-date-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 20px}
+.reservation-date-header strong{text-transform:capitalize;font-size:19px}
+.reservation-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-bottom:18px}
+.reservation-date-weekday{display:flex;justify-content:center;align-items:center;color:var(--muted);font-size:12px;font-weight:700;min-height:32px}
+.reservation-date-day{aspect-ratio:1;border:0;border-radius:50%;background:transparent;color:var(--text);font-size:16px}
+.reservation-date-day.selected{background:var(--accent);color:white;font-weight:800}
+.reservation-date-day.today:not(.selected){outline:1px solid var(--accent)}
+.reservation-date-empty{aspect-ratio:1}
+.reservation-service-item{display:block;width:100%;padding:14px 16px;margin:10px 0;border:1px solid var(--border);border-radius:14px;background:var(--surface2);color:var(--text)}
+.reservation-service-item strong{display:block;font-size:16px}
+.reservation-service-meta{margin:7px 0 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.reservation-service-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.reservation-service-actions>*{flex:1}
