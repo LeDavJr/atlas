@@ -646,3 +646,13 @@ button{cursor:pointer}
 .pad-request-history-list .list-card{margin:0}
 .pad-request-history-list .status-pill.rejected{background:rgba(210,74,87,.16);color:#e98a95}
 @media(max-width:600px){.pad-request-history-modal{padding:15px}.pad-request-toolbar{align-items:flex-start}}
+
+
+/* Choix de cuisson des produits de viande dans le PAD */
+.meat-cooking-overlay{position:fixed;inset:0;z-index:10020;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,8,16,.78);backdrop-filter:blur(5px)}
+.meat-cooking-card{width:min(100%,390px);padding:22px;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:0 24px 80px rgba(0,0,0,.4)}
+.meat-cooking-card h2{margin:4px 0 8px;font-size:21px}
+.meat-cooking-hint{margin:0 0 16px;color:var(--muted);font-size:12px;line-height:1.5}
+.meat-cooking-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.meat-cooking-option{min-height:54px;font-size:15px;font-weight:800}
+.meat-cooking-cancel{width:100%;margin-top:12px;min-height:42px}
