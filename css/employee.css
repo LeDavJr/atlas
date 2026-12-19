@@ -565,3 +565,25 @@ button{cursor:pointer}
 .pad-table-number-input{display:block;width:100%;box-sizing:border-box;min-height:68px;padding:14px 18px;border:1px solid var(--border);border-radius:14px;background:var(--surface2);color:var(--text);font-size:30px;font-weight:750;text-align:center;letter-spacing:2px;outline:none}
 .pad-table-number-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
 .pad-table-number-dialog .pad-action-confirm-buttons{margin-top:8px}
+
+.reservation-calendar-card{overflow:hidden}
+.reservation-calendar-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 16px}
+.reservation-calendar-top strong{text-align:center;font-size:14px}
+.reservation-calendar-grid{width:100%;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid var(--border);border-radius:14px}
+.reservation-calendar-row{display:grid;grid-template-columns:58px repeat(7,minmax(78px,1fr));min-width:604px}
+.reservation-calendar-row+.reservation-calendar-row{border-top:1px solid var(--border)}
+.reservation-calendar-row>div,.reservation-calendar-row>button{min-height:54px;border-right:1px solid var(--border)}
+.reservation-calendar-row> :last-child{border-right:0}
+.reservation-calendar-head>*{min-height:48px;display:flex;align-items:center;justify-content:center;background:var(--surface2);font-size:12px;font-weight:700;text-align:center;padding:4px}
+.reservation-calendar-time{display:flex;align-items:flex-start;justify-content:center;padding-top:8px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.reservation-calendar-slot{border:0;border-radius:0;background:transparent;color:var(--muted);font-size:12px;padding:4px;min-width:0}
+.reservation-calendar-slot:active{background:var(--surface2)}
+.reservation-calendar-slot.has-reservations{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--text);font-weight:750}
+.reservation-service-item,.reservation-slot-item{display:block;width:100%;text-align:left;padding:14px 16px;margin:8px 0;border:1px solid var(--border);border-radius:12px;background:var(--surface2);color:var(--text);font-weight:650}
+.reservation-slot-panel{margin-top:16px}
+.reservation-detail-panel{width:min(100%,520px);padding:24px;gap:12px}
+.reservation-detail-panel h2{margin:0}
+.reservation-detail-panel p{margin:4px 0;overflow-wrap:anywhere}
+.reservation-detail-panel .pad-action-confirm-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.reservation-editor-card{margin-top:16px}
+@media(max-width:600px){.reservation-calendar-top strong{font-size:12px}.reservation-calendar-grid{margin-right:-4px}.reservation-detail-panel{padding:18px}}
