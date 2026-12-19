@@ -2635,8 +2635,17 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[]){
     if(!Number.isFinite(quantity)||quantity<=0||quantity>available){alert("Quantité invalide. Il reste "+available+" "+(product.unit||"unité")+" disponibles.");return null;}
   }
   const now=new Date().toISOString();
-  const optionKey=JSON.stringify((options||[]).map(option=>String(option.id)).sort());
-  const existingLine=options.length?null:session.items.find(item=>item.productId===productId&&String(item.cuisson||"")===String(cuisson||"")&&JSON.stringify((item.options||[]).map(option=>String(option.id)).sort())===optionKey);
+  // Une ligne peut être regroupée même si elle possède des suppléments :
+  // il faut simplement que le produit, la cuisson et tous les choix soient identiques.
+  const getOptionKey=list=>JSON.stringify((Array.isArray(list)?list:[])
+    .map(option=>[String(option.groupId||""),String(option.id||"")])
+    .sort((a,b)=>(a[0]+"|"+a[1]).localeCompare(b[0]+"|"+b[1])));
+  const optionKey=getOptionKey(options);
+  const existingLine=session.items.find(item=>
+    String(item.productId)===String(productId)&&
+    String(item.cuisson||"")===String(cuisson||"")&&
+    getOptionKey(item.options)===optionKey
+  );
   product.quantity=Number((available-quantity).toFixed(3));
   product.updatedAt=now;
   if(existingLine){
