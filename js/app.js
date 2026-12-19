@@ -490,6 +490,8 @@ function recordMessage(type, recipient, subject, body) {
 function statusLabel(status) {
   const labels = {
     pending: "En attente",
+    arrived: "Arrivé",
+    no_show: "Absent",
     later: "À traiter",
     confirmed: "Acceptée",
     unassigned: "Acceptée — Table à attribuer",
@@ -2021,7 +2023,7 @@ function renderReservations() {
     const actions=document.createElement("div");actions.className="reservation-admin-actions";
     const detailsBtn=document.createElement("button");detailsBtn.type="button";detailsBtn.textContent="Détails";detailsBtn.onclick=()=>openReservationAdminDetails(reservation.id);
     actions.appendChild(detailsBtn);
-    if(reservation.status!=="cancelled"){
+    if(!["cancelled","arrived"].includes(reservation.status)){
       const arrived=document.createElement("button");arrived.type="button";arrived.className="primary";arrived.textContent="Arrivé";arrived.onclick=()=>markReservationArrived(reservation.id);
       const edit=document.createElement("button");edit.type="button";edit.textContent="Modifier";edit.onclick=()=>openReservationEdit(reservation.id);
       const cancel=document.createElement("button");cancel.type="button";cancel.className="danger-button";cancel.textContent="Annuler";cancel.onclick=()=>cancelReservation(reservation.id);
@@ -2047,7 +2049,7 @@ function openReservationAdminDetails(id){
     const edit=document.createElement("button");edit.type="button";edit.className="primary";edit.textContent="Modifier";edit.onclick=()=>{overlay.remove();openReservationEdit(id);};
     const history=document.createElement("button");history.type="button";history.textContent="Historique";history.onclick=()=>showReservationHistory(id);
     actions.append(close,edit,history);
-    if(reservation.status!=="cancelled"){
+    if(!["cancelled","arrived"].includes(reservation.status)){
       const arrived=document.createElement("button");arrived.type="button";arrived.className="primary";arrived.textContent="Marquer arrivé";arrived.onclick=()=>{overlay.remove();markReservationArrived(id);};
       const cancel=document.createElement("button");cancel.type="button";cancel.className="danger-button";cancel.textContent="Annuler";cancel.onclick=()=>{overlay.remove();cancelReservation(id);};
       actions.append(arrived,cancel);
@@ -5270,12 +5272,6 @@ document.addEventListener("DOMContentLoaded", function() {
         renderOrders();
         renderEmployeePadSessions();
         renderReservations();
-        renderReservationAdminForm();
-        renderReservationAdminForm();
-        renderReservationAdminForm();
-        renderReservationAdminForm();
-        renderReservationAdminForm();
-        renderReservationAdminForm();
         renderRequests();
         renderWeeklyPlanning();
         renderExceptionList();
