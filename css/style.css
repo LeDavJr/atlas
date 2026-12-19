@@ -2172,3 +2172,32 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .request-history-card .status-pill{width:max-content}
 .status-pill.rejected{background:rgba(210,74,87,.16);color:#e98a95}
 @media(max-width:600px){.request-history-modal{padding:16px}.request-history-header{align-items:flex-start}.request-list-toolbar{align-items:flex-start}}
+
+/* Nouvelle livraison de stock */
+.stock-page-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.stock-new-delivery-button{flex:0 0 auto;min-height:44px;white-space:nowrap}
+.stock-delivery-modal{width:min(820px,100%);padding:22px}
+.stock-delivery-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding-bottom:15px;border-bottom:1px solid var(--border)}
+.stock-delivery-header h2{margin:4px 0;font-size:22px}
+.stock-delivery-header p{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
+.stock-delivery-content{display:grid;gap:15px;max-height:62vh;overflow-y:auto;padding:16px 2px}
+.stock-delivery-area{padding:14px;border:1px solid var(--border);border-radius:13px;background:var(--surface)}
+.stock-delivery-area>h3{margin:0 0 12px;font-size:17px}
+.stock-delivery-category{margin-top:12px;padding:12px;border-radius:10px;background:var(--surface-2)}
+.stock-delivery-category h4{margin:0 0 8px;font-size:13px}
+.stock-delivery-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--border)}
+.stock-delivery-product{display:grid;gap:3px;min-width:0}
+.stock-delivery-product strong{font-size:13px;overflow-wrap:anywhere}
+.stock-delivery-product small,.stock-delivery-unit,.stock-delivery-empty{color:var(--muted);font-size:10px}
+.stock-delivery-amount{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.stock-delivery-amount input{width:94px;min-height:40px;margin:0;padding:8px;text-align:right;font-variant-numeric:tabular-nums}
+.stock-delivery-footer{display:flex;justify-content:flex-end;gap:9px;padding-top:14px;border-top:1px solid var(--border)}
+@media(max-width:600px){
+ .stock-page-heading{align-items:flex-start;flex-direction:column}
+ .stock-new-delivery-button{width:100%}
+ .stock-delivery-modal{padding:15px}
+ .stock-delivery-content{max-height:65dvh}
+ .stock-delivery-row{align-items:flex-start}
+ .stock-delivery-amount input{width:76px}
+ .stock-delivery-footer>*{flex:1}
+}
