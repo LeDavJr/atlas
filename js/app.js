@@ -619,9 +619,12 @@ function updateDashboardCovers(){
 }
 
 function updateDashboard() {
-  const revenue = ordersData.reduce(
+  const manualRevenue = ordersData.reduce(
     (total, order) => total + Number(order.price || 0), 0
   );
+  const closedTableRevenue = (Array.isArray(employeePadSessionsData.completedOrders)?employeePadSessionsData.completedOrders:[])
+    .reduce((total,session)=>total+Math.max(0,Number(session.revenue)||0),0);
+  const revenue = manualRevenue + closedTableRevenue;
 
   if (el("revenue")) {
     el("revenue").textContent = revenue.toFixed(2) + " €";
