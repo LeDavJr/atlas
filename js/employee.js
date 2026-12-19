@@ -508,6 +508,7 @@ async function initializeEmployee(){
         if(resetAt&&employeeState?.pinResetAt!==resetAt){
           employeeState.pinHash="";
           employeeState.isLocked=false;
+          employeeCloudPinConfigured=false;
           employeeState.pinResetAt=resetAt;
           managerAdminMode=false;
           saveEmployeeState({syncShared:false});
