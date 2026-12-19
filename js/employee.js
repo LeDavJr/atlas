@@ -1875,7 +1875,8 @@ function renderActiveService(host,session){
   const tableActions=makeNode("div","button-row");
   tableActions.append(
     makeButton("← Tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
-    makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger")
+    makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"),
+    makeButton("Fermer la table",()=>dismissEmptyEmployeeTable(session.id),"small-button")
   );
   section.append(heading,tableActions);
   host.appendChild(section);
@@ -2145,6 +2146,24 @@ function editEmployeeTable(sessionId){
   if(!Number.isInteger(guests)||guests<1){showToast("Le nombre de couverts doit être un nombre entier positif.");return;}
   session.tableName=tableName;session.guests=guests;
   saveEmployeeState();showEmployeeView("service");showToast("Table mise à jour.");
+}
+function dismissEmptyEmployeeTable(sessionId){
+  const index=employeeState.activeTables.findIndex(item=>item.id===sessionId);
+  if(index<0){showToast("Cette table n'est plus ouverte.");return;}
+  const session=employeeState.activeTables[index];
+  const sentOrders=readPadSharedOrders().some(order=>order&&order.source==="employee-pad"&&(
+    order.employeeSessionId===session.id||
+    (!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===String(session.tableName||"").toLocaleLowerCase("fr-FR"))
+  ));
+  if(sentOrders||(session.items||[]).length){
+    showToast("Cette table contient déjà des articles ou des commandes. Utilise « Clôturer la table » pour terminer le service.");
+    return;
+  }
+  if(!confirm("Fermer cette table sans la clôturer ? Elle sera simplement retirée des tables ouvertes et aucun couvert ne sera comptabilisé."))return;
+  employeeState.activeTables.splice(index,1);
+  if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
+  activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
+  saveEmployeeState();showEmployeeView("home");showToast("Table fermée. Aucun couvert n'a été comptabilisé.");
 }
 function closeEmployeeTable(sessionId){
   const index=employeeState.activeTables.findIndex(item=>item.id===sessionId);
