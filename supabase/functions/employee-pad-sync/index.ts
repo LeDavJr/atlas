@@ -283,7 +283,7 @@ async function findInviteState(admin: ReturnType<typeof createClient>, inviteId:
 
 function normalizeEmployeeTableName(value: unknown): string {
   return String(value || "").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "").replace(/\\s+/g, " ");
+    .replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
 }
 async function mutateEmployeeTableLock(
   admin: ReturnType<typeof createClient>,
