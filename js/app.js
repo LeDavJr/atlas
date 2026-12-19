@@ -2148,7 +2148,7 @@ function markReservationArrived(id) {
   if (index < 0) return;
   const reservation = reservationsData[index];
   if (!confirm("Marquer la réservation de " + reservation.name +
-      " comme arrivée ? Elle sera retirée de la liste et sa table restera occupée.")) return;
+      " comme arrivée ? Elle sera conservée dans l'historique avec sa table occupée.")) return;
 
   if (reservation.table) {
     const table = findEffectiveTable(reservation.table);
@@ -2157,7 +2157,8 @@ function markReservationArrived(id) {
       else if (Number.isInteger(table.legacyIndex)) tablesData[table.legacyIndex] = true;
     }
   }
-  reservationsData.splice(index, 1);
+  reservation.status = "arrived";
+  addHistory(reservation, "Client marqué comme arrivé depuis Atlas Admin.");
   saveData();
   renderReservations();
   initializeTables();
