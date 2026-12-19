@@ -1480,7 +1480,7 @@ function renderPadSentOrders(host,session){
   const groupedItems=new Map();
   orders.forEach(order=>{
     (order.items||[]).forEach(item=>{
-      const key=String(item.productId||"")+"|"+String(item.name||"").trim().toLocaleLowerCase("fr-FR")+"|"+String(item.unit||"unité");
+      const key=String(item.productId||"")+"|"+String(item.name||"").trim().toLocaleLowerCase("fr-FR")+"|"+String(item.unit||"unité")+"|"+String(item.cuisson||"");
       const current=groupedItems.get(key)||{...item,quantity:0};
       current.quantity+=Number(item.quantity)||0;
       groupedItems.set(key,current);
@@ -1490,7 +1490,7 @@ function renderPadSentOrders(host,session){
   let tableAmount=0;
   groupedItems.forEach(item=>{
     tableAmount+=(Number(item.price)||0)*(Number(item.quantity)||0);
-    lines.appendChild(makeNode("p","",""+item.quantity+" × "+(item.name||"Article")));
+    lines.appendChild(makeNode("p","",""+item.quantity+" × "+(item.name||"Article")+(item.cuisson?" · "+item.cuisson:"")));
   });
   tableTotal.textContent=tableAmount.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
   section.appendChild(lines);
@@ -2298,7 +2298,8 @@ function renderActiveService(host,session){
     const row=makeNode("div","cart-line employee-order-line");
     const info=makeNode("div","employee-order-info");
     info.append(makeNode("strong","",line.name+" × "+line.quantity),
-      makeNode("small","",(Number(line.price)||0).toFixed(2)+" € / unité"));
+      makeNode("small","",line.cuisson?"Cuisson : "+line.cuisson:(Number(line.price)||0).toFixed(2)+" € / unité"));
+    if(line.cuisson)info.appendChild(makeNode("small","",(Number(line.price)||0).toFixed(2)+" € / unité"));
     const subtotal=(Number(line.price)||0)*line.quantity;
     total+=subtotal;
     const quantityControls=makeNode("div","employee-order-quantity-controls");
@@ -2361,7 +2362,7 @@ function renderActiveService(host,session){
       const qty=Number(product.quantity)||0;
       const cls=qty>=15?"product-rose":qty>=10?"product-violet":qty>0?"product-red":"product-black product-unavailable";
       const label=qty===0?"Victime de son succès":"Restant : "+qty+" "+(product.unit||"unité");
-      const button=makeButton("",()=>addProductToEmployeeOrder(product.id),"product-button "+cls);
+      const button=makeButton("",()=>selectEmployeeStockProduct(product.id),"product-button "+cls);
       button.append(makeNode("strong","",product.name),makeNode("small","",label),makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
       grid.appendChild(button);
     });
@@ -2411,7 +2412,40 @@ function saveEmployeeTableField(event){
   saveEmployeeState();showEmployeeView("service");showToast("Table mise à jour.");
 }
 
-function addProductToEmployeeOrder(productId){
+function selectEmployeeStockProduct(productId){
+  syncEmployeeSharedFromAtlas(false);
+  const product=employeeState.stockProducts.find(item=>item.id===productId);
+  if(!product)return;
+  const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
+  const categoryName=String(category?.name||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("fr-FR");
+  if(categoryName.includes("viande")){
+    openMeatCookingChoice(productId);
+    return;
+  }
+  addProductToEmployeeOrder(productId);
+}
+function openMeatCookingChoice(productId){
+  const product=employeeState.stockProducts.find(item=>item.id===productId);
+  if(!product)return;
+  document.querySelector(".meat-cooking-overlay")?.remove();
+  const overlay=makeNode("div","meat-cooking-overlay");
+  const modal=makeNode("section","meat-cooking-card");
+  modal.append(makeNode("p","kicker","CUISSON"),makeNode("h2","","Quelle cuisson pour "+product.name+" ?"));
+  modal.appendChild(makeNode("p","meat-cooking-hint","Choisis la cuisson avant d’ajouter le plat à la commande."));
+  const choices=makeNode("div","meat-cooking-choices");
+  ["Bleu","Saignant","À point","Bien cuit"].forEach(cooking=>{
+    choices.appendChild(makeButton(cooking,()=>{
+      overlay.remove();
+      addProductToEmployeeOrder(productId,cooking);
+    },"button button-primary meat-cooking-option"));
+  });
+  const cancel=makeButton("Annuler",()=>overlay.remove(),"small-button meat-cooking-cancel");
+  modal.append(choices,cancel);
+  overlay.appendChild(modal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+}
+function addProductToEmployeeOrder(productId,cuisson=""){
   syncEmployeeSharedFromAtlas(false);
   const session=employeeState.activeTables.find(s=>s.id===activeSessionId);
   const product=employeeState.stockProducts.find(p=>p.id===productId);
@@ -2426,14 +2460,14 @@ function addProductToEmployeeOrder(productId){
     if(!Number.isFinite(quantity)||quantity<=0||quantity>available){alert("Quantité invalide. Il reste "+available+" "+(product.unit||"unité")+" disponibles.");return;}
   }
   const now=new Date().toISOString();
-  const existingLine=session.items.find(item=>item.productId===productId);
+  const existingLine=session.items.find(item=>item.productId===productId&&String(item.cuisson||"")===String(cuisson||""));
   product.quantity=Number((available-quantity).toFixed(3));
   product.updatedAt=now;
   if(existingLine){
     existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));
     existingLine.stockDeducted=true;
   }else{
-    session.items.push({productId,name:product.name,price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true});
+    session.items.push({productId,name:product.name,cuisson:String(cuisson||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true});
   }
   saveEmployeeState();
   showEmployeeView("service");
@@ -2463,12 +2497,16 @@ function sendEmployeeOrder(sessionId){
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
   if(!Array.isArray(session.items)||!session.items.length){showToast("Ajoute au moins un article avant d’envoyer.");return;}
 
-  const allQuantities=new Map();
+  const orderLines=new Map();
   const pendingDeductions=new Map();
   session.items.forEach(line=>{
     const id=String(line.productId||"");
     const quantity=Number(line.quantity)||0;
-    allQuantities.set(id,(allQuantities.get(id)||0)+quantity);
+    const cuisson=String(line.cuisson||"");
+    const key=id+"|"+cuisson;
+    const current=orderLines.get(key)||{productId:id,quantity:0,cuisson};
+    current.quantity+=quantity;
+    orderLines.set(key,current);
     if(line.stockDeducted!==true){
       pendingDeductions.set(id,(pendingDeductions.get(id)||0)+quantity);
     }
@@ -2487,15 +2525,16 @@ function sendEmployeeOrder(sessionId){
   }
 
   const orderItems=[];
-  for(const [productId,quantity] of allQuantities){
-    const product=employeeState.stockProducts.find(item=>item.id===productId);
+  for(const line of orderLines.values()){
+    const product=employeeState.stockProducts.find(item=>item.id===line.productId);
     if(!product){alert("Un produit du panier n’existe plus dans le catalogue. Retire-le puis recommence.");return;}
     const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
     const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
     orderItems.push({
       productId:product.id,
-      name:product.name,
-      quantity,
+      name:product.name+(line.cuisson?" · "+line.cuisson:""),
+      cuisson:line.cuisson,
+      quantity:line.quantity,
       unit:product.unit||"unité",
       price:Number(product.price)||0,
       categoryName:category?.name||"",
