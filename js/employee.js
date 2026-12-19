@@ -1585,6 +1585,8 @@ function renderHome(host){
       const timers=makeNode("div","pad-home-order-timers");
       ["bar","cuisine"].forEach(station=>{
         if((latestOrder.stationStatus?.[station]||"none")==="none")return;
+        // Une fois la commande remise à table, le chronomètre n'a plus sa place sur l'accueil.
+        if(latestOrder.stationAcknowledgedAt?.[station])return;
         timers.appendChild(createPadStationTimer(latestOrder,station,true));
       });
       if(timers.childNodes.length)button.appendChild(timers);
