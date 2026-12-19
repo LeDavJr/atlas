@@ -2475,6 +2475,7 @@ function selectEmployeeStockProduct(productId){
   const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
   const assigned=getEmployeeProductOptionGroupIds(product);
   const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
+  if(groups.some(group=>group.required)&&groups.some(group=>Array.isArray(group.options)&&group.options.length)){openProductOptions(productId);return;}
   if(categoryName.includes("viande")&&!groups.length){openMeatCookingChoice(productId);return;}
   addProductToEmployeeOrder(productId);
 }
@@ -2513,8 +2514,9 @@ function openProductOptions(productId,lineIndex=null){
     const section=makeNode("fieldset","product-option-group");
     const legend=makeNode("legend","",group.name+(group.required?" · obligatoire":" · facultatif"));
     section.appendChild(legend);
+    const choices=makeNode("div",group.displayStyle==="grid"?"product-option-choices-grid":"product-option-choices-list");
     (group.options||[]).forEach(option=>{
-      const label=makeNode("label","product-option-choice");
+      const label=makeNode("label","product-option-choice"+(group.displayStyle==="grid"?" product-option-choice-button":""));
       const control=makeNode("input");
       control.type="checkbox";
       control.name="option-group-"+group.id;control.value=option.id;control.checked=current.includes(option.id);
@@ -2529,8 +2531,9 @@ function openProductOptions(productId,lineIndex=null){
       });
       const stock=option.stockProductId?employeeState.stockProducts.find(item=>item.id===option.stockProductId):null;
       const details=makeNode("span","",option.name+" · +"+(Number(option.price)||0).toFixed(2)+" €"+(stock?" · stock lié":""));
-      label.append(control,details);section.appendChild(label);
+      label.append(control,details);choices.appendChild(label);
     });
+    section.appendChild(choices);
     const limit=makeNode("small","product-option-limit",(group.min||0)+" minimum · "+(group.max===null?"plusieurs":group.max)+" maximum");
     section.appendChild(limit);modal.appendChild(section);
   });
