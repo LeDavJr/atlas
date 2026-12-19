@@ -2389,7 +2389,7 @@ function renderActiveService(host,session){
         longPressTimer=setTimeout(()=>{
           longPressTriggered=true;
           if(navigator.vibrate)navigator.vibrate(25);
-          const assigned=Array.isArray(product.optionGroupIds)?product.optionGroupIds:[];
+          const assigned=getEmployeeProductOptionGroupIds(product);
           const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
           if(groups.length)openProductOptions(product.id);
           else{
