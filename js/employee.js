@@ -1657,8 +1657,8 @@ function renderHome(host){
   host.append(pageHeading("ATLAS COLLABORATEUR","Tables ouvertes","Retrouve tes tables ou consulte celles de toute l'équipe."));
   const filters=makeNode("div","button-row home-table-filter");
   filters.append(
-    makeButton("Mes tables",()=>{homeTableFilter="mine";showEmployeeView("home");},"small-button"+(homeTableFilter==="mine"?" active":"")),
-    makeButton("Toutes les tables",()=>{homeTableFilter="all";showEmployeeView("home");},"small-button"+(homeTableFilter==="all"?" active":""))
+    makeButton("Mes tables",()=>{homeTableFilter="mine";showEmployeeView("home");},homeTableFilter==="mine"?"button button-primary":"small-button"),
+    makeButton("Toutes les tables",()=>{homeTableFilter="all";showEmployeeView("home");},homeTableFilter==="all"?"button button-primary":"small-button")
   );
   host.appendChild(filters);
   if(!active.length){
