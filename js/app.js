@@ -2174,7 +2174,8 @@ function cancelReservation(id) {
   const reservation = reservationsData[index];
   if (!confirm("Annuler la réservation de " + reservation.name + " ?")) return;
 
-  reservationsData.splice(index, 1);
+  reservation.status = "cancelled";
+  addHistory(reservation, "Réservation annulée depuis Atlas Admin.");
   if (reservation.source === "website") {
     recordMessage(reservation.email ? "E-mail simulé" : "SMS à préparer",
       reservation.email || reservation.phone || reservation.name,
