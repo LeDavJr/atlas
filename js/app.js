@@ -583,10 +583,18 @@ function updateDashboardCovers(){
     if(!previous)openByTable.set(key,{name:label,guests:count,source});
     else if(count>previous.guests)previous.guests=count;
   };
+  // La session PAD est la source de vérité pour le nombre de couverts :
+  // il peut être modifié après l'envoi des commandes.
   (Array.isArray(employeePadSessionsData.activeTables)?employeePadSessionsData.activeTables:[])
     .forEach(session=>addOpen(session.tableName,session.guests,"pad"));
+  // Les tickets ouverts ne servent qu'à retrouver une table si sa session PAD
+  // n'est pas disponible (ex. commande saisie directement dans l'administration).
   serviceOrdersData.filter(order=>!order.closed)
-    .forEach(order=>addOpen(order.tableName,order.guests,"order"));
+    .forEach(order=>{
+      const key=normalizeTableName(order.tableName);
+      if(!key||openByTable.has(key))return;
+      addOpen(order.tableName,order.guests,"order");
+    });
 
   const open=[...openByTable.values()].sort((a,b)=>a.name.localeCompare(b.name,"fr",{numeric:true}));
   const current=open.reduce((sum,table)=>sum+table.guests,0);
