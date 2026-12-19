@@ -1256,7 +1256,7 @@ function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
   const tableName=String(session.tableName||"").toLocaleLowerCase("fr-FR");
   const sessionOrders=Array.isArray(session.sentOrders)?session.sentOrders:[];
   const merged=new Map();
-  [...sharedOrders,...sessionOrders].forEach(order=>{
+  [...sessionOrders,...sharedOrders].forEach(order=>{
     if(!order||order.source!=="employee-pad")return;
     const matchesSession=order.employeeSessionId===session.id;
     const matchesLegacy=!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName;
