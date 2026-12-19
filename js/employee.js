@@ -1706,8 +1706,8 @@ function openConfiguredEmployeeTable(table){
   activeSessionId=session.id;
   employeeState.floorPlanTableStates[table.id]=true;
   selectedStockArea=null;selectedCategoryId=null;
-  saveEmployeeState({flush:true});
   showEmployeeView("service");
+  saveEmployeeState({flush:true});
 }
 function inputField(label,name,value,type,placeholder){
   const wrap=makeNode("label","field");
@@ -2934,6 +2934,7 @@ async function dismissEmptyEmployeeTable(sessionId){
   const saved=saveEmployeeState();
   if(!saved){showToast("La fermeture n'a pas pu être sauvegardée. Vérifie la table avant de recommencer.");return;}
   showEmployeeView("home");
+  saveEmployeeState({flush:true});
   const returnedCount=[...returnedByProduct.values()].reduce((sum,value)=>sum+value,0);
   showToast(hasArticles
     ?"Table fermée. "+returnedCount+" article(s) remis en stock et commandes annulées."
