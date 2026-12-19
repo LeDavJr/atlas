@@ -1,6 +1,7 @@
 const EMPLOYEE_DEMO_KEY = "atlasEmployeeDemoV1";
 const ATLAS_SHARED_STORAGE_KEY = "atlasDataV1";
 let employeeState = null;
+let employeeCloudPinConfigured = false;
 let employeeView = "home";
 let selectedRoomId = null;
 let selectedCategoryId = null;
@@ -465,6 +466,7 @@ async function initializeEmployee(){
       if(cloudResult?.revoked){showAuthScreen("invalid");return;}
       if(!cloudResult?.ready)return;
       if(cloudResult.employeePad){
+        employeeCloudPinConfigured=cloudResult.hasPin===true;
         const activeInviteId=shortInviteId||cloudResult.inviteId||"";
         const sharedState=window.AtlasCloud.getState?.()||{};
         const cloudInvitation=sharedState.employeeInvitations?.[activeInviteId];
@@ -477,6 +479,7 @@ async function initializeEmployee(){
           employeeState=employeeState||{};
           employeeState.pinHash="";
           employeeState.isLocked=false;
+          employeeCloudPinConfigured=false;
           employeeState.pinResetAt=resetAt;
           try{sessionStorage.removeItem("atlasKioskUnlockV1");}catch(storageError){}
           try{sessionStorage.removeItem("atlasKioskUnlockV1");}catch(storageError){}
@@ -588,7 +591,7 @@ async function initializeEmployee(){
     employeeState.isLocked=false;
     saveEmployeeState({syncShared:false});
     showEmployeeApp();
-  }else if(employeeState.pinHash){
+  }else if(employeeCloudPinConfigured||employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
     showAuthScreen("lock");
@@ -629,7 +632,7 @@ async function createEmployeePin(event){
   if(pin!==confirmPin){error.textContent="Les deux codes ne correspondent pas.";return;}
   const pinHash=await hashPin(pin);
   if(window.AtlasCloud?.registerEmployeePinHash){
-    try{await window.AtlasCloud.registerEmployeePinHash(pinHash);}
+    try{await window.AtlasCloud.registerEmployeePinHash(pinHash);employeeCloudPinConfigured=true;}
     catch(error){error.textContent=error.message||"Impossible d’enregistrer le code pour la pointeuse.";return;}
   }
   employeeState.pinHash=pinHash;
@@ -650,8 +653,9 @@ async function handleAutomaticUnlockInput(){
   automaticUnlockInProgress=true;
   input.disabled=true;
   try{
-    const candidate=await hashPin(clean);
-    if(candidate!==employeeState.pinHash){
+    // Le cloud est la source de vérité : le même PIN fonctionne sur chaque appareil.
+    const valid=await window.AtlasCloud.verifyEmployeePin(clean);
+    if(!valid){
       error.textContent="✕ Code incorrect. Réessaie.";
       error.classList.add("pin-unlock-error-invalid");
       input.value="";
@@ -659,13 +663,14 @@ async function handleAutomaticUnlockInput(){
       input.focus();
       return;
     }
+    employeeState.pinHash=await hashPin(clean);
+    employeeState.isLocked=false;
     error.textContent="✓ Code correct";
     error.classList.add("pin-unlock-error-success");
-    employeeState.isLocked=false;
-    saveEmployeeState();
+    saveEmployeeState({syncShared:false});
     showEmployeeApp();
   }catch(err){
-    error.textContent="Impossible de vérifier le code. Réessaie.";
+    error.textContent=err?.message||"Impossible de vérifier le code dans le cloud. Réessaie.";
     input.value="";
     input.disabled=false;
     input.focus();
@@ -1077,6 +1082,7 @@ async function changeEmployeePinFromSettings(event){
   try{
     const currentHash=await hashPin(currentPin),nextHash=await hashPin(nextPin);
     await window.AtlasCloud.changeEmployeePin(currentHash,nextHash);
+    employeeCloudPinConfigured=true;
     employeeState.pinHash=nextHash;employeeState.isLocked=false;saveEmployeeState({syncShared:false});
     showToast("Ton nouveau PIN est enregistré. L'ancien code ne fonctionne plus.");
     showEmployeeView("more");
