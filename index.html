@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=31">
+  <link rel="stylesheet" href="css/style.css?v=32">
 </head>
 <body>
   <div class="app-shell">
@@ -307,12 +307,13 @@
 
         <!-- STOCKS -->
         <section id="stockSection" class="section">
-          <div class="page-heading">
+          <div class="page-heading stock-page-heading">
             <div>
               <span class="eyebrow">GESTION DES APPROVISIONNEMENTS</span>
               <h1>Stocks</h1>
               <p>Organisez librement les produits, les prix et les quantités de votre établissement.</p>
             </div>
+            <button type="button" class="primary stock-new-delivery-button" onclick="openNewStockDelivery()">+ Nouvelle livraison</button>
           </div>
 
           <div id="stockAreaTabs" class="stock-area-switch" role="group" aria-label="Choisir un espace de stock"></div>
@@ -762,6 +763,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=13" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
-  <script src="js/app.js?v=74" defer></script>
+  <script src="js/app.js?v=75" defer></script>
 </body>
 </html>
