@@ -2458,12 +2458,16 @@ function openProductOptions(productId,lineIndex=null){
     (group.options||[]).forEach(option=>{
       const label=makeNode("label","product-option-choice");
       const control=makeNode("input");
-      control.type=Number(group.max)===1?"radio":"checkbox";
+      control.type="checkbox";
       control.name="option-group-"+group.id;control.value=option.id;control.checked=current.includes(option.id);
       control.addEventListener("change",()=>{
         const set=selections.get(group.id);
-        if(control.type==="radio"){set.clear();if(control.checked)set.add(option.id);}
-        else if(control.checked)set.add(option.id);else set.delete(option.id);
+        if(control.checked){
+          const max=group.max===null?Infinity:Math.max(1,Number(group.max)||1);
+          if(max===1){set.clear();section.querySelectorAll("input[type=checkbox]").forEach(other=>{if(other!==control)other.checked=false;});}
+          else if(set.size>=max){control.checked=false;alert("Maximum : "+max+" choix pour « "+group.name+" ».");return;}
+          set.add(option.id);
+        }else set.delete(option.id);
       });
       const stock=option.stockProductId?employeeState.stockProducts.find(item=>item.id===option.stockProductId):null;
       const details=makeNode("span","",option.name+" · +"+(Number(option.price)||0).toFixed(2)+" €"+(stock?" · stock lié":""));
@@ -2808,7 +2812,7 @@ async function closeEmployeeTable(sessionId){
   const session=employeeState.activeTables[index];
   if(!(await showPadActionConfirmation("Clôturer la table")))return;
   const tableTickets=getPadOrdersForSession(session);
-  const tableRevenue=Number(tableTickets.reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((lineSum,line)=>lineSum+(Math.max(0,Number(line.quantity)||0)*Math.max(0,Number(line.price)||0)),0):0),0).toFixed(2));
+  const tableRevenue=Number(tableTickets.reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((lineSum,line)=>lineSum+(Math.max(0,Number(line.quantity)||0)*(Math.max(0,Number(line.price)||0)+(Array.isArray(line.options)?line.options.reduce((sum,option)=>sum+Math.max(0,Number(option.price)||0),0):0))),0):0),0).toFixed(2));
   employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
   employeeState.activeTables.splice(index,1);
   if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
