@@ -563,7 +563,7 @@ Deno.serve(async (request: Request) => {
 
     if (action === "verify-pin") {
       const pin = String(body.pin || "");
-      if (!/^\\d{4}$/.test(pin)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      if (!/^\d{4}$/.test(pin)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
       const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
       const attemptKey = "employee:" + inviteId + ":" + ip;
       const now = Date.now();
