@@ -1826,9 +1826,12 @@ function renderService(host){
   });
   const form=makeNode("form","form-grid card");
   form.id="openTableForm";
-  form.append(makeNode("h2","field-wide","＋ Ouvrir une table temporaire"));
   form.append(inputField("N° de table","tableName","","text","Ex. 1, 1.1, 1.23, VIP"));
   form.append(inputField("Nombre de couverts","guests","2","number","Nombre de personnes"));
+  const tableNumberInput=form.querySelector('[name="tableName"]');
+  const coversInput=form.querySelector('[name="guests"]');
+  tableNumberInput.inputMode="decimal";
+  coversInput.inputMode="numeric";
   const submit=makeNode("button","button button-primary","Ouvrir la table");
   submit.type="submit";submit.style.gridColumn="1/-1";
   form.appendChild(submit);
