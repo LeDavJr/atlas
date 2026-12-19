@@ -1907,6 +1907,31 @@ function openEmployeeTable(event){
   saveEmployeeState();showEmployeeView("service");showToast("Table "+tableName+" ouverte.");
 }
 
+function adjustEmployeeOrderLine(sessionId,index,delta){
+  syncEmployeeSharedFromAtlas(false);
+  const session=employeeState.activeTables.find(item=>item.id===sessionId);
+  const line=session?.items?.[index];
+  if(!session||!line||![-1,1].includes(delta))return;
+  const product=employeeState.stockProducts.find(item=>item.id===line.productId);
+  if(!product){alert("Produit introuvable dans le stock.");return;}
+  const current=Number(line.quantity)||0;
+  if(delta>0){
+    const available=Number(product.quantity)||0;
+    if(available<1){alert("Stock insuffisant pour ajouter "+product.name+".");return;}
+    product.quantity=Number((available-1).toFixed(3));
+    line.quantity=Number((current+1).toFixed(3));
+  }else{
+    product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+    if(current<=1)session.items.splice(index,1);
+    else line.quantity=Number((current-1).toFixed(3));
+  }
+  const now=new Date().toISOString();
+  product.updatedAt=now;
+  session.updatedAt=now;
+  saveEmployeeState();
+  showEmployeeView("service");
+}
+
 function renderActiveService(host,session){
   const readyStations=getPadReadyStationsForSession(session);
   const overdueStations=getPadOverdueStationsForSession(session);
@@ -1949,8 +1974,13 @@ function renderActiveService(host,session){
       makeNode("small","",(Number(line.price)||0).toFixed(2)+" € / unité"));
     const subtotal=(Number(line.price)||0)*line.quantity;
     total+=subtotal;
-    row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),
-      makeButton("Retirer",()=>removeEmployeeOrderLine(session.id,lineIndex),"small-button danger"));
+    const quantityControls=makeNode("div","employee-order-quantity-controls");
+    quantityControls.append(
+      makeButton("−",()=>adjustEmployeeOrderLine(session.id,lineIndex,-1),"employee-order-quantity-button"),
+      makeNode("strong","employee-order-quantity-value",String(line.quantity)),
+      makeButton("+",()=>adjustEmployeeOrderLine(session.id,lineIndex,1),"employee-order-quantity-button")
+    );
+    row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),quantityControls);
     cart.appendChild(row);
   });
   const totalRow=makeNode("div","cart-total");
