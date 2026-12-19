@@ -2432,3 +2432,18 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  .reservation-admin-card{align-items:flex-start;flex-direction:column}
  .reservation-admin-actions{justify-content:flex-start;width:100%}
 }
+
+
+/* ADMIN RESERVATION FORM MODAL */
+#staffReservationPanel[hidden]{display:none!important}
+.reservation-admin-modal-overlay{position:fixed;inset:0;z-index:10000;background:rgba(8,12,20,.68);display:flex;align-items:center;justify-content:center;padding:18px;overflow-y:auto}
+.reservation-admin-modal-panel{width:min(560px,100%);max-height:min(90vh,900px);overflow-y:auto;margin:auto;box-shadow:0 24px 80px rgba(0,0,0,.32)}
+.reservation-admin-modal-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.reservation-admin-modal-header h2{margin:0;font-size:20px}
+.reservation-admin-date-button{font:inherit;color:inherit;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:9px 12px;min-height:40px;cursor:pointer}
+.reservation-admin-date-button::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.85}
+@media(max-width:600px){
+ .reservation-admin-modal-overlay{align-items:flex-end;padding:10px}
+ .reservation-admin-modal-panel{width:100%;max-height:88dvh;border-radius:18px 18px 10px 10px;padding:18px}
+ .reservation-admin-modal-header h2{font-size:18px}
+}
