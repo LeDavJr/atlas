@@ -2800,6 +2800,15 @@ function sendEmployeeOrder(sessionId){
     if(line.stockDeducted!==true){
       pendingDeductions.set(id,(pendingDeductions.get(id)||0)+quantity);
     }
+    const trackedOptionQuantity=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
+    const untrackedOptionQuantity=Math.max(0,quantity-trackedOptionQuantity);
+    if(untrackedOptionQuantity>0){
+      options.forEach(option=>{
+        const stockId=String(option.stockProductId||"");
+        const needed=(Number(option.stockQuantity)||0)*untrackedOptionQuantity;
+        if(stockId&&needed>0)pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+needed);
+      });
+    }
   });
 
   const productsToDeduct=[];
@@ -2816,6 +2825,7 @@ function sendEmployeeOrder(sessionId){
 
   const orderItems=[];
   for(const line of orderLines.values()){
+    line.optionStockDeductedQuantity=(line.options||[]).some(option=>option.stockProductId)?line.quantity:0;
     const product=employeeState.stockProducts.find(item=>item.id===line.productId);
     if(!product){alert("Un produit du panier n’existe plus dans le catalogue. Retire-le puis recommence.");return;}
     const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
