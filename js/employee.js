@@ -1660,7 +1660,8 @@ function inputField(label,name,value,type,placeholder){
   wrap.appendChild(makeNode("span","",label));
   const input=makeNode("input");
   input.name=name;input.type=type||"text";input.value=value??"";input.placeholder=placeholder||"";
-  if(name==="guests"){input.min="1";input.step="1";}
+  if(name==="guests"){input.min="1";input.step="1";input.inputMode="numeric";input.pattern="[0-9]*";}
+  if(name==="table"){input.inputMode="numeric";input.pattern="[0-9]*";input.autocomplete="off";}
   if(type==="datetime-local")input.required=true;
   wrap.appendChild(input);
   return wrap;
@@ -1695,9 +1696,9 @@ function reservationOpenForm(host,dateValue){
     inputField("Nom du client","name","","text","Nom du client"),
     inputField("Téléphone","phone","","tel","Téléphone"),
     inputField("E-mail","email","","email","Adresse e-mail"),
-    inputField("Nombre de personnes","guests","2","number","Couverts"),
+    inputField("Nombre de personnes","guests","","number",""),
     inputField("Date et heure","date",dateValue||nextDateTime(),"datetime-local",""),
-    inputField("Table (facultatif)","table","","text","Ex. 1.1 ou Banquette A")
+    inputField("Table (facultatif)","table","","text","")
   );
   const notes=inputField("Informations complémentaires","notes","","text","Notes pour l'équipe");
   notes.classList.add("field-wide");form.appendChild(notes);
