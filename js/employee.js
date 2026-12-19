@@ -2461,8 +2461,9 @@ function saveEmployeeTableField(event){
 function getEmployeeProductOptionGroupIds(product){
   const category=employeeState.stockCategories.find(item=>item.id===product?.categoryId);
   const categoryIds=Array.isArray(category?.optionGroupIds)?category.optionGroupIds:[];
+  const mirroredCategoryIds=Array.isArray(product?.categoryOptionGroupIds)?product.categoryOptionGroupIds:[];
   const productIds=Array.isArray(product?.optionGroupIds)?product.optionGroupIds:[];
-  return Array.from(new Set([...categoryIds,...productIds]));
+  return Array.from(new Set([...categoryIds,...mirroredCategoryIds,...productIds]));
 }
 
 function selectEmployeeStockProduct(productId){
