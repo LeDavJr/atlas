@@ -536,3 +536,16 @@ button{cursor:pointer}
 
 .pin-unlock-error-invalid{color:#ff8792!important;font-weight:700}
 .pin-unlock-error-success{color:#5ee0a4!important;font-weight:700}
+
+.pad-action-confirm-overlay{
+  position:fixed;inset:0;z-index:10000;display:grid;place-items:center;
+  padding:22px;background:rgba(3,8,18,.72);backdrop-filter:blur(5px);
+}
+.pad-action-confirm-dialog{
+  width:min(360px,100%);padding:24px;border:1px solid var(--border);
+  border-radius:20px;background:var(--surface);box-shadow:0 24px 70px rgba(0,0,0,.35);
+  text-align:center;
+}
+.pad-action-confirm-dialog h2{margin:4px 0 22px;font-size:21px}
+.pad-action-confirm-buttons{display:flex;justify-content:center;gap:12px}
+.pad-action-confirm-buttons button{min-width:110px;min-height:46px}
