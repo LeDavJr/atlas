@@ -153,7 +153,8 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
       employees: teamEmployees,
       employeeSchedules,
       reservations: Array.isArray(source.reservations) ? source.reservations : [],
-      restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : ""
+      restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : "",
+      employeeAvatars: avatars
     };
   }
   return {
@@ -400,6 +401,9 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       employee,
       activeTables: Array.isArray(incomingSessions.activeTables) ? clone(incomingSessions.activeTables.slice(0, 100)) : [],
       completedOrders: Array.isArray(incomingSessions.completedOrders) ? clone(incomingSessions.completedOrders.slice(0, 100)) : [],
+      preferences: {
+        scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "all" ? "all" : "self"
+      },
       updatedAt: new Date().toISOString()
     };
     next.employeePadSessionsByEmployee = sessions;
