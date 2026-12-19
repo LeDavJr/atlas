@@ -1,6 +1,8 @@
 const EMPLOYEE_DEMO_KEY = "atlasEmployeeDemoV1";
 const ATLAS_SHARED_STORAGE_KEY = "atlasDataV1";
 let employeeState = null;
+let sharedActiveTables = [];
+let homeTableFilter = "mine";
 let employeeCloudPinConfigured = false;
 let employeeView = "home";
 let selectedRoomId = null;
@@ -188,6 +190,19 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
   const fields=["stockAreas","stockCategories","stockProducts","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
+  sharedActiveTables=[];
+  const sharedSessionMap=shared?.employeePadSessionsByEmployee;
+  if(sharedSessionMap&&typeof sharedSessionMap==="object"&&!Array.isArray(sharedSessionMap)){
+    Object.entries(sharedSessionMap).forEach(([ownerId,entry])=>{
+      if(!entry||typeof entry!=="object")return;
+      const owner=entry.employee||{};
+      const ownerName=[owner.firstName,owner.lastName].filter(Boolean).join(" ").trim()||"Employé";
+      (Array.isArray(entry.activeTables)?entry.activeTables:[]).forEach(session=>{
+        if(!session||!session.id)return;
+        sharedActiveTables.push({...clone(session),ownerInviteId:ownerId,employeeName:session.employeeName||ownerName});
+      });
+    });
+  }
   const ownInvitation=shared?.employeeInvitations?.[employeeState.inviteId];
   if(ownInvitation&&ownInvitation.type==="atlas-employee-demo"){
     employeeState.accessEnabled=ownInvitation.accessEnabled!==false;
@@ -210,6 +225,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     employeeState.floorPlanTableStates={};
     employeeState.requests=[];
     employeeState.activeTables=[];
+    sharedActiveTables=[];
     employeeState.completedOrders=[];
     if(Array.isArray(shared?.reservations))employeeState.reservations=clone(shared.reservations);
     if(typeof shared?.restaurantPhone==="string")employeeState.restaurantPhone=shared.restaurantPhone;
@@ -1613,110 +1629,119 @@ function getConfiguredEmployeeTables(){
   return result;
 }
 
+function employeeTableLockKey(table){
+  const floorId=String(table?.floorTableId||table?.id||"").trim();
+  if(floorId)return "floor:"+floorId;
+  const normalized=String(table?.tableName||table?.name||"").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9 _.-]/g," ").replace(/\\s+/g," ").trim();
+  return "name:"+(normalized||"table");
+}
+function getAllEmployeeActiveTables(){
+  const all=new Map();
+  (sharedActiveTables||[]).forEach(session=>{
+    const ownerId=String(session.ownerInviteId||session.employeeSessionKey||"");
+    all.set(ownerId+"|"+String(session.id),{...session,ownerInviteId:ownerId});
+  });
+  const ownName=[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ").trim();
+  (employeeState.activeTables||[]).forEach(session=>{
+    const ownerId=getEmployeeSessionStorageKey();
+    all.set(ownerId+"|"+String(session.id),{...session,ownerInviteId:ownerId,employeeName:ownName});
+  });
+  return [...all.values()].sort((a,b)=>String(a.tableName||"").localeCompare(String(b.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
+}
 function renderHome(host){
-  const active=(employeeState.activeTables||[]).slice()
+  const mine=(employeeState.activeTables||[]).map(session=>({...session,ownerInviteId:getEmployeeSessionStorageKey(),employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")}))
     .sort((a,b)=>String(a.tableName||"").localeCompare(String(b.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
-
-  // Aucun plan de salle ni table libre sur l'accueil : une seule action pour démarrer.
+  const all=getAllEmployeeActiveTables();
+  const active=homeTableFilter==="all"?all:mine;
+  host.append(pageHeading("ATLAS COLLABORATEUR","Tables ouvertes","Retrouve tes tables ou consulte celles de toute l'équipe."));
+  const filters=makeNode("div","button-row home-table-filter");
+  filters.append(
+    makeButton("Mes tables",()=>{homeTableFilter="mine";showEmployeeView("home");},"small-button"+(homeTableFilter==="mine"?" active":"")),
+    makeButton("Toutes les tables",()=>{homeTableFilter="all";showEmployeeView("home");},"small-button"+(homeTableFilter==="all"?" active":""))
+  );
+  host.appendChild(filters);
   if(!active.length){
-    const action=makeButton("＋ Ouvrir une table",()=>{
-      activeSessionId=null;
-      selectedStockArea=null;
-      selectedCategoryId=null;
-      showEmployeeView("service");
-    },"button button-primary home-open-table-button");
-    const wrap=makeNode("div","home-open-empty");
-    wrap.appendChild(action);
-    host.appendChild(wrap);
+    const empty=makeNode("div","home-open-empty");
+    empty.appendChild(makeNode("p","empty-state",homeTableFilter==="mine"?"Tu n'as pas encore ouvert de table.":"Aucune table n'est actuellement ouverte."));
+    if(homeTableFilter==="mine")empty.appendChild(makeButton("＋ Ouvrir une table",()=>{
+      activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");
+    },"button button-primary home-open-table-button"));
+    host.appendChild(empty);
     return;
   }
-
-  host.append(pageHeading("ATLAS COLLABORATEUR","Tables ouvertes","Sélectionne une table pour reprendre le service."));
   const grid=makeNode("div","employee-table-grid home-open-table-grid");
-
   active.forEach(session=>{
-    const readyStations=getPadReadyStationsForSession(session);
-    const overdueStations=getPadOverdueStationsForSession(session);
-    const readyClass=readyStations.length
-      ?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
+    const isMine=String(session.ownerInviteId||"")===getEmployeeSessionStorageKey();
+    const readyStations=isMine?getPadReadyStationsForSession(session):[];
+    const overdueStations=isMine?getPadOverdueStationsForSession(session):[];
+    const readyClass=readyStations.length?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
     const overdueClass=overdueStations.length?" pad-table-overdue":"";
     const button=makeButton("",()=>{
-      activeSessionId=session.id;
-      selectedStockArea=null;
-      selectedCategoryId=null;
-      showEmployeeView("service");
-      saveEmployeeState();
-    },"employee-table-button is-open"+readyClass+overdueClass);
+      if(!isMine)return;
+      activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;
+      showEmployeeView("service");saveEmployeeState();
+    },"employee-table-button is-open"+readyClass+overdueClass+(isMine?"":" is-other-open"));
+    button.disabled=!isMine;
     button.dataset.padTableSession=session.id;
-
-    button.setAttribute("aria-label","Reprendre la table "+session.tableName+", "+session.guests+" couverts"+(overdueStations.length?", commande en attente depuis plus d’une minute":readyStations.length?", commande prête":""));
+    button.setAttribute("aria-label",isMine?"Reprendre la table "+session.tableName+", "+session.guests+" couverts":"Table "+session.tableName+" ouverte par "+(session.employeeName||"un autre employé"));
     const top=makeNode("div","employee-table-top");
-    top.append(
-      makeNode("strong","employee-table-number",session.tableName||"Table"),
-      makeNode("span","employee-table-status","Ouverte")
-    );
-    button.append(
-      top,
+    top.append(makeNode("strong","employee-table-number",session.tableName||"Table"),
+      makeNode("span","employee-table-status","Ouverte"));
+    button.append(top,
       makeNode("small","employee-table-room",session.roomName||"Service en cours"),
       makeNode("span","employee-table-seats",(Number(session.guests)||0)+" couverts"),
-      makeNode("span","home-open-table-items",(session.items||[]).length+" article(s) dans le panier")
-    );
-
+      makeNode("span","home-open-table-items",isMine?(session.items||[]).length+" article(s) dans le panier":"Ouverte par "+(session.employeeName||"un autre employé")));
     if(readyStations.length){
       const statusLabel=makeNode("span","pad-table-ready-label",overdueStations.length
         ?"À RÉCUPÉRER · "+overdueStations.map(station=>station==="bar"?"BAR":"CUISINE").join(" · ")
         :readyStations.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · "));
-      statusLabel.dataset.padTableAlertLabel="true";
-      button.appendChild(statusLabel);
+      statusLabel.dataset.padTableAlertLabel="true";button.appendChild(statusLabel);
     }
-
-    const homeOrders=getPadOrdersForSession(session);
-    const latestOrder=homeOrders[homeOrders.length-1];
-    if(latestOrder){
-      const timers=makeNode("div","pad-home-order-timers");
-      ["bar","cuisine"].forEach(station=>{
-        if((latestOrder.stationStatus?.[station]||"none")==="none")return;
-        // Une fois la commande remise à table, le chronomètre n'a plus sa place sur l'accueil.
-        if(latestOrder.stationAcknowledgedAt?.[station])return;
-        timers.appendChild(createPadStationTimer(latestOrder,station,true));
-      });
-      if(timers.childNodes.length)button.appendChild(timers);
+    if(isMine){
+      const homeOrders=getPadOrdersForSession(session);
+      const latestOrder=homeOrders[homeOrders.length-1];
+      if(latestOrder){
+        const timers=makeNode("div","pad-home-order-timers");
+        ["bar","cuisine"].forEach(station=>{
+          if((latestOrder.stationStatus?.[station]||"none")==="none"||latestOrder.stationAcknowledgedAt?.[station])return;
+          timers.appendChild(createPadStationTimer(latestOrder,station,true));
+        });
+        if(timers.childNodes.length)button.appendChild(timers);
+      }
     }
-
     grid.appendChild(button);
   });
   host.appendChild(grid);
-
-  const footer=makeNode("div","employee-table-footer home-open-table-footer");
-  footer.appendChild(makeButton("＋ Ouvrir une nouvelle table",()=>{
-    activeSessionId=null;
-    selectedStockArea=null;
-    selectedCategoryId=null;
-    showEmployeeView("service");
-  },"button button-primary"));
-  host.appendChild(footer);
+  if(homeTableFilter==="mine"){
+    const footer=makeNode("div","employee-table-footer home-open-table-footer");
+    footer.appendChild(makeButton("＋ Ouvrir une nouvelle table",()=>{
+      activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");
+    },"button button-primary"));
+    host.appendChild(footer);
+  }
 }
-
-function openConfiguredEmployeeTable(table){
+async function openConfiguredEmployeeTable(table){
   let session=employeeState.activeTables.find(item=>item.floorTableId===table.id||
     (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
+  const isNew=!session;
   if(!session){
     session={
       id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
       tableName:table.name,guests:table.seats,roomId:table.roomId,roomName:table.roomName,
       floorTableId:table.id,openedAt:new Date().toISOString(),items:[]
     };
-    employeeState.activeTables.unshift(session);
-  }else{
-    session.floorTableId=table.id;
-    session.roomId=table.roomId;
-    session.roomName=table.roomName;
   }
-  activeSessionId=session.id;
-  employeeState.floorPlanTableStates[table.id]=true;
-  selectedStockArea=null;selectedCategoryId=null;
-  showEmployeeView("service");
-  saveEmployeeState({flush:true});
+  try{
+    const claim=await window.AtlasCloud?.claimEmployeeTable(employeeTableLockKey({floorTableId:table.id,tableName:table.name}),session.id,table.name,table.id);
+    if(!claim?.claimed){
+      showToast("Cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:" sur un autre PAD")+".");return;
+    }
+  }catch(error){showToast(error.message||"Impossible de réserver cette table dans le cloud.");return;}
+  if(isNew)employeeState.activeTables.unshift(session);
+  else{session.floorTableId=table.id;session.roomId=table.roomId;session.roomName=table.roomName;}
+  activeSessionId=session.id;employeeState.floorPlanTableStates[table.id]=true;
+  selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");saveEmployeeState({flush:true});
 }
 function inputField(label,name,value,type,placeholder){
   const wrap=makeNode("label","field");
@@ -2047,6 +2072,10 @@ async function markEmployeeReservationArrived(id){
       employeeSessionKey:getEmployeeSessionStorageKey(),floorTableId:configuredTable?.id||"",items:[],
       arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name
     };
+    try{
+      const claim=await window.AtlasCloud?.claimEmployeeTable(employeeTableLockKey(session),session.id,tableName,session.floorTableId||"");
+      if(!claim?.claimed){showToast("Cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:" sur un autre PAD")+".");return;}
+    }catch(error){showToast(error.message||"Impossible de réserver cette table dans le cloud.");return;}
     employeeState.activeTables.unshift(session);
   }else{
     existingSession.guests=(Number(existingSession.guests)||0)+(Number(reservation.guests)||0);
@@ -2219,7 +2248,7 @@ function renderPlan(host){
     if(item.type==="table"){
       const table={id:item.id||room.id+"-"+item.name,name:String(item.name||"Table"),
         seats:Math.max(1,Number(item.seats)||2),roomId:room.id,roomName:room.name};
-      const session=employeeState.activeTables.find(active=>active.floorTableId===table.id||
+      const session=getAllEmployeeActiveTables().find(active=>active.floorTableId===table.id||
         (!active.floorTableId&&active.tableName===table.name&&(!active.roomId||active.roomId===room.id)));
       const occupied=Boolean(session||employeeState.floorPlanTableStates[table.id]);
       const tableIndex=tableDescriptors.push(table)-1;
@@ -2277,21 +2306,26 @@ function renderService(host){
   host.appendChild(list);
   host.appendChild(form);
 }
-function openEmployeeTable(event){
+async function openEmployeeTable(event){
   event.preventDefault();
   const form=event.currentTarget;
   const tableName=form.querySelector('[name="tableName"]').value.trim();
   const guests=Number(form.querySelector('[name="guests"]').value);
   if(!tableName||!Number.isInteger(guests)||guests<1){showToast("Renseigne un numéro de table et un nombre de couverts valide.");return;}
+  const configured=getConfiguredEmployeeTables().find(table=>table.name.toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
   const session={
     id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
     tableName,guests,openedAt:new Date().toISOString(),
+    roomId:configured?.roomId||"",roomName:configured?.roomName||"",
+    floorTableId:configured?.id||"",
     employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" "),
-    employeeSessionKey:getEmployeeSessionStorageKey(),
-    items:[]
+    employeeSessionKey:getEmployeeSessionStorageKey(),items:[]
   };
-  employeeState.activeTables.unshift(session);
-  activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;
+  try{
+    const claim=await window.AtlasCloud?.claimEmployeeTable(employeeTableLockKey(session),session.id,tableName,session.floorTableId||"");
+    if(!claim?.claimed){showToast("Cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:" sur un autre PAD")+".");return;}
+  }catch(error){showToast(error.message||"Impossible de réserver cette table dans le cloud.");return;}
+  employeeState.activeTables.unshift(session);activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;
   saveEmployeeState({flush:true});showEmployeeView("service");showToast("Table "+tableName+" ouverte.");
 }
 
@@ -3036,6 +3070,8 @@ async function dismissEmptyEmployeeTable(sessionId){
   if(!saved){showToast("La fermeture n'a pas pu être sauvegardée. Vérifie la table avant de recommencer.");return;}
   showEmployeeView("home");
   saveEmployeeState({flush:true});
+  try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
+  catch(error){console.warn("Libération du verrou de table impossible:",error);}
   const returnedCount=[...returnedByProduct.values()].reduce((sum,value)=>sum+value,0);
   showToast(hasArticles
     ?"Table fermée. "+returnedCount+" article(s) remis en stock et commandes annulées."
@@ -3052,7 +3088,10 @@ async function closeEmployeeTable(sessionId){
   employeeState.activeTables.splice(index,1);
   if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
   activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
-  saveEmployeeState();showEmployeeView("home");saveEmployeeState({flush:true});showToast("Table clôturée et commande archivée.");
+  saveEmployeeState();showEmployeeView("home");saveEmployeeState({flush:true});
+  try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
+  catch(error){console.warn("Libération du verrou de table impossible:",error);}
+  showToast("Table clôturée et commande archivée.");
 }
 window.addEventListener("storage",event=>{
   if(event.key===ATLAS_SHARED_STORAGE_KEY&&employeeState){
