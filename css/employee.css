@@ -554,3 +554,7 @@ button{cursor:pointer}
 .employee-order-quantity-button{width:34px;height:34px;min-width:34px;padding:0;border:1px solid var(--border);border-radius:9px;background:var(--surface2);color:var(--text);font-size:21px;font-weight:800;line-height:1;display:grid;place-items:center}
 .employee-order-quantity-value{min-width:18px;text-align:center;font-variant-numeric:tabular-nums}
 @media(max-width:600px){.employee-order-line{grid-template-columns:minmax(0,1fr) auto}.employee-order-line .employee-order-quantity-controls{grid-column:1/-1;justify-content:flex-end}.employee-order-line .employee-order-subtotal{grid-column:2;grid-row:1}}
+
+.pad-sent-orders-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pad-sent-orders-heading h2{margin:0;min-width:0}
+.pad-sent-orders-total{white-space:nowrap;font-size:18px;font-variant-numeric:tabular-nums}
