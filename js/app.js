@@ -3314,16 +3314,18 @@ function renderOptionGroupsManager(){
   const requiredLabel=document.createElement("label");const required=document.createElement("input");required.type="checkbox";required.checked=false;requiredLabel.append(required,document.createTextNode(" Choix obligatoire"));
   const min=document.createElement("input");min.type="number";min.min="0";min.max="20";min.value="0";min.setAttribute("aria-label","Nombre minimum de choix");
   const max=document.createElement("input");max.type="number";max.min="1";max.max="20";max.value="1";max.setAttribute("aria-label","Nombre maximum de choix");
+  const displayLabel=document.createElement("label");displayLabel.className="stock-option-display-field";displayLabel.textContent="Affichage";
+  const display=document.createElement("select");display.innerHTML='<option value="list">Classique</option><option value="grid">Boutons 2 × 2</option>';displayLabel.appendChild(display);
   const add=document.createElement("button");add.type="button";add.className="primary";add.textContent="+ Créer le groupe";
   add.addEventListener("click",()=>{
     const label=name.value.trim();const minValue=Number(min.value);const maxValue=Number(max.value);
     if(!label||!Number.isInteger(minValue)||!Number.isInteger(maxValue)||minValue<0||maxValue<1||minValue>maxValue){alert("Vérifie le nom et les limites de sélection du groupe.");return;}
-    const group={id:makeId(),name:label,required:required.checked,min:required.checked?Math.max(1,minValue):minValue,max:maxValue,options:[]};
+    const group={id:makeId(),name:label,required:required.checked,min:required.checked?Math.max(1,minValue):minValue,max:maxValue,displayStyle:display.value,options:[]};
     optionGroupsData.push(group);expandedOptionGroupId=group.id;optionGroupsMenuOpen=true;saveData();renderStock();
   });
   const minWrap=document.createElement("label");minWrap.textContent="Minimum";minWrap.appendChild(min);
   const maxWrap=document.createElement("label");maxWrap.textContent="Maximum";maxWrap.appendChild(max);
-  form.append(name,requiredLabel,minWrap,maxWrap,add);host.appendChild(form);
+  form.append(name,requiredLabel,minWrap,maxWrap,displayLabel,add);host.appendChild(form);
 
   const groupMenu=document.createElement("div");groupMenu.className="stock-groups-dropdown";
   const toggle=document.createElement("button");toggle.type="button";toggle.className="stock-groups-toggle";
@@ -3348,6 +3350,10 @@ function renderOptionGroupsManager(){
   const remove=document.createElement("button");remove.type="button";remove.className="danger-button stock-secondary-button";remove.textContent="Supprimer le groupe";
   remove.addEventListener("click",()=>{if(!confirm("Supprimer le groupe « "+group.name+" » et ses options ?"))return;optionGroupsData=optionGroupsData.filter(item=>item.id!==group.id);stockProductsData.forEach(product=>{product.optionGroupIds=(product.optionGroupIds||[]).filter(id=>id!==group.id);product.categoryOptionGroupIds=(product.categoryOptionGroupIds||[]).filter(id=>id!==group.id);});expandedOptionGroupId=null;saveData();renderStock();});
   top.append(label,rule,remove);card.appendChild(top);
+  const displaySettings=document.createElement("label");displaySettings.className="stock-option-display-field";displaySettings.textContent="Présentation sur le Pad";
+  const displaySelect=document.createElement("select");displaySelect.innerHTML='<option value="list">Classique</option><option value="grid">Boutons 2 × 2</option>';displaySelect.value=group.displayStyle==="grid"?"grid":"list";
+  displaySelect.addEventListener("change",()=>{group.displayStyle=displaySelect.value;saveData();renderStock();});
+  displaySettings.appendChild(displaySelect);card.appendChild(displaySettings);
   const optionList=document.createElement("div");optionList.className="stock-option-list";
   (group.options||[]).forEach(option=>{
     const row=document.createElement("div");row.className="stock-option-row";
@@ -3361,8 +3367,14 @@ function renderOptionGroupsManager(){
       const parsed=Number(nextPrice.replace(",","."));if(!Number.isFinite(parsed)||parsed<0){alert("Saisis un prix valide.");return;}
       option.name=cleanName;option.price=parsed;saveData();renderStock();
     });
+    const order=document.createElement("span");order.className="stock-option-order";
+    const up=document.createElement("button");up.type="button";up.className="stock-secondary-button";up.textContent="↑";up.title="Monter";up.disabled=group.options.indexOf(option)===0;
+    up.addEventListener("click",()=>{const index=group.options.findIndex(item=>item.id===option.id);if(index>0){[group.options[index-1],group.options[index]]=[group.options[index],group.options[index-1]];saveData();renderStock();}});
+    const down=document.createElement("button");down.type="button";down.className="stock-secondary-button";down.textContent="↓";down.title="Descendre";down.disabled=group.options.indexOf(option)===group.options.length-1;
+    down.addEventListener("click",()=>{const index=group.options.findIndex(item=>item.id===option.id);if(index>=0&&index<group.options.length-1){[group.options[index+1],group.options[index]]=[group.options[index],group.options[index+1]];saveData();renderStock();}});
+    order.append(up,down);
     const del=document.createElement("button");del.type="button";del.className="stock-secondary-button";del.textContent="Retirer";del.addEventListener("click",()=>{group.options=group.options.filter(item=>item.id!==option.id);saveData();renderStock();});
-    row.append(info,edit,del);optionList.appendChild(row);
+    row.append(info,edit,order,del);optionList.appendChild(row);
   });
   card.appendChild(optionList);
   const optionForm=document.createElement("div");optionForm.className="stock-option-add-form";
