@@ -127,6 +127,12 @@ function kdsRender(){
           cooking.textContent="Cuisson : "+item.cuisson;
           row.appendChild(cooking);
         }
+        if(Array.isArray(item.options)&&item.options.length){
+          const extras=document.createElement("small");
+          extras.className="kds-ticket-options";
+          extras.textContent=item.options.map(option=>option.name).join(" · ");
+          row.appendChild(extras);
+        }
         lines.appendChild(row);
       });
 
@@ -182,6 +188,12 @@ function kdsRender(){
           cooking.className="kds-ticket-cooking";
           cooking.textContent="Cuisson : "+item.cuisson;
           row.appendChild(cooking);
+        }
+        if(Array.isArray(item.options)&&item.options.length){
+          const extras=document.createElement("small");
+          extras.className="kds-ticket-options";
+          extras.textContent=item.options.map(option=>option.name).join(" · ");
+          row.appendChild(extras);
         }
         lines.appendChild(row);
       });
