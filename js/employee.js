@@ -2462,32 +2462,36 @@ function renderActiveService(host,session){
       const cls=qty>=15?"product-rose":qty>=10?"product-violet":qty>0?"product-red":"product-black product-unavailable";
       const label=qty===0?"Victime de son succès":"Restant : "+qty+" "+(product.unit||"unité");
       let longPressTimer=null;
-      let longPressTriggered=false;
       let activePointerId=null;
-      const button=makeButton("",()=>{
-        if(longPressTriggered){longPressTriggered=false;return;}
-        selectEmployeeStockProduct(product.id);
-      },"product-button "+cls);
+      let longPressTriggered=false;
+      const button=makeNode("button","product-button "+cls);
+      button.type="button";
       button.title="Appui court : ajouter · Appui long : options";
       button.style.touchAction="manipulation";
-      const cancelLongPress=(event)=>{
-        if(event&&activePointerId!==null&&event.pointerId!==activePointerId)return;
+      const finishPointer=(event)=>{
+        if(activePointerId===null||event.pointerId!==activePointerId)return;
+        const wasLongPress=longPressTriggered;
         clearTimeout(longPressTimer);
         longPressTimer=null;
         activePointerId=null;
+        longPressTriggered=false;
+        if(!wasLongPress&&button.contains(event.target))selectEmployeeStockProduct(product.id);
+      };
+      const cancelPointer=(event)=>{
+        if(activePointerId===null||event.pointerId!==activePointerId)return;
+        clearTimeout(longPressTimer);
+        longPressTimer=null;
+        activePointerId=null;
+        longPressTriggered=false;
       };
       button.addEventListener("pointerdown",event=>{
         if(event.button!==undefined&&event.button!==0)return;
-        if(event.isPrimary===false)return;
-        cancelLongPress();
-        longPressTriggered=false;
+        if(event.isPrimary===false||activePointerId!==null)return;
         activePointerId=event.pointerId;
-        // Le pointerup est aussi écouté au niveau du document : sur mobile,
-        // le relâchement peut être distribué hors du bouton pendant des taps rapides.
-        document.addEventListener("pointerup",cancelLongPress,{capture:true,once:true});
-        document.addEventListener("pointercancel",cancelLongPress,{capture:true,once:true});
+        longPressTriggered=false;
         longPressTimer=setTimeout(()=>{
           longPressTimer=null;
+          if(activePointerId!==event.pointerId)return;
           longPressTriggered=true;
           if(navigator.vibrate)navigator.vibrate(25);
           const assigned=getEmployeeProductOptionGroupIds(product);
@@ -2499,11 +2503,18 @@ function renderActiveService(host,session){
           }
         },650);
       });
-      button.addEventListener("pointerup",cancelLongPress);
-      button.addEventListener("pointerleave",cancelLongPress);
-      button.addEventListener("pointercancel",event=>{
-        cancelLongPress(event);
-        longPressTriggered=false;
+      document.addEventListener("pointerup",finishPointer,true);
+      document.addEventListener("pointercancel",cancelPointer,true);
+      button.addEventListener("pointerleave",event=>{
+        if(activePointerId===event.pointerId){
+          clearTimeout(longPressTimer);
+          longPressTimer=null;
+          activePointerId=null;
+          longPressTriggered=false;
+        }
+      });
+      button.addEventListener("click",event=>{
+        if(event.detail===0)selectEmployeeStockProduct(product.id);
       });
       button.addEventListener("contextmenu",event=>event.preventDefault());
       button.append(makeNode("strong","",product.name),makeNode("small","",label),makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
