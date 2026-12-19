@@ -207,7 +207,16 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   }
   if(Array.isArray(shared.stockAreas))employeeState.stockAreas=clone(shared.stockAreas);
   if(Array.isArray(shared.stockCategories))employeeState.stockCategories=clone(shared.stockCategories);
-  if(Array.isArray(shared.stockProducts))employeeState.stockProducts=clone(shared.stockProducts);
+  if(Array.isArray(shared.stockProducts)){
+    const localProducts=Array.isArray(employeeState.stockProducts)?employeeState.stockProducts:[];
+    const localById=new Map(localProducts.filter(item=>item&&item.id).map(item=>[String(item.id),item]));
+    employeeState.stockProducts=shared.stockProducts.map(remote=>{
+      const local=localById.get(String(remote?.id||""));
+      const localAt=Date.parse(local?.updatedAt||"");
+      const remoteAt=Date.parse(remote?.updatedAt||"");
+      return local&&Number.isFinite(localAt)&&(!Number.isFinite(remoteAt)||localAt>remoteAt)?{...remote,...local}:clone(remote);
+    });
+  }
   if(shared.floorPlans&&typeof shared.floorPlans==="object")employeeState.floorPlans=clone(shared.floorPlans);
   if(Array.isArray(shared.floorPlanRooms))employeeState.floorPlanRooms=clone(shared.floorPlanRooms);
   if(Object.prototype.hasOwnProperty.call(shared,"floorPlanConfigured"))employeeState.floorPlanConfigured=Boolean(shared.floorPlanConfigured);
@@ -221,8 +230,18 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   const ownPadSession=shared.employeePadSessionsByEmployee?.[getEmployeeSessionStorageKey()];
   if(shared.employeePadSessionsByEmployee&&typeof shared.employeePadSessionsByEmployee==="object"){
     if(ownPadSession&&typeof ownPadSession==="object"){
-      if(Array.isArray(ownPadSession.activeTables))employeeState.activeTables=clone(ownPadSession.activeTables);
-      if(Array.isArray(ownPadSession.completedOrders))employeeState.completedOrders=clone(ownPadSession.completedOrders);
+      const localUpdatedAt=Date.parse(employeeState.updatedAt||"");
+      const remoteUpdatedAt=Date.parse(ownPadSession.updatedAt||"");
+      const localIsNewer=Number.isFinite(localUpdatedAt)&&(!Number.isFinite(remoteUpdatedAt)||localUpdatedAt>remoteUpdatedAt);
+      if(!localIsNewer){
+        if(Array.isArray(ownPadSession.activeTables))employeeState.activeTables=clone(ownPadSession.activeTables);
+        if(Array.isArray(ownPadSession.completedOrders))employeeState.completedOrders=clone(ownPadSession.completedOrders);
+        employeeState.updatedAt=ownPadSession.updatedAt||employeeState.updatedAt||"";
+      }else{
+        // A cloud snapshot can arrive while a local order send is still being saved.
+        // Keep the newer local table/cart state and re-publish it instead of restoring an old draft.
+        writeEmployeeSharedToAtlas();
+      }
     }else{
       employeeState.activeTables=[];
       employeeState.completedOrders=[];
@@ -252,6 +271,7 @@ function migrateLegacyDraftStockFlags(){
 function saveEmployeeState(options={}){
   if(!employeeState)return false;
   try{
+    employeeState.updatedAt=new Date().toISOString();
     if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder});
     localStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
     return true;
