@@ -1729,6 +1729,41 @@ function showReservationDetails(reservation){
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
 }
+function showReservationDatePicker(){
+  const selected=new Date(reservationCalendarDate);selected.setHours(0,0,0,0);
+  let month=new Date(selected.getFullYear(),selected.getMonth(),1);
+  const overlay=makeNode("div","pad-action-confirm-overlay reservation-date-overlay");
+  const panel=makeNode("section","pad-action-confirm-dialog reservation-date-dialog");
+  panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+  const render=()=>{
+    panel.replaceChildren();
+    const header=makeNode("div","reservation-date-header");
+    header.append(makeButton("‹",()=>{month.setMonth(month.getMonth()-1);render();},"small-button"),
+      makeNode("strong","",new Intl.DateTimeFormat("fr-FR",{month:"long",year:"numeric"}).format(month)),
+      makeButton("›",()=>{month.setMonth(month.getMonth()+1);render();},"small-button"));
+    panel.append(makeNode("p","kicker","CHOISIR UNE DATE"),header);
+    const grid=makeNode("div","reservation-date-grid");
+    ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].forEach(label=>grid.appendChild(makeNode("div","reservation-date-weekday",label)));
+    const firstOffset=(month.getDay()+6)%7;
+    const daysInMonth=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+    for(let i=0;i<firstOffset;i++)grid.appendChild(makeNode("div","reservation-date-empty",""));
+    for(let n=1;n<=daysInMonth;n++){
+      const d=new Date(month.getFullYear(),month.getMonth(),n,12);
+      const isSelected=reservationDateKey(d)===reservationDateKey(selected);
+      const isToday=reservationDateKey(d)===reservationDateKey(new Date());
+      const btn=makeButton(String(n),()=>{
+        reservationCalendarDate=d;overlay.remove();showEmployeeView("reservations");
+      },"reservation-date-day"+(isSelected?" selected":"")+(isToday?" today":""));
+      grid.appendChild(btn);
+    }
+    panel.appendChild(grid);
+    panel.append(makeButton("Aujourd'hui",()=>{reservationCalendarDate=new Date();overlay.remove();showEmployeeView("reservations");},"small-button"),
+      makeButton("Fermer",()=>overlay.remove(),"small-button"));
+  };
+  render();overlay.appendChild(panel);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+}
 function renderReservationCalendar(host){
   const card=makeNode("section","card reservation-calendar-card");
   const day=new Date(reservationCalendarDate);day.setHours(0,0,0,0);
@@ -1736,19 +1771,8 @@ function renderReservationCalendar(host){
   const top=makeNode("div","reservation-calendar-top");
   const previousDay=makeButton("‹",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()-1);showEmployeeView("reservations");},"small-button");
   const datePickerWrap=makeNode("div","reservation-calendar-date-picker-wrap");
-  const dateButton=makeButton(dateLabel+"  ▾",()=>{try{if(typeof dateInput.showPicker==="function")dateInput.showPicker();else dateInput.click();}catch(error){dateInput.click();}},"reservation-calendar-date-button");
-  const dateInput=document.createElement("input");
-  dateInput.type="date";
-  dateInput.className="reservation-calendar-native-date";
-  dateInput.value=reservationDateKey(day);
-  dateInput.setAttribute("aria-label","Choisir une date");
-  dateInput.addEventListener("change",()=>{
-    if(!dateInput.value)return;
-    const parts=dateInput.value.split("-").map(Number);
-    reservationCalendarDate=new Date(parts[0],parts[1]-1,parts[2],12,0,0,0);
-    showEmployeeView("reservations");
-  });
-  datePickerWrap.append(dateButton,dateInput);
+  const dateButton=makeButton(dateLabel+"  ▾",()=>showReservationDatePicker(),"reservation-calendar-date-button");
+  datePickerWrap.appendChild(dateButton);
   const nextDay=makeButton("›",()=>{reservationCalendarDate.setDate(reservationCalendarDate.getDate()+1);showEmployeeView("reservations");},"small-button");
   top.append(previousDay,datePickerWrap,nextDay);
   card.append(makeNode("p","kicker","CALENDRIER DES RÉSERVATIONS"),makeNode("h2","","Planning journalier"),top);
@@ -1810,9 +1834,14 @@ function renderReservations(host){
   serviceCard.append(makeNode("p","kicker","SERVICE EN COURS"),makeNode("h2","",hour>=17?"Service du soir":"Service du midi"));
   if(currentReservations.length){
     currentReservations.forEach(item=>{
-      const row=makeButton(item.name+" · "+(item.guests||0)+" pers. · "+new Date(item.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}),
-        ()=>showReservationDetails(item),"reservation-service-item");
-      serviceCard.appendChild(row);
+      const row=makeNode("article","reservation-service-item");
+      row.append(makeNode("strong","",item.name+" · "+(item.guests||0)+" pers. · "+new Date(item.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})),
+        makeNode("p","reservation-service-meta","Table - "+(item.table||"À attribuer")),
+        makeNode("p","reservation-service-meta","Note - "+(item.notes||"Aucune note")));
+      const actions=makeNode("div","reservation-service-actions");
+      actions.append(makeButton("Arrivé",()=>markEmployeeReservationArrived(item.id),"button button-primary"),
+        makeButton("Détails",()=>showReservationDetails(item),"small-button"));
+      row.appendChild(actions);serviceCard.appendChild(row);
     });
   }else serviceCard.appendChild(makeNode("p","muted","Aucune réservation pour ce service."));
   serviceCard.appendChild(makeButton("+ de réservations",()=>{reservationCalendarOpen=true;reservationCalendarDate=new Date();showEmployeeView("reservations");},"button button-primary"));
