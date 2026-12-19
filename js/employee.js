@@ -175,7 +175,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(!employeeState)return false;
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
-  const fields=["stockAreas","stockCategories","stockProducts","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
+  const fields=["stockAreas","stockCategories","stockProducts","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
   const ownInvitation=shared?.employeeInvitations?.[employeeState.inviteId];
   if(ownInvitation&&ownInvitation.type==="atlas-employee-demo"){
     employeeState.accessEnabled=ownInvitation.accessEnabled!==false;
@@ -186,6 +186,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     employeeState.stockAreas=[];
     employeeState.stockCategories=[];
     employeeState.stockProducts=[];
+    employeeState.optionGroups=[];
     employeeState.floorPlans={};
     employeeState.floorPlanRooms=[];
     employeeState.floorPlanConfigured=false;
@@ -207,6 +208,8 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   }
   if(Array.isArray(shared.stockAreas))employeeState.stockAreas=clone(shared.stockAreas);
   if(Array.isArray(shared.stockCategories))employeeState.stockCategories=clone(shared.stockCategories);
+  if(Array.isArray(shared.optionGroups))employeeState.optionGroups=clone(shared.optionGroups);
+  else employeeState.optionGroups=[];
   if(Array.isArray(shared.stockProducts)){
     const localProducts=Array.isArray(employeeState.stockProducts)?employeeState.stockProducts:[];
     const localById=new Map(localProducts.filter(item=>item&&item.id).map(item=>[String(item.id),item]));
@@ -2245,10 +2248,13 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
   if(delta>0){
     const available=Number(product.quantity)||0;
     if(available<1){alert("Stock insuffisant pour ajouter "+product.name+".");return;}
+    for(const option of (line.options||[])){if(option.stockProductId){const linked=employeeState.stockProducts.find(p=>p.id===option.stockProductId);const needed=Number(option.stockQuantity)||0;if(!linked||Number(linked.quantity||0)<needed){alert("Stock insuffisant pour le supplément "+option.name+".");return;}}}
     product.quantity=Number((available-1).toFixed(3));
+    (line.options||[]).forEach(option=>{if(option.stockProductId){const linked=employeeState.stockProducts.find(p=>p.id===option.stockProductId);linked.quantity=Number(((Number(linked.quantity)||0)-(Number(option.stockQuantity)||0)).toFixed(3));}});
     line.quantity=Number((current+1).toFixed(3));
   }else{
     product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+    (line.options||[]).forEach(option=>{if(option.stockProductId){const linked=employeeState.stockProducts.find(p=>p.id===option.stockProductId);if(linked)linked.quantity=Number(((Number(linked.quantity)||0)+(Number(option.stockQuantity)||0)).toFixed(3));}});
     if(current<=1)session.items.splice(index,1);
     else line.quantity=Number((current-1).toFixed(3));
   }
@@ -2300,14 +2306,17 @@ function renderActiveService(host,session){
     info.append(makeNode("strong","",line.name+" × "+line.quantity),
       makeNode("small","",line.cuisson?"Cuisson : "+line.cuisson:(Number(line.price)||0).toFixed(2)+" € / unité"));
     if(line.cuisson)info.appendChild(makeNode("small","",(Number(line.price)||0).toFixed(2)+" € / unité"));
-    const subtotal=(Number(line.price)||0)*line.quantity;
+    const optionPrice=(line.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
+    const subtotal=((Number(line.price)||0)+optionPrice)*line.quantity;
     total+=subtotal;
+    if((line.options||[]).length)info.appendChild(makeNode("small","employee-order-options-label",(line.options||[]).map(option=>option.name).join(" · ")));
+    row.title="Appuie pour modifier les options";
+    row.addEventListener("click",()=>openProductOptions(line.productId,lineIndex));
     const quantityControls=makeNode("div","employee-order-quantity-controls");
-    quantityControls.append(
-      makeButton("−",()=>adjustEmployeeOrderLine(session.id,lineIndex,-1),"employee-order-quantity-button"),
-      makeNode("strong","employee-order-quantity-value",String(line.quantity)),
-      makeButton("+",()=>adjustEmployeeOrderLine(session.id,lineIndex,1),"employee-order-quantity-button")
-    );
+    const minus=makeButton("−",()=>adjustEmployeeOrderLine(session.id,lineIndex,-1),"employee-order-quantity-button");
+    const plus=makeButton("+",()=>adjustEmployeeOrderLine(session.id,lineIndex,1),"employee-order-quantity-button");
+    [minus,plus].forEach(button=>button.addEventListener("click",event=>event.stopPropagation()));
+    quantityControls.append(minus,makeNode("strong","employee-order-quantity-value",String(line.quantity)),plus);
     row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),quantityControls);
     cart.appendChild(row);
   });
@@ -2417,14 +2426,94 @@ function selectEmployeeStockProduct(productId){
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   if(!product)return;
   if((Number(product.quantity)||0)<=0){alert(product.name+" : stock insuffisant.");return;}
+  const assigned=Array.isArray(product.optionGroupIds)?product.optionGroupIds:[];
+  const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
+  if(groups.length){openProductOptions(productId);return;}
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
   const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
-  if(categoryName.includes("viande")){
-    openMeatCookingChoice(productId);
-    return;
-  }
+  if(categoryName.includes("viande")){openMeatCookingChoice(productId);return;}
   addProductToEmployeeOrder(productId);
 }
+
+function openProductOptions(productId,lineIndex=null){
+  syncEmployeeSharedFromAtlas(false);
+  const product=employeeState.stockProducts.find(item=>item.id===productId);
+  const session=employeeState.activeTables.find(item=>item.id===activeSessionId);
+  if(!product||!session)return;
+  const groups=(employeeState.optionGroups||[]).filter(group=>(product.optionGroupIds||[]).includes(group.id)&&Array.isArray(group.options)&&group.options.length);
+  if(!groups.length){if(lineIndex===null)addProductToEmployeeOrder(productId);return;}
+  const existing=lineIndex===null?null:session.items[lineIndex];
+  const overlay=makeNode("div","product-options-overlay");
+  const modal=makeNode("section","product-options-modal");
+  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+  modal.append(makeNode("p","kicker","PERSONNALISATION"),makeNode("h2","",product.name));
+  const selections=new Map();
+  groups.forEach(group=>{
+    const current=(existing?.options||[]).filter(option=>(group.options||[]).some(candidate=>candidate.id===option.id)).map(option=>option.id);
+    selections.set(group.id,new Set(current));
+    const section=makeNode("fieldset","product-option-group");
+    const legend=makeNode("legend","",group.name+(group.required?" · obligatoire":" · facultatif"));
+    section.appendChild(legend);
+    (group.options||[]).forEach(option=>{
+      const label=makeNode("label","product-option-choice");
+      const control=makeNode("input");
+      control.type=Number(group.max)===1?"radio":"checkbox";
+      control.name="option-group-"+group.id;control.value=option.id;control.checked=current.includes(option.id);
+      control.addEventListener("change",()=>{
+        const set=selections.get(group.id);
+        if(control.type==="radio"){set.clear();if(control.checked)set.add(option.id);}
+        else if(control.checked)set.add(option.id);else set.delete(option.id);
+      });
+      const stock=option.stockProductId?employeeState.stockProducts.find(item=>item.id===option.stockProductId):null;
+      const details=makeNode("span","",option.name+" · +"+(Number(option.price)||0).toFixed(2)+" €"+(stock?" · stock lié":""));
+      label.append(control,details);section.appendChild(label);
+    });
+    const limit=makeNode("small","product-option-limit",(group.min||0)+" minimum · "+(group.max===null?"plusieurs":group.max)+" maximum");
+    section.appendChild(limit);modal.appendChild(section);
+  });
+  const actions=makeNode("div","product-options-actions");
+  const cancel=makeButton("Annuler",()=>overlay.remove(),"small-button");
+  const confirmButton=makeButton(existing?"Enregistrer les modifications":"Ajouter à la commande",()=>{
+    const chosen=[];
+    for(const group of groups){
+      const ids=Array.from(selections.get(group.id)||[]);
+      const min=Math.max(group.required?1:0,Number(group.min)||0);
+      const max=group.max===null?Infinity:Math.max(1,Number(group.max)||1);
+      if(ids.length<min||ids.length>max){alert("Le groupe « "+group.name+" » nécessite "+min+" à "+(max===Infinity?"plusieurs":max)+" choix.");return;}
+      ids.forEach(id=>{
+        const option=(group.options||[]).find(item=>item.id===id);if(!option)return;
+        chosen.push({id:option.id,groupId:group.id,groupName:group.name,name:option.name,price:Number(option.price)||0,stockProductId:option.stockProductId||null,stockQuantity:Number(option.stockQuantity)||1});
+      });
+    }
+    const oldOptions=existing?.options||[];
+    const quantity=Number(existing?.quantity)||1;
+    const ids=new Set([...oldOptions.map(option=>option.id),...chosen.map(option=>option.id)]);
+    for(const id of ids){
+      const old=oldOptions.find(option=>option.id===id);const next=chosen.find(option=>option.id===id);
+      const stockId=(next||old)?.stockProductId;if(!stockId)continue;
+      const stock=employeeState.stockProducts.find(item=>item.id===stockId);
+      if(!stock){alert("Le produit de stock lié à "+(next||old).name+" n’existe plus.");return;}
+      const oldQty=old?(Number(old.stockQuantity)||0)*quantity:0;
+      const newQty=next?(Number(next.stockQuantity)||0)*quantity:0;
+      const delta=Number((newQty-oldQty).toFixed(3));
+      if(delta>0&&Number(stock.quantity||0)<delta){alert("Stock insuffisant pour "+(next||old).name+". Disponible : "+(Number(stock.quantity)||0)+" "+(stock.unit||"unité")+".");return;}
+    }
+    for(const id of ids){
+      const old=oldOptions.find(option=>option.id===id);const next=chosen.find(option=>option.id===id);
+      const stockId=(next||old)?.stockProductId;if(!stockId)continue;
+      const stock=employeeState.stockProducts.find(item=>item.id===stockId);if(!stock)continue;
+      const delta=((next?(Number(next.stockQuantity)||0):0)-(old?(Number(old.stockQuantity)||0):0))*quantity;
+      stock.quantity=Number(((Number(stock.quantity)||0)-delta).toFixed(3));stock.updatedAt=new Date().toISOString();
+    }
+    if(existing){existing.options=chosen;existing.updatedAt=new Date().toISOString();}
+    else addProductToEmployeeOrder(productId,"",chosen);
+    overlay.remove();saveEmployeeState();showEmployeeView("service");
+  },"button button-primary");
+  actions.append(cancel,confirmButton);modal.appendChild(actions);overlay.appendChild(modal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+}
+
 function openMeatCookingChoice(productId){
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   if(!product)return;
@@ -2446,7 +2535,7 @@ function openMeatCookingChoice(productId){
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
 }
-function addProductToEmployeeOrder(productId,cuisson=""){
+function addProductToEmployeeOrder(productId,cuisson="",options=[]){
   syncEmployeeSharedFromAtlas(false);
   const session=employeeState.activeTables.find(s=>s.id===activeSessionId);
   const product=employeeState.stockProducts.find(p=>p.id===productId);
@@ -2461,14 +2550,15 @@ function addProductToEmployeeOrder(productId,cuisson=""){
     if(!Number.isFinite(quantity)||quantity<=0||quantity>available){alert("Quantité invalide. Il reste "+available+" "+(product.unit||"unité")+" disponibles.");return;}
   }
   const now=new Date().toISOString();
-  const existingLine=session.items.find(item=>item.productId===productId&&String(item.cuisson||"")===String(cuisson||""));
+  const optionKey=JSON.stringify((options||[]).map(option=>String(option.id)).sort());
+  const existingLine=session.items.find(item=>item.productId===productId&&String(item.cuisson||"")===String(cuisson||"")&&JSON.stringify((item.options||[]).map(option=>String(option.id)).sort())===optionKey);
   product.quantity=Number((available-quantity).toFixed(3));
   product.updatedAt=now;
   if(existingLine){
     existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));
     existingLine.stockDeducted=true;
   }else{
-    session.items.push({productId,name:product.name,cuisson:String(cuisson||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true});
+    session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true});
   }
   saveEmployeeState();
   showEmployeeView("service");
@@ -2482,6 +2572,7 @@ function removeEmployeeOrderLine(sessionId,index){
     const product=employeeState.stockProducts.find(p=>p.id===line.productId);
     if(product)product.quantity=Number(((Number(product.quantity)||0)+(Number(line.quantity)||0)).toFixed(3));
   }
+  (line.options||[]).forEach(option=>{if(option.stockProductId){const stock=employeeState.stockProducts.find(p=>p.id===option.stockProductId);if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*(Number(line.quantity)||0)).toFixed(3));}});
   session.items.splice(index,1);
   saveEmployeeState();showEmployeeView("service");
 }
@@ -2504,8 +2595,10 @@ function sendEmployeeOrder(sessionId){
     const id=String(line.productId||"");
     const quantity=Number(line.quantity)||0;
     const cuisson=String(line.cuisson||"");
-    const key=id+"|"+cuisson;
-    const current=orderLines.get(key)||{productId:id,quantity:0,cuisson};
+    const options=Array.isArray(line.options)?line.options:[];
+    const optionKey=options.map(option=>String(option.id)).sort().join(",");
+    const key=id+"|"+cuisson+"|"+optionKey;
+    const current=orderLines.get(key)||{productId:id,quantity:0,cuisson,options};
     current.quantity+=quantity;
     orderLines.set(key,current);
     if(line.stockDeducted!==true){
@@ -2535,6 +2628,7 @@ function sendEmployeeOrder(sessionId){
       productId:product.id,
       name:product.name,
       cuisson:line.cuisson,
+      options:clone(line.options||[]),
       quantity:line.quantity,
       unit:product.unit||"unité",
       price:Number(product.price)||0,
