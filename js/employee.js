@@ -1254,11 +1254,15 @@ function isPadOrderFullyAcknowledged(order){
 function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
   if(!session)return [];
   const tableName=String(session.tableName||"").toLocaleLowerCase("fr-FR");
-  return sharedOrders
-    .filter(order=>order&&order.source==="employee-pad"&&(
-      order.employeeSessionId===session.id||
-      (!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName)
-    ))
+  const sessionOrders=Array.isArray(session.sentOrders)?session.sentOrders:[];
+  const merged=new Map();
+  [...sharedOrders,...sessionOrders].forEach(order=>{
+    if(!order||order.source!=="employee-pad")return;
+    const matchesSession=order.employeeSessionId===session.id;
+    const matchesLegacy=!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName;
+    if(matchesSession||matchesLegacy)merged.set(String(order.id),order);
+  });
+  return [...merged.values()]
     .sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
 function getPadReadyStations(order){
@@ -2123,11 +2127,15 @@ function sendEmployeeOrder(sessionId){
     product.updatedAt=now;
   });
   const previousDraft=clone(session.items);
+  const previousSentOrders=Array.isArray(session.sentOrders)?clone(session.sentOrders):[];
+  if(!Array.isArray(session.sentOrders))session.sentOrders=[];
+  session.sentOrders.push(clone(order));
   session.items=[];
   const saved=saveEmployeeState({serviceOrder:order});
   if(!saved){
     productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
     session.items=previousDraft;
+    session.sentOrders=previousSentOrders;
     return;
   }
   showEmployeeView("service");
@@ -2198,9 +2206,7 @@ async function closeEmployeeTable(sessionId){
   if(index<0){showToast("Cette table n'est plus ouverte.");return;}
   const session=employeeState.activeTables[index];
   if(!(await showPadActionConfirmation("Clôturer la table")))return;
-  const tableTickets=readPadSharedOrders().filter(order=>order&&order.source==="employee-pad"&&(
-    order.employeeSessionId===session.id||(!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===String(session.tableName||"").toLocaleLowerCase("fr-FR"))
-  ));
+  const tableTickets=getPadOrdersForSession(session);
   const tableRevenue=Number(tableTickets.reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((lineSum,line)=>lineSum+(Math.max(0,Number(line.quantity)||0)*Math.max(0,Number(line.price)||0)),0):0),0).toFixed(2));
   employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
   employeeState.activeTables.splice(index,1);
