@@ -1718,28 +1718,46 @@ function markEmployeeReservationArrived(id){
   const index=employeeState.reservations.findIndex(item=>item.id===id);
   if(index<0)return;
   const reservation=employeeState.reservations[index];
-  if(!confirm("Marquer la réservation de "+reservation.name+" comme arrivée ? Elle sera retirée de la liste et sa table restera occupée."))return;
-  if(reservation.table){
-    const table=getConfiguredEmployeeTables().find(item=>item.name.toLocaleLowerCase("fr-FR")===String(reservation.table).toLocaleLowerCase("fr-FR"));
-    if(table){
-      employeeState.floorPlanTableStates[table.id]=true;
-    }else{
-      const normalized=String(reservation.table).toLocaleLowerCase("fr-FR");
-      let session=employeeState.activeTables.find(item=>item.tableName.toLocaleLowerCase("fr-FR")===normalized);
-      if(!session){
-        session={
-          id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-          tableName:String(reservation.table),guests:Math.max(1,Number(reservation.guests)||1),
-          openedAt:new Date().toISOString(),items:[],arrivedReservation:true
-        };
-        employeeState.activeTables.unshift(session);
-      }
-    }
+  let tableName=String(reservation.table||"").trim();
+  if(!tableName){
+    const answer=prompt("La réservation de "+reservation.name+" n'a pas de table attribuée. Quel numéro de table ouvrir ?");
+    if(answer===null)return;
+    tableName=answer.trim();
+    if(!tableName){showToast("Saisis un numéro de table pour faire arriver la réservation.");return;}
+  }
+  const normalized=tableName.toLocaleLowerCase("fr-FR");
+  const existingSession=employeeState.activeTables.find(item=>
+    String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized
+  );
+  if(existingSession&&!confirm("La table "+tableName+" est déjà ouverte. Associer cette réservation à la table existante ?"))return;
+  if(!existingSession&&!confirm("Marquer la réservation de "+reservation.name+" comme arrivée et ouvrir la table "+tableName+" ?"))return;
+
+  const configuredTable=getConfiguredEmployeeTables().find(item=>
+    item.name.toLocaleLowerCase("fr-FR")===normalized
+  );
+  if(configuredTable)employeeState.floorPlanTableStates[configuredTable.id]=true;
+  if(!existingSession){
+    const session={
+      id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
+      tableName,
+      guests:Math.max(1,Number(reservation.guests)||1),
+      openedAt:new Date().toISOString(),
+      employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" "),
+      employeeSessionKey:getEmployeeSessionStorageKey(),
+      floorTableId:configuredTable?.id||"",
+      items:[],
+      arrivedReservation:true,
+      reservationId:reservation.id,
+      reservationName:reservation.name
+    };
+    employeeState.activeTables.unshift(session);
   }
   employeeState.reservations.splice(index,1);
   saveEmployeeState();
-  showEmployeeView("reservations");
-  showToast("Réservation retirée. La table reste occupée.");
+  activeSessionId=existingSession?.id||employeeState.activeTables[0].id;
+  selectedStockArea=null;selectedCategoryId=null;
+  showEmployeeView("service");
+  showToast("Réservation arrivée. Table "+tableName+" ouverte sur le PAD.");
 }
 function nextDateTime(){
   const date=new Date(Date.now()+60*60*1000);
