@@ -3358,7 +3358,7 @@ function renderOptionGroupsManager(){
   (group.options||[]).forEach(option=>{
     const row=document.createElement("div");row.className="stock-option-row";
     const linked=stockProductsData.find(product=>product.id===option.stockProductId);
-    const info=document.createElement("span");info.textContent=option.name+" · +"+formatStockNumber(option.price)+" €"+(linked?" · stock : "+linked.name:"");
+    const optionPrice=Number(option.price)||0;const info=document.createElement("span");info.textContent=option.name+(optionPrice>0?" · +"+formatStockNumber(optionPrice)+" €":"")+(linked?" · stock : "+linked.name:"");
     const edit=document.createElement("button");edit.type="button";edit.className="stock-secondary-button";edit.textContent="Modifier";
     edit.addEventListener("click",()=>{
       const nextName=prompt("Nom de l’option :",option.name);if(nextName===null)return;
