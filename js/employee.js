@@ -1255,7 +1255,7 @@ function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
   if(!session)return [];
   const tableName=String(session.tableName||"").toLocaleLowerCase("fr-FR");
   return sharedOrders
-    .filter(order=>order&&order.source==="employee-pad"&&!isPadOrderFullyAcknowledged(order)&&(
+    .filter(order=>order&&order.source==="employee-pad"&&(
       order.employeeSessionId===session.id||
       (!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName)
     ))
