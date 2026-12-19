@@ -3020,24 +3020,28 @@ function openNewStockDelivery(){
   heading.append(eyebrow,title,subtitle);
   const close=document.createElement("button");close.type="button";close.className="stock-secondary-button";close.textContent="Fermer";close.onclick=()=>overlay.remove();
   header.append(heading,close);modal.appendChild(header);
+  const searchWrap=document.createElement("div");searchWrap.className="stock-search-wrap stock-delivery-search-wrap";
+  const searchIcon=document.createElement("span");searchIcon.textContent="⌕";searchIcon.setAttribute("aria-hidden","true");
+  const search=document.createElement("input");search.type="search";search.className="stock-search-input";search.placeholder="Rechercher un produit (ex. Coca-Cola)…";search.setAttribute("aria-label","Rechercher un produit dans la livraison");
+  searchWrap.append(searchIcon,search);modal.appendChild(searchWrap);
   const form=document.createElement("div");form.className="stock-delivery-content";
   const fields=[];
   stockAreasData.forEach(area=>{
     const areaCategories=stockCategoriesData.filter(category=>category.area===area.id);
-    const areaBlock=document.createElement("section");areaBlock.className="stock-delivery-area";
+    const areaBlock=document.createElement("section");areaBlock.className="stock-delivery-area";areaBlock.dataset.searchArea=area.name;
     const areaTitle=document.createElement("h3");areaTitle.textContent=area.name;areaBlock.appendChild(areaTitle);
     if(!areaCategories.length){
       const empty=document.createElement("p");empty.className="stock-delivery-empty";empty.textContent="Aucune catégorie dans cet espace.";areaBlock.appendChild(empty);
     }
     areaCategories.forEach(category=>{
-      const categoryBlock=document.createElement("div");categoryBlock.className="stock-delivery-category";
+      const categoryBlock=document.createElement("div");categoryBlock.className="stock-delivery-category";categoryBlock.dataset.searchCategory=category.name;
       const categoryTitle=document.createElement("h4");categoryTitle.textContent=category.name;categoryBlock.appendChild(categoryTitle);
       const products=stockProductsData.filter(product=>product.categoryId===category.id);
       if(!products.length){
         const empty=document.createElement("p");empty.className="stock-delivery-empty";empty.textContent="Aucun produit dans cette catégorie.";categoryBlock.appendChild(empty);
       }
       products.forEach(product=>{
-        const row=document.createElement("label");row.className="stock-delivery-row";
+        const row=document.createElement("label");row.className="stock-delivery-row";row.dataset.searchProduct=product.name;
         const info=document.createElement("span");info.className="stock-delivery-product";
         const name=document.createElement("strong");name.textContent=product.name;
         const current=document.createElement("small");current.textContent="Actuel : "+formatStockNumber(product.quantity)+" "+(product.unit||"unité");
@@ -3055,6 +3059,8 @@ function openNewStockDelivery(){
   if(!stockProductsData.length){
     const empty=document.createElement("p");empty.className="stock-empty-state";empty.textContent="Ajoutez d'abord des produits dans votre stock pour enregistrer une livraison.";form.appendChild(empty);
   }
+  const applyDeliverySearch=()=>{const query=normalizeStockSearch(search.value);form.querySelectorAll(".stock-delivery-area").forEach(area=>{let areaVisible=false;area.querySelectorAll(".stock-delivery-category").forEach(category=>{const categoryMatch=normalizeStockSearch(category.dataset.searchCategory||"").includes(query);let categoryVisible=false;category.querySelectorAll(".stock-delivery-row").forEach(row=>{const visible=!query||categoryMatch||normalizeStockSearch(row.dataset.searchProduct||"").includes(query);row.hidden=!visible;if(visible)categoryVisible=true;});category.hidden=!!query&&!categoryVisible;if(categoryVisible)areaVisible=true;});area.hidden=!!query&&!areaVisible;});};
+  search.addEventListener("input",applyDeliverySearch);
   modal.appendChild(form);
   const footer=document.createElement("div");footer.className="stock-delivery-footer";
   const cancel=document.createElement("button");cancel.type="button";cancel.className="stock-secondary-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();
@@ -3087,6 +3093,10 @@ function openNewStockDelivery(){
   document.body.appendChild(overlay);
 }
 
+function normalizeStockSearch(value) {
+  return String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("fr-FR").trim();
+}
+
 function renderStock() {
   const container = el("stockCategoryList");
   const categorySelect = el("stockProductCategory");
@@ -3094,6 +3104,15 @@ function renderStock() {
 
   const areaCategories = stockCategoriesData.filter(category => category.area === stockActiveArea);
   renderStockAreaTabs();
+  let searchWrap = document.getElementById("stockProductSearchWrap");
+  if (!searchWrap) {
+    searchWrap = document.createElement("div"); searchWrap.id = "stockProductSearchWrap"; searchWrap.className = "stock-search-wrap";
+    const icon = document.createElement("span"); icon.textContent = "⌕"; icon.setAttribute("aria-hidden", "true");
+    const input = document.createElement("input"); input.id = "stockProductSearch"; input.type = "search"; input.className = "stock-search-input"; input.placeholder = "Rechercher un produit dans cet espace…"; input.setAttribute("aria-label", "Rechercher un produit dans le stock");
+    searchWrap.append(icon, input); container.parentNode.insertBefore(searchWrap, container);
+  }
+  const searchInput = searchWrap.querySelector("input");
+  const searchQuery = normalizeStockSearch(searchInput.value);
 
   const previousCategory = categorySelect.value;
   categorySelect.innerHTML = "";
@@ -3133,6 +3152,7 @@ function renderStock() {
     return;
   }
 
+  let visibleProductCount = 0;
   areaCategories.forEach(category => {
     const card = document.createElement("article");
     card.className = "stock-category-card";
@@ -3142,7 +3162,11 @@ function renderStock() {
     titleGroup.className = "stock-category-title";
     const title = document.createElement("h3");
     title.textContent = category.name;
-    const products = stockProductsData.filter(product => product.categoryId === category.id);
+    const allCategoryProducts = stockProductsData.filter(product => product.categoryId === category.id);
+    const categoryMatches = searchQuery && normalizeStockSearch(category.name).includes(searchQuery);
+    const products = allCategoryProducts.filter(product => !searchQuery || categoryMatches || normalizeStockSearch(product.name).includes(searchQuery));
+    if (searchQuery && !products.length) return;
+    visibleProductCount += products.length;
     const count = document.createElement("small");
     count.textContent = products.length + (products.length > 1 ? " produits" : " produit");
     titleGroup.append(title, count);
@@ -3177,6 +3201,11 @@ function renderStock() {
     }
     container.appendChild(card);
   });
+  if (searchQuery && !visibleProductCount) {
+    const empty = document.createElement("div"); empty.className = "stock-empty-state";
+    empty.textContent = "Aucun produit trouvé pour « " + searchInput.value.trim() + " » dans cet espace.";
+    container.appendChild(empty);
+  }
 }
 
 function renderStockProductRow(product) {
