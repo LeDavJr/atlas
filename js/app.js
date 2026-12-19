@@ -5273,6 +5273,7 @@ document.addEventListener("DOMContentLoaded", function() {
         renderReservationAdminForm();
         renderReservationAdminForm();
         renderReservationAdminForm();
+        renderReservationAdminForm();
         renderRequests();
         renderWeeklyPlanning();
         renderExceptionList();
