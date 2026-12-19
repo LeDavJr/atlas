@@ -2416,6 +2416,7 @@ function selectEmployeeStockProduct(productId){
   syncEmployeeSharedFromAtlas(false);
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   if(!product)return;
+  if((Number(product.quantity)||0)<=0){alert(product.name+" : stock insuffisant.");return;}
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
   const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
   if(categoryName.includes("viande")){
