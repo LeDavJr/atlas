@@ -1763,22 +1763,24 @@ function renderReservationCalendar(host){
   host.appendChild(card);
 }
 function showReservationSlot(host,day,hour,matches){
-  let panel=host.querySelector(".reservation-slot-panel");
-  if(panel)panel.remove();
-  panel=makeNode("section","card reservation-slot-panel");
-  const dateText=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long"}).format(day);
-  panel.append(makeNode("h2","",dateText+" · "+String(hour).padStart(2,"0")+"h"));
+  const overlay=makeNode("div","pad-action-confirm-overlay reservation-slot-overlay");
+  const panel=makeNode("section","pad-action-confirm-dialog reservation-slot-panel");
+  panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+  const dateText=new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(day);
+  panel.append(makeNode("p","kicker","RÉSERVATIONS DU CRÉNEAU"),makeNode("h2","",dateText+" · "+String(hour).padStart(2,"0")+"h"));
   if(matches.length){
     matches.forEach(item=>{
       panel.appendChild(makeButton(item.name+" · "+(item.guests||0)+" pers. · "+new Date(item.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}),
-        ()=>showReservationDetails(item),"reservation-slot-item"));
+        ()=>{overlay.remove();showReservationDetails(item);},"reservation-slot-item"));
     });
   }else{
     panel.appendChild(makeNode("p","muted","Aucune réservation sur ce créneau."));
   }
-  panel.appendChild(makeButton("Ajouter une réservation",()=>reservationOpenForm(host,reservationDateTime(day,hour)),"button button-primary"));
-  panel.appendChild(makeButton("Fermer",()=>panel.remove(),"small-button"));
-  host.appendChild(panel);panel.scrollIntoView({behavior:"smooth",block:"nearest"});
+  panel.appendChild(makeButton("Ajouter une réservation",()=>{overlay.remove();reservationOpenForm(host,reservationDateTime(day,hour));},"button button-primary"));
+  panel.appendChild(makeButton("Fermer",()=>overlay.remove(),"small-button"));
+  overlay.appendChild(panel);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
 }
 function renderReservations(host){
   host.append(pageHeading("CLIENTS","Réservations","Réservations du service en cours et calendrier complet partagé avec l'administration."));
