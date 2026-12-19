@@ -301,6 +301,11 @@ function migrateLegacyDraftStockFlags(){
         line.stockDeducted=true;
         changed=true;
       }
+      if(!Number.isFinite(Number(line.optionStockDeductedQuantity))){
+        line.optionStockDeductedQuantity=line.stockDeducted===true&&(line.options||[]).some(option=>option.stockProductId)
+          ?Math.max(0,Number(line.quantity)||0):0;
+        changed=true;
+      }
     });
   });
   return changed;
@@ -2964,7 +2969,9 @@ async function dismissEmptyEmployeeTable(sessionId){
     if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
     (order.items||[]).forEach(item=>{
       addReturn(item.productId,item.quantity);
-      const trackedOptionQuantity=Math.min(Number(item.quantity)||0,Math.max(0,Number(item.optionStockDeductedQuantity)||0));
+      const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
+        ?Math.min(Number(item.quantity)||0,Math.max(0,Number(item.optionStockDeductedQuantity)||0))
+        :(item.options||[]).some(option=>option.stockProductId)?Math.max(0,Number(item.quantity)||0):0;
       (item.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
     });
     return {...order,closed:true,cancelled:true,cancelledAt:now,stockReturnedAt:now,updatedAt:now};
