@@ -56,7 +56,20 @@ function kdsFormatDuration(milliseconds){
 }
 function kdsRender(){
   const state=kdsReadState();
-  const orders=Array.isArray(state.serviceOrders)?state.serviceOrders:[];
+  const orderMap=new Map();
+  (Array.isArray(state.serviceOrders)?state.serviceOrders:[]).forEach(order=>{
+    if(order?.id)orderMap.set(String(order.id),order);
+  });
+  const employeeSessions=state.employeePadSessionsByEmployee&&typeof state.employeePadSessionsByEmployee==="object"
+    ?Object.values(state.employeePadSessionsByEmployee):[];
+  employeeSessions.forEach(entry=>{
+    [...(Array.isArray(entry?.activeTables)?entry.activeTables:[]),...(Array.isArray(entry?.completedOrders)?entry.completedOrders:[])].forEach(session=>{
+      (Array.isArray(session?.sentOrders)?session.sentOrders:[]).forEach(order=>{
+        if(order?.id&&!orderMap.has(String(order.id)))orderMap.set(String(order.id),order);
+      });
+    });
+  });
+  const orders=[...orderMap.values()];
   const relevant=orders.filter(order=>!order.closed&&(order.items||[]).some(item=>item.station===kdsStation));
   const tickets=relevant.filter(order=>{
     const status=order.stationStatus?.[kdsStation]||"none";
@@ -192,9 +205,19 @@ function kdsUpdateTimers(){
 }
 function kdsCompleteTicket(orderId){
   const state=kdsReadState();
-  const orders=Array.isArray(state.serviceOrders)?state.serviceOrders:[];
-  const order=orders.find(item=>item.id===orderId&&!item.closed);
-  if(!order)return;
+  if(!Array.isArray(state.serviceOrders))state.serviceOrders=[];
+  let order=state.serviceOrders.find(item=>item.id===orderId&&!item.closed);
+  if(!order){
+    const sessions=state.employeePadSessionsByEmployee&&typeof state.employeePadSessionsByEmployee==="object"
+      ?Object.values(state.employeePadSessionsByEmployee):[];
+    for(const entry of sessions){
+      const session=[...(Array.isArray(entry?.activeTables)?entry.activeTables:[]),...(Array.isArray(entry?.completedOrders)?entry.completedOrders:[])]
+        .find(item=>(item.sentOrders||[]).some(ticket=>ticket.id===orderId));
+      if(session){order=session.sentOrders.find(ticket=>ticket.id===orderId);break;}
+    }
+    if(order)state.serviceOrders.unshift(order);
+  }
+  if(!order||order.closed)return;
   const current=order.stationStatus?.[kdsStation]||"none";
   if(current!=="pending"&&current!=="preparing")return;
   const completedAt=new Date().toISOString();
