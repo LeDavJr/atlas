@@ -152,6 +152,8 @@ function writeEmployeeSharedToAtlas(options={}){
   const sessionKey=getEmployeeSessionStorageKey();
   const employeeSnapshot=clone(employeeState.employee||{});
   const employeeName=[employeeSnapshot.firstName,employeeSnapshot.lastName].filter(Boolean).join(" ").trim();
+  const padSessionUpdatedAt=new Date().toISOString();
+  employeeState.padSessionUpdatedAt=padSessionUpdatedAt;
   shared.employeePadSessionsByEmployee[sessionKey]={
     inviteId:sessionKey,
     employee:employeeSnapshot,
@@ -165,7 +167,7 @@ function writeEmployeeSharedToAtlas(options={}){
       selectedStockArea:String(selectedStockArea||"").slice(0,160),
       activeTableId:String(activeSessionId||"").slice(0,160)
     },
-    updatedAt:new Date().toISOString()
+    updatedAt:padSessionUpdatedAt
   };
   const employeeEntries=Object.values(shared.employeePadSessionsByEmployee).filter(entry=>entry&&typeof entry==="object");
   shared.employeePadSessions={
@@ -248,7 +250,9 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   const ownPadSession=shared.employeePadSessionsByEmployee?.[getEmployeeSessionStorageKey()];
   if(shared.employeePadSessionsByEmployee&&typeof shared.employeePadSessionsByEmployee==="object"){
     if(ownPadSession&&typeof ownPadSession==="object"){
-      const localUpdatedAt=Date.parse(employeeState.updatedAt||"");
+      // PIN/lock metadata updates employeeState.updatedAt too; compare only
+      // timestamps that represent actual Pad-session changes.
+      const localUpdatedAt=Date.parse(employeeState.padSessionUpdatedAt||"");
       const remoteUpdatedAt=Date.parse(ownPadSession.updatedAt||"");
       const localIsNewer=Number.isFinite(localUpdatedAt)&&(!Number.isFinite(remoteUpdatedAt)||localUpdatedAt>remoteUpdatedAt);
       if(!localIsNewer){
@@ -263,15 +267,21 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
           selectedStockArea=String(preferences.selectedStockArea||"");
           activeSessionId=String(preferences.activeTableId||"")||null;
         }
+        employeeState.padSessionUpdatedAt=ownPadSession.updatedAt||"";
         employeeState.updatedAt=ownPadSession.updatedAt||employeeState.updatedAt||"";
       }else{
         // A cloud snapshot can arrive while a local order send is still being saved.
         // Keep the newer local table/cart state and re-publish it instead of restoring an old draft.
         writeEmployeeSharedToAtlas();
       }
+    }else if(employeeState.padSessionUpdatedAt&&((employeeState.activeTables||[]).length||(employeeState.completedOrders||[]).length)){
+      // Preserve a locally created session only when it has its own explicit
+      // session timestamp and has not yet reached the cloud.
+      writeEmployeeSharedToAtlas();
     }else{
       employeeState.activeTables=[];
       employeeState.completedOrders=[];
+      employeeState.padSessionUpdatedAt="";
     }
   }else if(shared.employeePadSessions&&typeof shared.employeePadSessions==="object"){
     // Compatibility with the original single-pad local data format.
@@ -301,6 +311,9 @@ function saveEmployeeState(options={}){
     employeeState.updatedAt=new Date().toISOString();
     if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder});
     localStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
+    if(options.flush&&window.AtlasCloud?.isReady()){
+      window.AtlasCloud.flush().catch(error=>console.warn("Sauvegarde immédiate du PAD impossible :",error));
+    }
     return true;
   }catch(error){
     showToast("Impossible de sauvegarder les données sur cet appareil.");
@@ -361,7 +374,8 @@ function importInvitation(payload){
     activeTables:[],
     completedOrders:[],
     pinHash:"",
-    isLocked:false
+    isLocked:false,
+    padSessionUpdatedAt:""
   };
   saveEmployeeState({syncShared:false});
   try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
@@ -1688,7 +1702,7 @@ function openConfiguredEmployeeTable(table){
   activeSessionId=session.id;
   employeeState.floorPlanTableStates[table.id]=true;
   selectedStockArea=null;selectedCategoryId=null;
-  saveEmployeeState();
+  saveEmployeeState({flush:true});
   showEmployeeView("service");
 }
 function inputField(label,name,value,type,placeholder){
@@ -2265,7 +2279,7 @@ function openEmployeeTable(event){
   };
   employeeState.activeTables.unshift(session);
   activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;
-  saveEmployeeState();showEmployeeView("service");showToast("Table "+tableName+" ouverte.");
+  saveEmployeeState({flush:true});showEmployeeView("service");showToast("Table "+tableName+" ouverte.");
 }
 
 function adjustEmployeeOrderLine(sessionId,index,delta){
@@ -2294,7 +2308,7 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
   const now=new Date().toISOString();
   product.updatedAt=now;
   session.updatedAt=now;
-  saveEmployeeState();
+  saveEmployeeState({flush:true});
   showEmployeeView("service");
 }
 
@@ -2609,23 +2623,8 @@ function openProductOptions(productId,lineIndex=null){
     }else{
       const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen);
       if(!result)return;
-      const addedLine=result.line;
-      const stockDeltas=new Map();
-      chosen.forEach(option=>{if(option.stockProductId)stockDeltas.set(option.stockProductId,(stockDeltas.get(option.stockProductId)||0)+(Number(option.stockQuantity)||0)*result.quantity);});
-      for(const [stockId,needed] of stockDeltas){
-        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
-        if(!stock||Number(stock.quantity||0)<needed){
-          addedLine.options=[];
-          const index=session.items.indexOf(addedLine);
-          if(index>=0)removeEmployeeOrderLine(session.id,index);
-          alert("Stock insuffisant pour un ou plusieurs suppléments. Le produit principal a été remis dans le stock.");
-          return;
-        }
-      }
-      for(const [stockId,needed] of stockDeltas){
-        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
-        stock.quantity=Number(((Number(stock.quantity)||0)-needed).toFixed(3));stock.updatedAt=new Date().toISOString();
-      }
+      const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen);
+      if(!result)return;
     }
     overlay.remove();saveEmployeeState();showEmployeeView("service");
   },"button button-primary");
@@ -2670,6 +2669,19 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[]){
     if(!Number.isFinite(quantity)||quantity<=0||quantity>available){alert("Quantité invalide. Il reste "+available+" "+(product.unit||"unité")+" disponibles.");return null;}
   }
   const now=new Date().toISOString();
+  const stockDeltas=new Map([[String(productId),quantity]]);
+  (Array.isArray(options)?options:[]).forEach(option=>{
+    const stockId=String(option?.stockProductId||"");
+    const amount=(Number(option?.stockQuantity)||0)*quantity;
+    if(stockId&&amount>0)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+amount);
+  });
+  for(const [stockId,needed] of stockDeltas){
+    const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);
+    if(!stock||!Number.isFinite(needed)||Number(stock.quantity||0)<needed){
+      alert("Stock insuffisant pour "+(stock?.name||"un produit ou supplément lié")+". Disponible : "+(Number(stock?.quantity)||0)+" "+(stock?.unit||"unité")+".");
+      return null;
+    }
+  }
   // Une ligne peut être regroupée même si elle possède des suppléments :
   // il faut simplement que le produit, la cuisson et tous les choix soient identiques.
   const getOptionKey=list=>JSON.stringify((Array.isArray(list)?list:[])
@@ -2681,15 +2693,18 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[]){
     String(item.cuisson||"")===String(cuisson||"")&&
     getOptionKey(item.options)===optionKey
   );
-  product.quantity=Number((available-quantity).toFixed(3));
-  product.updatedAt=now;
+  for(const [stockId,needed] of stockDeltas){
+    const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);
+    stock.quantity=Number(((Number(stock.quantity)||0)-needed).toFixed(3));
+    stock.updatedAt=now;
+  }
   if(existingLine){
     existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));
     existingLine.stockDeducted=true;
   }else{
     session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true});
   }
-  saveEmployeeState();
+  saveEmployeeState({flush:true});
   // Regroupe les rafraîchissements pendant les appuis rapides : les boutons du catalogue restent actifs.
   clearTimeout(employeeOrderRefreshTimer);
   const refreshSessionId=session.id;
@@ -2710,7 +2725,7 @@ function removeEmployeeOrderLine(sessionId,index){
   }
   (line.options||[]).forEach(option=>{if(option.stockProductId){const stock=employeeState.stockProducts.find(p=>p.id===option.stockProductId);if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*(Number(line.quantity)||0)).toFixed(3));}});
   session.items.splice(index,1);
-  saveEmployeeState();showEmployeeView("service");
+  saveEmployeeState({flush:true});showEmployeeView("service");
 }
 function getEmployeeOrderStation(product){
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
@@ -2808,7 +2823,7 @@ function sendEmployeeOrder(sessionId){
   if(!Array.isArray(session.sentOrders))session.sentOrders=[];
   session.sentOrders.push(clone(order));
   session.items=[];
-  const saved=saveEmployeeState({serviceOrder:order});
+  const saved=saveEmployeeState({serviceOrder:order,flush:true});
   if(!saved){
     productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
     session.items=previousDraft;
@@ -2958,14 +2973,14 @@ document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"&&employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){
     employeeWasHidden=true;
     employeeState.isLocked=true;
-    saveEmployeeState();
+    saveEmployeeState({flush:true});
   }else if(document.visibilityState==="visible"&&employeeWasHidden&&employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){
     employeeWasHidden=false;
     lockEmployee();
   }
 });
 window.addEventListener("pagehide",()=>{
-  if(employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){employeeState.isLocked=true;saveEmployeeState();}
+  if(employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){employeeState.isLocked=true;saveEmployeeState({flush:true});}
 });
 function reactivatePadPinInput(clearValue=false){
   if(!employeeState||!employeeState.pinHash||employeeState.accessEnabled===false)return;
