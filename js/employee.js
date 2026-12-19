@@ -1827,7 +1827,7 @@ function renderService(host){
   const form=makeNode("form","form-grid card");
   form.id="openTableForm";
   form.append(inputField("Numéro de table","tableName","","text",""));
-  form.append(inputField("Nombre de couverts","guests","2","number","Nombre de personnes"));
+  form.append(inputField("Nombre de couverts","guests","0","number",""));
   const tableNumberInput=form.querySelector('[name="tableName"]');
   const coversInput=form.querySelector('[name="guests"]');
   tableNumberInput.inputMode="decimal";
