@@ -657,7 +657,10 @@ async function initializeEmployee(){
   byId("setupPhotoButton").addEventListener("click",()=>byId("setupPhotoInput").click());
   byId("setupPhotoInput").addEventListener("change",handleProfilePhotoChange);
   document.querySelectorAll(".employee-nav button").forEach(button=>{
-    button.addEventListener("click",()=>showEmployeeView(button.dataset.view));
+    button.addEventListener("click",()=>{
+      showEmployeeView(button.dataset.view);
+      saveEmployeeState();
+    });
   });
 }
 async function createEmployeePin(event){
@@ -1633,6 +1636,7 @@ function renderHome(host){
       selectedStockArea=null;
       selectedCategoryId=null;
       showEmployeeView("service");
+      saveEmployeeState();
     },"employee-table-button is-open"+readyClass+overdueClass);
     button.dataset.padTableSession=session.id;
 
@@ -2043,10 +2047,10 @@ async function markEmployeeReservationArrived(id){
     existingSession.reservationNames.push(reservation.name);
   }
   employeeState.reservations.splice(index,1);
-  saveEmployeeState();
   activeSessionId=existingSession?.id||employeeState.activeTables[0].id;
   selectedStockArea=null;selectedCategoryId=null;
   showEmployeeView("service");
+  saveEmployeeState({flush:true});
   showToast("Réservation arrivée. Table "+tableName+" ouverte sur le PAD.");
 }
 function nextDateTime(){
@@ -2194,7 +2198,7 @@ function renderPlan(host){
   if(!rooms.length){host.appendChild(makeNode("div","empty-state","Aucune salle configurée."));return;}
   const tabs=makeNode("div","room-tabs");
   if(!selectedRoomId||!rooms.some(r=>r.id===selectedRoomId))selectedRoomId=rooms[0].id;
-  rooms.forEach(room=>tabs.appendChild(makeButton(room.name,()=>{selectedRoomId=room.id;showEmployeeView("plan");},"room-tab"+(room.id===selectedRoomId?" active":""))));
+  rooms.forEach(room=>tabs.appendChild(makeButton(room.name,()=>{selectedRoomId=room.id;showEmployeeView("plan");saveEmployeeState();},"room-tab"+(room.id===selectedRoomId?" active":""))));
   host.appendChild(tabs);
   const room=rooms.find(r=>r.id===selectedRoomId);
   const items=employeeState.floorPlans[selectedRoomId]||[];
@@ -2246,7 +2250,7 @@ function renderService(host){
     const row=makeNode("div","cart-line");
     const label=makeNode("div");
     label.append(makeNode("strong","", "Table "+session.tableName+" · "+session.guests+" couverts"),makeNode("small","",session.items.length+" ligne(s) de commande"));
-    row.append(label,makeButton("Reprendre",()=>{activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");},"small-button"));
+    row.append(label,makeButton("Reprendre",()=>{activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");saveEmployeeState();},"small-button"));
     list.appendChild(row);
   });
   const form=makeNode("form","form-grid card");
@@ -2388,7 +2392,7 @@ function renderActiveService(host,session){
     const choices=makeNode("div","service-choice-grid");
     areas.forEach(area=>{
       const categoryCount=cats.filter(category=>category.area===area.id).length;
-      const button=makeButton("",()=>{selectedStockArea=area.id;selectedCategoryId=null;showEmployeeView("service");},"service-choice-button");
+      const button=makeButton("",()=>{selectedStockArea=area.id;selectedCategoryId=null;showEmployeeView("service");saveEmployeeState();},"service-choice-button");
       button.append(makeNode("strong","",area.name),makeNode("span","",categoryCount+" sous-catégorie(s)"));
       choices.appendChild(button);
     });
@@ -2402,7 +2406,7 @@ function renderActiveService(host,session){
     if(!categories.length)grid.appendChild(makeNode("div","empty-state","Aucune sous-catégorie dans cet espace."));
     categories.forEach(category=>{
       const count=employeeState.stockProducts.filter(product=>product.categoryId===category.id).length;
-      const button=makeButton("",()=>{selectedCategoryId=category.id;showEmployeeView("service");},"service-subcategory-button");
+      const button=makeButton("",()=>{selectedCategoryId=category.id;showEmployeeView("service");saveEmployeeState();},"service-subcategory-button");
       button.append(makeNode("strong","",category.name),makeNode("small","",count+" produit(s)"));
       grid.appendChild(button);
     });
@@ -2518,9 +2522,12 @@ function selectEmployeeStockProduct(productId){
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
   const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
   const assigned=getEmployeeProductOptionGroupIds(product);
-  const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
-  if(groups.some(group=>group.required)&&groups.some(group=>Array.isArray(group.options)&&group.options.length)){openProductOptions(productId);return;}
-  if(categoryName.includes("viande")&&!groups.length){openMeatCookingChoice(productId);return;}
+  const assignedGroups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id));
+  const missingRequired=assignedGroups.find(group=>group.required&&(!Array.isArray(group.options)||!group.options.length));
+  if(missingRequired){alert("Le groupe obligatoire « "+missingRequired.name+" » ne contient aucune option. Demande au responsable de le compléter.");return;}
+  const groups=assignedGroups.filter(group=>Array.isArray(group.options)&&group.options.length);
+  if(groups.length){openProductOptions(productId);return;}
+  if(categoryName.includes("viande")){openMeatCookingChoice(productId);return;}
   addProductToEmployeeOrder(productId);
 }
 
@@ -2530,7 +2537,10 @@ function openProductOptions(productId,lineIndex=null){
   const session=employeeState.activeTables.find(item=>item.id===activeSessionId);
   if(!product||!session)return;
   const assigned=getEmployeeProductOptionGroupIds(product);
-  const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
+  const assignedGroups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id));
+  const missingRequired=assignedGroups.find(group=>group.required&&(!Array.isArray(group.options)||!group.options.length));
+  if(missingRequired){alert("Le groupe obligatoire « "+missingRequired.name+" » ne contient aucune option. Demande au responsable de le compléter.");return;}
+  const groups=assignedGroups.filter(group=>Array.isArray(group.options)&&group.options.length);
   if(!groups.length){if(lineIndex===null)addProductToEmployeeOrder(productId);return;}
   const existing=lineIndex===null?null:session.items[lineIndex];
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
@@ -2940,7 +2950,7 @@ async function closeEmployeeTable(sessionId){
   employeeState.activeTables.splice(index,1);
   if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
   activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
-  saveEmployeeState();showEmployeeView("home");showToast("Table clôturée et commande archivée.");
+  saveEmployeeState();showEmployeeView("home");saveEmployeeState({flush:true});showToast("Table clôturée et commande archivée.");
 }
 window.addEventListener("storage",event=>{
   if(event.key===ATLAS_SHARED_STORAGE_KEY&&employeeState){
