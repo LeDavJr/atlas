@@ -16,6 +16,7 @@
   let pendingPayload=null;
   let saveTimer=null;
   let sending=false;
+  let employeeSaveWaiters=[];
   let subscription=null;
   let employeeInviteId="";
   let employeeAccessEnabled=true;
@@ -326,11 +327,12 @@
   async function flushEmployeeSave(){
     if(!ready||!pendingPayload||!employeeInviteId)return false;
     if(sending){
-      // A timer can fire while a previous save is still in flight. Clear its
-      // handle so the pending latest snapshot is scheduled again in finally.
+      // Wait for the in-flight write, then flush any newer snapshot before
+      // performing a table lock mutation against the same revision.
       global.clearTimeout(saveTimer);
       saveTimer=null;
-      return false;
+      await new Promise(resolve=>employeeSaveWaiters.push(resolve));
+      return flushEmployeeSave();
     }
     sending=true;
     const payload=pendingPayload;
@@ -362,6 +364,8 @@
     }finally{
       sending=false;
       if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,500);
+      const waiters=employeeSaveWaiters.splice(0);
+      waiters.forEach(resolve=>resolve());
     }
     return saved;
   }
