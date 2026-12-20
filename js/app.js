@@ -1206,26 +1206,12 @@ function renderAdminPadTables(){
   const embedToken=makeId()+makeId();
   try{sessionStorage.setItem("atlasAdminPadEmbedToken",embedToken);}catch(error){}
   const params=new URLSearchParams({i:shellInviteId,adminPadHome:"1",adminEmbedToken:embedToken});
-  frame.onload=()=>{
-    try{
-      const doc=frame.contentDocument;
-      const app=doc?.getElementById("employeeApp");
-      if(app&&app.hidden){
-        const body=doc.body;
-        if(body&&!body.querySelector(".admin-pad-load-error")){
-          const notice=doc.createElement("div");
-          notice.className="admin-pad-load-error";
-          notice.textContent="Le PAD intégré n'a pas terminé son initialisation. Réessaie après le chargement du cloud.";
-          body.appendChild(notice);
-        }
-      }
-    }catch(error){}
-  };
+  // Ne pas diagnostiquer ici : l'initialisation Supabase est asynchrone.
   frame.onerror=()=>{
     frame.dataset.loaded="false";
     frame.title="Impossible de charger le PAD";
   };
-  frame.src="employee.html?v=169#"+params.toString();
+  frame.src="employee.html?v=171#"+params.toString();
   frame.dataset.loaded="true";
 }
 function getAdminOpenTables(){
