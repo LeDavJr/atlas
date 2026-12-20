@@ -4536,7 +4536,16 @@ async function copySavedEmployeePadLink(inviteId) {
     return;
   }
   const link = new URL("employee.html", window.location.href);
-  link.hash = "i=" + encodeURIComponent(inviteId);
+  if (employeePinHashesData?.[inviteId]) {
+    const restaurantId = window.AtlasCloud?.getContext?.()?.restaurantId || "";
+    if (!restaurantId) {
+      alert("Impossible de récupérer l'identifiant du restaurant. Actualise Atlas puis réessaie.");
+      return;
+    }
+    link.hash = "kiosk=" + encodeURIComponent(restaurantId);
+  } else {
+    link.hash = "i=" + encodeURIComponent(inviteId);
+  }
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(link.href);
@@ -4551,9 +4560,11 @@ async function copySavedEmployeePadLink(inviteId) {
       field.remove();
       if (!copied) throw new Error("copy unavailable");
     }
-    alert("Lien PAD de " + [employee.firstName, employee.lastName].filter(Boolean).join(" ") + " copié.");
+    alert(employeePinHashesData?.[inviteId]
+      ? "Lien commun des PAD copié. Toute l'équipe utilise désormais cette même adresse."
+      : "Lien de création du PIN de " + [employee.firstName, employee.lastName].filter(Boolean).join(" ") + " copié.");
   } catch (error) {
-    window.prompt("Copie ce lien PAD :", link.href);
+    window.prompt("Copie ce lien :", link.href);
   }
 }
 
@@ -5494,8 +5505,9 @@ function renderEmployees() {
     const linkButton = document.createElement("button");
     linkButton.type = "button";
     linkButton.className = "secondary-button employee-access-button employee-copy-pad-link";
-    linkButton.textContent = "Copier le lien PAD";
-    linkButton.title = "Retrouver et copier le lien personnel de cet employé";
+    const employeeHasPin=Boolean(employeePinHashesData?.[employee.id]);
+    linkButton.textContent = employeeHasPin ? "Copier le lien commun PAD" : "Copier le lien de création PIN";
+    linkButton.title = employeeHasPin ? "Copier le lien unique utilisé par toute l'équipe pour ouvrir les PAD" : "Copier le lien personnel permettant à cet employé de créer son PIN";
     linkButton.addEventListener("click", () => copySavedEmployeePadLink(employee.id));
     actionCell.appendChild(linkButton);
 
