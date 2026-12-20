@@ -1371,10 +1371,46 @@ function getAdminOrdersForTable(session){
   });
   return [...merged.values()];
 }
+function getAdminStationStates(session){
+  const orders=getAdminOrdersForTable(session);
+  const states={bar:"none",cuisine:"none"};
+  const rank={none:0,pending:1,preparing:2,done:3};
+  orders.forEach(order=>{
+    ["bar","cuisine"].forEach(station=>{
+      const status=String(order.stationStatus?.[station]||"none");
+      if(rank[status]>rank[states[station]])states[station]=status;
+    });
+  });
+  return states;
+}
 function getAdminReadyStations(session){
-  return [...new Set(getAdminOrdersForTable(session).flatMap(order=>
-    ["bar","cuisine"].filter(station=>order.stationStatus?.[station]==="done"&&!order.stationAcknowledgedAt?.[station])
-  ))];
+  const states=getAdminStationStates(session);
+  return ["bar","cuisine"].filter(station=>states[station]==="done"&&
+    getAdminOrdersForTable(session).some(order=>order.stationStatus?.[station]==="done"&&!order.stationAcknowledgedAt?.[station]));
+}
+function getAdminTableOrderPreview(session){
+  const drafts=Array.isArray(session?.items)?session.items:[];
+  const orders=getAdminOrdersForTable(session);
+  const lines=[];
+  if(drafts.length)drafts.forEach(item=>lines.push({quantity:item.quantity,name:item.name||"Article"}));
+  orders.forEach(order=>(Array.isArray(order.items)?order.items:[]).forEach(item=>lines.push({quantity:item.quantity,name:item.name||"Article"})));
+  if(!lines.length)return "";
+  const summary=lines.slice(0,3).map(item=>(Number(item.quantity)||1)+"× "+item.name).join(" · ");
+  return summary+(lines.length>3?" · +"+(lines.length-3):"");
+}
+function getAdminTablePreparationLabels(session){
+  const orders=getAdminOrdersForTable(session);
+  const labels=[];
+  ["bar","cuisine"].forEach(station=>{
+    const active=orders.filter(order=>{
+      const status=String(order.stationStatus?.[station]||"none");
+      return status==="pending"||status==="preparing";
+    });
+    const ready=orders.filter(order=>order.stationStatus?.[station]==="done"&&!order.stationAcknowledgedAt?.[station]);
+    if(active.length)labels.push((station==="bar"?"BAR":"CUISINE")+" · EN PRÉPARATION");
+    else if(ready.length)labels.push((station==="bar"?"BAR":"CUISINE")+" · PRÊT");
+  });
+  return labels;
 }
 function renderAdminLiveTables(){
   const host=el("adminLiveTables");if(!host)return;host.innerHTML="";
@@ -1386,7 +1422,9 @@ function renderAdminLiveTables(){
   const grid=document.createElement("div");grid.className="admin-pad-table-grid";
   sessions.forEach(session=>{
     const ready=getAdminReadyStations(session);
-    const readyClass=ready.length?" admin-table-ready "+ready.map(station=>"admin-ready-"+station).join(" "):"";
+    const preparationLabels=getAdminTablePreparationLabels(session);
+    const preparing=preparationLabels.some(label=>label.includes("EN PRÉPARATION"));
+    const readyClass=ready.length?" admin-table-ready "+ready.map(station=>"admin-ready-"+station).join(" "):(preparing?" admin-table-preparing":"");
     const button=document.createElement("button");button.type="button";button.className="admin-pad-table-tile"+readyClass;
     button.addEventListener("click",()=>openAdminPadTable(session));
     const number=document.createElement("strong");number.textContent=session.tableName||"—";
@@ -1394,10 +1432,12 @@ function renderAdminLiveTables(){
     const owner=document.createElement("span");owner.textContent=session.employeeName||"Employé";
     const status=document.createElement("small");status.className="admin-pad-table-status";status.textContent="OUVERTE";
     button.append(number,coversLabel,owner,status);
-    if(ready.length){
-      const alert=document.createElement("small");alert.className="admin-pad-table-ready-label";
-      alert.textContent=ready.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · ");
-      button.appendChild(alert);
+    const preview=getAdminTableOrderPreview(session);
+    if(preview){const orderLabel=document.createElement("small");orderLabel.className="admin-pad-table-order-preview";orderLabel.textContent=preview;button.appendChild(orderLabel);}
+    if(preparationLabels.length){
+      const preparation=document.createElement("small");preparation.className="admin-pad-table-preparation-label";
+      preparation.textContent=preparationLabels.join(" · ");
+      button.appendChild(preparation);
     }
     grid.appendChild(button);
   });

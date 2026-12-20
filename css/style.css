@@ -2526,3 +2526,8 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .admin-pad-table-tile.admin-ready-cuisine .admin-pad-table-ready-label{color:#ffc47d!important}
 @keyframes adminTableReadyPulse{0%,100%{box-shadow:0 0 0 2px rgba(49,144,255,.3),0 0 10px rgba(49,144,255,.2)}50%{box-shadow:0 0 0 5px rgba(49,144,255,.75),0 0 24px rgba(49,144,255,.5)}}
 @keyframes adminTableReadyBoth{0%,48%{box-shadow:0 0 0 4px rgba(49,144,255,.65)}50%,100%{box-shadow:0 0 0 4px rgba(245,151,52,.65)}}
+
+/* Admin tables: live PAD order preview and preparation state */
+.admin-pad-table-order-preview{display:block;max-width:100%;font-size:10px!important;line-height:1.35;color:var(--text)!important;opacity:.9;overflow-wrap:anywhere}
+.admin-pad-table-preparation-label{display:block;margin-top:2px;font-size:9px!important;font-weight:900!important;letter-spacing:.35px;color:#f6c56e!important;line-height:1.35}
+.admin-pad-table-tile.admin-table-preparing{border-color:#d89b37;box-shadow:0 0 0 2px rgba(216,155,55,.24)}
