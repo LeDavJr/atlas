@@ -54,6 +54,7 @@ let floorPlanWorkingRoomsData = null;
 let floorPlanWorkingTableStatesData = null;
 
 const STORAGE_KEY = "atlasDataV1";
+const ADMIN_TABLE_OWNER_ID = "atlas-manager";
 const ATLAS_THEME_KEY = "atlasTheme";
 
 const DAYS = [
@@ -1214,9 +1215,10 @@ function openAdminPadTable(session){
   const transfer=document.createElement("button");transfer.type="button";transfer.className="small-button";transfer.textContent="Changer le propriétaire";
   const ownerPicker=document.createElement("div");ownerPicker.className="admin-pad-owner-picker";ownerPicker.hidden=true;
   const ownerSelect=document.createElement("select");ownerSelect.setAttribute("aria-label","Choisir le nouveau propriétaire");
-  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choisir un employé";placeholder.selected=true;ownerSelect.appendChild(placeholder);
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choisir un propriétaire";placeholder.selected=true;ownerSelect.appendChild(placeholder);
+  const managerOption=document.createElement("option");managerOption.value=ADMIN_TABLE_OWNER_ID;managerOption.textContent="Responsable / Admin";managerOption.disabled=session.ownerInviteId===ADMIN_TABLE_OWNER_ID;ownerSelect.appendChild(managerOption);
   Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
-    if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt)return;
+    if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt||invite.accessEnabled===false)return;
     const person=invite.employee||{};const option=document.createElement("option");option.value=id;
     option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
     if(id===session.ownerInviteId)option.disabled=true;
@@ -1242,10 +1244,90 @@ function openAdminPadTable(session){
   const frame=document.createElement("iframe");frame.className="admin-pad-table-frame";frame.title="PAD — Table "+session.tableName;
   const embedToken=makeId()+makeId();
   try{sessionStorage.setItem("atlasAdminPadEmbedToken",embedToken);}catch(error){}
-  frame.src="employee.html#"+new URLSearchParams({i:session.ownerInviteId,adminTable:session.id,adminEmbedToken:embedToken}).toString();
+  const ownerInvitation=employeeInvitationsData?.[session.ownerInviteId];
+  const shellInviteId=session.ownerInviteId!==ADMIN_TABLE_OWNER_ID&&ownerInvitation?.type==="atlas-employee-demo"&&!ownerInvitation.revokedAt&&ownerInvitation.accessEnabled!==false?session.ownerInviteId:Object.entries(employeeInvitationsData||{}).find(([id,invite])=>invite?.type==="atlas-employee-demo"&&!invite.revokedAt&&invite.accessEnabled!==false)?.[0];
+  if(!shellInviteId){alert("Crée au moins un compte employé pour ouvrir le PAD intégré.");overlay.remove();return;}
+  frame.src="employee.html#"+new URLSearchParams({i:shellInviteId,adminTable:session.id,adminOwnerId:session.ownerInviteId,adminEmbedToken:embedToken}).toString();
   panel.append(header,frame);overlay.appendChild(panel);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
+}
+function getAdminConfiguredTables(){
+  const result=[];
+  (floorPlanRoomsData||[]).forEach(room=>{
+    (floorPlansData?.[room.id]||[]).forEach(item=>{
+      if(item.type!=="table")return;
+      result.push({id:item.id||room.id+"-"+item.name,name:String(item.name||"Table"),seats:Math.max(1,Number(item.seats)||2),roomId:room.id,roomName:room.name||"Salle"});
+    });
+  });
+  return result;
+}
+function adminTableLockKey(session){
+  const floorId=String(session?.floorTableId||"").trim();
+  if(floorId)return "floor:"+floorId;
+  const normalized=String(session?.tableName||"").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 _.-]/g," ").replace(/\s+/g," ").trim();
+  return "name:"+(normalized||"table");
+}
+function openAdminTableCreator(){
+  document.getElementById("adminOpenTableCreatorOverlay")?.remove();
+  const overlay=document.createElement("div");overlay.id="adminOpenTableCreatorOverlay";overlay.className="admin-pad-table-overlay";
+  const panel=document.createElement("section");panel.className="admin-open-table-creator";
+  const heading=document.createElement("div");heading.className="page-heading";
+  const title=document.createElement("h2");title.textContent="Ouvrir une table";
+  const subtitle=document.createElement("p");subtitle.textContent="La table sera immédiatement partagée avec tous les PAD.";
+  heading.append(title,subtitle);
+  const form=document.createElement("form");form.className="admin-open-table-form";
+  const nameLabel=document.createElement("label");nameLabel.textContent="Numéro ou nom de table";
+  const nameInput=document.createElement("input");nameInput.name="tableName";nameInput.required=true;nameInput.placeholder="Ex. 12";nameInput.autocomplete="off";
+  const datalist=document.createElement("datalist");datalist.id="adminConfiguredTableNames";
+  const configured=getAdminConfiguredTables();
+  configured.forEach(table=>{const option=document.createElement("option");option.value=table.name;datalist.appendChild(option);});
+  nameInput.setAttribute("list",datalist.id);nameLabel.append(nameInput,datalist);
+  const guestsLabel=document.createElement("label");guestsLabel.textContent="Nombre de couverts";
+  const guestsInput=document.createElement("input");guestsInput.name="guests";guestsInput.type="number";guestsInput.min="1";guestsInput.max="50";guestsInput.step="1";guestsInput.value="2";guestsInput.required=true;guestsLabel.appendChild(guestsInput);
+  const ownerLabel=document.createElement("label");ownerLabel.textContent="Propriétaire (facultatif)";
+  const ownerSelect=document.createElement("select");ownerSelect.name="owner";
+  const manager=document.createElement("option");manager.value=ADMIN_TABLE_OWNER_ID;manager.textContent="Responsable / Admin";manager.selected=true;ownerSelect.appendChild(manager);
+  Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
+    if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt||invite.accessEnabled===false)return;
+    const person=invite.employee||{};const option=document.createElement("option");option.value=id;option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";ownerSelect.appendChild(option);
+  });
+  ownerLabel.appendChild(ownerSelect);
+  const actions=document.createElement("div");actions.className="admin-open-table-actions";
+  const submit=document.createElement("button");submit.type="submit";submit.className="primary";submit.textContent="Ouvrir la table";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="small-button";cancel.textContent="Annuler";cancel.addEventListener("click",()=>overlay.remove());
+  actions.append(submit,cancel);form.append(nameLabel,guestsLabel,ownerLabel,actions);
+  form.addEventListener("submit",event=>{
+    event.preventDefault();
+    const tableName=nameInput.value.trim(),guests=Number(guestsInput.value),ownerId=ownerSelect.value||ADMIN_TABLE_OWNER_ID;
+    if(!tableName||!Number.isInteger(guests)||guests<1||guests>50){alert("Renseigne un nom de table et entre 1 et 50 couverts.");return;}
+    const configuredTable=configured.find(table=>table.name.toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
+    const session={id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests,openedAt:new Date().toISOString(),
+      roomId:configuredTable?.roomId||"",roomName:configuredTable?.roomName||"",floorTableId:configuredTable?.id||"",
+      employeeName:ownerId===ADMIN_TABLE_OWNER_ID?"Responsable":getAdminEmployeeName(ownerId,{},null),
+      employeeSessionKey:ownerId,ownerInviteId:ownerId,items:[],sentOrders:[]};
+    const open=getAdminOpenTables();
+    let currentPayload={};try{currentPayload=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};}catch(error){}
+    const locks=currentPayload.activeTableLocks||{},key=adminTableLockKey(session);
+    const duplicate=open.find(item=>adminTableLockKey(item)===key||String(item.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
+    if(duplicate||locks[key]){alert("Cette table est déjà ouverte"+(duplicate?.employeeName?" par "+duplicate.employeeName:"")+".");return;}
+    const {payload,map}=getAdminEmployeeSessionMap();
+    const invitation=employeeInvitationsData?.[ownerId];
+    const person=ownerId===ADMIN_TABLE_OWNER_ID?{firstName:"Responsable",lastName:"",role:"responsable"}:(invitation?.employee||{});
+    map[ownerId]=map[ownerId]&&typeof map[ownerId]==="object"?map[ownerId]:{employee:person,activeTables:[],completedOrders:[],updatedAt:""};
+    if(!Array.isArray(map[ownerId].activeTables))map[ownerId].activeTables=[];
+    map[ownerId].employee=person;map[ownerId].activeTables.unshift(session);map[ownerId].updatedAt=new Date().toISOString();
+    payload.employeePadSessionsByEmployee=map;
+    payload.activeTableLocks={...locks,[key]:{ownerInviteId:ownerId,ownerName:session.employeeName,sessionId:session.id,tableName,floorTableId:session.floorTableId,updatedAt:new Date().toISOString()}};
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
+    employeePadSessionsData.activeTables=Object.values(map).flatMap(entry=>Array.isArray(entry?.activeTables)?entry.activeTables:[]);
+    saveData();renderAdminLiveTables();overlay.remove();
+    openAdminPadTable({...session,ownerInviteId:ownerId});
+  });
+  const close=document.createElement("button");close.type="button";close.className="small-button admin-open-table-close";close.textContent="Fermer";close.addEventListener("click",()=>overlay.remove());
+  panel.append(close,heading,form);overlay.appendChild(panel);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);nameInput.focus();
 }
 function renderAdminLiveTables(){
   const host=el("adminLiveTables");if(!host)return;host.innerHTML="";
@@ -1309,21 +1391,24 @@ function closeAdminTable(sessionId){
 function transferAdminTableOwner(sessionId,fromOwner,toOwner){
   if(!toOwner||toOwner===fromOwner)return false;
   const {payload,map}=getAdminEmployeeSessionMap();
-  const source=map[fromOwner],target=map[toOwner];
+  const source=map[fromOwner];
   if(!source||!Array.isArray(source.activeTables))return false;
   const index=source.activeTables.findIndex(session=>String(session.id)===String(sessionId));
   if(index<0)return false;
   const session=source.activeTables[index];
-  const targetInvite=employeeInvitationsData?.[toOwner];
-  const person=targetInvite?.employee||{};
-  const newName=[person.firstName,person.lastName].filter(Boolean).join(" ").trim()||"Employé";
+  const targetInvite=toOwner===ADMIN_TABLE_OWNER_ID?null:employeeInvitationsData?.[toOwner];
+  if(toOwner!==ADMIN_TABLE_OWNER_ID&&(!targetInvite||targetInvite.type!=="atlas-employee-demo"||targetInvite.revokedAt))return false;
+  const person=toOwner===ADMIN_TABLE_OWNER_ID?{firstName:"Responsable",lastName:"",role:"responsable"}:(targetInvite?.employee||{});
+  const newName=toOwner===ADMIN_TABLE_OWNER_ID?"Responsable":([person.firstName,person.lastName].filter(Boolean).join(" ").trim()||"Employé");
   if(!confirm("Transférer la propriété de la table "+session.tableName+" de "+getAdminEmployeeName(fromOwner,source,session)+" à "+newName+" ?"))return false;
   source.activeTables.splice(index,1);
   map[toOwner]=map[toOwner]&&typeof map[toOwner]==="object"?map[toOwner]:{employee:person,activeTables:[],completedOrders:[],updatedAt:""};
   if(!Array.isArray(map[toOwner].activeTables))map[toOwner].activeTables=[];
   map[toOwner].employee=person;
-  map[toOwner].activeTables.push({...session,employeeName:newName,employeeSessionKey:toOwner,ownerInviteId:undefined,ownerChangedAt:new Date().toISOString(),previousOwnerInviteId:fromOwner});
+  map[toOwner].activeTables.push({...session,employeeName:newName,employeeSessionKey:toOwner,ownerInviteId:toOwner,ownerChangedAt:new Date().toISOString(),previousOwnerInviteId:fromOwner});
   source.updatedAt=map[toOwner].updatedAt=new Date().toISOString();
+  const key=adminTableLockKey(session),locks=payload.activeTableLocks&&typeof payload.activeTableLocks==="object"?payload.activeTableLocks:{};
+  if(locks[key]?.sessionId===sessionId)payload.activeTableLocks={...locks,[key]:{...locks[key],ownerInviteId:toOwner,ownerName:newName,updatedAt:new Date().toISOString()}};
   payload.employeePadSessionsByEmployee=map;
   localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
   employeePadSessionsData.activeTables=Object.values(map).flatMap(entry=>Array.isArray(entry?.activeTables)?entry.activeTables:[]);
