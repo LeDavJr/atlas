@@ -2924,7 +2924,7 @@ function recordTablePayment(session,method,methodLabel,state){
     if(!Number.isInteger(amountCents)||amountCents<=0||amountCents>totals.dueCents){alert("Montant invalide. Le paiement doit être supérieur à 0 € et ne pas dépasser le reste dû.");return;}
   }
   const now=new Date().toISOString();
-  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel,amountCents,allocations,creditUses,partsCount,partsPaid,createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:amountCents};
+  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel,amountCents,allocations,creditUses,partsCount,partsPaid,createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
   const saved=saveEmployeeState({flush:true});
@@ -2972,6 +2972,7 @@ function renderActiveService(host,session){
   const tableActions=makeNode("div","button-row");
   tableActions.append(
     makeButton("← Tables",()=>{activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
+    makeButton("Paiement",()=>openTablePayment(session.id),"button button-primary"),
     makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"),
     makeButton("Fermer la table",()=>dismissEmptyEmployeeTable(session.id),"small-button")
   );
@@ -3628,6 +3629,11 @@ async function closeEmployeeTable(sessionId){
   const foreign=isForeignEmployeeSession(session);
   const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
   if(!session){showToast("Cette table n'est plus ouverte.");return;}
+  const paymentTotals=getTablePaymentTotals(session);
+  if(paymentTotals.dueCents>0){
+    alert("Impossible de clôturer cette table : il reste "+paymentEuro(paymentTotals.dueCents)+" à encaisser. Ouvre Paiement pour terminer l'encaissement.");
+    openTablePayment(session.id);return;
+  }
   if(!(await showPadActionConfirmation("Clôturer la table")))return;
   const tableTickets=getPadOrdersForSession(session);
   const tableRevenue=Number(tableTickets.reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((lineSum,line)=>lineSum+(Math.max(0,Number(line.quantity)||0)*(Math.max(0,Number(line.price)||0)+(Array.isArray(line.options)?line.options.reduce((sum,option)=>sum+Math.max(0,Number(option.price)||0),0):0))),0):0),0).toFixed(2));
