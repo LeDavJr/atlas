@@ -639,6 +639,10 @@ async function initializeEmployee(){
           showAuthScreen("invalid");
           return;
         }
+        if(shortInviteId&&cloudResult.hasPin&&employeeKioskRestaurantId){
+          location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
+          return;
+        }
         const resetAt=String(cloudInvitation.pinResetAt||"");
         if(resetAt&&employeeState?.pinResetAt!==resetAt){
           employeeState=employeeState||{};
@@ -778,6 +782,7 @@ async function initializeEmployee(){
     showAuthScreen("offDuty");
   }else if(kioskAuthenticated){
     showEmployeeApp();
+    showToast("Bonjour "+(employeeState.employee?.firstName||"")+" !");
   }else if(employeeCloudPinConfigured||employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
