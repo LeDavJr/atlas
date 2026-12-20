@@ -2811,7 +2811,8 @@ function renderTablePaymentModal(session,state={}){
     const paidPartIndexes=new Set(data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.partCount)===count).flatMap(tx=>tx.partIndexes||[]));
     const availablePartIndexes=Array.from({length:count},(_,i)=>i).filter(i=>!paidPartIndexes.has(i));
     const paying=Math.max(1,Math.min(availablePartIndexes.length||1,Number(state.partsToPay)||1));
-    const base=Math.floor(totals.totalCents/count),remainder=totals.totalCents%count;
+    const splitTotal=Number(data.partTotalCents)||totals.dueCents;
+    const base=Math.floor(splitTotal/count),remainder=splitTotal%count;
     const partAmount=availablePartIndexes.slice(0,paying).reduce((sum,index)=>sum+base+(index<remainder?1:0),0);
     partBox.append(makeNode("h3","","Partager la note"),makeNode("p","product-help","Les centimes restants sont répartis sans jamais dépasser deux décimales."));
     const countRow=makeNode("div","atlas-payment-part-row");
@@ -2925,7 +2926,9 @@ function recordTablePayment(session,method,methodLabel,state){
       const paidIndexes=new Set(data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.partCount)===count).flatMap(tx=>tx.partIndexes||[]));
       const available=Array.from({length:count},(_,i)=>i).filter(i=>!paidIndexes.has(i));
       const paying=Math.max(1,Math.min(available.length,Number(state.partsToPay)||1));
-      const base=Math.floor(totals.totalCents/count),remainder=totals.totalCents%count;
+      const splitTotal=Number(data.partTotalCents)||totals.dueCents;
+      if(!data.partTotalCents)data.partTotalCents=splitTotal;
+      const base=Math.floor(splitTotal/count),remainder=splitTotal%count;
       const indexes=available.slice(0,paying);
       amountCents=indexes.reduce((sum,index)=>sum+base+(index<remainder?1:0),0);partsCount=count;partsPaid=paying;
       state.partIndexes=indexes;
@@ -3566,6 +3569,7 @@ async function dismissEmptyEmployeeTable(sessionId){
   const foreign=isForeignEmployeeSession(session);
   const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
   if(!session){showToast("Cette table n'est plus ouverte.");return;}
+  if((session.paymentData?.transactions||[]).some(tx=>!tx.voidedAt)){alert("Cette table possède déjà des encaissements. Utilise Paiement puis Clôturer la table pour conserver la traçabilité.");return;}
   const sentOrders=getPadOrdersForSession(session);
   const draftItems=Array.isArray(session.items)?session.items:[];
   const hasArticles=sentOrders.some(order=>!order.cancelledAt&&!order.stockReturnedAt)||draftItems.length>0;
