@@ -396,8 +396,40 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
   const task=sharedTableSaveQueue.catch(()=>{}).then(async()=>{
     if(!window.AtlasCloud?.isReady()||!window.AtlasCloud?.updateEmployeeTable)throw new Error("La synchronisation des tables partagées n'est pas disponible.");
     if(adminTableMode){
+      const sharedKey=ATLAS_SHARED_STORAGE_KEY;
+      let sharedState={};
+      try{sharedState=JSON.parse(localStorage.getItem(sharedKey)||"{}")||{};}catch(error){sharedState={};}
+      if(!sharedState.employeePadSessionsByEmployee||typeof sharedState.employeePadSessionsByEmployee!=="object"||Array.isArray(sharedState.employeePadSessionsByEmployee)){
+        sharedState.employeePadSessionsByEmployee={};
+      }
+      const ownerEntry=sharedState.employeePadSessionsByEmployee[ownerId];
+      if(!ownerEntry||!Array.isArray(ownerEntry.activeTables))throw new Error("La table n'existe plus dans les tables ouvertes du propriétaire. Actualise Admin.");
+      const tableIndex=ownerEntry.activeTables.findIndex(item=>String(item.id)===String(snapshot.id));
+      if(tableIndex<0)throw new Error("La table a déjà été clôturée ou modifiée ailleurs. Actualise Admin.");
+      if(mode==="close"){
+        const closed={...clone(snapshot),closedAt:new Date().toISOString(),revenue:Number(snapshot.revenue)||0};
+        ownerEntry.activeTables.splice(tableIndex,1);
+        ownerEntry.completedOrders=Array.isArray(ownerEntry.completedOrders)?ownerEntry.completedOrders:[];
+        ownerEntry.completedOrders.unshift(closed);
+      }else if(mode==="dismiss"){
+        ownerEntry.activeTables.splice(tableIndex,1);
+      }else{
+        ownerEntry.activeTables[tableIndex]=clone(snapshot);
+      }
+      ownerEntry.updatedAt=new Date().toISOString();
+      sharedState.employeePadSessionsByEmployee[ownerId]=ownerEntry;
+      const entries=Object.values(sharedState.employeePadSessionsByEmployee).filter(entry=>entry&&typeof entry==="object");
+      sharedState.employeePadSessions={
+        employee:entries.length===1?clone(entries[0].employee||{}):null,
+        activeTables:entries.flatMap(entry=>Array.isArray(entry.activeTables)?entry.activeTables:[]),
+        completedOrders:entries.flatMap(entry=>Array.isArray(entry.completedOrders)?entry.completedOrders:[]),
+        updatedAt:new Date().toISOString()
+      };
+      localStorage.setItem(sharedKey,JSON.stringify(sharedState));
+      window.AtlasCloud.queueSave(sharedState);
       const adminSaved=await window.AtlasCloud.flush();
-      if(!adminSaved)throw new Error("La modification de la table n'a pas été confirmée par le cloud administrateur.");
+      if(!adminSaved)throw new Error("La clôture de la table n'a pas été confirmée par le cloud administrateur.");
+      syncEmployeeSharedFromAtlas(false);
       return true;
     }
     const pendingSaved=await window.AtlasCloud.flush();
