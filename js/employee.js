@@ -2893,6 +2893,7 @@ function renderTablePaymentModal(session,state={}){
     else if(tx.allocationType==="settlement")label.appendChild(makeNode("small","","Solde de la table réglé"));
     if(tx.creditUses?.length)label.appendChild(makeNode("small","",paymentEuro(tx.creditUses.reduce((sum,use)=>sum+(Number(use.amountCents)||0),0))+" déjà encaissés imputés sur ce règlement"));
     if(tx.partCount)label.appendChild(makeNode("small","",tx.partsPaid+" part(s) sur "+tx.partCount));
+    if(tx.method==="cash"&&Number(tx.changeCents)>0)label.appendChild(makeNode("small","","Reçu : "+paymentEuro(tx.tenderedCents||tx.amountCents)+" · Monnaie rendue : "+paymentEuro(tx.changeCents)));
     const amount=makeNode("strong","",paymentEuro(tx.amountCents||0)+(tx.voidedAt?" · annulé":""));
     row.append(label,amount);
     if(!tx.voidedAt)row.appendChild(makeButton("Annuler",()=>voidTablePayment(session,tx.id,state),"small-button"));
