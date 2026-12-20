@@ -1472,7 +1472,8 @@ function closeAdminTable(sessionId){
   for(const [id,value] of Object.entries(map)){const found=(value?.activeTables||[]).findIndex(item=>String(item.id)===String(sessionId));if(found>=0){ownerId=id;entry=value;index=found;break;}}
   if(!entry||index<0)return;
   const session=entry.activeTables[index];
-  const orders=serviceOrdersData.filter(order=>String(order.employeeSessionId||"")===String(sessionId)&&!order.cancelled&&!order.cancelledAt);
+  const ordersById=new Map([...(Array.isArray(session.sentOrders)?session.sentOrders:[]),...serviceOrdersData.filter(order=>String(order.employeeSessionId||"")===String(sessionId))].filter(order=>order&&!order.cancelled&&!order.cancelledAt).map(order=>[String(order.id),order]));
+  const orders=[...ordersById.values()];
   const grossCents=orders.reduce((sum,order)=>sum+(order.items||[]).reduce((subtotal,item)=>subtotal+Math.round(((Number(item.price)||0)+(item.options||[]).reduce((v,o)=>v+(Number(o.price)||0),0))*100)*(Number(item.quantity)||0),0),0);
   const paymentData=session.paymentData&&typeof session.paymentData==="object"?session.paymentData:{transactions:[],discountCents:0};
   const paidCents=(paymentData.transactions||[]).filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+(Number(tx.amountCents)||0),0);
