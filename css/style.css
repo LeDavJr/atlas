@@ -2774,3 +2774,8 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .admin-order-stations{margin-top:10px}
 .admin-order-stations .pad-order-station-card{margin-top:8px}
 @media(max-width:600px){.admin-order-stations .pad-order-station-card{grid-template-columns:minmax(0,1fr)}.admin-order-stations .pad-order-station-card .pad-station-timer-row{grid-column:1}}
+
+
+/* Règles CSS du PAD copiées pour le service Admin */
+
+
