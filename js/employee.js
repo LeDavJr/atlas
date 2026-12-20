@@ -2951,6 +2951,23 @@ async function recordTablePayment(session,method,methodLabel,state){
     }else if(!raw)amountCents=totals.dueCents;
     else amountCents=paymentCents(Number(raw.replace(/\s/g,"").replace(",", ".")));
     if(!Number.isInteger(amountCents)||amountCents<=0||amountCents>totals.dueCents){alert("Montant invalide. Le paiement doit être supérieur à 0 € et ne pas dépasser le reste dû.");return;}
+    if(amountCents===totals.dueCents){
+      let remainingCredit=getTablePaymentCredits(data);
+      for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
+        if(!remainingCredit)break;
+        const use=Math.min(remainingCredit,totals.dueCents);
+        if(use<=0)break;
+        previous.creditRemainingCents=Math.max(0,Number(previous.creditRemainingCents??previous.amountCents)-use);
+        creditUses.push({transactionId:previous.id,amountCents:use});remainingCredit-=use;
+      }
+      totals.lines.forEach(line=>{
+        let qty=line.remainingQuantity;
+        line.sources.forEach(source=>{
+          const available=Math.max(0,source.quantity-(source.paidQuantity||0)),take=Math.min(qty,available);
+          if(take>0){allocations.push({orderId:source.orderId,lineIndex:source.lineIndex,quantity:take,unitCents:source.unitCents});qty-=take;}
+        });
+      });
+    }
   }
   const now=new Date().toISOString();
   const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,amountCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
