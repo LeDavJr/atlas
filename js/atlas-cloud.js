@@ -493,6 +493,18 @@
     if(result.payload)persistPayload(result.payload);
     return {saved:result.saved===true,mode:result.mode||mode,payload:result.payload||null};
   }
+
+  async function mergeEmployeeTables(sourceOwnerId,sourceSessionId,targetOwnerId,targetSessionId){
+    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
+    await flushEmployeeSave();
+    const result=await invokeEmployeeSync("merge-table",{
+      sourceOwnerId:String(sourceOwnerId||""),sourceSessionId:String(sourceSessionId||""),
+      targetOwnerId:String(targetOwnerId||""),targetSessionId:String(targetSessionId||"")
+    });
+    if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
+    if(result.payload)persistPayload(result.payload);
+    return {saved:result.saved===true,payload:result.payload||null};
+  }
   async function registerEmployeePinHash(pinHash){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!/^[a-f0-9]{64}$/i.test(String(pinHash||"")))throw new Error("Code personnel invalide.");
@@ -564,6 +576,7 @@
     claimEmployeeTable,
     releaseEmployeeTable,
     updateEmployeeTable,
+    mergeEmployeeTables,
     verifyEmployeePin,
     authenticateEmployeeKioskPin,
     getEmployeeRestaurantId:()=>employeeRestaurantId,
