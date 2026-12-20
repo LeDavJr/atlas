@@ -2737,3 +2737,63 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 
 .atlas-payment-part-input{width:84px;min-height:40px;padding:7px;border:1px solid #536487;border-radius:9px;background:#0d1523;color:var(--text);font-size:18px;text-align:center}
 .atlas-payment-part-input:disabled{opacity:.6}
+
+
+/* Suivi Bar/Cuisine Admin — mêmes couleurs, timers et animations que le PAD */
+.pad-order-stations{display:grid;gap:8px}
+.pad-order-station-card{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px 14px;
+  padding:12px;
+  border:1px solid var(--border);
+  border-radius:12px;
+  background:var(--surface2);
+}
+.pad-station-card-bar{border-left:4px solid #3997ff}
+.pad-station-card-cuisine{border-left:4px solid #f59b3c}
+.pad-order-station-card>.pad-ready-label{font-size:12px}
+.pad-order-station-card .pad-station-timer-row{
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding-top:4px;
+}
+.pad-station-timer-label{color:var(--muted);font-size:11px;font-weight:700}
+.pad-order-elapsed{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.pad-order-elapsed-bar{color:#83bdff}
+.pad-order-elapsed-cuisine{color:#ffc47d}
+.pad-order-station-card .pad-acknowledge-button{grid-column:1/-1;width:100%}
+.pad-ready-bar{border-color:#3989e8;background:rgba(38,125,225,.12);color:#83bdff}
+.pad-ready-cuisine{border-color:#d58a32;background:rgba(213,138,50,.12);color:#ffc47d}
+.pad-ready-bar .pad-acknowledge-button{background:#2469b8;color:#fff}
+.pad-ready-cuisine .pad-acknowledge-button{background:#a95e16;color:#fff}
+.pad-order-station-card.pad-ready-bar{border-color:#3997ff;background:rgba(38,125,225,.12)}
+.pad-order-station-card.pad-ready-cuisine{border-color:#d58a32;background:rgba(213,138,50,.12)}
+.pad-order-station-card.pad-overdue{
+  animation:padReadyRed .85s ease-in-out infinite;
+  border-color:#ff4d5b !important;
+  background:rgba(195,35,48,.16) !important;
+}
+@keyframes padReadyBlue{
+  0%,100%{box-shadow:0 0 0 2px rgba(49,144,255,.35),0 0 10px rgba(49,144,255,.2);border-color:#3997ff}
+@keyframes padReadyOrange{
+  0%,100%{box-shadow:0 0 0 2px rgba(245,151,52,.35),0 0 10px rgba(245,151,52,.2);border-color:#f59b3c}
+@keyframes padReadyBoth{
+  0%,48%{box-shadow:0 0 0 4px rgba(49,144,255,.65),0 0 22px rgba(49,144,255,.45);border-color:#91caff}
+@keyframes padReadyRed{
+  0%,100%{box-shadow:0 0 0 2px rgba(255,60,75,.38),0 0 10px rgba(255,60,75,.22);border-color:#e63848}
+.admin-live-table-card.pad-table-ready.pad-ready-bar:not(.pad-ready-cuisine){animation:padReadyBlue 1s ease-in-out infinite;border-color:#3997ff}
+.admin-live-table-card.pad-table-ready.pad-ready-cuisine:not(.pad-ready-bar){animation:padReadyOrange 1s ease-in-out infinite;border-color:#f59b3c}
+.admin-live-table-card.pad-table-ready.pad-ready-bar.pad-ready-cuisine{animation:padReadyBoth 1.4s ease-in-out infinite}
+.admin-live-table-card.pad-table-overdue{animation:padReadyRed .85s ease-in-out infinite!important;border-color:#ff4d5b;background-color:rgba(195,35,48,.12)}
+.admin-live-table-card .admin-table-tile-timers{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.admin-live-table-card .pad-station-timer-row.compact{display:grid;gap:2px;padding:5px 7px;border-radius:8px;background:rgba(127,140,160,.1);text-align:left}
+.admin-live-table-card .pad-station-timer-row.compact .pad-station-timer-label{font-size:9px}
+.admin-live-table-card .pad-station-timer-row.compact .pad-order-elapsed{font-size:13px}
+.admin-order-stations{margin-top:10px}
+.admin-order-stations .pad-order-station-card{margin-top:8px}
+.admin-order-stations .pad-acknowledge-button{width:100%;padding:10px;border:0;border-radius:9px;font-weight:800;cursor:pointer}
