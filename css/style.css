@@ -2517,3 +2517,12 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .admin-open-table-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
 .admin-open-table-close{position:absolute;right:14px;top:14px}
 @media(max-width:600px){.admin-open-table-creator{width:100%;max-height:100vh;border-radius:0;padding:20px}.admin-open-table-actions>*{flex:1}}
+
+.admin-pad-table-tile.admin-table-ready.admin-ready-bar:not(.admin-ready-cuisine),
+.admin-pad-table-tile.admin-table-ready.admin-ready-cuisine:not(.admin-ready-bar){animation:adminTableReadyPulse 1s ease-in-out infinite;border-color:#3997ff}
+.admin-pad-table-tile.admin-table-ready.admin-ready-cuisine:not(.admin-ready-bar){border-color:#f59b3c}
+.admin-pad-table-tile.admin-table-ready.admin-ready-bar.admin-ready-cuisine{animation:adminTableReadyBoth 1.4s ease-in-out infinite}
+.admin-pad-table-ready-label{display:block;margin-top:3px;font-size:10px!important;font-weight:950!important;letter-spacing:.5px;color:#83bdff!important}
+.admin-pad-table-tile.admin-ready-cuisine .admin-pad-table-ready-label{color:#ffc47d!important}
+@keyframes adminTableReadyPulse{0%,100%{box-shadow:0 0 0 2px rgba(49,144,255,.3),0 0 10px rgba(49,144,255,.2)}50%{box-shadow:0 0 0 5px rgba(49,144,255,.75),0 0 24px rgba(49,144,255,.5)}}
+@keyframes adminTableReadyBoth{0%,48%{box-shadow:0 0 0 4px rgba(49,144,255,.65)}50%,100%{box-shadow:0 0 0 4px rgba(245,151,52,.65)}}
