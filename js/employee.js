@@ -18,6 +18,7 @@ let sharedActiveTables = [];
 let homeTableFilter = "mine";
 let employeeCloudPinConfigured = false;
 let employeeKioskRestaurantId = "";
+let kioskPinAuthInProgress = false;
 let employeeView = "home";
 let selectedRoomId = null;
 let selectedCategoryId = null;
@@ -598,7 +599,8 @@ async function initializeEmployee(){
           const form=byId("kioskPinForm");
           if(form&&!form.dataset.bound){
             form.dataset.bound="true";
-            form.addEventListener("submit",handleKioskPinSubmit);
+            form.addEventListener("submit",event=>event.preventDefault());
+            byId("kioskPin")?.addEventListener("input",handleKioskPinSubmit);
           }
           return;
         }
@@ -835,30 +837,37 @@ async function createEmployeePin(event){
   employeeState.pinHash=pinHash;
   employeeState.isLocked=true;
   saveEmployeeState();
-  if(employeeKioskRestaurantId){
+  employeeKioskRestaurantId=employeeKioskRestaurantId||window.AtlasCloud?.getEmployeeRestaurantId?.()||"";
+  byId("pinSetupForm").hidden=true;
+  byId("pinSetupSuccess").hidden=false;
+  byId("pinSetupSuccessButton")?.addEventListener("click",()=>{
+    if(!employeeKioskRestaurantId){
+      error.textContent="Le lien commun PAD est introuvable. Actualise la page puis réessaie.";
+      return;
+    }
     try{
       sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
       sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
     }catch(storageError){}
-    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
-    return;
-  }
-  showEmployeeApp();
+    location.assign(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
+  },{once:true});
 }
-async function handleKioskPinSubmit(event){
-  event.preventDefault();
-  const input=byId("kioskPin"),error=byId("kioskPinError"),submit=byId("kioskPinForm")?.querySelector('button[type="submit"]');
+async function handleKioskPinSubmit(){
+  const input=byId("kioskPin"),error=byId("kioskPinError");
   const pin=String(input?.value||"").replace(/[^0-9]/g,"").slice(0,4);
-  if(!/^\d{4}$/.test(pin)){if(error)error.textContent="Saisis un code PIN à 4 chiffres.";return;}
-  if(submit)submit.disabled=true;
+  if(input&&input.value!==pin)input.value=pin;
+  if(pin.length!==4||kioskPinAuthInProgress)return;
+  kioskPinAuthInProgress=true;
+  input.disabled=true;
   if(error)error.textContent="";
   try{
+    employeeKioskRestaurantId=employeeKioskRestaurantId||new URLSearchParams(location.hash.slice(1)).get("kiosk")||"";
     await window.AtlasCloud.authenticateEmployeeKioskPin(pin,employeeKioskRestaurantId);
     location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
   }catch(err){
     if(error)error.textContent=err.message||"Code incorrect. Réessaie.";
-    if(input){input.value="";input.focus();}
-    if(submit)submit.disabled=false;
+    if(input){input.value="";input.disabled=false;input.focus();}
+    kioskPinAuthInProgress=false;
   }
 }
 let automaticUnlockInProgress=false;
