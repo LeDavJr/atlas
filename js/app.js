@@ -1195,7 +1195,7 @@ function renderAdminPadTables(){
   const invitations=employeeInvitationsData&&typeof employeeInvitationsData==="object"?employeeInvitationsData:{};
   const shellInviteId=Object.entries(invitations).find(([id,invite])=>
     /^[A-Za-z0-9_-]{20,32}$/.test(String(id))&&invite?.type==="atlas-employee-demo"&&invite.version===1&&
-    invite.inviteId===id&&!invite.revokedAt&&invite.accessEnabled!==false&&invite.employee
+    invite.inviteId===id&&!invite.revokedAt&&invite.employee
   )?.[0];
   if(!shellInviteId){
     frame.removeAttribute("src");
