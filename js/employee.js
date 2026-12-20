@@ -392,7 +392,7 @@ function saveEmployeeState(options={}){
       if(activeSession)activeSession.updatedAt=employeeState.updatedAt;
     }
     if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder});
-    localStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
+    sessionStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
     if(isForeignEmployeeSession()&&options.syncShared!==false){
       queueSharedEmployeeTableSave(options.sharedTableMode||"save",activeSharedTable);
     }
@@ -426,7 +426,7 @@ function parseInvite(){
 }
 function importInvitation(payload){
   try{
-    const previous=JSON.parse(localStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");
+    const previous=JSON.parse(sessionStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");
     if(previous&&previous.inviteId===payload.inviteId){
       employeeState=previous;
       return;
@@ -574,11 +574,11 @@ async function initializeEmployee(){
 
   if(shortInviteId){
     try{
-      const previous=JSON.parse(localStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");
+      const previous=JSON.parse(sessionStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");
       if(previous&&previous.inviteId===shortInviteId)employeeState=previous;
     }catch(error){employeeState=null;}
   }else if(!employeeState){
-    try{employeeState=JSON.parse(localStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");}catch(error){employeeState=null;}
+    try{employeeState=JSON.parse(sessionStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");}catch(error){employeeState=null;}
   }
 
   if(window.AtlasCloud){
@@ -693,7 +693,7 @@ async function initializeEmployee(){
     return;
   }
   if(!employeeState){
-    try{employeeState=JSON.parse(localStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");}catch(error){employeeState=null;}
+    try{employeeState=JSON.parse(sessionStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");}catch(error){employeeState=null;}
   }
   if(!employeeState){showAuthScreen("invalid");return;}
   if(!employeeState.floorPlanTableStates||typeof employeeState.floorPlanTableStates!=="object")employeeState.floorPlanTableStates={};
@@ -1772,15 +1772,14 @@ function renderHome(host){
       statusLabel.dataset.padTableAlertLabel="true";button.appendChild(statusLabel);
     }
     {
-      const latestOrder=homeOrders[homeOrders.length-1];
-      if(latestOrder){
-        const timers=makeNode("div","pad-home-order-timers");
-        ["bar","cuisine"].forEach(station=>{
-          if((latestOrder.stationStatus?.[station]||"none")==="none"||latestOrder.stationAcknowledgedAt?.[station])return;
-          timers.appendChild(createPadStationTimer(latestOrder,station,true));
-        });
-        if(timers.childNodes.length)button.appendChild(timers);
-      }
+      const timers=makeNode("div","pad-home-order-timers");
+      ["bar","cuisine"].forEach(station=>{
+        const stationOrder=[...homeOrders].reverse().find(order=>
+          (order.stationStatus?.[station]||"none")!=="none"&&!order.stationAcknowledgedAt?.[station]
+        );
+        if(stationOrder)timers.appendChild(createPadStationTimer(stationOrder,station,true));
+      });
+      if(timers.childNodes.length)button.appendChild(timers);
     }
     grid.appendChild(button);
   });
