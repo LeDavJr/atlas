@@ -279,7 +279,10 @@ function showStockNotification(product,remaining){
  const old=document.querySelector(".stock-notification");if(old)old.remove();
  const unit=product.unit||"unité";
  const message=remaining<=0?product.name+" : stock épuisé (0 "+unit+").":"Attention : il reste "+remaining+" "+unit+" de "+product.name+".";
- const notice=document.createElement("div");notice.className="stock-notification";notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");notice.textContent=message;
+ const notice=document.createElement("div");
+ const level=remaining<=0?"empty":remaining===1?"critical":remaining<=3?"urgent":remaining<=5?"warning":"normal";
+ notice.className="stock-notification stock-notification--"+level;
+ notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");notice.textContent=message;
  document.body.appendChild(notice);
  window.setTimeout(()=>{if(notice.isConnected)notice.remove();},3200);
 }
