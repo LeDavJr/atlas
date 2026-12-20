@@ -2914,7 +2914,7 @@ async function recordTablePayment(session,method,methodLabel,state){
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey)){showToast("Un encaissement est déjà en cours de validation.");return;}
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
-  let amountCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
+  let amountCents=0,tenderedCents=0,changeCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
   if(state.mode==="items"){
     const selected=state.selected||{};
     const chosen=totals.lines.filter(line=>(Number(selected[line.key])||0)>0);
@@ -2958,8 +2958,15 @@ async function recordTablePayment(session,method,methodLabel,state){
       const indexes=available.slice(0,paying);
       amountCents=indexes.reduce((sum,index)=>sum+base+(index<remainder?1:0),0);partsCount=count;partsPaid=paying;
       state.partIndexes=indexes;
-    }else if(!raw)amountCents=totals.dueCents;
-    else amountCents=paymentCents(Number(raw.replace(/\s/g,"").replace(",", ".")));
+    }else if(!raw){amountCents=totals.dueCents;tenderedCents=amountCents;}
+    else{
+      tenderedCents=paymentCents(Number(raw.replace(/\s/g,"").replace(",", ".")));
+      amountCents=tenderedCents;
+      if(method==="cash"&&Number.isInteger(tenderedCents)&&tenderedCents>totals.dueCents){
+        amountCents=totals.dueCents;
+        changeCents=tenderedCents-totals.dueCents;
+      }
+    }
     if(!Number.isInteger(amountCents)||amountCents<=0||amountCents>totals.dueCents){alert("Montant invalide. Le paiement doit être supérieur à 0 € et ne pas dépasser le reste dû.");return;}
     if(amountCents===totals.dueCents){
       let remainingCredit=getTablePaymentCredits(data);
@@ -2980,7 +2987,7 @@ async function recordTablePayment(session,method,methodLabel,state){
     }
   }
   const now=new Date().toISOString();
-  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
+  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
   tablePaymentSaveLocks.add(lockKey);
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
@@ -3012,6 +3019,7 @@ async function recordTablePayment(session,method,methodLabel,state){
   const refreshedSession=getEmployeeSessionById(session.id)||session;
   const updated=getTablePaymentTotals(refreshedSession);
   renderTablePaymentModal(refreshedSession,{mode:state.mode==="items"?"items":"amount",selected:{},amountValue:""});
+  if(changeCents>0)alert("Paiement en espèces accepté.\nMontant dû : "+paymentEuro(amountCents)+"\nReçu : "+paymentEuro(tenderedCents)+"\n\nMONNAIE À RENDRE : "+paymentEuro(changeCents));
   if(updated.dueCents===0)showToast("Table entièrement payée. Tu peux maintenant la clôturer.");
 }
 async function voidTablePayment(session,transactionId,state){
