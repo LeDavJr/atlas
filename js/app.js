@@ -1467,7 +1467,6 @@ function removeAdminTableDraftItem(sessionId,index){
   saveData();renderAdminLiveTables();
 }
 function closeAdminTable(sessionId){
-  if(!confirm("Clôturer cette table et archiver ses commandes ?"))return;
   const {payload,map}=getAdminEmployeeSessionMap();let ownerId="",entry=null,index=-1;
   for(const [id,value] of Object.entries(map)){const found=(value?.activeTables||[]).findIndex(item=>String(item.id)===String(sessionId));if(found>=0){ownerId=id;entry=value;index=found;break;}}
   if(!entry||index<0)return;
@@ -1479,8 +1478,9 @@ function closeAdminTable(sessionId){
   const paidCents=(paymentData.transactions||[]).filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+(Number(tx.amountCents)||0),0);
   const dueCents=Math.max(0,grossCents-Math.max(0,Number(paymentData.discountCents)||0)-paidCents);
   if(dueCents>0){alert("Impossible de clôturer cette table : il reste "+(dueCents/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"})+" à encaisser. Ouvre la caisse depuis le PAD de cette table.");return;}
+  if(!confirm("Clôturer cette table et archiver ses commandes ?"))return;
   const now=new Date().toISOString();
-  const tickets=serviceOrdersData.filter(order=>String(order.employeeSessionId||"")===String(sessionId));
+  const tickets=orders;
   const grossRevenue=tickets.reduce((sum,order)=>sum+(order.items||[]).reduce((subtotal,item)=>subtotal+(Number(item.quantity)||0)*((Number(item.price)||0)+(item.options||[]).reduce((v,o)=>v+(Number(o.price)||0),0)),0),0);
   const revenue=Math.max(0,grossRevenue-(Number(paymentData.discountCents)||0)/100);
   entry.activeTables.splice(index,1);
