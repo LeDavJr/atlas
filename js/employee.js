@@ -2973,7 +2973,9 @@ async function recordTablePayment(session,method,methodLabel,state){
   renderTablePaymentModal(refreshedSession,{mode:state.mode==="items"?"items":"amount",selected:{},amountValue:""});
   if(updated.dueCents===0)showToast("Table entièrement payée. Tu peux maintenant la clôturer.");
 }
-function voidTablePayment(session,transactionId,state){
+async function voidTablePayment(session,transactionId,state){
+  const lockKey=String(session?.id||"");
+  if(tablePaymentSaveLocks.has(lockKey))return;
   const data=getTablePaymentData(session),tx=data.transactions.find(item=>item.id===transactionId);
   if(!tx||tx.voidedAt)return;
   if(data.transactions.some(other=>!other.voidedAt&&(other.creditUses||[]).some(use=>use.transactionId===transactionId))){
@@ -2981,6 +2983,8 @@ function voidTablePayment(session,transactionId,state){
     return;
   }
   if(!confirm("Annuler ce paiement de "+paymentEuro(tx.amountCents)+" ? L'opération restera visible dans l'historique."))return;
+  tablePaymentSaveLocks.add(lockKey);
+  const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents;
   (tx.creditUses||[]).forEach(use=>{
     const credit=data.transactions.find(item=>item.id===use.transactionId);
     if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);
@@ -2988,7 +2992,17 @@ function voidTablePayment(session,transactionId,state){
   tx.voidedAt=new Date().toISOString();tx.voidedBy=employeeState.employee?.firstName||"Équipe";
   if(Array.isArray(tx.partIndexes)&&tx.partIndexes.length&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&Array.isArray(other.partIndexes)&&other.partIndexes.length)){data.partCount=0;data.partTotalCents=0;}
   saveEmployeeState({flush:true});
-  renderTablePaymentModal(session,state);
+  const cloudSaved=isForeignEmployeeSession(session)?await sharedTableSaveQueue:(window.AtlasCloud?.isReady()?await window.AtlasCloud.flush():false);
+  tablePaymentSaveLocks.delete(lockKey);
+  if(!cloudSaved){
+    tx.voidedAt=null;tx.voidedBy="";
+    (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
+    data.partCount=oldPartCount;data.partTotalCents=oldPartTotal;
+    saveEmployeeState({flush:true});
+    alert("L'annulation n'a pas été confirmée par le cloud. Le paiement reste enregistré.");
+    return;
+  }
+  renderTablePaymentModal(getEmployeeSessionById(session.id)||session,state);
 }
 
 function renderActiveService(host,session){
