@@ -903,10 +903,12 @@ async function handleKioskPinSubmit(event){
   if(error)error.textContent="";
   try{
     employeeKioskRestaurantId=employeeKioskRestaurantId||new URLSearchParams(location.hash.slice(1)).get("kiosk")||"";
-    await window.AtlasCloud.authenticateEmployeeKioskPin(pin,employeeKioskRestaurantId);
-    // L'authentification cloud est terminée : initialiser le PAD dans la page
-    // courante. Une navigation vers la même URL laisse Safari iOS sur le sas PIN.
-    await initializeEmployee();
+    const authenticated=await window.AtlasCloud.authenticateEmployeeKioskPin(pin,employeeKioskRestaurantId);
+    if(!authenticated?.inviteId)throw new Error("Authentification incomplète. Réessaie.");
+    // Après validation, basculer du lien commun (#kiosk) vers le ticket employé
+    // (#i). Le chargeur cloud sait alors récupérer précisément l'invitation validée.
+    // Le bouton Verrouiller reviendra ensuite au lien commun (#kiosk).
+    location.replace(location.pathname+location.search+"#i="+encodeURIComponent(authenticated.inviteId));
     kioskPinAuthInProgress=false;
   }catch(err){
     if(error)error.textContent=err.message||"Code incorrect. Réessaie.";
@@ -976,7 +978,13 @@ function returnToSharedPadLink(){
   location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId)+"&relock="+relock);
 }
 function lockEmployee(){
-  if(!employeeState||(!employeeState.pinHash&&!employeeCloudPinConfigured))return;
+  if(!employeeKioskRestaurantId){
+    employeeKioskRestaurantId=new URLSearchParams(location.hash.slice(1)).get("kiosk")||"";
+  }
+  if(!employeeKioskRestaurantId){
+    showToast("Lien commun du PAD introuvable. Rouvre le lien commun pour verrouiller.");
+    return;
+  }
   adminSelectedAreaId=null;adminSelectedCategoryId=null;editingAdminProductId=null;adminPendingDelete=null;
   returnToSharedPadLink();
 }
