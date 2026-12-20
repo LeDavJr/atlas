@@ -2996,3 +2996,28 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   0%,100%{box-shadow:0 0 0 2px rgba(255,60,75,.38),0 0 10px rgba(255,60,75,.22);border-color:#e63848}
   50%{box-shadow:0 0 0 5px rgba(255,60,75,.82),0 0 25px rgba(255,60,75,.62);border-color:#ff939a}
 }
+
+
+/* Adaptations responsive recopiées du PAD pour le service Admin */
+.admin-table-pad-overlay{padding:0!important;place-items:stretch!important}
+.admin-table-pad-window{width:100%!important;height:100dvh!important;max-height:100dvh!important;border:0!important;border-radius:0!important}
+.admin-table-pad-window .admin-table-window-body{width:100%;height:100%;padding:clamp(12px,2vw,20px);overflow:auto;overscroll-behavior:contain}
+@media(max-width:600px){.employee-content{padding:18px 13px 28px}.auth-card{padding:24px}.page-heading h1{font-size:23px}.stat-grid{gap:7px}.stat{padding:11px}.stat strong{font-size:20px}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid{grid-template-columns:1fr}.field-wide{grid-column:1}.list-card{flex-direction:column}.list-actions{width:100%}.list-actions button{flex:1}}
+@media(max-width:600px){
+  .employee-table-grid,.service-choice-grid,.service-subcategory-grid{gap:9px}
+  .employee-table-button,.service-choice-button,.service-subcategory-button{min-height:104px;padding:13px}
+  .employee-table-number{font-size:23px}
+  .employee-table-footer{align-items:flex-start;flex-direction:column}
+}
+@media(max-width:600px){.service-session-heading{align-items:flex-start;flex-direction:column}.service-session-heading .button-row{width:100%}}
+@media(max-width:600px){
+  .employee-area-create{flex-direction:column}
+  .employee-order-line{grid-template-columns:minmax(0,1fr) auto}
+  .employee-order-line .small-button{grid-column:1/-1;width:100%}
+}
+@media(max-width:600px){
+  .pad-order-station-card{grid-template-columns:minmax(0,1fr)}
+  .pad-order-station-card .pad-station-timer-row{grid-column:1}
+  .pad-home-order-timers{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){.employee-order-line{grid-template-columns:minmax(0,1fr) auto}.employee-order-line .employee-order-quantity-controls{grid-column:1/-1;justify-content:flex-end}.employee-order-line .employee-order-subtotal{grid-column:2;grid-row:1}}
