@@ -1218,7 +1218,7 @@ function openAdminPadTable(session){
   const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choisir un propriétaire";placeholder.selected=true;ownerSelect.appendChild(placeholder);
   const managerOption=document.createElement("option");managerOption.value=ADMIN_TABLE_OWNER_ID;managerOption.textContent="Responsable / Admin";managerOption.disabled=session.ownerInviteId===ADMIN_TABLE_OWNER_ID;ownerSelect.appendChild(managerOption);
   Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
-    if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt)return;
+    if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt||invite.accessEnabled===false)return;
     const person=invite.employee||{};const option=document.createElement("option");option.value=id;
     option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
     if(id===session.ownerInviteId)option.disabled=true;
@@ -1244,7 +1244,7 @@ function openAdminPadTable(session){
   const frame=document.createElement("iframe");frame.className="admin-pad-table-frame";frame.title="PAD — Table "+session.tableName;
   const embedToken=makeId()+makeId();
   try{sessionStorage.setItem("atlasAdminPadEmbedToken",embedToken);}catch(error){}
-  const shellInviteId=session.ownerInviteId===ADMIN_TABLE_OWNER_ID?Object.entries(employeeInvitationsData||{}).find(([id,invite])=>invite?.type==="atlas-employee-demo"&&!invite.revokedAt)?.[0]:session.ownerInviteId;
+  const shellInviteId=session.ownerInviteId===ADMIN_TABLE_OWNER_ID?Object.entries(employeeInvitationsData||{}).find(([id,invite])=>invite?.type==="atlas-employee-demo"&&!invite.revokedAt&&invite.accessEnabled!==false)?.[0]:session.ownerInviteId;
   if(!shellInviteId){alert("Crée au moins un compte employé pour ouvrir le PAD intégré.");overlay.remove();return;}
   frame.src="employee.html#"+new URLSearchParams({i:shellInviteId,adminTable:session.id,adminOwnerId:session.ownerInviteId,adminEmbedToken:embedToken}).toString();
   panel.append(header,frame);overlay.appendChild(panel);
