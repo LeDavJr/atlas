@@ -1210,7 +1210,7 @@ function renderAdminPadTables(){
     frame.dataset.loaded="false";
     frame.title="Impossible de charger le PAD";
   };
-  frame.src="employee.html?v=157#"+params.toString();
+  frame.src="employee.html?v=159#"+params.toString();
   frame.dataset.loaded="true";
 }
 function getAdminOpenTables(){
