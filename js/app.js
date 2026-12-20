@@ -1192,13 +1192,39 @@ function renderAdminLiveTables(){ /* Ancienne grille Admin supprimée : le PAD i
 function renderAdminPadTables(){
   const frame=el("adminPadHomeFrame");
   if(!frame||frame.dataset.loaded==="true")return;
-  const shellInviteId=Object.entries(employeeInvitationsData||{}).find(([id,invite])=>
-    invite?.type==="atlas-employee-demo"&&!invite.revokedAt&&invite.accessEnabled!==false
+  const invitations=employeeInvitationsData&&typeof employeeInvitationsData==="object"?employeeInvitationsData:{};
+  const shellInviteId=Object.entries(invitations).find(([id,invite])=>
+    /^[A-Za-z0-9_-]{20,32}$/.test(String(id))&&invite?.type==="atlas-employee-demo"&&invite.version===1&&
+    invite.inviteId===id&&!invite.revokedAt&&invite.accessEnabled!==false&&invite.employee
   )?.[0];
-  if(!shellInviteId){frame.removeAttribute("src");frame.dataset.loaded="false";frame.title="Aucun compte employé disponible pour charger le PAD";return;}
+  if(!shellInviteId){
+    frame.removeAttribute("src");
+    frame.dataset.loaded="false";
+    frame.title="En attente du chargement des comptes employés";
+    return;
+  }
   const embedToken=makeId()+makeId();
   try{sessionStorage.setItem("atlasAdminPadEmbedToken",embedToken);}catch(error){}
   const params=new URLSearchParams({i:shellInviteId,adminPadHome:"1",adminEmbedToken:embedToken});
+  frame.onload=()=>{
+    try{
+      const doc=frame.contentDocument;
+      const app=doc?.getElementById("employeeApp");
+      if(app&&app.hidden){
+        const body=doc.body;
+        if(body&&!body.querySelector(".admin-pad-load-error")){
+          const notice=doc.createElement("div");
+          notice.className="admin-pad-load-error";
+          notice.textContent="Le PAD intégré n'a pas terminé son initialisation. Réessaie après le chargement du cloud.";
+          body.appendChild(notice);
+        }
+      }
+    }catch(error){}
+  };
+  frame.onerror=()=>{
+    frame.dataset.loaded="false";
+    frame.title="Impossible de charger le PAD";
+  };
   frame.src="employee.html?v=169#"+params.toString();
   frame.dataset.loaded="true";
 }
@@ -5517,6 +5543,10 @@ document.addEventListener("DOMContentLoaded", function() {
     loadData();
     renderOrders();
     renderEmployeePadSessions();
+    if(el("tablesSection")?.classList.contains("active")){
+      const frame=el("adminPadHomeFrame");
+      if(frame&&frame.dataset.loaded!=="true")renderAdminPadTables();
+    }
     renderReservations();
     renderRequests();
     renderTableCapacities();
@@ -5548,6 +5578,10 @@ document.addEventListener("DOMContentLoaded", function() {
       const refreshFromCloud=()=>{
         loadData();
         initializeTables();
+        if(el("tablesSection")?.classList.contains("active")){
+          const frame=el("adminPadHomeFrame");
+          if(frame&&frame.dataset.loaded!=="true")renderAdminPadTables();
+        }
         renderTableCapacities();
         renderOrders();
         renderEmployeePadSessions();
