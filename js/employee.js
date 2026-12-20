@@ -2363,7 +2363,7 @@ function renderService(host){
     const row=makeNode("div","cart-line");
     const label=makeNode("div");
     label.append(makeNode("strong","", "Table "+session.tableName+" · "+session.guests+" couverts"),makeNode("small","",session.items.length+" ligne(s) de commande"));
-    row.append(label,makeButton("Reprendre",()=>{activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");saveEmployeeState();},"small-button"));
+    row.append(label,makeButton("Reprendre",()=>{activeSessionOwnerId=getEmployeeSessionStorageKey();activeSharedTable=null;activeSessionId=session.id;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");saveEmployeeState();},"small-button"));
     list.appendChild(row);
   });
   const form=makeNode("form","form-grid card");
@@ -2524,7 +2524,7 @@ function renderActiveService(host,session){
   if(isForeignEmployeeSession(session))heading.appendChild(makeNode("p","service-edit-hint","Table ouverte par "+(session.employeeName||"un autre employé")+" · propriétaire inchangé"));
   const tableActions=makeNode("div","button-row");
   tableActions.append(
-    makeButton("← Tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
+    makeButton("← Tables",()=>{activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
     makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"),
     makeButton("Fermer la table",()=>dismissEmptyEmployeeTable(session.id),"small-button")
   );
