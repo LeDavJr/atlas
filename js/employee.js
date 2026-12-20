@@ -1893,12 +1893,19 @@ function renderHome(host){
     .sort((a,b)=>String(a.tableName||"").localeCompare(String(b.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
   const all=getAllEmployeeActiveTables();
   const active=homeTableFilter==="all"?all:mine;
+  const myOwnerId=getEmployeeSessionStorageKey();
+  const foreignReadyStations=[...new Set(all
+    .filter(session=>String(session.ownerInviteId||"")!==myOwnerId)
+    .flatMap(session=>getPadReadyStationsForSession(session)))];
   host.append(pageHeading("ATLAS COLLABORATEUR","Tables ouvertes","Retrouve tes tables ou consulte celles de toute l'équipe."));
   const filters=makeNode("div","button-row home-table-filter");
-  filters.append(
-    makeButton("Mes tables",()=>{homeTableFilter="mine";showEmployeeView("home");},homeTableFilter==="mine"?"button button-primary":"small-button"),
-    makeButton("Toutes les tables",()=>{homeTableFilter="all";showEmployeeView("home");},homeTableFilter==="all"?"button button-primary":"small-button")
-  );
+  const mineButton=makeButton("Mes tables",()=>{homeTableFilter="mine";showEmployeeView("home");},homeTableFilter==="mine"?"button button-primary":"small-button");
+  const allButton=makeButton("Toutes les tables",()=>{homeTableFilter="all";showEmployeeView("home");},homeTableFilter==="all"?"button button-primary":"small-button");
+  if(foreignReadyStations.length){
+    allButton.className+=" home-table-filter-alert pad-table-ready "+foreignReadyStations.map(station=>"pad-ready-"+station).join(" ");
+    allButton.setAttribute("aria-label","Toutes les tables : une commande d'un autre employé est prête");
+  }
+  filters.append(mineButton,allButton);
   host.appendChild(filters);
   if(!active.length){
     const empty=makeNode("div","home-open-empty");
