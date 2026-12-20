@@ -2921,6 +2921,7 @@ function renderTablePaymentModal(session,state={}){
     if(tx.creditUses?.length)label.appendChild(makeNode("small","",paymentEuro(tx.creditUses.reduce((sum,use)=>sum+(Number(use.amountCents)||0),0))+" déjà encaissés imputés sur ce règlement"));
     if(tx.partCount)label.appendChild(makeNode("small","",tx.partsPaid+" part(s) sur "+tx.partCount));
     if(tx.method==="cash"&&Number(tx.changeCents)>0)label.appendChild(makeNode("small","","Reçu : "+paymentEuro(tx.tenderedCents||tx.amountCents)+" · Monnaie rendue : "+paymentEuro(tx.changeCents)));
+    if(tx.method==="card"&&Number(tx.tipCents)>0)label.appendChild(makeNode("small","","Pourboire CB : "+paymentEuro(tx.tipCents)));
     const amount=makeNode("strong","",paymentEuro(tx.amountCents||0)+(tx.voidedAt?" · annulé":""));
     row.append(label,amount);
     if(!tx.voidedAt)row.appendChild(makeButton("Annuler",()=>voidTablePayment(session,tx.id,state),"small-button"));
@@ -2942,7 +2943,7 @@ async function recordTablePayment(session,method,methodLabel,state){
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey)){showToast("Un encaissement est déjà en cours de validation.");return;}
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
-  let amountCents=0,tenderedCents=0,changeCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
+  let amountCents=0,tenderedCents=0,changeCents=0,tipCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
   if(state.mode==="items"){
     const selected=state.selected||{};
     const chosen=totals.lines.filter(line=>(Number(selected[line.key])||0)>0);
@@ -2972,6 +2973,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       tenderedCents=Number.isFinite(entered)?Math.round(entered*100):NaN;
       if(!Number.isInteger(tenderedCents)||tenderedCents<amountCents){alert("La somme remise doit couvrir le montant des articles sélectionnés.");return;}
       if(method==="cash")changeCents=tenderedCents-amountCents;
+      else if(method==="card")tipCents=tenderedCents-amountCents;
       else if(method!=="ancv"&&method!=="meal_ticket"&&tenderedCents>amountCents){alert("Ce moyen de paiement ne permet pas de dépasser le montant sélectionné.");return;}
     }
     if(amountCents>totals.dueCents){
@@ -3000,9 +3002,10 @@ async function recordTablePayment(session,method,methodLabel,state){
       if(!Number.isInteger(requested)||requested<=0){alert("Indique un montant valide supérieur à 0 €.");return;}
       tenderedCents=requested;
       if(method==="cash"){amountCents=Math.min(requested,partDue);changeCents=Math.max(0,requested-partDue);}
+      else if(method==="card"){amountCents=Math.min(requested,partDue);tipCents=Math.max(0,requested-partDue);}
       else if(method==="ancv"||method==="meal_ticket")amountCents=Math.min(requested,partDue);
       else{if(requested>partDue){alert("Le montant dépasse le reste à payer sur cette/ces part(s).");return;}amountCents=requested;}
-      let toAllocate=requested;const progress=[];
+      let toAllocate=amountCents;const progress=[];
       indexes.forEach(index=>{const take=Math.min(toAllocate,target(index)-paid(index));if(take>0){progress.push({index,amountCents:take});toAllocate-=take;}});
       state.partProgress=progress;
       const fullyPaid=progress.filter(p=>paid(p.index)+p.amountCents>=target(p.index)).map(p=>p.index);
@@ -3018,6 +3021,9 @@ async function recordTablePayment(session,method,methodLabel,state){
       if(method==="cash"){
         amountCents=Math.min(tenderedCents,totals.dueCents);
         changeCents=Math.max(0,tenderedCents-totals.dueCents);
+      }else if(method==="card"){
+        amountCents=Math.min(tenderedCents,totals.dueCents);
+        tipCents=Math.max(0,tenderedCents-totals.dueCents);
       }else if(method==="ancv"||method==="meal_ticket"){
         amountCents=Math.min(tenderedCents,totals.dueCents);
       }else{
@@ -3047,7 +3053,7 @@ async function recordTablePayment(session,method,methodLabel,state){
     }
   }
   const now=new Date().toISOString();
-  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
+  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
   tablePaymentSaveLocks.add(lockKey);
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
@@ -3082,6 +3088,8 @@ async function recordTablePayment(session,method,methodLabel,state){
   if(changeCents>0){
     const changeMessage="PAIEMENT EN ESPÈCES ACCEPTÉ\n\nMontant de la note : "+paymentEuro(amountCents)+"\nSomme remise : "+paymentEuro(tenderedCents)+"\n\nMONNAIE À RENDRE : "+paymentEuro(changeCents);
     alert(changeMessage);
+  }else if(tipCents>0){
+    alert("PAIEMENT PAR CARTE ACCEPTÉ\n\nMontant de la note : "+paymentEuro(amountCents)+"\nMontant payé par CB : "+paymentEuro(tenderedCents)+"\n\nPOURBOIRE ENREGISTRÉ : "+paymentEuro(tipCents));
   }
   if(updated.dueCents===0)showToast("Table entièrement payée. Tu peux maintenant la clôturer.");
 }
