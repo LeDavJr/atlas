@@ -2886,6 +2886,7 @@ function renderTablePaymentModal(session,state={}){
     const label=makeNode("div");label.append(makeNode("strong","",tx.methodLabel||tx.method),makeNode("small","",new Date(tx.createdAt).toLocaleString("fr-FR")));
     if(tx.allocationType==="items")label.appendChild(makeNode("small","", "Paiement par article · "+tx.allocations.reduce((sum,item)=>sum+(Number(item.quantity)||0),0)+" unité(s)"));
     else if(tx.allocationType==="settlement")label.appendChild(makeNode("small","","Solde de la table réglé"));
+    if(tx.creditUses?.length)label.appendChild(makeNode("small","",paymentEuro(tx.creditUses.reduce((sum,use)=>sum+(Number(use.amountCents)||0),0))+" déjà encaissés imputés sur ce règlement"));
     if(tx.partCount)label.appendChild(makeNode("small","",tx.partsPaid+" part(s) sur "+tx.partCount));
     const amount=makeNode("strong","",paymentEuro(tx.amountCents||0)+(tx.voidedAt?" · annulé":""));
     row.append(label,amount);
