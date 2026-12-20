@@ -1737,8 +1737,9 @@ function renderHome(host){
   const grid=makeNode("div","employee-table-grid home-open-table-grid");
   active.forEach(session=>{
     const isMine=String(session.ownerInviteId||"")===getEmployeeSessionStorageKey();
-    const readyStations=isMine?getPadReadyStationsForSession(session):[];
-    const overdueStations=isMine?getPadOverdueStationsForSession(session):[];
+    // Les états de préparation sont communs à toute l'équipe, quel que soit le propriétaire.
+    const readyStations=getPadReadyStationsForSession(session);
+    const overdueStations=getPadOverdueStationsForSession(session);
     const readyClass=readyStations.length?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
     const overdueClass=overdueStations.length?" pad-table-overdue":"";
     const button=makeButton("",()=>{
@@ -1754,18 +1755,23 @@ function renderHome(host){
     const top=makeNode("div","employee-table-top");
     top.append(makeNode("strong","employee-table-number",session.tableName||"Table"),
       makeNode("span","employee-table-status","Ouverte"));
+    const homeOrders=getPadOrdersForSession(session);
+    const visibleItemCount=(session.items||[]).reduce((sum,item)=>sum+(Number(item.quantity)||1),0)
+      +homeOrders.reduce((sum,order)=>sum+(order.items||[]).reduce((orderSum,item)=>orderSum+(Number(item.quantity)||1),0),0);
     button.append(top,
       makeNode("small","employee-table-room",session.roomName||"Service en cours"),
       makeNode("span","employee-table-seats",(Number(session.guests)||0)+" couverts"),
-      makeNode("span","home-open-table-items",isMine?(session.items||[]).length+" article(s) dans le panier":"Ouverte par "+(session.employeeName||"un autre employé")));
+      makeNode("span","home-open-table-items",visibleItemCount+" article(s) sur la table"));
+    if(!isMine){
+      button.appendChild(makeNode("small","home-open-table-owner","Ouverte par "+(session.employeeName||"un autre employé")));
+    }
     if(readyStations.length){
       const statusLabel=makeNode("span","pad-table-ready-label",overdueStations.length
         ?"À RÉCUPÉRER · "+overdueStations.map(station=>station==="bar"?"BAR":"CUISINE").join(" · ")
         :readyStations.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · "));
       statusLabel.dataset.padTableAlertLabel="true";button.appendChild(statusLabel);
     }
-    if(isMine){
-      const homeOrders=getPadOrdersForSession(session);
+    {
       const latestOrder=homeOrders[homeOrders.length-1];
       if(latestOrder){
         const timers=makeNode("div","pad-home-order-timers");
