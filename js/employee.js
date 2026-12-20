@@ -1086,7 +1086,19 @@ function showToast(message){
   setTimeout(()=>toast.remove(),2600);
 }
 function showEmployeeView(view){
-  const offDuty=employeeState?.accessEnabled===false;
+  if(!employeeState||typeof employeeState!=="object")return;
+  // Les anciennes sessions locales et les instantanés PAD filtrés peuvent ne pas
+  // contenir tous les tableaux ajoutés au fil des versions. Toujours normaliser
+  // l'état avant de calculer les badges ou de rendre une vue.
+  if(!Array.isArray(employeeState.requests))employeeState.requests=[];
+  if(!Array.isArray(employeeState.activeTables))employeeState.activeTables=[];
+  if(!Array.isArray(employeeState.completedOrders))employeeState.completedOrders=[];
+  if(!Array.isArray(employeeState.stockAreas))employeeState.stockAreas=[];
+  if(!Array.isArray(employeeState.stockCategories))employeeState.stockCategories=[];
+  if(!Array.isArray(employeeState.stockProducts))employeeState.stockProducts=[];
+  if(!Array.isArray(employeeState.reservations))employeeState.reservations=[];
+  if(!employeeState.employee||typeof employeeState.employee!=="object")employeeState.employee={firstName:"",lastName:"",role:"équipe"};
+  const offDuty=employeeState.accessEnabled===false;
   if(offDuty&&!["reservations","schedule"].includes(view))view="reservations";
   if(view==="adminStocks"&&!managerAdminMode)view="more";
   employeeView=view;
@@ -1099,10 +1111,9 @@ function showEmployeeView(view){
   if(offDutyBanner)offDutyBanner.hidden=!offDuty;
   const lockButton=byId("lockButton");
   if(lockButton)lockButton.hidden=offDuty;
-  const pending=employeeState.requests.filter(r=>r.status==="pending"||r.status==="later").length;
+  const pending=employeeState.requests.filter(r=>r&& (r.status==="pending"||r.status==="later")).length;
   const badge=byId("requestBadge");
-  badge.hidden=!pending;
-  badge.textContent=String(pending);
+  if(badge){badge.hidden=!pending;badge.textContent=String(pending);}
   renderEmployeeView();
 }
 function padEmployeeShiftMinutes(slot){
@@ -3180,6 +3191,9 @@ async function voidTablePayment(session,transactionId,state){
 }
 
 function renderActiveService(host,session){
+  if(!session||typeof session!=="object")throw new Error("La session de table est absente ou invalide.");
+  if(!Array.isArray(session.items))session.items=[];
+  if(!Array.isArray(session.sentOrders))session.sentOrders=[];
   const readyStations=getPadReadyStationsForSession(session);
   const overdueStations=getPadOverdueStationsForSession(session);
   const readyClass=readyStations.length
