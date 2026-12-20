@@ -8,6 +8,7 @@
   const CONTEXT_KEY="atlasCloudContext";
   const CLIENT_KEY="atlasCloudClientId";
   const EMPLOYEE_ACCESS_KEY="atlasEmployeeAccessTokenV1";
+  const KIOSK_VERIFIED_KEY="atlasKioskVerifiedInviteIdV1";
   let client=null;
   let context=null;
   let user=null;
@@ -64,6 +65,11 @@
   function detectEmployeeInviteId(){
     if(!location.pathname.endsWith("/employee.html"))return "";
     const parameters=new URLSearchParams(location.hash.slice(1));
+    if(parameters.has("kiosk")){
+      const verified=sessionStorage.getItem(KIOSK_VERIFIED_KEY)||"";
+      const stored=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
+      return verified&&verified===stored&&/^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
+    }
     const fromUrl=parameters.get("i")||"";
     if(/^[A-Za-z0-9_-]{20,32}$/.test(fromUrl)){
       try{sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,fromUrl);}catch(error){}
@@ -86,6 +92,27 @@
     }
     const stored=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
     return /^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
+  }
+  function detectKioskRestaurantId(){
+    if(!location.pathname.endsWith("/employee.html"))return "";
+    const value=new URLSearchParams(location.hash.slice(1)).get("kiosk")||"";
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)?value:"";
+  }
+  async function authenticateEmployeeKioskPin(pin,restaurantId){
+    if(!/^\d{4}$/.test(String(pin||"")))throw new Error("Saisis un code PIN à 4 chiffres.");
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(restaurantId||"")))throw new Error("Lien PAD invalide. Demande le lien commun à ton responsable.");
+    const activeClient=ensureClient();
+    const {data,error}=await activeClient.functions.invoke("employee-pad-sync",{body:{action:"authenticate-pin",pin:String(pin),restaurantId:String(restaurantId)}});
+    if(error){
+      let detail="";
+      try{const response=error.context;if(response&&typeof response.clone==="function"){const body=await response.clone().json();detail=String(body?.error||body?.message||"");}}catch(parseError){}
+      throw new Error(detail||error.message||"Impossible de vérifier le code PIN.");
+    }
+    if(!data||data.ok!==true||!data.inviteId)throw new Error(data?.error||"Code incorrect ou non configuré.");
+    employeeInviteId=String(data.inviteId);
+    sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,employeeInviteId);
+    sessionStorage.setItem(KIOSK_VERIFIED_KEY,employeeInviteId);
+    return {inviteId:employeeInviteId};
   }
   async function invokeEmployeeSync(action,extra={}){
     const activeClient=ensureClient();
@@ -289,7 +316,7 @@
     ready=true;
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
-    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId,accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
+    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId,restaurantId:String(data.restaurantId||""),accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
   }
   async function pollEmployeeState(){
     if(!ready||!employeeInviteId||employeePolling)return;
@@ -494,6 +521,11 @@
       employeeInviteId=inviteId;
       return initializeEmployeeAccess();
     }
+    const kioskRestaurantId=detectKioskRestaurantId();
+    if(kioskRestaurantId){
+      ensureClient();
+      return {ready:false,employeeKiosk:true,restaurantId:kioskRestaurantId};
+    }
     ensureClient();
     const {data:sessionData,error:sessionError}=await client.auth.getSession();
     if(sessionError)throw sessionError;
@@ -518,6 +550,7 @@
     releaseEmployeeTable,
     updateEmployeeTable,
     verifyEmployeePin,
+    authenticateEmployeeKioskPin,
     changeEmployeePin,
     validateEmployeePinChange,
     requestEmployeePinReset,
