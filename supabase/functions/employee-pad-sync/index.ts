@@ -366,7 +366,7 @@ async function mutateOwnedEmployeeTable(
   incomingTable: Record<string, any>,
   mode: "save" | "close" | "dismiss"
 ) {
-  if (!/^[A-Za-z0-9_-]{6,80}$/.test(ownerInviteId) || !/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId)) {
+  if (!(ownerInviteId === "atlas-manager" || /^[A-Za-z0-9_-]{6,80}$/.test(ownerInviteId)) || !/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId)) {
     return { ok: false, error: "Référence de table invalide.", status: 400 };
   }
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -376,12 +376,16 @@ async function mutateOwnedEmployeeTable(
     const row = found.row as Record<string, any>;
     const payload = isObject(row.payload) ? clone(row.payload) : {};
     const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
+    const isManagerOwner = ownerInviteId === "atlas-manager";
     const ownerInvitation = invitations[ownerInviteId];
-    if (!isObject(ownerInvitation) || ownerInvitation.type !== "atlas-employee-demo") {
+    if (!isManagerOwner && (!isObject(ownerInvitation) || ownerInvitation.type !== "atlas-employee-demo")) {
       return { ok: false, error: "Le propriétaire de cette table n'est plus accessible.", status: 404 };
     }
     const sessionMap = isObject(payload.employeePadSessionsByEmployee) ? { ...payload.employeePadSessionsByEmployee } : {};
     const ownerSession = isObject(sessionMap[ownerInviteId]) ? clone(sessionMap[ownerInviteId]) : null;
+    const ownerEmployee = isManagerOwner
+      ? (isObject(ownerSession?.employee) ? ownerSession.employee : { firstName: "Responsable", lastName: "", role: "responsable" })
+      : (ownerInvitation.employee || {});
     if (!ownerSession || !Array.isArray(ownerSession.activeTables)) return { ok: false, error: "Cette table n'est plus ouverte.", status: 404 };
     const index = ownerSession.activeTables.findIndex((table: any) => isObject(table) && String(table.id || "") === sessionId);
     if (index < 0) return { ok: false, error: "Cette table n'est plus ouverte.", status: 404 };
@@ -406,7 +410,7 @@ async function mutateOwnedEmployeeTable(
       id: sessionId,
       employeeSessionKey: ownerInviteId,
       ownerInviteId,
-      employeeName: [ownerInvitation.employee?.firstName, ownerInvitation.employee?.lastName].filter(Boolean).join(" "),
+      employeeName: isManagerOwner ? "Responsable" : [ownerEmployee.firstName, ownerEmployee.lastName].filter(Boolean).join(" "),
       items: (Array.isArray(incomingTable.items) ? incomingTable.items : []).slice(0, 300),
       sentOrders: (Array.isArray(incomingTable.sentOrders) ? incomingTable.sentOrders : []).slice(0, 200),
       updatedAt: new Date().toISOString()
@@ -431,7 +435,7 @@ async function mutateOwnedEmployeeTable(
         }
         locks[newKey] = {
           ownerInviteId,
-          ownerName: [ownerInvitation.employee?.firstName, ownerInvitation.employee?.lastName].filter(Boolean).join(" ") || "Employé",
+          ownerName: isManagerOwner ? "Responsable" : [ownerEmployee.firstName, ownerEmployee.lastName].filter(Boolean).join(" ") || "Employé",
           sessionId,
           tableName: String(nextTable.tableName || "Table").slice(0, 80),
           floorTableId: String(nextTable.floorTableId || "").slice(0, 160),
