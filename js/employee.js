@@ -390,7 +390,7 @@ function getCurrentEmployeeSession(){
   return getEmployeeSessionById(activeSessionId);
 }
 function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTable){
-  if(adminTableMode||!tableSnapshot||!activeSessionOwnerId||activeSessionOwnerId===getEmployeeSessionStorageKey())return Promise.resolve(true);
+  if(!tableSnapshot||!activeSessionOwnerId||(!adminTableMode&&activeSessionOwnerId===getEmployeeSessionStorageKey()))return Promise.resolve(true);
   const ownerId=String(activeSessionOwnerId);
   const snapshot=clone(tableSnapshot);
   const task=sharedTableSaveQueue.catch(()=>{}).then(async()=>{
@@ -424,7 +424,7 @@ function saveEmployeeState(options={}){
     }
     if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder});
     sessionStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
-    if(isForeignEmployeeSession()&&!adminTableMode&&options.syncShared!==false){
+    if(isForeignEmployeeSession()&&options.syncShared!==false){
       queueSharedEmployeeTableSave(options.sharedTableMode||"save",activeSharedTable);
     }
     if(options.flush&&window.AtlasCloud?.isReady()){
@@ -3165,7 +3165,7 @@ async function recordTablePayment(session,method,methodLabel,state){
   let cloudSaved=false;
   if(!window.AtlasCloud?.isReady()){
     cloudSaved=false;
-  }else if(isForeignEmployeeSession(session)&&!adminTableMode){
+  }else if(isForeignEmployeeSession(session)){
     cloudSaved=await sharedTableSaveQueue;
   }else{
     cloudSaved=await window.AtlasCloud.flush();
