@@ -956,24 +956,29 @@ async function unlockEmployee(event){
   event?.preventDefault();
   await handleAutomaticUnlockInput();
 }
+function returnToSharedPadLink(){
+  if(!employeeKioskRestaurantId){
+    employeeKioskRestaurantId=new URLSearchParams(location.hash.slice(1)).get("kiosk")||"";
+  }
+  if(!employeeKioskRestaurantId)return;
+  managerAdminMode=false;
+  employeeWasHidden=false;
+  if(employeeState)employeeState.isLocked=true;
+  try{
+    sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
+    sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
+    sessionStorage.removeItem("atlasKioskUnlockV1");
+  }catch(error){}
+  const pinInput=byId("kioskPin");
+  if(pinInput){pinInput.value="";pinInput.disabled=false;}
+  // Recharger réellement le lien commun avec une URL distincte pour Safari iOS.
+  const relock=Date.now().toString(36);
+  location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId)+"&relock="+relock);
+}
 function lockEmployee(){
   if(!employeeState||(!employeeState.pinHash&&!employeeCloudPinConfigured))return;
-  managerAdminMode=false;
   adminSelectedAreaId=null;adminSelectedCategoryId=null;editingAdminProductId=null;adminPendingDelete=null;
-  employeeState.isLocked=true;
-  saveEmployeeState();
-  if(employeeKioskRestaurantId){
-    try{
-      sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
-      sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
-    }catch(error){}
-    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
-    return;
-  }
-  byId("unlockPin").value="";
-  byId("pinUnlockError").textContent="";
-  byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
-  showAuthScreen("lock");
+  returnToSharedPadLink();
 }
 function showEmployeeApp(){
   managerAdminMode=false;
@@ -3419,17 +3424,17 @@ document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){
     lockPadWhenLeaving();
   }else if(document.visibilityState==="visible"&&employeeWasHidden&&employeeState&&(employeeState.pinHash||employeeCloudPinConfigured)&&employeeState.accessEnabled!==false){
+    if(employeeKioskRestaurantId){
+      // Repasser par l'URL commune force Safari à reconstruire le sas PIN,
+      // au lieu de simplement masquer/afficher une page restaurée en mémoire.
+      returnToSharedPadLink();
+      return;
+    }
     employeeWasHidden=false;
     employeeState.isLocked=true;
-    if(employeeKioskRestaurantId){
-      const pinInput=byId("kioskPin");
-      if(pinInput){pinInput.value="";pinInput.disabled=false;}
-      showAuthScreen("kiosk");
-    }else{
-      byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
-      showAuthScreen("lock");
-      reactivatePadPinInput(true);
-    }
+    byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+    showAuthScreen("lock");
+    reactivatePadPinInput(true);
     saveEmployeeState({flush:true});
   }
 });
@@ -3453,17 +3458,15 @@ function reactivatePadPinInput(clearValue=false){
 window.addEventListener("pageshow",event=>{
   if(!employeeState||(!employeeState.pinHash&&!employeeCloudPinConfigured)||employeeState.accessEnabled===false)return;
   if(event.persisted||employeeWasHidden||employeeState.isLocked){
+    if(employeeKioskRestaurantId&&(event.persisted||employeeWasHidden)){
+      returnToSharedPadLink();
+      return;
+    }
     employeeWasHidden=false;
     employeeState.isLocked=true;
-    if(employeeKioskRestaurantId){
-      const pinInput=byId("kioskPin");
-      if(pinInput){pinInput.value="";pinInput.disabled=false;}
-      showAuthScreen("kiosk");
-    }else{
-      byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
-      showAuthScreen("lock");
-      reactivatePadPinInput(true);
-    }
+    byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+    showAuthScreen("lock");
+    reactivatePadPinInput(true);
     saveEmployeeState({flush:true});
   }
 });
