@@ -2656,10 +2656,12 @@ async function saveEmployeeTableField(event){
     previousTableKey=employeeTableLockKey(session);
     const nextSession={...session,tableName:value};
     const nextTableKey=employeeTableLockKey(nextSession);
-    try{
-      const claim=await window.AtlasCloud?.claimEmployeeTable(nextTableKey,session.id,value,session.floorTableId||"");
-      if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}
-    }catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
+    if(!isForeignEmployeeSession(session)){
+      try{
+        const claim=await window.AtlasCloud?.claimEmployeeTable(nextTableKey,session.id,value,session.floorTableId||"");
+        if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}
+      }catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
+    }
     session.tableName=value;
   }else if(field==="guests"){
     const guests=Number(value);
@@ -2668,7 +2670,7 @@ async function saveEmployeeTableField(event){
   }
   editingEmployeeTableField=null;
   saveEmployeeState({flush:true});
-  if(previousTableKey&&previousTableKey!==employeeTableLockKey(session)){
+  if(!isForeignEmployeeSession(session)&&previousTableKey&&previousTableKey!==employeeTableLockKey(session)){
     try{await window.AtlasCloud?.releaseEmployeeTable(previousTableKey,session.id,previousTableName,"");}
     catch(error){console.warn("Libération de l'ancien numéro de table impossible:",error);}
   }
@@ -3080,9 +3082,10 @@ function showPadActionConfirmation(title){
   });
 }
 async function dismissEmptyEmployeeTable(sessionId){
-  const index=employeeState.activeTables.findIndex(item=>item.id===sessionId);
-  if(index<0){showToast("Cette table n'est plus ouverte.");return;}
-  const session=employeeState.activeTables[index];
+  const session=getEmployeeSessionById(sessionId);
+  const foreign=isForeignEmployeeSession(session);
+  const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
+  if(!session){showToast("Cette table n'est plus ouverte.");return;}
   const sentOrders=getPadOrdersForSession(session);
   const draftItems=Array.isArray(session.items)?session.items:[];
   const hasArticles=sentOrders.some(order=>!order.cancelledAt&&!order.stockReturnedAt)||draftItems.length>0;
@@ -3094,8 +3097,7 @@ async function dismissEmptyEmployeeTable(sessionId){
   const now=new Date().toISOString();
   const returnedByProduct=new Map();
   const addReturn=(productId,quantity)=>{
-    const id=String(productId||"");
-    const amount=Number(quantity)||0;
+    const id=String(productId||"");const amount=Number(quantity)||0;
     if(id&&amount>0)returnedByProduct.set(id,(returnedByProduct.get(id)||0)+amount);
   };
   draftItems.forEach(line=>{
@@ -3103,7 +3105,6 @@ async function dismissEmptyEmployeeTable(sessionId){
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
   });
-
   let shared={};
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
   if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
@@ -3121,44 +3122,62 @@ async function dismissEmptyEmployeeTable(sessionId){
   };
   shared.serviceOrders=shared.serviceOrders.map(cancelOrder);
   if(Array.isArray(session.sentOrders))session.sentOrders=session.sentOrders.map(cancelOrder);
-
   returnedByProduct.forEach((quantity,productId)=>{
     const product=employeeState.stockProducts.find(item=>String(item.id)===productId);
-    if(product){
-      product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));
-      product.updatedAt=now;
-    }
+    if(product){product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));product.updatedAt=now;}
   });
   session.items=[];
-  employeeState.activeTables.splice(index,1);
-  if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
-  activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
+  if(!foreign){
+    if(index>=0)employeeState.activeTables.splice(index,1);
+    if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
+  }
+  activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
+  selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
   localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
-  const saved=saveEmployeeState();
-  if(!saved){showToast("La fermeture n'a pas pu être sauvegardée. Vérifie la table avant de recommencer.");return;}
+  if(foreign){
+    // Reattach the owner context while the queued cloud mutation is committed.
+    activeSessionId=session.id;activeSessionOwnerId=String(session.ownerInviteId||session.employeeSessionKey||"");activeSharedTable=session;
+    const saved=saveEmployeeState({flush:true,sharedTableMode:"dismiss"});
+    if(!saved){showToast("La fermeture n'a pas pu être sauvegardée.");return;}
+    try{await sharedTableSaveQueue;}catch(error){return;}
+    activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
+  }else{
+    const saved=saveEmployeeState({flush:true});
+    if(!saved){showToast("La fermeture n'a pas pu être sauvegardée. Vérifie la table avant de recommencer.");return;}
+    try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
+    catch(error){console.warn("Libération du verrou de table impossible:",error);}
+  }
   showEmployeeView("home");
-  saveEmployeeState({flush:true});
-  try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
-  catch(error){console.warn("Libération du verrou de table impossible:",error);}
   const returnedCount=[...returnedByProduct.values()].reduce((sum,value)=>sum+value,0);
   showToast(hasArticles
     ?"Table fermée. "+returnedCount+" article(s) remis en stock et commandes annulées."
-    :"Table fermée. Aucun couvert n'a été comptabilisé.");
+    :"Table fermée. Aucun couvert ne sera comptabilisé.");
 }
 async function closeEmployeeTable(sessionId){
-  const index=employeeState.activeTables.findIndex(item=>item.id===sessionId);
-  if(index<0){showToast("Cette table n'est plus ouverte.");return;}
-  const session=employeeState.activeTables[index];
+  const session=getEmployeeSessionById(sessionId);
+  const foreign=isForeignEmployeeSession(session);
+  const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
+  if(!session){showToast("Cette table n'est plus ouverte.");return;}
   if(!(await showPadActionConfirmation("Clôturer la table")))return;
   const tableTickets=getPadOrdersForSession(session);
   const tableRevenue=Number(tableTickets.reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((lineSum,line)=>lineSum+(Math.max(0,Number(line.quantity)||0)*(Math.max(0,Number(line.price)||0)+(Array.isArray(line.options)?line.options.reduce((sum,option)=>sum+Math.max(0,Number(option.price)||0),0):0))),0):0),0).toFixed(2));
-  employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
-  employeeState.activeTables.splice(index,1);
-  if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
-  activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
-  saveEmployeeState();showEmployeeView("home");saveEmployeeState({flush:true});
-  try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
-  catch(error){console.warn("Libération du verrou de table impossible:",error);}
+  if(foreign){
+    session.revenue=tableRevenue;
+    activeSessionId=session.id;
+    saveEmployeeState({flush:true,sharedTableMode:"close"});
+    try{await sharedTableSaveQueue;}catch(error){return;}
+    activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
+  }else{
+    employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
+    if(index>=0)employeeState.activeTables.splice(index,1);
+    if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
+    activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
+    selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
+    saveEmployeeState();showEmployeeView("home");saveEmployeeState({flush:true});
+    try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
+    catch(error){console.warn("Libération du verrou de table impossible:",error);}
+  }
+  showEmployeeView("home");
   showToast("Table clôturée et commande archivée.");
 }
 window.addEventListener("storage",event=>{
