@@ -2571,3 +2571,14 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  .admin-live-table-card{min-height:150px;padding:12px}
  .admin-table-tile-name{font-size:1.7rem}
 }
+
+/* Admin table detail — keep the selected table visible below the fixed header */
+.admin-table-detail{scroll-margin-top:120px}
+.admin-table-detail .panel-card{padding:18px}
+.admin-table-detail h3{margin:0 0 12px}
+.admin-table-detail .primary,.admin-table-detail .secondary-button,.admin-table-detail .danger-button{min-height:44px}
+.admin-table-detail .admin-table-product-select{min-height:46px;background:var(--input-bg,#111827);color:var(--text-color,#eef2fa);border:1px solid var(--border-color,#344056)}
+.admin-table-detail .admin-table-item button{flex-shrink:0}
+.admin-table-detail .admin-table-detail-heading{align-items:center}
+.admin-table-detail .admin-table-detail-heading p{margin:.4rem 0 0;color:var(--muted,#9ba8bb)}
+.admin-table-detail .admin-table-totals strong{font-size:1.05rem}
