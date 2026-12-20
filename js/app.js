@@ -785,7 +785,7 @@ function showSection(id, button) {
   }
 
   target.classList.add("active");
-  if(id==="tablesSection")renderAdminPadTables();
+  if(id==="tablesSection")renderAdminLiveTables();
 
   document.querySelectorAll("nav button, .settings-nav").forEach(btn =>
     btn.classList.remove("active")
@@ -1188,31 +1188,8 @@ function getAdminEmployeeName(inviteId,entry,session){
   const employee=entry?.employee||employeeInvitationsData?.[inviteId]?.employee||employeesData?.find(item=>String(item.id)===String(inviteId))||{};
   return [employee.firstName,employee.lastName].filter(Boolean).join(" ").trim()||session?.employeeName||"Employé";
 }
-function renderAdminLiveTables(){ /* L'écran PAD intégré affiche les mêmes tables et actions que l'espace collaborateur. */ }
-function renderAdminPadTables(){
-  const frame=el("adminPadHomeFrame");
-  if(!frame||frame.dataset.loaded==="true")return;
-  const invitations=employeeInvitationsData&&typeof employeeInvitationsData==="object"?employeeInvitationsData:{};
-  const shellInviteId=Object.entries(invitations).find(([id,invite])=>
-    /^[A-Za-z0-9_-]{20,32}$/.test(String(id))&&invite?.type==="atlas-employee-demo"&&invite.version===1&&
-    invite.inviteId===id&&!invite.revokedAt&&invite.employee
-  )?.[0];
-  if(!shellInviteId){
-    frame.removeAttribute("src");
-    frame.dataset.loaded="false";
-    frame.title="En attente du chargement des comptes employés";
-    return;
-  }
-  const embedToken=makeId()+makeId();
-  try{sessionStorage.setItem("atlasAdminPadEmbedToken",embedToken);}catch(error){}
-  const params=new URLSearchParams({i:shellInviteId,adminPadHome:"1",adminEmbedToken:embedToken});
-  frame.onerror=()=>{
-    frame.dataset.loaded="false";
-    frame.title="Impossible de charger le PAD";
-  };
-  frame.src="employee.html?v=159#"+params.toString();
-  frame.dataset.loaded="true";
-}
+function renderAdminLiveTables(){ if(window.AtlasAdminTables?.render)window.AtlasAdminTables.render(); }
+function renderAdminPadTables(){ renderAdminLiveTables(); }
 function getAdminOpenTables(){
   const {map}=getAdminEmployeeSessionMap();
   const result=[];
@@ -5529,8 +5506,7 @@ document.addEventListener("DOMContentLoaded", function() {
     renderOrders();
     renderEmployeePadSessions();
     if(el("tablesSection")?.classList.contains("active")){
-      const frame=el("adminPadHomeFrame");
-      renderAdminPadTables();
+      renderAdminLiveTables();
     }
     renderReservations();
     renderRequests();
@@ -5564,8 +5540,7 @@ document.addEventListener("DOMContentLoaded", function() {
         loadData();
         initializeTables();
         if(el("tablesSection")?.classList.contains("active")){
-          const frame=el("adminPadHomeFrame");
-          renderAdminPadTables();
+          renderAdminLiveTables();
         }
         renderTableCapacities();
         renderOrders();
