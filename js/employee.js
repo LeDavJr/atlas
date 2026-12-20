@@ -885,7 +885,7 @@ async function createEmployeePin(event){
       sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
       sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
     }catch(storageError){}
-    location.href=location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId);
+    location.href=location.pathname+"?pad=140#kiosk="+encodeURIComponent(employeeKioskRestaurantId);
   },{once:true});
 }
 async function handleKioskPinSubmit(event){
