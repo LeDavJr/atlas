@@ -788,7 +788,10 @@ async function initializeEmployee(){
     const adminSession=sharedActiveTables.find(session=>String(session.id)===adminTableMode)
       ||(employeeState.activeTables||[]).find(session=>String(session.id)===adminTableMode);
     if(!adminSession){showAuthScreen("invalid");return;}
-    activeSessionOwnerId=adminEmbedOwnerCandidate||getEmployeeSessionStorageKey();activeSharedTable=activeSessionOwnerId===getEmployeeSessionStorageKey()?null:clone(adminSession);activeSessionId=adminSession.id;
+    const resolvedAdminOwnerId=String(adminSession.ownerInviteId||adminSession.employeeSessionKey||adminEmbedOwnerCandidate||getEmployeeSessionStorageKey());
+    activeSessionOwnerId=resolvedAdminOwnerId;
+    activeSharedTable=resolvedAdminOwnerId===getEmployeeSessionStorageKey()?null:clone({...adminSession,ownerInviteId:resolvedAdminOwnerId});
+    activeSessionId=adminSession.id;
     selectedStockArea=null;selectedCategoryId=null;employeeView="service";
     showEmployeeApp();showEmployeeView("service");
     return;
