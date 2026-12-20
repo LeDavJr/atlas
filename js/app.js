@@ -1211,23 +1211,34 @@ function openAdminPadTable(session){
   const title=document.createElement("strong");title.textContent="Table "+session.tableName;
   const owner=document.createElement("small");owner.textContent="Propriétaire : "+session.employeeName;
   identity.append(title,owner);
-  const ownerSelect=document.createElement("select");ownerSelect.setAttribute("aria-label","Changer le propriétaire de la table");
+  const transfer=document.createElement("button");transfer.type="button";transfer.className="small-button";transfer.textContent="Changer le propriétaire";
+  const ownerPicker=document.createElement("div");ownerPicker.className="admin-pad-owner-picker";ownerPicker.hidden=true;
+  const ownerSelect=document.createElement("select");ownerSelect.setAttribute("aria-label","Choisir le nouveau propriétaire");
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choisir un employé";placeholder.selected=true;ownerSelect.appendChild(placeholder);
   Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
     if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt)return;
     const person=invite.employee||{};const option=document.createElement("option");option.value=id;
     option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
-    option.selected=id===session.ownerInviteId;ownerSelect.appendChild(option);
+    if(id===session.ownerInviteId)option.disabled=true;
+    ownerSelect.appendChild(option);
   });
-  const transfer=document.createElement("button");transfer.type="button";transfer.className="small-button";transfer.textContent="Changer le propriétaire";
+  const pickerActions=document.createElement("div");pickerActions.className="admin-pad-owner-picker-actions";
+  const validate=document.createElement("button");validate.type="button";validate.className="small-button";validate.textContent="Valider";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="small-button";cancel.textContent="Annuler";
+  validate.addEventListener("click",()=>{
+    if(!ownerSelect.value){alert("Choisis un employé.");return;}
+    if(transferAdminTableOwner(session.id,session.ownerInviteId,ownerSelect.value))overlay.remove();
+  });
+  cancel.addEventListener("click",()=>{ownerPicker.hidden=true;ownerSelect.value="";});
+  pickerActions.append(validate,cancel);ownerPicker.append(ownerSelect,pickerActions);
   transfer.addEventListener("click",()=>{
-    if(ownerSelect.value===session.ownerInviteId)return;
-    transferAdminTableOwner(session.id,session.ownerInviteId,ownerSelect.value);
-    overlay.remove();
+    ownerPicker.hidden=!ownerPicker.hidden;
+    if(!ownerPicker.hidden)ownerSelect.focus();
   });
   const close=document.createElement("button");close.type="button";close.className="small-button";close.textContent="Fermer";
   close.addEventListener("click",()=>overlay.remove());
-  const ownerControls=document.createElement("div");ownerControls.className="admin-pad-owner-controls";ownerControls.append(ownerSelect,transfer);
-  header.append(identity,ownerControls,close);
+  const ownerControls=document.createElement("div");ownerControls.className="admin-pad-owner-controls";ownerControls.append(transfer);
+  header.append(identity,ownerControls,close);panel.appendChild(ownerPicker);
   const frame=document.createElement("iframe");frame.className="admin-pad-table-frame";frame.title="PAD — Table "+session.tableName;
   const embedToken=makeId()+makeId();
   try{sessionStorage.setItem("atlasAdminPadEmbedToken",embedToken);}catch(error){}
@@ -1296,17 +1307,17 @@ function closeAdminTable(sessionId){
   saveData();renderAdminLiveTables();renderEmployeePadSessions();renderOrders();updateDashboard();
 }
 function transferAdminTableOwner(sessionId,fromOwner,toOwner){
-  if(!toOwner||toOwner===fromOwner)return;
+  if(!toOwner||toOwner===fromOwner)return false;
   const {payload,map}=getAdminEmployeeSessionMap();
   const source=map[fromOwner],target=map[toOwner];
-  if(!source||!Array.isArray(source.activeTables))return;
+  if(!source||!Array.isArray(source.activeTables))return false;
   const index=source.activeTables.findIndex(session=>String(session.id)===String(sessionId));
-  if(index<0)return;
+  if(index<0)return false;
   const session=source.activeTables[index];
   const targetInvite=employeeInvitationsData?.[toOwner];
   const person=targetInvite?.employee||{};
   const newName=[person.firstName,person.lastName].filter(Boolean).join(" ").trim()||"Employé";
-  if(!confirm("Transférer la propriété de la table "+session.tableName+" de "+getAdminEmployeeName(fromOwner,source,session)+" à "+newName+" ?"))return;
+  if(!confirm("Transférer la propriété de la table "+session.tableName+" de "+getAdminEmployeeName(fromOwner,source,session)+" à "+newName+" ?"))return false;
   source.activeTables.splice(index,1);
   map[toOwner]=map[toOwner]&&typeof map[toOwner]==="object"?map[toOwner]:{employee:person,activeTables:[],completedOrders:[],updatedAt:""};
   if(!Array.isArray(map[toOwner].activeTables))map[toOwner].activeTables=[];
@@ -1317,6 +1328,7 @@ function transferAdminTableOwner(sessionId,fromOwner,toOwner){
   localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
   employeePadSessionsData.activeTables=Object.values(map).flatMap(entry=>Array.isArray(entry?.activeTables)?entry.activeTables:[]);
   saveData();renderAdminLiveTables();renderEmployeePadSessions();
+  return true;
 }
 function addAdminTableDraftItem(sessionId,productId,quantityValue){
   const quantity=Number(quantityValue);
