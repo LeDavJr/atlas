@@ -3446,13 +3446,31 @@ async function saveEmployeeTableField(event){
   const session=getEmployeeSessionById(sessionId);
   const value=event.currentTarget.elements.value.value.trim();
   if(!session)return;
-  let previousTableKey="",previousTableName="";
   if(field==="tableName"){
     if(!value){showToast("Le numéro de table ne peut pas être vide.");return;}
-    const duplicate=getAllEmployeeActiveTables().some(item=>!(String(item.ownerInviteId||"")===String(activeSessionOwnerId||getEmployeeSessionStorageKey())&&String(item.id)===String(sessionId))&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===value.toLocaleLowerCase("fr-FR"));
-    if(duplicate){showToast("Une autre table porte déjà ce numéro.");return;}
-    previousTableName=session.tableName;
-    previousTableKey=employeeTableLockKey(session);
+    const sourceOwnerId=isForeignEmployeeSession(session)?String(activeSessionOwnerId||""):getEmployeeSessionStorageKey();
+    const duplicate=getAllEmployeeActiveTables().find(item=>
+      !(String(item.ownerInviteId||"")===sourceOwnerId&&String(item.id)===String(sessionId))&&
+      String(item.tableName||"").toLocaleLowerCase("fr-FR")===value.toLocaleLowerCase("fr-FR")
+    );
+    if(duplicate){
+      const confirmed=await showPadActionConfirmation("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés resteront dans l'historique et ne seront pas recomptés.");
+      if(!confirmed)return;
+      try{
+        if(!window.AtlasCloud?.mergeEmployeeTables)throw new Error("La fusion cloud n'est pas disponible. Actualise le PAD.");
+        await window.AtlasCloud.mergeEmployeeTables(sourceOwnerId,String(session.id),String(duplicate.ownerInviteId||""),String(duplicate.id));
+        editingEmployeeTableField=null;
+        syncEmployeeSharedFromAtlas(false);
+        activeSessionId=String(duplicate.id);
+        activeSessionOwnerId=String(duplicate.ownerInviteId||"");
+        activeSharedTable=clone((sharedActiveTables||[]).find(t=>String(t.id)===activeSessionId&&String(t.ownerInviteId)===activeSessionOwnerId)||duplicate);
+        showEmployeeView("service");
+        showToast("Fusion effectuée dans la table "+duplicate.tableName+".");
+      }catch(error){showToast(error.message||"Impossible de fusionner les tables.");}
+      return;
+    }
+    const previousTableName=session.tableName;
+    const previousTableKey=employeeTableLockKey(session);
     const nextSession={...session,tableName:value};
     const nextTableKey=employeeTableLockKey(nextSession);
     if(!isForeignEmployeeSession(session)){
@@ -3462,16 +3480,18 @@ async function saveEmployeeTableField(event){
       }catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
     }
     session.tableName=value;
+    editingEmployeeTableField=null;
+    saveEmployeeState({flush:true});
+    if(!isForeignEmployeeSession(session)&&previousTableKey&&previousTableKey!==employeeTableLockKey(session)){
+      try{await window.AtlasCloud?.releaseEmployeeTable(previousTableKey,session.id,previousTableName,"");}
+      catch(error){console.warn("Libération de l'ancien numéro de table impossible:",error);}
+    }
   }else if(field==="guests"){
     const guests=Number(value);
     if(!Number.isInteger(guests)||guests<1){showToast("Le nombre de couverts doit être un entier positif.");return;}
     session.guests=guests;
-  }
-  editingEmployeeTableField=null;
-  saveEmployeeState({flush:true});
-  if(!isForeignEmployeeSession(session)&&previousTableKey&&previousTableKey!==employeeTableLockKey(session)){
-    try{await window.AtlasCloud?.releaseEmployeeTable(previousTableKey,session.id,previousTableName,"");}
-    catch(error){console.warn("Libération de l'ancien numéro de table impossible:",error);}
+    editingEmployeeTableField=null;
+    saveEmployeeState({flush:true});
   }
   showEmployeeView("service");showToast("Table mise à jour.");
 }
