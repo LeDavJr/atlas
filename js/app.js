@@ -5509,7 +5509,7 @@ document.addEventListener("DOMContentLoaded", function() {
     renderEmployeePadSessions();
     if(el("tablesSection")?.classList.contains("active")){
       const frame=el("adminPadHomeFrame");
-      if(frame&&frame.dataset.loaded!=="true")renderAdminPadTables();
+      renderAdminPadTables();
     }
     renderReservations();
     renderRequests();
@@ -5544,7 +5544,7 @@ document.addEventListener("DOMContentLoaded", function() {
         initializeTables();
         if(el("tablesSection")?.classList.contains("active")){
           const frame=el("adminPadHomeFrame");
-          if(frame&&frame.dataset.loaded!=="true")renderAdminPadTables();
+          renderAdminPadTables();
         }
         renderTableCapacities();
         renderOrders();
