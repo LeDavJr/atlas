@@ -588,8 +588,9 @@ async function initializeEmployee(){
   const kioskId=routeParams.get("kiosk")||"";
   if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(kioskId)){
     employeeKioskRestaurantId=kioskId;
-    const verifiedId=sessionStorage.getItem("atlasKioskVerifiedInviteIdV1")||"";
-    if(!verifiedId){
+    let verified={};try{verified=JSON.parse(sessionStorage.getItem("atlasKioskVerifiedInviteIdV1")||"{}")||{};}catch(error){}
+    const storedInviteId=sessionStorage.getItem("atlasEmployeeAccessTokenV1")||"";
+    if(verified.inviteId!==storedInviteId||verified.restaurantId!==kioskId){
       try{
         const kioskResult=await window.AtlasCloud?.initialize();
         if(kioskResult?.employeeKiosk){
@@ -774,7 +775,8 @@ async function initializeEmployee(){
   // et demander le PIN si un code existe déjà.
   employeeView="home";
   homeTableFilter="mine";
-  const kioskAuthenticated=sessionStorage.getItem("atlasKioskVerifiedInviteIdV1")===employeeState.inviteId;
+  let kioskVerification={};try{kioskVerification=JSON.parse(sessionStorage.getItem("atlasKioskVerifiedInviteIdV1")||"{}")||{};}catch(error){}
+  const kioskAuthenticated=kioskVerification.inviteId===employeeState.inviteId&&kioskVerification.restaurantId===employeeKioskRestaurantId;
   if(kioskAuthenticated){
     sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
   }
