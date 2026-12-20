@@ -1471,7 +1471,14 @@ function closeAdminTable(sessionId){
   const {payload,map}=getAdminEmployeeSessionMap();let ownerId="",entry=null,index=-1;
   for(const [id,value] of Object.entries(map)){const found=(value?.activeTables||[]).findIndex(item=>String(item.id)===String(sessionId));if(found>=0){ownerId=id;entry=value;index=found;break;}}
   if(!entry||index<0)return;
-  const session=entry.activeTables[index],now=new Date().toISOString();
+  const session=entry.activeTables[index];
+  const orders=serviceOrdersData.filter(order=>String(order.employeeSessionId||"")===String(sessionId)&&!order.cancelled&&!order.cancelledAt);
+  const grossCents=orders.reduce((sum,order)=>sum+(order.items||[]).reduce((subtotal,item)=>subtotal+Math.round(((Number(item.price)||0)+(item.options||[]).reduce((v,o)=>v+(Number(o.price)||0),0))*100)*(Number(item.quantity)||0),0),0);
+  const paymentData=session.paymentData&&typeof session.paymentData==="object"?session.paymentData:{transactions:[],discountCents:0};
+  const paidCents=(paymentData.transactions||[]).filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+(Number(tx.amountCents)||0),0);
+  const dueCents=Math.max(0,grossCents-Math.max(0,Number(paymentData.discountCents)||0)-paidCents);
+  if(dueCents>0){alert("Impossible de clôturer cette table : il reste "+(dueCents/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"})+" à encaisser. Ouvre la caisse depuis le PAD de cette table.");return;}
+  const now=new Date().toISOString();
   const tickets=serviceOrdersData.filter(order=>String(order.employeeSessionId||"")===String(sessionId));
   const revenue=tickets.reduce((sum,order)=>sum+(order.items||[]).reduce((subtotal,item)=>subtotal+(Number(item.quantity)||0)*(Number(item.price)||0),0),0);
   entry.activeTables.splice(index,1);
