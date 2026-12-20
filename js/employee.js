@@ -1911,6 +1911,9 @@ function employeeTableLockKey(table){
   return "name:"+(normalized||"table");
 }
 function getAllEmployeeActiveTables(){
+  // Le timer global peut se déclencher avant la fin du chargement cloud du PAD intégré.
+  // Dans cette phase, aucune table ne doit être calculée tant que employeeState est absent.
+  if(!employeeState||typeof employeeState!=="object")return [];
   const all=new Map();
   (sharedActiveTables||[]).forEach(session=>{
     const ownerId=String(session.ownerInviteId||session.employeeSessionKey||"");
