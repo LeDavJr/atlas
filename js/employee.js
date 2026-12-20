@@ -3654,7 +3654,7 @@ async function closeEmployeeTable(sessionId){
   }
   if(!(await showPadActionConfirmation("Clôturer la table")))return;
   const tableTickets=getPadOrdersForSession(session);
-  const tableRevenue=Number(tableTickets.reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((lineSum,line)=>lineSum+(Math.max(0,Number(line.quantity)||0)*(Math.max(0,Number(line.price)||0)+(Array.isArray(line.options)?line.options.reduce((sum,option)=>sum+Math.max(0,Number(option.price)||0),0):0))),0):0),0).toFixed(2));
+  const tableRevenue=Number((getTablePaymentTotals(session).totalCents/100).toFixed(2));
   if(foreign){
     session.revenue=tableRevenue;
     activeSessionId=session.id;
