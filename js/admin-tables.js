@@ -174,21 +174,59 @@ function renderAdminSentOrders(host,s,p){
  });
  host.appendChild(section);return orders.flatMap(order=>getAdminOrderStations([order]));
 }
+function appendAdminEditableTableField(host,session,field,value){
+ const button=document.createElement("button");
+ button.type="button";button.className="table-inline-edit";button.textContent=value;
+ button.setAttribute("aria-label",field==="guests"?"Modifier le nombre de couverts":"Modifier le numéro de table");
+ button.addEventListener("click",()=>{
+  const form=document.createElement("form");form.className="inline-table-edit";
+  const input=document.createElement("input");input.name="value";input.value=value;
+  input.type=field==="guests"?"number":"text";
+  input.inputMode="numeric";input.autocomplete="off";input.required=true;
+  input.setAttribute("aria-label",field==="guests"?"Nombre de couverts":"Numéro de table");
+  if(field==="guests"){input.min="1";input.step="1";}
+  else{input.maxLength=8;input.pattern="[0-9]+";}
+  const save=document.createElement("button");save.type="submit";save.className="small-button";save.textContent="OK";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="small-button";cancel.textContent="×";
+  cancel.setAttribute("aria-label","Annuler la modification");
+  cancel.addEventListener("click",()=>{const fresh=current().session;if(fresh)render();});
+  form.append(input,save,cancel);
+  button.replaceWith(form);
+  form.addEventListener("submit",event=>{
+   event.preventDefault();
+   const next=input.value.trim();
+   if(!next){alert(field==="guests"?"Le nombre de couverts est obligatoire.":"Le numéro de table est obligatoire.");input.focus();return;}
+   if(field==="guests"&&(!Number.isInteger(Number(next))||Number(next)<1)){alert("Le nombre de couverts doit être un entier positif.");input.focus();return;}
+   const latest=current(),fresh=latest.all.find(item=>String(item.id)===String(session.id));
+   if(!fresh){alert("Cette table n'est plus disponible. Actualise les tables.");return;}
+   if(field==="tableName"&&latest.all.some(item=>String(item.id)!==String(session.id)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===next.toLocaleLowerCase("fr-FR"))){alert("Une autre table porte déjà ce numéro.");input.focus();return;}
+   fresh[field]=field==="guests"?Number(next):next;
+   if(persist(fresh))render();
+  });
+  input.focus();
+  try{input.select();}catch(error){}
+ });
+ host.appendChild(button);
+}
 function renderDetail(host,s,p){
  const heading=document.createElement("section"),orders=ordersFor(s,p);
  const ready=getAdminOrderStations(orders).filter(station=>orders.some(o=>o.stationStatus?.[station]==="done"&&!o.stationAcknowledgedAt?.[station]));
  const overdue=ready.filter(station=>orders.some(o=>adminOrderOverdue(o,station)));
  heading.className="card service-session-heading"+(ready.length?" pad-table-ready "+ready.map(x=>"pad-ready-"+x).join(" "):"")+(overdue.length?" pad-table-overdue":"");heading.dataset.adminSessionHeading=String(s.id);
  const title=document.createElement("div");title.className="service-session-title";
- title.appendChild(Object.assign(document.createElement("h2"),{textContent:"Table "+(s.tableName||"—")+" · "+(s.guests||0)+" couverts"}));
+ const titleLine=document.createElement("h2");titleLine.appendChild(document.createTextNode("Table "));
+ appendAdminEditableTableField(titleLine,s,"tableName",s.tableName||"—");
+ titleLine.appendChild(document.createTextNode(" · "));
+ appendAdminEditableTableField(titleLine,s,"guests",String(s.guests||0));
+ titleLine.appendChild(document.createTextNode(" couverts"));
+ title.appendChild(titleLine);
  title.appendChild(Object.assign(document.createElement("p"),{className:"service-edit-hint",textContent:"Table ouverte par "+(s.employeeName||"Équipe")+" · propriétaire inchangé"}));
  if(s.roomName)title.appendChild(Object.assign(document.createElement("p"),{textContent:s.roomName}));heading.appendChild(title);
  const actions=document.createElement("div");actions.className="button-row";
  const back=document.createElement("button");back.type="button";back.className="small-button";back.textContent="← Retour aux tables";back.onclick=closeTableWindow;
  const payment=document.createElement("button");payment.type="button";payment.className="button button-primary";payment.textContent="Paiement · "+money(totals(s,p).dueCents);payment.onclick=()=>{getTablePaymentData(s);renderTablePaymentModal(s);};
- const edit=document.createElement("button");edit.type="button";edit.className="small-button";edit.textContent="Modifier table";edit.onclick=()=>editTable(s.id);
  const close=document.createElement("button");close.type="button";close.className="button button-danger";close.textContent="Clôturer la table";close.onclick=()=>closeTable(s.id);
- actions.append(back,payment,edit,close);heading.appendChild(actions);host.appendChild(heading);
+ actions.append(back,payment,close);heading.appendChild(actions);host.appendChild(heading);
  renderAdminSentOrders(host,s,p);
  const cart=document.createElement("section");cart.className="card employee-order-card";cart.dataset.padOrderCart=String(s.id);
  const cartHeading=document.createElement("div");cartHeading.className="employee-order-heading";
