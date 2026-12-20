@@ -375,17 +375,19 @@ function migrateLegacyDraftStockFlags(){
   return changed;
 }
 function isForeignEmployeeSession(session=activeSharedTable){
-  return Boolean(session&&activeSessionOwnerId&&activeSessionOwnerId!==getEmployeeSessionStorageKey()&&String(session.id)===String(activeSessionId));
+  const isActive=Boolean(session&&String(session.id)===String(activeSessionId));
+  if(adminTableMode&&isActive&&String(session.id)===String(adminTableMode))return true;
+  return Boolean(isActive&&session&&activeSessionOwnerId&&activeSessionOwnerId!==getEmployeeSessionStorageKey());
 }
 function getEmployeeSessionById(sessionId){
-  if(activeSharedTable&&String(activeSharedTable.id)===String(sessionId)&&isForeignEmployeeSession(activeSharedTable))return activeSharedTable;
+  if(activeSharedTable&&String(activeSharedTable.id)===String(sessionId)&&(isForeignEmployeeSession(activeSharedTable)||(adminTableMode&&String(sessionId)===String(adminTableMode))))return activeSharedTable;
   return (employeeState?.activeTables||[]).find(session=>String(session.id)===String(sessionId))||null;
 }
 function getCurrentEmployeeSession(){
   return getEmployeeSessionById(activeSessionId);
 }
 function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTable){
-  if(!tableSnapshot||!activeSessionOwnerId||activeSessionOwnerId===getEmployeeSessionStorageKey())return Promise.resolve(true);
+  if(!tableSnapshot||!activeSessionOwnerId||(!adminTableMode&&activeSessionOwnerId===getEmployeeSessionStorageKey()))return Promise.resolve(true);
   const ownerId=String(activeSessionOwnerId);
   const snapshot=clone(tableSnapshot);
   const task=sharedTableSaveQueue.catch(()=>{}).then(async()=>{
@@ -790,7 +792,7 @@ async function initializeEmployee(){
     if(!adminSession){showAuthScreen("invalid");return;}
     const resolvedAdminOwnerId=String(adminSession.ownerInviteId||adminSession.employeeSessionKey||adminEmbedOwnerCandidate||getEmployeeSessionStorageKey());
     activeSessionOwnerId=resolvedAdminOwnerId;
-    activeSharedTable=resolvedAdminOwnerId===getEmployeeSessionStorageKey()?null:clone({...adminSession,ownerInviteId:resolvedAdminOwnerId});
+    activeSharedTable=clone({...adminSession,ownerInviteId:resolvedAdminOwnerId});
     activeSessionId=adminSession.id;
     selectedStockArea=null;selectedCategoryId=null;employeeView="service";
     showEmployeeApp();showEmployeeView("service");
