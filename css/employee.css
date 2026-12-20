@@ -732,3 +732,6 @@ body.admin-embedded-pad .toast{bottom:18px}
 .atlas-payment-footer .button{min-width:220px}
 @media(max-width:950px){.atlas-payment-layout{grid-template-columns:1fr 1fr}.atlas-payment-center{grid-column:1/-1;grid-row:1}.atlas-payment-order{grid-column:1}.atlas-payment-methods{grid-column:2}}
 @media(max-width:620px){.atlas-payment-overlay{padding:0;place-items:stretch}.atlas-payment-modal{max-height:100dvh;border-radius:0;padding:12px}.atlas-payment-layout{grid-template-columns:1fr}.atlas-payment-center,.atlas-payment-order,.atlas-payment-methods{grid-column:1;grid-row:auto}.atlas-payment-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.atlas-payment-footer{position:sticky;bottom:-12px;background:#101827;padding:12px 0}.atlas-payment-footer .button{min-width:0;flex:1}.atlas-payment-footer .small-button{flex:0 0 auto}}
+
+.atlas-payment-part-input{width:84px;min-height:40px;padding:7px;border:1px solid #536487;border-radius:9px;background:#0d1523;color:var(--text);font-size:18px;text-align:center}
+.atlas-payment-part-input:disabled{opacity:.6}
