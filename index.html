@@ -252,11 +252,13 @@
           </div>
         </section>
 
-        <!-- TABLES : écran PAD partagé -->
+        <!-- TABLES : gestion native Admin, données partagées avec tous les PAD -->
         <section id="tablesSection" class="section">
-          <div class="admin-pad-home-shell">
-            <iframe id="adminPadHomeFrame" class="admin-pad-home-frame" title="Écran Tables du PAD" loading="eager"></iframe>
+          <div class="page-heading">
+            <div><span class="eyebrow">SERVICE EN COURS</span><h1>Tables</h1><p>Toutes les tables ouvertes depuis Admin ou n’importe quel PAD, avec leur propriétaire d’origine.</p></div>
+            <button type="button" class="secondary-button" onclick="window.AtlasAdminTables?.render()">↻ Actualiser</button>
           </div>
+          <div id="adminTablesRoot" class="admin-tables-root"><p class="muted">Chargement des tables…</p></div>
         </section>
 
         <!-- PLAN DE SALLE -->
@@ -728,6 +730,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=13" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
-  <script src="js/app.js?v=116" defer></script>
+  <script src="js/app.js?v=117" defer></script>
+  <script src="js/admin-tables.js?v=1" defer></script>
 </body>
 </html>
