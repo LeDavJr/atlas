@@ -905,10 +905,11 @@ async function handleKioskPinSubmit(event){
     employeeKioskRestaurantId=employeeKioskRestaurantId||new URLSearchParams(location.hash.slice(1)).get("kiosk")||"";
     const authenticated=await window.AtlasCloud.authenticateEmployeeKioskPin(pin,employeeKioskRestaurantId);
     if(!authenticated?.inviteId)throw new Error("Authentification incomplète. Réessaie.");
-    // Après validation, basculer du lien commun (#kiosk) vers le ticket employé
-    // (#i). Le chargeur cloud sait alors récupérer précisément l'invitation validée.
-    // Le bouton Verrouiller reviendra ensuite au lien commun (#kiosk).
-    location.replace(location.pathname+location.search+"#i="+encodeURIComponent(authenticated.inviteId));
+    // Le lien commun et le ticket de session forment un seul parcours :
+    // on conserve #kiosk et on laisse le ticket vérifié en sessionStorage.
+    // AtlasCloud détecte alors le ticket, charge le bon employé et le PAD s'ouvre.
+    const unlockMarker=Date.now().toString(36);
+    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId)+"&unlock="+unlockMarker);
     kioskPinAuthInProgress=false;
   }catch(err){
     if(error)error.textContent=err.message||"Code incorrect. Réessaie.";
