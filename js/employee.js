@@ -2801,7 +2801,9 @@ function renderTablePaymentModal(session,state={}){
       controls.append(makeButton("−",()=>renderTablePaymentModal(session,{...state,mode,selected:{...selected,[line.key]:Math.max(0,qty-1)}}),"small-button"),makeNode("strong","",String(qty)),makeButton("+",()=>renderTablePaymentModal(session,{...state,mode,selected:{...selected,[line.key]:Math.min(line.remainingQuantity,qty+1)}}),"small-button"));
       row.append(info,controls,makeNode("strong","",paymentEuro(qty*line.unitCents)));selection.appendChild(row);
     });
-    const chosenCents=lines.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
+    const selectedGrossCents=lines.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
+    const selectedDiscountCents=totals.subtotalCents>0?Math.round(totals.discountCents*selectedGrossCents/totals.subtotalCents):0;
+    const chosenCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
     selection.append(makeNode("div","atlas-payment-total-row", "Total sélectionné : "+paymentEuro(chosenCents)));
     center.appendChild(selection);
   }else if(mode==="parts"){
@@ -2886,7 +2888,7 @@ function renderTablePaymentModal(session,state={}){
   right.appendChild(history);
   body.append(left,center,right);modal.appendChild(body);
   const footer=makeNode("footer","atlas-payment-footer");
-  footer.append(makeButton("Fermer",()=>overlay.remove(),"small-button"),makeButton("Terminer et clôturer la table",()=>closeEmployeeTable(session.id),"button button-primary"));
+  footer.append(makeButton("Fermer",()=>overlay.remove(),"small-button"),makeButton("Terminer et clôturer la table",()=>{overlay.remove();closeEmployeeTable(session.id);},"button button-primary"));
   modal.appendChild(footer);overlay.appendChild(modal);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
@@ -2898,7 +2900,9 @@ function recordTablePayment(session,method,methodLabel,state){
     const selected=state.selected||{};
     const chosen=totals.lines.filter(line=>(Number(selected[line.key])||0)>0);
     if(!chosen.length){alert("Sélectionne au moins un article.");return;}
-    const selectedCents=chosen.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
+    const selectedGrossCents=chosen.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
+    const selectedDiscountCents=totals.subtotalCents>0?Math.round(totals.discountCents*selectedGrossCents/totals.subtotalCents):0;
+    const selectedCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
     let remainingCredit=getTablePaymentCredits(data),covered=0;
     for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
       if(!remainingCredit)break;
