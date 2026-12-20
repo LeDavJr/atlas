@@ -2868,10 +2868,13 @@ function renderTablePaymentModal(session,state={}){
     if(key==="parts"){
       const latestTotals=getTablePaymentTotals(session);
       const latestData=getTablePaymentData(session);
-      latestData.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-      latestData.partTotalCents=latestTotals.dueCents;
-      latestData.partCount=0;
-      renderTablePaymentModal(session,{...state,mode:key,partCount:2,partsToPay:1,amountValue:undefined,partIndexes:[],partProgress:[]});
+      const hasCurrentSplitPayment=latestData.transactions.some(tx=>!tx.voidedAt&&tx.partSplitId===latestData.partSplitId&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
+      if(!hasCurrentSplitPayment){
+        latestData.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+        latestData.partTotalCents=latestTotals.dueCents;
+        latestData.partCount=0;
+      }
+      renderTablePaymentModal(session,{...state,mode:key,partCount:hasCurrentSplitPayment?(Number(latestData.partCount)||2):2,partsToPay:1,amountValue:undefined,partIndexes:[],partProgress:[],paymentFeedback:undefined});
       return;
     }
     renderTablePaymentModal(session,{...state,mode:key});
@@ -3015,6 +3018,12 @@ function renderTablePaymentModal(session,state={}){
   right.appendChild(history);
   body.append(left,center,right);modal.appendChild(body);
   const footer=makeNode("footer","atlas-payment-footer");
+  if(state.paymentFeedback){
+    const feedback=makeNode("div","atlas-payment-feedback");
+    feedback.setAttribute("role","status");
+    feedback.append(makeNode("strong","",state.paymentFeedback.title),makeNode("span","",state.paymentFeedback.detail));
+    footer.appendChild(feedback);
+  }
   footer.append(makeButton("Fermer",()=>overlay.remove(),"small-button"),makeButton("Terminer et clôturer la table",()=>{overlay.remove();closeEmployeeTable(session.id);},"button button-primary"));
   modal.appendChild(footer);overlay.appendChild(modal);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
@@ -3169,13 +3178,8 @@ async function recordTablePayment(session,method,methodLabel,state){
   tablePaymentSaveLocks.delete(lockKey);
   const refreshedSession=getEmployeeSessionById(session.id)||session;
   const updated=getTablePaymentTotals(refreshedSession);
-  renderTablePaymentModal(refreshedSession,{mode:state.mode==="items"?"items":(state.mode==="parts"?"parts":"amount"),selected:{},partCount:state.partCount,partsToPay:state.partsToPay,amountValue:""});
-  if(changeCents>0){
-    const changeMessage="PAIEMENT EN ESPÈCES ACCEPTÉ\n\nMontant de la note : "+paymentEuro(amountCents)+"\nSomme remise : "+paymentEuro(tenderedCents)+"\n\nMONNAIE À RENDRE : "+paymentEuro(changeCents);
-    alert(changeMessage);
-  }else if(tipCents>0){
-    alert("PAIEMENT PAR CARTE ACCEPTÉ\n\nMontant de la note : "+paymentEuro(amountCents)+"\nMontant payé par CB : "+paymentEuro(tenderedCents)+"\n\nPOURBOIRE ENREGISTRÉ : "+paymentEuro(tipCents));
-  }
+  const paymentFeedback=changeCents>0?{title:"Paiement en espèces enregistré",detail:"Montant encaissé : "+paymentEuro(amountCents)+" · Somme remise : "+paymentEuro(tenderedCents)+" · MONNAIE À RENDRE : "+paymentEuro(changeCents)}:tipCents>0?{title:"Paiement par carte enregistré",detail:"Montant encaissé : "+paymentEuro(amountCents)+" · Pourboire : "+paymentEuro(tipCents)}:{title:"Paiement enregistré",detail:paymentEuro(amountCents)+" encaissés."};
+  renderTablePaymentModal(refreshedSession,{mode:state.mode==="items"?"items":(state.mode==="parts"?"parts":"amount"),selected:{},partCount:state.partCount,partsToPay:state.partsToPay,amountValue:"",paymentFeedback});
   if(updated.dueCents===0)showToast("Table entièrement payée. Tu peux maintenant la clôturer.");
 }
 async function voidTablePayment(session,transactionId,state){
