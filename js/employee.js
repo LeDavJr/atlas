@@ -568,7 +568,7 @@ function removeProfilePhoto(){
   showToast("Photo de profil supprimée.");
 }
 async function initializeEmployee(){
-  let kioskAutoUnlocked=false;
+  // Chaque ouverture du PAD exige une authentification personnelle.
   const invitation=parseInvite();
   const shortInviteId=invitation?.shortInviteId||"";
   if(invitation&&!shortInviteId)importInvitation(invitation);
@@ -608,7 +608,7 @@ async function initializeEmployee(){
           saveEmployeeState({syncShared:false});
         }
         if(!employeeState||employeeState.inviteId!==activeInviteId)importInvitation(cloudInvitation);
-        try{const kioskAccess=JSON.parse(sessionStorage.getItem("atlasKioskUnlockV1")||"null");if(kioskAccess&&kioskAccess.inviteId===activeInviteId&&kioskAccess.expiresAt>Date.now()&&/^[a-f0-9]{64}$/i.test(kioskAccess.pinHash||"")){employeeState.pinHash=kioskAccess.pinHash;employeeState.isLocked=false;kioskAutoUnlocked=true;}sessionStorage.removeItem("atlasKioskUnlockV1");}catch(error){}
+        try{sessionStorage.removeItem("atlasKioskUnlockV1");}catch(error){}
         employeeState.managerPinHash="";
         if(employeeState.pinHash&&window.AtlasCloud.registerEmployeePinHash){
           try{await window.AtlasCloud.registerEmployeePinHash(employeeState.pinHash);}
@@ -712,12 +712,12 @@ async function initializeEmployee(){
   if(employeeState.accessEnabled!==false)writeEmployeeSharedToAtlas();
   else saveEmployeeState({syncShared:false});
   if(employeeState.accessEnabled!==false&&migrateLegacyDraftStockFlags())saveEmployeeState();
+  // À chaque ouverture/rechargement : revenir à l'accueil, filtre « Mes tables »,
+  // et demander le PIN si un code existe déjà.
+  employeeView="home";
+  homeTableFilter="mine";
   if(employeeState.accessEnabled===false){
     showAuthScreen("offDuty");
-  }else if(kioskAutoUnlocked){
-    employeeState.isLocked=false;
-    saveEmployeeState({syncShared:false});
-    showEmployeeApp();
   }else if(employeeCloudPinConfigured||employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
@@ -825,6 +825,8 @@ function lockEmployee(){
 }
 function showEmployeeApp(){
   managerAdminMode=false;
+  employeeView="home";
+  homeTableFilter="mine";
   showAuthScreen("app");
   byId("headerEmployeeName").textContent=employeeState.employee.firstName+" "+employeeState.employee.lastName;
   byId("headerEmployeeRole").textContent=employeeState.employee.role;
