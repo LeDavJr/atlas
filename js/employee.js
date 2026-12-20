@@ -2818,9 +2818,13 @@ function renderTablePaymentModal(session,state={}){
     const partAmount=availablePartIndexes.slice(0,paying).reduce((sum,index)=>sum+base+(index<remainder?1:0),0);
     partBox.append(makeNode("h3","","Partager la note"),makeNode("p","product-help","Les centimes restants sont répartis sans jamais dépasser deux décimales."));
     const countRow=makeNode("div","atlas-payment-part-row");
-    countRow.append(makeNode("span","","Nombre de parts"),makeButton("−",()=>{if(hasPaidParts){alert("Le nombre de parts ne peut plus être modifié après le premier encaissement de part.");return;}renderTablePaymentModal(session,{...state,mode,partCount:Math.max(2,count-1),partsToPay:1});},"small-button"),makeNode("strong","",String(count)),makeButton("+",()=>{if(hasPaidParts){alert("Le nombre de parts ne peut plus être modifié après le premier encaissement de part.");return;}renderTablePaymentModal(session,{...state,mode,partCount:Math.min(100,count+1),partsToPay:1});},"small-button"));
+    const countInput=makeNode("input","atlas-payment-part-input");countInput.type="number";countInput.inputMode="numeric";countInput.min="2";countInput.max="100";countInput.value=String(count);countInput.disabled=hasPaidParts;
+    countInput.addEventListener("change",()=>{const next=Math.max(2,Math.min(100,Math.floor(Number(countInput.value)||2)));renderTablePaymentModal(session,{...state,mode,partCount:next,partsToPay:1});});
+    countRow.append(makeNode("span","","Nombre de parts"),countInput);
     const payRow=makeNode("div","atlas-payment-part-row");
-    payRow.append(makeNode("span","","Parts à payer"),makeButton("−",()=>renderTablePaymentModal(session,{...state,mode,partCount:count,partsToPay:Math.max(1,paying-1)}),"small-button"),makeNode("strong","",String(paying)),makeButton("+",()=>renderTablePaymentModal(session,{...state,mode,partCount:count,partsToPay:Math.min(availablePartIndexes.length,paying+1)}),"small-button"),makeNode("strong","",paymentEuro(partAmount)));
+    const payInput=makeNode("input","atlas-payment-part-input");payInput.type="number";payInput.inputMode="numeric";payInput.min="1";payInput.max=String(Math.max(1,availablePartIndexes.length));payInput.value=String(paying);
+    payInput.addEventListener("change",()=>{const next=Math.max(1,Math.min(availablePartIndexes.length||1,Math.floor(Number(payInput.value)||1)));renderTablePaymentModal(session,{...state,mode,partCount:count,partsToPay:next});});
+    payRow.append(makeNode("span","","Parts à payer"),payInput,makeNode("strong","",paymentEuro(partAmount)));
     partBox.append(countRow,makeNode("p","atlas-payment-part-result",availablePartIndexes.length+" part(s) restante(s) · "+paymentEuro(base)+" à "+paymentEuro(base+1)+" par part),payRow);
     center.appendChild(partBox);
     amountValue=(partAmount/100).toFixed(2).replace(".",",");
