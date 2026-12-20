@@ -2833,6 +2833,7 @@ function renderTablePaymentModal(session,state={}){
     const actions=makeNode("div","atlas-payment-selection");
     actions.append(makeNode("h3","","Ajustements"),makeNode("p","product-help","Les remises sont enregistrées dans la caisse et réduisent le total à payer."));
     actions.append(makeButton("Appliquer une remise en euros",()=>{
+      if(data.transactions.some(tx=>!tx.voidedAt)){alert("Les remises doivent être appliquées avant le premier encaissement.");return;}
       const answer=prompt("Montant de la remise en euros :", "0,00");if(answer===null)return;
       const cents=paymentCents(String(answer).replace(",","."));
       const current=getTablePaymentTotals(session);
@@ -2841,6 +2842,7 @@ function renderTablePaymentModal(session,state={}){
       saveEmployeeState({flush:true});renderTablePaymentModal(session,{mode:"adjust"});
     },"button button-primary"));
     actions.append(makeButton("Offrir un montant",()=>{
+      if(data.transactions.some(tx=>!tx.voidedAt)){alert("Les offres doivent être enregistrées avant le premier encaissement.");return;}
       const answer=prompt("Montant offert en euros :", "0,00");if(answer===null)return;
       const cents=paymentCents(String(answer).replace(",","."));
       const current=getTablePaymentTotals(session);
