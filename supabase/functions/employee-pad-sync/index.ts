@@ -223,7 +223,7 @@ async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
-async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string) {
+async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId: string) {
   const now = Date.now();
   const attempt = kioskPinAttempts.get(ip);
   if (attempt && attempt.resetAt > now && attempt.count >= 8) return { limited: true, inviteId: null };
@@ -232,7 +232,7 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
   const pinHash = await sha256Hex(pin);
   let match: string | null = null;
   for (let offset = 0; offset < 10000; offset += 500) {
-    const { data, error } = await admin.from("restaurant_app_state").select("payload").range(offset, offset + 499);
+    const { data, error } = await admin.from("restaurant_app_state").select("restaurant_id,payload").eq("restaurant_id", restaurantId).range(offset, offset + 499);
     if (error) throw error;
     const rows = Array.isArray(data) ? data : [];
     for (const row of rows) {
@@ -749,9 +749,11 @@ Deno.serve(async (request: Request) => {
     });
     if (action === "authenticate-pin") {
       const pin = String(body?.pin || "");
+      const restaurantId = String(body?.restaurantId || "");
       if (!/^\d{4}$/.test(pin)) return jsonResponse({ ok: false, error: "Code incorrect." }, 400);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)) return jsonResponse({ ok: false, error: "Lien PAD invalide." }, 400);
       const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const result = await authenticateKioskPin(admin, pin, ip);
+      const result = await authenticateKioskPin(admin, pin, ip, restaurantId);
       if (result.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!result.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
       return jsonResponse({ ok: true, inviteId: result.inviteId });
@@ -898,6 +900,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({
         ok: true,
         revision: Number(row.revision) || 0,
+        restaurantId: String(row.restaurant_id || ""),
         accessEnabled: invitation.accessEnabled !== false,
         hasPin: Boolean(pinHashes[inviteId]),
         payload: safeEmployeePayload(row, inviteId, invitation)
