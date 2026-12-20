@@ -682,3 +682,8 @@ body.admin-embedded-pad .toast{bottom:18px}
 #kioskScreen h1{margin-bottom:0}
 #kioskScreen .auth-subtitle{margin-top:0}
 #kioskPin{font-size:24px;letter-spacing:8px;text-align:center}
+
+/* Alerte sur « Toutes les tables » lorsqu'une commande d'un collègue est prête */
+.home-table-filter .home-table-filter-alert.pad-table-ready.pad-ready-bar:not(.pad-ready-cuisine){animation:padReadyBlue 1s ease-in-out infinite}
+.home-table-filter .home-table-filter-alert.pad-table-ready.pad-ready-cuisine:not(.pad-ready-bar){animation:padReadyOrange 1s ease-in-out infinite}
+.home-table-filter .home-table-filter-alert.pad-table-ready.pad-ready-bar.pad-ready-cuisine{animation:padReadyBoth 1.4s ease-in-out infinite}
