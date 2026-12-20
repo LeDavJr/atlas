@@ -100,7 +100,11 @@ function renderDetail(host,s,p){
  const t=totals(s,p);
  const bar=document.createElement("div");bar.className="admin-table-window-actions";
  const back=document.createElement("button");back.type="button";back.className="small-button";back.textContent="← Retour aux tables";back.onclick=closeTableWindow;
- const payOpen=document.createElement("button");payOpen.type="button";payOpen.className="primary";payOpen.textContent="Paiement · "+money(t.dueCents);payOpen.onclick=()=>openAdminPayment(s.id);
+ const payOpen=document.createElement("button");payOpen.type="button";payOpen.className="primary";payOpen.textContent="Paiement · "+money(t.dueCents);payOpen.onclick=()=>{
+  // Même action que le PAD : ouvrir directement la caisse complète de la session de table.
+  getTablePaymentData(s);
+  renderTablePaymentModal(s);
+ };
  const edit=document.createElement("button");edit.type="button";edit.className="small-button";edit.textContent="Modifier table";edit.onclick=()=>editTable(s.id);
  const close=document.createElement("button");close.type="button";close.className="danger-button";close.textContent="Clôturer";close.onclick=()=>closeTable(s.id);
  bar.append(back,payOpen,edit,close);host.appendChild(bar);
@@ -233,7 +237,6 @@ function refreshTablePaymentSplit(data,dueCents){
  for(let index=0;index<count;index++){const target=base+(index<remainder?1:0),paid=currentSplit.reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(x=>Number(x.index)===index);return sum+(progress.length?progress.reduce((n,x)=>n+(Number(x.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target:0));},0);remaining+=Math.max(0,target-paid);}
  if(dueCents>0&&remaining!==dueCents){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);data.partTotalCents=dueCents;data.partCount=0;}
 }
-function openAdminPayment(id){const {session}=current();if(!session||String(session.id)!==String(id))return;getTablePaymentData(session);renderTablePaymentModal(session);}
 function renderTablePaymentModal(session,state={}){
   const previousOverlay=document.querySelector(".atlas-payment-overlay");
   const previousModal=previousOverlay?.querySelector(".atlas-payment-modal");
@@ -632,11 +635,5 @@ function adjustDraft(id,index,delta){
   if(qty<=1)session.items.splice(index,1);else line.quantity=Number((qty-1).toFixed(3));
  }
  if(persist(session,payload=>payload.stockProducts=p.stockProducts))render();
-}
-function openAdminPayment(id){
- const {session}=current();
- if(!session||String(session.id)!==String(id))return;
- getTablePaymentData(session);
- renderTablePaymentModal(session);
 }
 })();
