@@ -762,3 +762,29 @@ body.admin-embedded-pad .toast{bottom:18px}
  from{opacity:0;transform:translate(-50%,-10px)}
  to{opacity:1;transform:translate(-50%,0)}
 }
+
+/* Niveaux de couleur des alertes de stock */
+.stock-notification--warning{
+ background:rgba(66,52,22,.98);
+ border-color:#a88432;
+ border-left-color:#f4c84b;
+ color:#fff4cf;
+}
+.stock-notification--urgent{
+ background:rgba(76,43,20,.98);
+ border-color:#b86d2b;
+ border-left-color:#ff9b3d;
+ color:#fff0df;
+}
+.stock-notification--critical{
+ background:rgba(78,29,34,.98);
+ border-color:#b94a52;
+ border-left-color:#ff525d;
+ color:#fff0f1;
+}
+.stock-notification--empty{
+ background:rgba(48,20,27,.99);
+ border-color:#88343f;
+ border-left-color:#d83c4c;
+ color:#ffe8eb;
+}
