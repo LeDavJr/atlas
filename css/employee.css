@@ -788,3 +788,21 @@ body.admin-embedded-pad .toast{bottom:18px}
  border-left-color:#d83c4c;
  color:#ffe8eb;
 }
+
+/* Confirmation de paiement et monnaie rendue, toujours visible en bas de la caisse */
+.atlas-payment-feedback{
+ display:flex;
+ flex-direction:column;
+ gap:5px;
+ width:100%;
+ padding:13px 15px;
+ margin:0 0 10px;
+ border:1px solid #477b63;
+ border-left:5px solid #55c58a;
+ border-radius:12px;
+ background:rgba(24,70,53,.28);
+ color:var(--text,#f4f6ff);
+ line-height:1.45;
+}
+.atlas-payment-feedback strong{font-weight:800}
+.atlas-payment-feedback span{font-size:.94em}
