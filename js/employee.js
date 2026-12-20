@@ -423,7 +423,7 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
           const sameSession=String(lock.sessionId||"")===String(snapshot.id);
           const sameFloor=Boolean(snapshot.floorTableId)&&String(lock.floorTableId||"")===String(snapshot.floorTableId);
           const sameName=String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(snapshot.tableName||"").trim().toLocaleLowerCase("fr-FR");
-          if(sameOwner&&(sameSession||sameFloor||sameName))delete sharedState.activeTableLocks[key];
+          if(sameSession||sameFloor||sameName)delete sharedState.activeTableLocks[key];
         });
       }
       ownerEntry.updatedAt=new Date().toISOString();
