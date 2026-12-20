@@ -370,7 +370,7 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
   }).catch(error=>{
     console.error("Modification de table partagée impossible:",error);
     showToast(error.message||"Impossible d'enregistrer la table partagée.");
-    throw error;
+    return false;
   });
   sharedTableSaveQueue=task;
   return task;
@@ -3153,7 +3153,8 @@ async function dismissEmptyEmployeeTable(sessionId){
     activeSessionId=session.id;activeSessionOwnerId=String(session.ownerInviteId||session.employeeSessionKey||"");activeSharedTable=session;
     const saved=saveEmployeeState({flush:true,sharedTableMode:"dismiss"});
     if(!saved){showToast("La fermeture n'a pas pu être sauvegardée.");return;}
-    try{await sharedTableSaveQueue;}catch(error){return;}
+    const committed=await sharedTableSaveQueue;
+    if(!committed)return;
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
   }else{
     const saved=saveEmployeeState({flush:true});
@@ -3179,7 +3180,8 @@ async function closeEmployeeTable(sessionId){
     session.revenue=tableRevenue;
     activeSessionId=session.id;
     saveEmployeeState({flush:true,sharedTableMode:"close"});
-    try{await sharedTableSaveQueue;}catch(error){return;}
+    const committed=await sharedTableSaveQueue;
+    if(!committed)return;
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
   }else{
     employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
