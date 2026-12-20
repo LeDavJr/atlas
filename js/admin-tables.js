@@ -100,7 +100,16 @@ function renderDetail(host,s,p){
  const t=totals(s,p);
  const bar=document.createElement("div");bar.className="admin-table-window-actions";
  const back=document.createElement("button");back.type="button";back.className="small-button";back.textContent="← Retour aux tables";back.onclick=closeTableWindow;
- const payOpen=document.createElement("button");payOpen.type="button";payOpen.className="primary";payOpen.textContent="Paiement · "+money(t.dueCents);payOpen.onclick=()=>openAdminPayment(s.id);
+ const payOpen=document.createElement("button");payOpen.type="button";payOpen.className="primary";payOpen.textContent="Paiement · "+money(t.dueCents);payOpen.onclick=()=>{
+  // Même action que le PAD : ouvrir directement la caisse complète de la session de table.
+  const paymentSession=current().session;
+  if(!paymentSession||String(paymentSession.id)!==String(s.id)){
+   alert("Cette table n'est plus disponible. Actualise les tables.");
+   return;
+  }
+  getTablePaymentData(paymentSession);
+  renderTablePaymentModal(paymentSession);
+ };
  const edit=document.createElement("button");edit.type="button";edit.className="small-button";edit.textContent="Modifier table";edit.onclick=()=>editTable(s.id);
  const close=document.createElement("button");close.type="button";close.className="danger-button";close.textContent="Clôturer";close.onclick=()=>closeTable(s.id);
  bar.append(back,payOpen,edit,close);host.appendChild(bar);
