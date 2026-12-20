@@ -343,7 +343,8 @@ async function openAdminTable(){
  });
  if(tableName===null||!tableName)return;
  const {p,all}=current();
- if(all.some(s=>String(s.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"))){alert("Cette table est déjà ouverte.");return;}
+ const existing=all.find(s=>String(s.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
+ if(existing){if(!confirm("La table "+tableName+" est déjà ouverte. Veux-tu l'ouvrir ?"))return;selectedId=String(existing.id);render();return;}
  const guestsRaw=prompt("Nombre de couverts :", "2");if(guestsRaw===null)return;
  const guests=Math.floor(Number(guestsRaw));if(!Number.isInteger(guests)||guests<1){alert("Nombre de couverts invalide.");return;}
  const owner="atlas-admin";p.employeePadSessionsByEmployee=p.employeePadSessionsByEmployee||{};
