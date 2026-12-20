@@ -1265,18 +1265,34 @@ function renderChangePin(host){
   host.appendChild(card);
   setupLivePinValidation();
 }
+function showAdminEmbedDiagnostic(stage,error){
+  if(!adminTableMode)return;
+  const message=String(error?.stack||error?.message||error||"Erreur inconnue");
+  console.error("[Atlas Admin PAD] "+stage+":",error);
+  const app=byId("employeeApp");if(app)app.hidden=false;
+  const host=byId("employeeContent");if(!host)return;
+  host.innerHTML="";
+  const panel=makeNode("section","card");
+  panel.append(makeNode("h2","","Diagnostic du PAD intégré"),makeNode("p","","Étape : "+stage),makeNode("p","","Table demandée : "+adminTableMode),makeNode("pre","",message));
+  host.appendChild(panel);
+}
 function renderEmployeeView(){
   const host=byId("employeeContent");
   host.innerHTML="";
-  if(employeeView==="home")renderHome(host);
-  else if(employeeView==="reservations")renderReservations(host);
-  else if(employeeView==="schedule")renderEmployeeSchedule(host);
-  else if(employeeView==="requests")renderRequests(host);
-  else if(employeeView==="plan")renderPlan(host);
-  else if(employeeView==="service")renderService(host);
-  else if(employeeView==="more")renderMore(host);
-  else if(employeeView==="changePin")renderChangePin(host);
-  else if(employeeView==="adminStocks")renderAdminStocks(host);
+  try{
+    if(employeeView==="home")renderHome(host);
+    else if(employeeView==="reservations")renderReservations(host);
+    else if(employeeView==="schedule")renderEmployeeSchedule(host);
+    else if(employeeView==="requests")renderRequests(host);
+    else if(employeeView==="plan")renderPlan(host);
+    else if(employeeView==="service")renderService(host);
+    else if(employeeView==="more")renderMore(host);
+    else if(employeeView==="changePin")renderChangePin(host);
+    else if(employeeView==="adminStocks")renderAdminStocks(host);
+  }catch(error){
+    if(!adminTableMode)throw error;
+    showAdminEmbedDiagnostic("rendu de la vue "+employeeView,error);
+  }
 }
 function renderMore(host){
   host.append(pageHeading("ESPACE COLLABORATEUR","Plus","Paramètres et outils complémentaires."));
@@ -3886,6 +3902,8 @@ window.setInterval(updatePadOrderTimers,1000);
 document.addEventListener("pointerdown",unlockPadAudio,{passive:true});
 document.addEventListener("touchstart",unlockPadAudio,{passive:true});
 document.addEventListener("keydown",unlockPadAudio);
+window.addEventListener("error",event=>showAdminEmbedDiagnostic("erreur JavaScript",event.error||event.message));
+window.addEventListener("unhandledrejection",event=>showAdminEmbedDiagnostic("promesse rejetée",event.reason));
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 function lockPadWhenLeaving(){
   // Ne pas effacer le ticket lors d'une navigation volontaire PIN -> PAD.
