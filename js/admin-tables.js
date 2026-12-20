@@ -1,7 +1,7 @@
 (()=>{
 "use strict";
 const KEY="atlasDataV1";
-let selectedId="",filter="all",busy=false;
+let selectedId="",busy=false;
 const $=id=>document.getElementById(id);
 const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(e){return {};}};
 const money=cents=>(Number(cents||0)/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
@@ -56,14 +56,11 @@ function persist(s,mutate){
 }
 function render(){
  const root=$("adminTablesRoot");if(!root)return;
- const {p,all,session}=current(),opened=all.filter(s=>filter==="all"||String(s.ownerInviteId)===filter),owners=[...new Map(all.map(s=>[s.ownerInviteId,s.employeeName])).entries()];
+ const {p,all,session}=current();
  root.innerHTML="";
- const toolbar=document.createElement("div");toolbar.className="admin-tables-toolbar";
- const allBtn=document.createElement("button");allBtn.type="button";allBtn.className="secondary-button";allBtn.textContent="Toutes les tables ("+all.length+")";allBtn.onclick=()=>{filter="all";render();};toolbar.appendChild(allBtn);
- owners.forEach(([id,name])=>{const b=document.createElement("button");b.type="button";b.className="secondary-button";b.textContent=name+" ("+all.filter(s=>s.ownerInviteId===id).length+")";b.onclick=()=>{filter=id;render();};toolbar.appendChild(b);});root.appendChild(toolbar);
  if(!all.length){const empty=document.createElement("div");empty.className="panel-card empty-state";empty.textContent="Aucune table ouverte pour le moment. Les tables ouvertes depuis les PAD apparaîtront ici dès leur synchronisation.";root.appendChild(empty);return;}
  const layout=document.createElement("div");layout.className="admin-tables-layout";const list=document.createElement("div");list.className="admin-tables-list";
- opened.forEach(s=>{const b=document.createElement("button");b.type="button";b.className="admin-live-table-card"+(String(s.id)===String(selectedId)?" active":"");const t=totals(s,p),rows=orderRows(s,p),ready=ordersFor(s,p).some(o=>["bar","cuisine"].some(k=>o.stationStatus?.[k]==="done"&&!o.stationAcknowledgedAt?.[k]));b.innerHTML='<span class="admin-live-table-top"><strong>Table '+esc(s.tableName||"—")+'</strong><span class="admin-live-table-status">Ouverte</span></span><span class="admin-live-table-meta">'+esc(s.guests||0)+' couverts · '+esc(s.roomName||"Service")+'</span><span class="admin-live-table-meta">Propriétaire : '+esc(s.employeeName)+'</span><span class="admin-live-table-total">'+money(t.totalCents)+' · '+rows.length+' ligne(s)</span>'+(ready?'<span class="pad-table-ready-label">COMMANDE PRÊTE</span>':"");b.onclick=()=>{selectedId=s.id;render();};list.appendChild(b);});
+ all.forEach(s=>{const b=document.createElement("button");b.type="button";b.className="admin-live-table-card"+(String(s.id)===String(selectedId)?" active":"");const t=totals(s,p),rows=orderRows(s,p),ready=ordersFor(s,p).some(o=>["bar","cuisine"].some(k=>o.stationStatus?.[k]==="done"&&!o.stationAcknowledgedAt?.[k]));b.innerHTML='<span class="admin-live-table-top"><strong>Table '+esc(s.tableName||"—")+'</strong><span class="admin-live-table-status">Ouverte</span></span><span class="admin-live-table-meta">'+esc(s.guests||0)+' couverts · '+esc(s.roomName||"Service")+'</span><span class="admin-live-table-meta">Propriétaire : '+esc(s.employeeName)+'</span><span class="admin-live-table-total">'+money(t.totalCents)+' · '+rows.length+' ligne(s)</span>'+(ready?'<span class="pad-table-ready-label">COMMANDE PRÊTE</span>':"");b.onclick=()=>{selectedId=s.id;render();};list.appendChild(b);});
  layout.appendChild(list);const detail=document.createElement("div");detail.className="admin-table-detail";if(session)renderDetail(detail,session,p);else detail.innerHTML='<div class="panel-card muted">Sélectionne une table pour consulter son contenu.</div>';layout.appendChild(detail);root.appendChild(layout);
 }
 function renderDetail(host,s,p){
