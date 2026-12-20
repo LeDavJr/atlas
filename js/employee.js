@@ -3576,19 +3576,21 @@ function refreshEmployeeStockProductButton(productId){
     if(stockLabel)stockLabel.textContent=label;
   });
 }
+function showStockNotification(product,remaining){
+ const old=document.querySelector(".stock-notification");if(old)old.remove();
+ const unit=product.unit||"unité";
+ const message=remaining<=0?product.name+" : stock épuisé (0 "+unit+").":"Attention : il reste "+remaining+" "+unit+" de "+product.name+".";
+ const notice=document.createElement("div");notice.className="stock-notification";notice.setAttribute("role","status");notice.setAttribute("aria-live","polite");notice.textContent=message;
+ document.body.appendChild(notice);
+ window.setTimeout(()=>{if(notice.isConnected)notice.remove();},3200);
+}
 function addProductToEmployeeOrder(productId,cuisson="",options=[]){
   const session=getCurrentEmployeeSession();
   const product=employeeState.stockProducts.find(p=>p.id===productId);
   if(!session||!product)return null;
   const available=Number(product.quantity)||0;
-  if(available<=0){alert(product.name+" : stock insuffisant.");return null;}
-  let quantity=1;
-  if(available<5){
-    const answer=prompt("Attention : il reste "+available+" "+(product.unit||"unité")+" disponibles. Quelle quantité veux-tu ajouter ?","1");
-    if(answer===null)return null;
-    quantity=Number(answer);
-    if(!Number.isFinite(quantity)||quantity<=0||quantity>available){alert("Quantité invalide. Il reste "+available+" "+(product.unit||"unité")+" disponibles.");return null;}
-  }
+  if(available<=0){showStockNotification(product,0);return null;}
+  const quantity=1;
   const now=new Date().toISOString();
   const stockDeltas=new Map([[String(productId),quantity]]);
   (Array.isArray(options)?options:[]).forEach(option=>{
@@ -3618,6 +3620,7 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[]){
     const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);
     stock.quantity=Number(((Number(stock.quantity)||0)-needed).toFixed(3));
     stock.updatedAt=now;
+    if(stockId===String(productId)&&stock.quantity<=5)showStockNotification(product,stock.quantity);
   }
   if(existingLine){
     existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));
