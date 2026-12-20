@@ -46,6 +46,36 @@ function write(p){
  if(window.AtlasCloud?.isReady()){window.AtlasCloud.queueSave(p);window.AtlasCloud.flush().catch(e=>console.warn("Admin tables cloud save",e));}
  window.dispatchEvent(new CustomEvent("atlasadmin:tables-updated"));
 }
+
+function mergeAdminTableSessions(source,target,p){
+ const targetIdentity={id:target.id,tableName:target.tableName,floorTableId:target.floorTableId,ownerInviteId:target.ownerInviteId,employeeSessionKey:target.employeeSessionKey,employeeName:target.employeeName};
+ const sourceOrders=Array.isArray(source.sentOrders)?source.sentOrders:[];
+ const targetOrders=Array.isArray(target.sentOrders)?target.sentOrders:[];
+ const ids=new Set(targetOrders.map(o=>String(o?.id||"")).filter(Boolean));
+ const incoming=sourceOrders.filter(o=>!ids.has(String(o?.id||""))).map(o=>({...o,employeeSessionId:target.id,tableName:target.tableName}));
+ target.sentOrders=[...targetOrders,...incoming];
+ const sourceIds=new Set(sourceOrders.map(o=>String(o?.id||"")));
+ p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(o=>o&&(String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||"")))?{...o,employeeSessionId:target.id,tableName:target.tableName}:o);
+ target.items=[...(Array.isArray(target.items)?target.items:[]),...(Array.isArray(source.items)?source.items:[])];
+ const td=paymentData(target),sd=paymentData(source);
+ const used=new Set(td.transactions.map(t=>String(t.id||"")).filter(Boolean));
+ const remap=new Map();
+ const incomingTx=sd.transactions.map(t=>{const z={...t};if(z.id&&used.has(String(z.id))){const old=String(z.id);z.id=old+"-merge-"+Math.random().toString(36).slice(2,8);remap.set(old,z.id);}if(z.id)used.add(String(z.id));return z;});
+ td.transactions=[...td.transactions,...incomingTx];
+ td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
+ td.notes=[String(td.notes||"").trim(),String(sd.notes||"").trim()].filter(Boolean).join("\n");
+ td.creditUses=[...(td.creditUses||[]),...(sd.creditUses||[]).map(u=>remap.has(String(u.transactionId||""))?{...u,transactionId:remap.get(String(u.transactionId))}:u)];
+ target.paymentData=td;
+ target.guests=Math.max(0,Number(target.guests)||0)+Math.max(0,Number(source.guests)||0);
+ target.notes=[String(target.notes||"").trim(),String(source.notes||"").trim()].filter(Boolean).join("\n");
+ Object.assign(target,targetIdentity);target.updatedAt=new Date().toISOString();
+ const map=p.employeePadSessionsByEmployee||{};
+ const sourceOwner=String(source.ownerInviteId||source.employeeSessionKey||"");
+ const sourceEntry=map[sourceOwner];
+ if(sourceEntry)sourceEntry.activeTables=(sourceEntry.activeTables||[]).filter(t=>String(t.id)!==String(source.id));
+ return target;
+}
+
 function persist(s,mutate){
  const p=read(),map=p.employeePadSessionsByEmployee||{},owner=String(s.ownerInviteId||s.employeeSessionKey||"");
  if(!owner||!map[owner]||!Array.isArray(map[owner].activeTables)){alert("Le propriétaire de cette table n'est plus disponible. Actualise les tables.");return false;}
@@ -372,15 +402,22 @@ function sendDraft(id){
  if(!ok){deductions.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});session.items=beforeItems;session.sentOrders=beforeOrders;return;}
  render();
 }
-function editTable(id){
- const {all,session}=current();if(!session||String(session.id)!==String(id))return;
+
+async function editTable(id){
+ const {p,all,session}=current();if(!session||String(session.id)!==String(id))return;
  const answer=prompt("Numéro ou nom de la table :",String(session.tableName||""));if(answer===null)return;
  const name=answer.trim();if(!name){alert("Le numéro de table ne peut pas être vide.");return;}
- if(all.some(x=>String(x.id)!==String(id)&&String(x.tableName||"").toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){alert("Une autre table porte déjà ce numéro.");return;}
+ const duplicate=all.find(x=>String(x.id)!==String(id)&&String(x.tableName||"").toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));
+ if(duplicate){
+  if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être encaissés une deuxième fois."))return;
+  mergeAdminTableSessions(session,duplicate,p);
+  write(p);selectedId=String(duplicate.id);render();return;
+ }
  const raw=prompt("Nombre de couverts :",String(session.guests||2));if(raw===null)return;
  const guests=Number(raw);if(!Number.isInteger(guests)||guests<1){alert("Le nombre de couverts doit être un nombre entier positif.");return;}
  session.tableName=name;session.guests=guests;if(persist(session))render();
 }
+
 const tablePaymentSaveLocks=new Set();
 function makeNode(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined&&text!==null)node.textContent=String(text);return node;}
 function makeButton(text,fn,cls){const b=makeNode("button",cls||"button",text);b.type="button";b.addEventListener("click",fn);return b;}
