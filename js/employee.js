@@ -2753,7 +2753,12 @@ function openTablePayment(sessionId){
   renderTablePaymentModal(session);
 }
 function renderTablePaymentModal(session,state={}){
-  document.querySelector(".atlas-payment-overlay")?.remove();
+  const previousOverlay=document.querySelector(".atlas-payment-overlay");
+  const previousModal=previousOverlay?.querySelector(".atlas-payment-modal");
+  const previousOverlayScroll=previousOverlay?.scrollTop||0;
+  const previousModalScroll=previousModal?.scrollTop||0;
+  const previousPageScroll=window.scrollY||document.documentElement.scrollTop||0;
+  previousOverlay?.remove();
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
   const overlay=makeNode("div","atlas-payment-overlay");
   const modal=makeNode("section","atlas-payment-modal");
@@ -2901,6 +2906,9 @@ function renderTablePaymentModal(session,state={}){
   modal.appendChild(footer);overlay.appendChild(modal);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
+  overlay.scrollTop=previousOverlayScroll;
+  modal.scrollTop=previousModalScroll;
+  window.scrollTo({top:previousPageScroll,left:0,behavior:"instant"});
 }
 async function recordTablePayment(session,method,methodLabel,state){
   const lockKey=String(session?.id||"");
@@ -2976,15 +2984,20 @@ async function recordTablePayment(session,method,methodLabel,state){
   tablePaymentSaveLocks.add(lockKey);
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
-  const saved=saveEmployeeState({flush:true});
+  const saved=saveEmployeeState({flush:false});
   if(!saved){
     data.transactions.pop();
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
     tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;
   }
-  let cloudSaved=true;
-  if(isForeignEmployeeSession(session))cloudSaved=await sharedTableSaveQueue;
-  else if(window.AtlasCloud?.isReady())cloudSaved=await window.AtlasCloud.flush();
+  let cloudSaved=false;
+  if(!window.AtlasCloud?.isReady()){
+    cloudSaved=false;
+  }else if(isForeignEmployeeSession(session)){
+    cloudSaved=await sharedTableSaveQueue;
+  }else{
+    cloudSaved=await window.AtlasCloud.flush();
+  }
   if(!cloudSaved){
     const rollbackSession=getEmployeeSessionById(session.id)||session;
     const rollbackData=getTablePaymentData(rollbackSession);
@@ -3019,8 +3032,8 @@ async function voidTablePayment(session,transactionId,state){
   });
   tx.voidedAt=new Date().toISOString();tx.voidedBy=employeeState.employee?.firstName||"Équipe";
   if(Array.isArray(tx.partIndexes)&&tx.partIndexes.length&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&Array.isArray(other.partIndexes)&&other.partIndexes.length)){data.partCount=0;data.partTotalCents=0;}
-  saveEmployeeState({flush:true});
-  const cloudSaved=isForeignEmployeeSession(session)?await sharedTableSaveQueue:(window.AtlasCloud?.isReady()?await window.AtlasCloud.flush():false);
+  saveEmployeeState({flush:false});
+  const cloudSaved=window.AtlasCloud?.isReady()?(isForeignEmployeeSession(session)?await sharedTableSaveQueue:await window.AtlasCloud.flush()):false;
   tablePaymentSaveLocks.delete(lockKey);
   if(!cloudSaved){
     tx.voidedAt=null;tx.voidedBy="";
