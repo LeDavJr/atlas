@@ -897,7 +897,7 @@ async function unlockEmployee(event){
   await handleAutomaticUnlockInput();
 }
 function lockEmployee(){
-  if(!employeeState||!employeeState.pinHash)return;
+  if(!employeeState||(!employeeState.pinHash&&!employeeCloudPinConfigured))return;
   managerAdminMode=false;
   adminSelectedAreaId=null;adminSelectedCategoryId=null;editingAdminProductId=null;adminPendingDelete=null;
   employeeState.isLocked=true;
