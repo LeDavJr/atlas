@@ -498,37 +498,87 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   const current = Array.isArray(existing) ? existing : [];
   const output = current.slice();
   const seen = new Set(current.map((order: any) => String(order?.id || "")));
+  const stations = ["bar", "cuisine"];
+  const statusRank: Record<string, number> = { none: 0, pending: 1, preparing: 2, done: 3 };
+  const validTimestamp = (value: unknown): string => {
+    const timestamp = String(value || "");
+    return timestamp && Number.isFinite(Date.parse(timestamp)) ? timestamp : "";
+  };
+  const mergedStatus = (previous: unknown, next: unknown): string => {
+    const oldStatus = String(previous || "none");
+    const newStatus = String(next || "none");
+    if (!(newStatus in statusRank)) return oldStatus in statusRank ? oldStatus : "none";
+    if (!(oldStatus in statusRank)) return newStatus;
+    // Preparation can only advance. A stale PAD snapshot must not undo a
+    // ticket already being prepared or marked ready by another station.
+    return statusRank[newStatus] > statusRank[oldStatus] ? newStatus : oldStatus;
+  };
+
   if (!Array.isArray(incoming)) return output;
   for (const raw of incoming.slice(0, 100)) {
     if (!isObject(raw)) continue;
     const id = String(raw.id || "");
     if (!/^ticket-[A-Za-z0-9_-]{6,80}$/.test(id) || raw.source !== "employee-pad") continue;
+
     if (seen.has(id)) {
       const existingIndex = output.findIndex((order: any) => String(order?.id || "") === id);
       if (existingIndex >= 0) {
         const existingOrder = output[existingIndex];
-        const acknowledgements = isObject(existingOrder.stationAcknowledgedAt)
-          ? { ...existingOrder.stationAcknowledgedAt }
-          : {};
-        if (isObject(raw.stationAcknowledgedAt)) {
-          for (const station of ["bar", "cuisine"]) {
-            const acknowledgedAt = String(raw.stationAcknowledgedAt[station] || "");
-            if (
-              existingOrder.stationStatus?.[station] === "done" &&
-              acknowledgedAt &&
-              Number.isFinite(Date.parse(acknowledgedAt))
-            ) acknowledgements[station] = acknowledgedAt;
+        const stationStatus = { ...(isObject(existingOrder.stationStatus) ? existingOrder.stationStatus : {}) };
+        const stationReceivedAt = { ...(isObject(existingOrder.stationReceivedAt) ? existingOrder.stationReceivedAt : {}) };
+        const stationCompletedAt = { ...(isObject(existingOrder.stationCompletedAt) ? existingOrder.stationCompletedAt : {}) };
+        const stationAcknowledgedAt = { ...(isObject(existingOrder.stationAcknowledgedAt) ? existingOrder.stationAcknowledgedAt : {}) };
+
+        for (const station of stations) {
+          stationStatus[station] = mergedStatus(stationStatus[station], raw.stationStatus?.[station]);
+          const receivedAt = validTimestamp(raw.stationReceivedAt?.[station]);
+          if (!validTimestamp(stationReceivedAt[station]) && receivedAt) {
+            stationReceivedAt[station] = receivedAt;
+          }
+          const completedAt = validTimestamp(raw.stationCompletedAt?.[station]);
+          if (stationStatus[station] === "done" && completedAt) {
+            const previousCompletedAt = validTimestamp(stationCompletedAt[station]);
+            if (!previousCompletedAt || Date.parse(completedAt) < Date.parse(previousCompletedAt)) {
+              stationCompletedAt[station] = completedAt;
+            }
+          }
+          const acknowledgedAt = validTimestamp(raw.stationAcknowledgedAt?.[station]);
+          if (stationStatus[station] === "done" && !validTimestamp(stationAcknowledgedAt[station]) && acknowledgedAt) {
+            stationAcknowledgedAt[station] = acknowledgedAt;
           }
         }
+
+        const incomingUpdatedAt = validTimestamp(raw.updatedAt);
+        const existingUpdatedAt = validTimestamp(existingOrder.updatedAt);
         output[existingIndex] = {
           ...existingOrder,
-          stationAcknowledgedAt: acknowledgements,
-          updatedAt: String(raw.updatedAt || existingOrder.updatedAt || "")
+          stationStatus,
+          stationReceivedAt,
+          stationCompletedAt,
+          stationAcknowledgedAt,
+          updatedAt: incomingUpdatedAt && (!existingUpdatedAt || Date.parse(incomingUpdatedAt) > Date.parse(existingUpdatedAt))
+            ? incomingUpdatedAt
+            : (existingUpdatedAt || incomingUpdatedAt)
         };
       }
       continue;
     }
+
     const items = Array.isArray(raw.items) ? raw.items.slice(0, 100).filter((item: any) => isObject(item)) : [];
+    const stationStatus: Record<string, string> = {};
+    const stationReceivedAt: Record<string, string | null> = {};
+    const stationCompletedAt: Record<string, string> = {};
+    const stationAcknowledgedAt: Record<string, string> = {};
+    for (const station of stations) {
+      const status = String(raw.stationStatus?.[station] || "none");
+      stationStatus[station] = status in statusRank ? status : "none";
+      stationReceivedAt[station] = validTimestamp(raw.stationReceivedAt?.[station]) || null;
+      const completedAt = validTimestamp(raw.stationCompletedAt?.[station]);
+      if (stationStatus[station] === "done" && completedAt) stationCompletedAt[station] = completedAt;
+      const acknowledgedAt = validTimestamp(raw.stationAcknowledgedAt?.[station]);
+      if (stationStatus[station] === "done" && acknowledgedAt) stationAcknowledgedAt[station] = acknowledgedAt;
+    }
+
     output.unshift({
       id,
       tableName: String(raw.tableName || "Table").slice(0, 80),
@@ -558,9 +608,10 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
         areaName: String(item.areaName || "").slice(0, 100),
         station: item.station === "bar" ? "bar" : "cuisine"
       })),
-      stationStatus: isObject(raw.stationStatus) ? raw.stationStatus : {},
-      stationReceivedAt: isObject(raw.stationReceivedAt) ? raw.stationReceivedAt : {},
-      stationCompletedAt: isObject(raw.stationCompletedAt) ? raw.stationCompletedAt : {},
+      stationStatus,
+      stationReceivedAt,
+      stationCompletedAt,
+      stationAcknowledgedAt,
       closed: false,
       source: "employee-pad",
       employeeName: String(raw.employeeName || "").slice(0, 120)
