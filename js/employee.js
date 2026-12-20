@@ -2033,6 +2033,7 @@ function renderHome(host){
     empty.appendChild(makeNode("p","empty-state",homeTableFilter==="mine"?"Tu n'as pas encore ouvert de table.":"Aucune table n'est actuellement ouverte."));
     if(homeTableFilter==="mine")empty.appendChild(makeButton("＋ Ouvrir une table",()=>{
       activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");
+      const numberInput=byId("openTableForm")?.querySelector('[name="tableName"]');if(numberInput){numberInput.focus();numberInput.select();}
     },"button button-primary home-open-table-button"));
     host.appendChild(empty);
     return;
@@ -2685,7 +2686,6 @@ function renderService(host){
   const submit=makeNode("button","button button-primary","Ouvrir la table");
   submit.type="submit";submit.style.gridColumn="1/-1";
   form.appendChild(submit);
-  requestAnimationFrame(()=>{if(tableNumberInput.isConnected){tableNumberInput.focus();tableNumberInput.select();}});
   form.addEventListener("submit",openEmployeeTable);
   host.appendChild(list);
   host.appendChild(form);
