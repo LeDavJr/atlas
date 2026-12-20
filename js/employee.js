@@ -2710,7 +2710,7 @@ function getTablePaymentData(session){
   return session.paymentData;
 }
 function getTablePaymentLines(session){
-  const orders=getPadOrdersForSession(session).filter(order=>!order.cancelled&&!order.cancelledAt&&!order.voidedAt);
+  const orders=getPadOrdersForSession(session).filter(order=>!order.closed&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt);
   const groups=new Map();
   orders.forEach(order=>(order.items||[]).forEach((item,index)=>{
     const optionKey=(item.options||[]).map(option=>[String(option.groupId||""),String(option.id||option.name||"")].join(":")).sort().join(",");
