@@ -652,7 +652,10 @@ async function initializeEmployee(){
     try{
       const cloudResult=await window.AtlasCloud.initialize();
       if(cloudResult?.revoked){showAuthScreen("invalid");return;}
-      if(!cloudResult?.ready)return;
+      if(!cloudResult?.ready){
+        if(adminTableMode)showAdminEmbedDiagnostic("initialisation cloud",JSON.stringify({ready:cloudResult?.ready,revoked:cloudResult?.revoked,employeePad:cloudResult?.employeePad,employeeKiosk:cloudResult?.employeeKiosk,redirecting:cloudResult?.redirecting,inviteId:cloudResult?.inviteId,restaurantId:cloudResult?.restaurantId}));
+        return;
+      }
       if(cloudResult.employeePad){
         employeeCloudPinConfigured=cloudResult.hasPin===true;
         employeeKioskRestaurantId=String(cloudResult.restaurantId||employeeKioskRestaurantId||"");
@@ -761,6 +764,7 @@ async function initializeEmployee(){
       });
     }catch(error){
       console.error("Connexion cloud du pad impossible :",error);
+      if(adminTableMode){showAdminEmbedDiagnostic("connexion cloud",error);return;}
       alert("Connexion cloud Atlas impossible : "+(error.message||"Erreur inconnue")+". Réactualise la page.");
       return;
     }
@@ -789,7 +793,7 @@ async function initializeEmployee(){
     employeeState.isLocked=false;
     const adminSession=sharedActiveTables.find(session=>String(session.id)===adminTableMode)
       ||(employeeState.activeTables||[]).find(session=>String(session.id)===adminTableMode);
-    if(!adminSession){showAuthScreen("invalid");return;}
+    if(!adminSession){showAdminEmbedDiagnostic("récupération de la table",JSON.stringify({requestedTableId:adminTableMode,ownerCandidate:adminEmbedOwnerCandidate,loadedTableIds:sharedActiveTables.map(session=>({id:session.id,ownerInviteId:session.ownerInviteId})),ownTableIds:(employeeState.activeTables||[]).map(session=>session.id)}));return;}
     const resolvedAdminOwnerId=String(adminSession.ownerInviteId||adminSession.employeeSessionKey||adminEmbedOwnerCandidate||getEmployeeSessionStorageKey());
     activeSessionOwnerId=resolvedAdminOwnerId;
     activeSharedTable=clone({...adminSession,ownerInviteId:resolvedAdminOwnerId});
