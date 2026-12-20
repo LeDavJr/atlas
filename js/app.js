@@ -1244,7 +1244,8 @@ function openAdminPadTable(session){
   const frame=document.createElement("iframe");frame.className="admin-pad-table-frame";frame.title="PAD — Table "+session.tableName;
   const embedToken=makeId()+makeId();
   try{sessionStorage.setItem("atlasAdminPadEmbedToken",embedToken);}catch(error){}
-  const shellInviteId=session.ownerInviteId===ADMIN_TABLE_OWNER_ID?Object.entries(employeeInvitationsData||{}).find(([id,invite])=>invite?.type==="atlas-employee-demo"&&!invite.revokedAt&&invite.accessEnabled!==false)?.[0]:session.ownerInviteId;
+  const ownerInvitation=employeeInvitationsData?.[session.ownerInviteId];
+  const shellInviteId=session.ownerInviteId!==ADMIN_TABLE_OWNER_ID&&ownerInvitation?.type==="atlas-employee-demo"&&!ownerInvitation.revokedAt&&ownerInvitation.accessEnabled!==false?session.ownerInviteId:Object.entries(employeeInvitationsData||{}).find(([id,invite])=>invite?.type==="atlas-employee-demo"&&!invite.revokedAt&&invite.accessEnabled!==false)?.[0];
   if(!shellInviteId){alert("Crée au moins un compte employé pour ouvrir le PAD intégré.");overlay.remove();return;}
   frame.src="employee.html#"+new URLSearchParams({i:shellInviteId,adminTable:session.id,adminOwnerId:session.ownerInviteId,adminEmbedToken:embedToken}).toString();
   panel.append(header,frame);overlay.appendChild(panel);
@@ -1289,7 +1290,7 @@ function openAdminTableCreator(){
   const ownerSelect=document.createElement("select");ownerSelect.name="owner";
   const manager=document.createElement("option");manager.value=ADMIN_TABLE_OWNER_ID;manager.textContent="Responsable / Admin";manager.selected=true;ownerSelect.appendChild(manager);
   Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
-    if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt)return;
+    if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt||invite.accessEnabled===false)return;
     const person=invite.employee||{};const option=document.createElement("option");option.value=id;option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";ownerSelect.appendChild(option);
   });
   ownerLabel.appendChild(ownerSelect);
