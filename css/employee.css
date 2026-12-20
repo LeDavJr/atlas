@@ -806,3 +806,10 @@ body.admin-embedded-pad .toast{bottom:18px}
 }
 .atlas-payment-feedback strong{font-weight:800}
 .atlas-payment-feedback span{font-size:.94em}
+
+/* Fenêtre centrale uniquement pour la monnaie rendue ou un pourboire */
+.atlas-payment-notice-overlay{position:fixed;inset:0;z-index:1000000;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(4,8,18,.78);backdrop-filter:blur(4px)}
+.atlas-payment-notice{width:min(100%,440px);padding:24px;border:1px solid #53688f;border-radius:20px;background:#1a2233;color:#f4f6ff;box-shadow:0 24px 80px rgba(0,0,0,.5);text-align:center}
+.atlas-payment-notice h3{margin:0 0 12px;font-size:1.35rem;font-weight:800}
+.atlas-payment-notice p{margin:0 0 22px;line-height:1.55;font-size:1.05rem;overflow-wrap:anywhere}
+.atlas-payment-notice button{width:100%;min-height:54px}
