@@ -2801,7 +2801,18 @@ function renderTablePaymentModal(session,state={}){
   const center=makeNode("section","atlas-payment-panel atlas-payment-center");
   const modeBar=makeNode("div","atlas-payment-modes");
   const mode=state.mode||"amount";
-  [["amount","Encaissement"],["parts","Partage"],["items","Par article"],["adjust","Ajustements"]].forEach(([key,label])=>modeBar.appendChild(makeButton(label,()=>renderTablePaymentModal(session,{...state,mode:key}),key===mode?"atlas-payment-mode active":"atlas-payment-mode")));
+  [["amount","Encaissement"],["parts","Partage"],["items","Par article"],["adjust","Ajustements"]].forEach(([key,label])=>modeBar.appendChild(makeButton(label,()=>{
+    if(key==="parts"){
+      const latestTotals=getTablePaymentTotals(session);
+      const latestData=getTablePaymentData(session);
+      latestData.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      latestData.partTotalCents=latestTotals.dueCents;
+      latestData.partCount=0;
+      renderTablePaymentModal(session,{...state,mode:key,partCount:2,partsToPay:1,amountValue:undefined,partIndexes:[],partProgress:[]});
+      return;
+    }
+    renderTablePaymentModal(session,{...state,mode:key});
+  },key===mode?"atlas-payment-mode active":"atlas-payment-mode")));
   center.appendChild(modeBar);
   let amountValue=String(state.amountValue??"");
   let selected=state.selected||{};
