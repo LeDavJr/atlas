@@ -8,7 +8,15 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>Atlas — Pointeuse autonome</title>
-  <script>location.replace(new URL("index.html?pointeuse=1&build=2",location.href).href);</script>
+  <script>
+    const params=new URLSearchParams(location.search);
+    const target=new URL("index.html",location.href);
+    target.searchParams.set("pointeuse","1");
+    target.searchParams.set("build","3");
+    const restaurant=params.get("restaurant");
+    if(restaurant)target.searchParams.set("restaurant",restaurant);
+    location.replace(target.href);
+  </script>
 </head>
-<body><p>Ouverture de la pointeuse… <a href="index.html?pointeuse=1&build=2">Continuer</a></p></body>
+<body><p>Ouverture de la pointeuse… <a href="index.html?pointeuse=1&build=3">Continuer</a></p></body>
 </html>
