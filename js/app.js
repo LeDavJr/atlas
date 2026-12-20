@@ -1201,61 +1201,57 @@ function getAdminOpenTables(){
   });
   return result.sort((x,y)=>String(x.tableName||"").localeCompare(String(y.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
 }
+function openAdminPadTable(session){
+  if(!session?.id||!session.ownerInviteId){alert("Impossible d'ouvrir le PAD : propriétaire introuvable.");return;}
+  document.getElementById("adminPadTableOverlay")?.remove();
+  const overlay=document.createElement("div");overlay.id="adminPadTableOverlay";overlay.className="admin-pad-table-overlay";
+  const panel=document.createElement("section");panel.className="admin-pad-table-panel";
+  const header=document.createElement("header");header.className="admin-pad-table-header";
+  const identity=document.createElement("div");identity.className="admin-pad-table-identity";
+  const title=document.createElement("strong");title.textContent="Table "+session.tableName;
+  const owner=document.createElement("small");owner.textContent="Propriétaire : "+session.employeeName;
+  identity.append(title,owner);
+  const ownerSelect=document.createElement("select");ownerSelect.setAttribute("aria-label","Changer le propriétaire de la table");
+  Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
+    if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt)return;
+    const person=invite.employee||{};const option=document.createElement("option");option.value=id;
+    option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
+    option.selected=id===session.ownerInviteId;ownerSelect.appendChild(option);
+  });
+  const transfer=document.createElement("button");transfer.type="button";transfer.className="small-button";transfer.textContent="Changer le propriétaire";
+  transfer.addEventListener("click",()=>{
+    if(ownerSelect.value===session.ownerInviteId)return;
+    transferAdminTableOwner(session.id,session.ownerInviteId,ownerSelect.value);
+    overlay.remove();
+  });
+  const close=document.createElement("button");close.type="button";close.className="small-button";close.textContent="Fermer";
+  close.addEventListener("click",()=>overlay.remove());
+  const ownerControls=document.createElement("div");ownerControls.className="admin-pad-owner-controls";ownerControls.append(ownerSelect,transfer);
+  header.append(identity,ownerControls,close);
+  const frame=document.createElement("iframe");frame.className="admin-pad-table-frame";frame.title="PAD — Table "+session.tableName;
+  frame.src="employee.html#"+new URLSearchParams({i:session.ownerInviteId,adminTable:session.id}).toString();
+  panel.append(header,frame);overlay.appendChild(panel);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+}
 function renderAdminLiveTables(){
-  const host=el("adminLiveTables");
-  if(!host)return;
-  host.innerHTML="";
+  const host=el("adminLiveTables");if(!host)return;host.innerHTML="";
   const sessions=getAdminOpenTables();
   const count=el("adminLiveTablesCount"),covers=el("adminLiveTablesCovers");
   if(count)count.textContent=sessions.length+(sessions.length>1?" tables ouvertes":" table ouverte");
   if(covers){const total=sessions.reduce((sum,s)=>sum+(Number(s.guests)||0),0);covers.textContent=total+" "+(total>1?"couverts":"couvert");}
   if(!sessions.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Aucune table ouverte pour le moment.";host.appendChild(empty);return;}
+  const grid=document.createElement("div");grid.className="admin-pad-table-grid";
   sessions.forEach(session=>{
-    const card=document.createElement("article");card.className="panel-card admin-live-table-card";
-    const head=document.createElement("div");head.className="admin-live-table-heading";
-    const title=document.createElement("h3");title.textContent="Table "+(session.tableName||"—");
-    const state=document.createElement("span");state.className="admin-live-table-badge";state.textContent="Ouverte";
-    head.append(title,state);
-    const meta=document.createElement("p");meta.className="muted";meta.textContent=(Number(session.guests)||0)+" couverts · Ouverte par "+session.employeeName+(session.roomName?" · "+session.roomName:"");
-    const opened=document.createElement("small");opened.className="muted";opened.textContent=session.openedAt?"Depuis "+formatTimeOnly(session.openedAt):"Service en cours";
-    card.append(head,meta,opened);
-    const editRow=document.createElement("div");editRow.className="admin-live-table-edit";
-    const tableNameInput=document.createElement("input");tableNameInput.value=session.tableName||"";tableNameInput.setAttribute("aria-label","Nom de table");
-    const guestsInput=document.createElement("input");guestsInput.type="number";guestsInput.min="1";guestsInput.max="50";guestsInput.value=String(Number(session.guests)||1);guestsInput.setAttribute("aria-label","Nombre de couverts");
-    const saveDetails=document.createElement("button");saveDetails.type="button";saveDetails.className="small-button";saveDetails.textContent="Modifier table";
-    saveDetails.addEventListener("click",()=>updateAdminTableDetails(session.id,tableNameInput.value,guestsInput.value));
-    editRow.append(tableNameInput,guestsInput,saveDetails);card.appendChild(editRow);
-    const draft=document.createElement("div");draft.className="admin-live-table-lines";
-    (session.items||[]).forEach((item,index)=>{const line=document.createElement("p");line.textContent=(Number(item.quantity)||1)+" × "+(item.name||"Article")+(item.cuisson?" · "+item.cuisson:"")+((item.options||[]).length?" · "+item.options.map(option=>option.name).join(", "):"");const remove=document.createElement("button");remove.type="button";remove.className="danger-button";remove.textContent="Retirer";remove.addEventListener("click",()=>removeAdminTableDraftItem(session.id,index));line.appendChild(remove);draft.appendChild(line);});
-    const tickets=serviceOrdersData.filter(order=>order&&!order.closed&&order.source==="employee-pad"&&String(order.employeeSessionId||"")===String(session.id));
-    tickets.forEach(order=>(order.items||[]).forEach(item=>{const line=document.createElement("p");line.textContent=(Number(item.quantity)||1)+" × "+(item.name||"Article")+" · "+(item.station==="bar"?"Bar":"Cuisine")+" · "+(order.stationStatus?.[item.station]||"À préparer");draft.appendChild(line);}));
-    if(!draft.childNodes.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Aucun article pour le moment.";draft.appendChild(empty);}
-    card.appendChild(draft);
-    const actions=document.createElement("div");actions.className="admin-live-table-actions";
-    const ownerLabel=document.createElement("label");ownerLabel.textContent="Propriétaire";
-    const ownerSelect=document.createElement("select");ownerSelect.className="admin-live-owner-select";
-    Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
-      if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt)return;
-      const person=invite.employee||{};
-      const option=document.createElement("option");option.value=id;option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
-      option.selected=id===session.ownerInviteId;ownerSelect.appendChild(option);
-    });
-    if(![...ownerSelect.options].some(option=>option.value===session.ownerInviteId)&&session.ownerInviteId){const option=document.createElement("option");option.value=session.ownerInviteId;option.textContent=session.employeeName;option.selected=true;ownerSelect.appendChild(option);}
-    const transfer=document.createElement("button");transfer.type="button";transfer.className="small-button";transfer.textContent="Changer le propriétaire";
-    transfer.addEventListener("click",()=>transferAdminTableOwner(session.id,session.ownerInviteId,ownerSelect.value));
-    ownerLabel.appendChild(ownerSelect);actions.append(ownerLabel,transfer);
-    const command=document.createElement("div");command.className="admin-live-command";
-    const product=document.createElement("select");product.setAttribute("aria-label","Produit");
-    const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Ajouter un produit…";product.appendChild(placeholder);
-    stockProductsData.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=item.name+" · "+(Number(item.price)||0).toFixed(2)+" €";product.appendChild(option);});
-    const qty=document.createElement("input");qty.type="number";qty.min="1";qty.step="1";qty.value="1";qty.setAttribute("aria-label","Quantité");
-    const add=document.createElement("button");add.type="button";add.className="small-button";add.textContent="Ajouter";
-    add.addEventListener("click",()=>addAdminTableDraftItem(session.id,product.value,qty.value));
-    const send=document.createElement("button");send.type="button";send.className="primary";send.textContent="Envoyer la commande";
-    send.addEventListener("click",()=>sendAdminTableOrder(session.id));
-    const close=document.createElement("button");close.type="button";close.className="danger-button";close.textContent="Clôturer la table";close.addEventListener("click",()=>closeAdminTable(session.id));
-    command.append(product,qty,add,send);card.append(actions,command,close);host.appendChild(card);
+    const button=document.createElement("button");button.type="button";button.className="admin-pad-table-tile";
+    button.addEventListener("click",()=>openAdminPadTable(session));
+    const number=document.createElement("strong");number.textContent=session.tableName||"—";
+    const coversLabel=document.createElement("small");coversLabel.textContent=(Number(session.guests)||0)+" couverts";
+    const owner=document.createElement("span");owner.textContent=session.employeeName||"Employé";
+    const status=document.createElement("small");status.className="admin-pad-table-status";status.textContent="OUVERTE";
+    button.append(number,coversLabel,owner,status);grid.appendChild(button);
   });
+  host.appendChild(grid);
 }
 function updateAdminTableDetails(sessionId,tableNameValue,guestsValue){
   const tableName=String(tableNameValue||"").trim(),guests=Number(guestsValue);

@@ -1,5 +1,7 @@
 const EMPLOYEE_DEMO_KEY = "atlasEmployeeDemoV1";
 const ATLAS_SHARED_STORAGE_KEY = "atlasDataV1";
+const adminTableMode=new URLSearchParams(location.hash.slice(1)).get("adminTable")||"";
+if(adminTableMode)document.body.classList.add("admin-embedded-pad");
 let employeeState = null;
 let sharedActiveTables = [];
 let homeTableFilter = "mine";
@@ -103,7 +105,7 @@ function mergeSharedRecords(existing,incoming){
 }
 function writeEmployeeSharedToAtlas(options={}){
   if(!employeeState)return;
-  if(employeeState.accessEnabled===false){
+  if(employeeState.accessEnabled===false&&!adminTableMode){
     const shared={
       employeeInvitations:{
         [employeeState.inviteId]:{
@@ -233,7 +235,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     const remoteAvatar=shared.employeeAvatars[avatarKey];
     employeeState.avatarDataUrl=typeof remoteAvatar==="string"&&remoteAvatar.startsWith("data:image/")?remoteAvatar:"";
   }
-  if(employeeState.accessEnabled===false){
+  if(employeeState.accessEnabled===false&&!adminTableMode){
     employeeState.stockAreas=[];
     employeeState.stockCategories=[];
     employeeState.stockProducts=[];
@@ -709,6 +711,17 @@ async function initializeEmployee(){
   }
   // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
   syncEmployeeSharedFromAtlas(true);
+  if(adminTableMode){
+    employeeState.accessEnabled=true;
+    employeeState.isLocked=false;
+    const adminSession=sharedActiveTables.find(session=>String(session.id)===adminTableMode)
+      ||(employeeState.activeTables||[]).find(session=>String(session.id)===adminTableMode);
+    if(!adminSession){showAuthScreen("invalid");return;}
+    activeSessionOwnerId=getEmployeeSessionStorageKey();activeSharedTable=null;activeSessionId=adminSession.id;
+    selectedStockArea=null;selectedCategoryId=null;employeeView="service";
+    showEmployeeApp();showEmployeeView("service");
+    return;
+  }
   if(employeeState.accessEnabled!==false)writeEmployeeSharedToAtlas();
   else saveEmployeeState({syncShared:false});
   if(employeeState.accessEnabled!==false&&migrateLegacyDraftStockFlags())saveEmployeeState();
