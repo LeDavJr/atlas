@@ -3,10 +3,12 @@ const ATLAS_SHARED_STORAGE_KEY = "atlasDataV1";
 const adminEmbedParams=new URLSearchParams(location.hash.slice(1));
 const adminEmbedCandidate=adminEmbedParams.get("adminTable")||"";
 const adminEmbedToken=adminEmbedParams.get("adminEmbedToken")||"";
+let adminEmbedOwnerCandidate="";
 let adminTableMode="";
 try{
   if(adminEmbedCandidate&&adminEmbedToken&&sessionStorage.getItem("atlasAdminPadEmbedToken")===adminEmbedToken){
     adminTableMode=adminEmbedCandidate;
+    adminEmbedOwnerCandidate=String(adminEmbedParams.get("adminOwnerId")||"");
     sessionStorage.removeItem("atlasAdminPadEmbedToken");
     document.body.classList.add("admin-embedded-pad");
   }
@@ -726,7 +728,7 @@ async function initializeEmployee(){
     const adminSession=sharedActiveTables.find(session=>String(session.id)===adminTableMode)
       ||(employeeState.activeTables||[]).find(session=>String(session.id)===adminTableMode);
     if(!adminSession){showAuthScreen("invalid");return;}
-    activeSessionOwnerId=getEmployeeSessionStorageKey();activeSharedTable=null;activeSessionId=adminSession.id;
+    activeSessionOwnerId=adminEmbedOwnerCandidate||getEmployeeSessionStorageKey();activeSharedTable=activeSessionOwnerId===getEmployeeSessionStorageKey()?null:clone(adminSession);activeSessionId=adminSession.id;
     selectedStockArea=null;selectedCategoryId=null;employeeView="service";
     showEmployeeApp();showEmployeeView("service");
     return;
