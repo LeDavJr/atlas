@@ -2811,6 +2811,19 @@ function renderTablePaymentModal(session,state={}){
     const selectedDiscountCents=totals.subtotalCents>0?Math.round(totals.discountCents*selectedGrossCents/totals.subtotalCents):0;
     const chosenCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
     selection.append(makeNode("div","atlas-payment-total-row", "Total sélectionné : "+paymentEuro(chosenCents)));
+    const tenderInput=makeNode("input","atlas-payment-amount");
+    tenderInput.type="text";tenderInput.inputMode="decimal";tenderInput.placeholder="Somme remise (vide = montant exact)";tenderInput.value=String(state.amountValue??"");
+    tenderInput.addEventListener("input",()=>{state.amountValue=tenderInput.value;});
+    selection.appendChild(tenderInput);
+    const tenderKeypad=makeNode("div","atlas-payment-keypad");
+    ["7","8","9","4","5","6","1","2","3","0","00",","].forEach(digit=>tenderKeypad.appendChild(makeButton(digit,()=>{
+      const next=String(state.amountValue||"");
+      if(digit===","){if(next.includes(","))return;state.amountValue=next?next+",":"0,";}
+      else state.amountValue=next+digit;
+      renderTablePaymentModal(session,{...state,mode});
+    },"atlas-payment-key")));
+    tenderKeypad.appendChild(makeButton("Effacer",()=>renderTablePaymentModal(session,{...state,mode,amountValue:""}),"small-button"));
+    selection.appendChild(tenderKeypad);
     center.appendChild(selection);
   }else if(mode==="parts"){
     const partBox=makeNode("div","atlas-payment-selection");
@@ -2953,6 +2966,14 @@ async function recordTablePayment(session,method,methodLabel,state){
       });
     });
     amountCents=Math.max(0,selectedCents-covered);
+    const itemTenderRaw=String(state.amountValue||"").trim();
+    if(itemTenderRaw){
+      const entered=Number(itemTenderRaw.replace(/\s/g,"").replace(",","."));
+      tenderedCents=Number.isFinite(entered)?Math.round(entered*100):NaN;
+      if(!Number.isInteger(tenderedCents)||tenderedCents<amountCents){alert("La somme remise doit couvrir le montant des articles sélectionnés.");return;}
+      if(method==="cash")changeCents=tenderedCents-amountCents;
+      else if(method!=="ancv"&&method!=="meal_ticket"&&tenderedCents>amountCents){alert("Ce moyen de paiement ne permet pas de dépasser le montant sélectionné.");return;}
+    }
     if(amountCents>totals.dueCents){
       creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
       alert("Le montant sélectionné dépasse le reste à payer.");return;
@@ -2976,8 +2997,11 @@ async function recordTablePayment(session,method,methodLabel,state){
       const entered=String(state.amountValue??"").trim();
       const enteredNumber=entered?Number(entered.replace(/\\s/g,"").replace(",", ".")):partDue;
       const requested=Number.isFinite(enteredNumber)?Math.round(enteredNumber*100):NaN;
-      if(!Number.isInteger(requested)||requested<=0||requested>partDue){alert("Le montant doit être supérieur à 0 € et ne pas dépasser le montant restant de la/les part(s).");return;}
-      amountCents=requested;
+      if(!Number.isInteger(requested)||requested<=0){alert("Indique un montant valide supérieur à 0 €.");return;}
+      tenderedCents=requested;
+      if(method==="cash"){amountCents=Math.min(requested,partDue);changeCents=Math.max(0,requested-partDue);}
+      else if(method==="ancv"||method==="meal_ticket")amountCents=Math.min(requested,partDue);
+      else{if(requested>partDue){alert("Le montant dépasse le reste à payer sur cette/ces part(s).");return;}amountCents=requested;}
       let toAllocate=requested;const progress=[];
       indexes.forEach(index=>{const take=Math.min(toAllocate,target(index)-paid(index));if(take>0){progress.push({index,amountCents:take});toAllocate-=take;}});
       state.partProgress=progress;
@@ -2989,11 +3013,13 @@ async function recordTablePayment(session,method,methodLabel,state){
     }else{
       const enteredAmount=Number(raw.replace(/\s/g,"").replace(",", "."));
       tenderedCents=Number.isFinite(enteredAmount)?Math.round(enteredAmount*100):NaN;
+      if(!Number.isInteger(tenderedCents)||tenderedCents<=0){alert("Indique un montant valide supérieur à 0 €.");return;}
+      if(totals.dueCents<=0){alert("Cette table est déjà intégralement payée. Aucun règlement supplémentaire n'est nécessaire.");return;}
       if(method==="cash"){
-        if(!Number.isInteger(tenderedCents)||tenderedCents<=0){alert("Indique un montant d'espèces valide.");return;}
-        if(totals.dueCents<=0){alert("Cette table est déjà intégralement payée. Aucun règlement supplémentaire n'est nécessaire.");return;}
         amountCents=Math.min(tenderedCents,totals.dueCents);
         changeCents=Math.max(0,tenderedCents-totals.dueCents);
+      }else if(method==="ancv"||method==="meal_ticket"){
+        amountCents=Math.min(tenderedCents,totals.dueCents);
       }else{
         amountCents=tenderedCents;
       }
