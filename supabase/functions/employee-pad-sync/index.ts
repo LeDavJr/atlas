@@ -142,23 +142,22 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     const activeTables = (Array.isArray(rawSession.activeTables) ? rawSession.activeTables : []).slice(0, 100)
       .filter((table: any) => isObject(table))
       .map((table: any) => ({
+        ...clone(table),
         id: String(table.id || "").slice(0, 100),
         tableName: String(table.tableName || "Table").slice(0, 80),
         guests: Math.max(1, Math.min(50, Number(table.guests) || 1)),
-        roomId: String(table.roomId || "").slice(0, 160),
-        roomName: String(table.roomName || "").slice(0, 80),
-        floorTableId: String(table.floorTableId || "").slice(0, 160),
-        openedAt: String(table.openedAt || "").slice(0, 60),
         employeeName: ownerName,
         employeeSessionKey: ownerId,
         ownerInviteId: ownerId,
-        items: []
+        items: (Array.isArray(table.items) ? table.items : []).slice(0, 300),
+        sentOrders: (Array.isArray(table.sentOrders) ? table.sentOrders : []).slice(0, 200)
       }));
     sharedSessions[ownerId] = {
+      ...clone(rawSession),
       inviteId: ownerId,
       employee: { firstName: String(ownerEmployee.firstName || "").slice(0, 80), lastName: String(ownerEmployee.lastName || "").slice(0, 80), role: String(ownerEmployee.role || "équipe").slice(0, 80) },
       activeTables,
-      completedOrders: [],
+      completedOrders: (Array.isArray(rawSession.completedOrders) ? rawSession.completedOrders : []).slice(0, 100),
       updatedAt: String(rawSession.updatedAt || "").slice(0, 60)
     };
   }
@@ -172,10 +171,10 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     .filter((entry: any) => isObject(entry) && String(entry.employeeId || "") === inviteId)
     .slice(0, 2000);
   const employeeSessionIds = new Set(
-    [
-      ...(Array.isArray(session?.activeTables) ? session.activeTables : []),
-      ...(Array.isArray(session?.completedOrders) ? session.completedOrders : [])
-    ].map((item: any) => String(item?.id || "")).filter(Boolean)
+    Object.values(sessionMap).flatMap((ownerSession: any) => isObject(ownerSession) ? [
+      ...(Array.isArray(ownerSession.activeTables) ? ownerSession.activeTables : []),
+      ...(Array.isArray(ownerSession.completedOrders) ? ownerSession.completedOrders : [])
+    ] : []).map((item: any) => String(item?.id || "")).filter(Boolean)
   );
   const employeeServiceOrders = (Array.isArray(source.serviceOrders) ? source.serviceOrders : [])
     .filter((order: any) =>
