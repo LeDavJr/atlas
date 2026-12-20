@@ -2791,6 +2791,7 @@ function renderEmployeeOrderCart(session){
     const subtotal=((Number(line.price)||0)+optionPrice)*line.quantity;
     total+=subtotal;
     if((line.options||[]).length)info.appendChild(makeNode("small","employee-order-options-label",(line.options||[]).map(option=>option.name).join(" · ")));
+    if(line.note)info.appendChild(makeNode("small","employee-order-note","Note : "+line.note));
     row.title="Appuie pour modifier les options";
     row.addEventListener("click",()=>openProductOptions(line.productId,lineIndex));
     const quantityControls=makeNode("div","employee-order-quantity-controls");
