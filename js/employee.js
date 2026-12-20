@@ -2696,6 +2696,14 @@ async function openEmployeeTable(event){
   const tableName=form.querySelector('[name="tableName"]').value.trim();
   const guests=Number(form.querySelector('[name="guests"]').value);
   if(!tableName||!Number.isInteger(guests)||guests<1){showToast("Renseigne un numéro de table et un nombre de couverts valide.");return;}
+  const existing=(sharedActiveTables||[]).find(table=>String(table.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
+  if(existing){
+    const confirm=await showPadActionConfirmation("La table "+tableName+" est déjà ouverte par "+(existing.employeeName||"un autre employé")+". Veux-tu l'ouvrir ?");
+    if(!confirm)return;
+    activeSessionId=String(existing.id);activeSessionOwnerId=String(existing.ownerInviteId||"");
+    activeSharedTable=clone(existing);selectedStockArea=null;selectedCategoryId=null;
+    showEmployeeView("service");return;
+  }
   const configured=getConfiguredEmployeeTables().find(table=>table.name.toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
   const session={
     id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
