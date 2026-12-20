@@ -152,16 +152,11 @@ function render(){
 function closeTableWindow(){document.querySelector(".admin-table-window-overlay")?.remove();selectedId="";catalogSelection=["",""];render();}
 function openTableWindow(session,p){
  document.querySelector(".admin-table-window-overlay")?.remove();
- const overlay=document.createElement("div");overlay.className="admin-table-window-overlay";
- const modal=document.createElement("section");modal.className="admin-table-window";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
- const top=document.createElement("header");top.className="admin-table-window-top";
- const title=document.createElement("div");title.innerHTML='<span class="eyebrow">SERVICE EN COURS · ATLAS</span><h2>Table '+esc(session.tableName||"—")+'</h2><p>'+esc(session.guests||0)+' couverts · '+esc(session.employeeName||"Équipe")+'</p>';
- const close=document.createElement("button");close.type="button";close.className="admin-table-window-close";close.textContent="✕";close.setAttribute("aria-label","Fermer");close.onclick=closeTableWindow;top.append(title,close);modal.appendChild(top);
+ const overlay=document.createElement("div");overlay.className="admin-table-window-overlay admin-table-pad-overlay";
+ const modal=document.createElement("section");modal.className="admin-table-window admin-table-pad-window";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  const body=document.createElement("div");body.className="admin-table-window-body";renderDetail(body,session,p);modal.appendChild(body);
- overlay.appendChild(modal);overlay.addEventListener("click",e=>{if(e.target===overlay)closeTableWindow();});
- document.body.appendChild(overlay);
- const onKey=e=>{if(e.key==="Escape"){closeTableWindow();document.removeEventListener("keydown",onKey);}};
- document.addEventListener("keydown",onKey);
+ overlay.appendChild(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)closeTableWindow();});document.body.appendChild(overlay);
+ const onKey=event=>{if(event.key==="Escape"){closeTableWindow();document.removeEventListener("keydown",onKey);}};document.addEventListener("keydown",onKey);
 }
 function renderAdminSentOrders(host,s,p){
  const orders=ordersFor(s,p);if(!orders.length)return [];
