@@ -2,12 +2,14 @@ const EMPLOYEE_DEMO_KEY = "atlasEmployeeDemoV1";
 const ATLAS_SHARED_STORAGE_KEY = "atlasDataV1";
 const adminEmbedParams=new URLSearchParams(location.hash.slice(1));
 const adminEmbedCandidate=adminEmbedParams.get("adminTable")||"";
+const adminPadHomeCandidate=adminEmbedParams.get("adminPadHome")==="1";
 const adminEmbedToken=adminEmbedParams.get("adminEmbedToken")||"";
 let adminEmbedOwnerCandidate="";
 let adminTableMode="";
+let adminPadHomeMode=false;
 try{
   let validAdminEmbed=false;
-  if(adminEmbedCandidate&&adminEmbedToken){
+  if((adminEmbedCandidate||adminPadHomeCandidate)&&adminEmbedToken){
     validAdminEmbed=sessionStorage.getItem("atlasAdminPadEmbedToken")===adminEmbedToken;
     // Safari/iOS peut isoler le sessionStorage du document intégré. Le jeton est
     // aussi accepté depuis le parent uniquement si celui-ci est de même origine.
@@ -17,6 +19,7 @@ try{
   }
   if(validAdminEmbed){
     adminTableMode=adminEmbedCandidate;
+    adminPadHomeMode=adminPadHomeCandidate&&!adminEmbedCandidate;
     adminEmbedOwnerCandidate=String(adminEmbedParams.get("adminOwnerId")||"");
     sessionStorage.removeItem("atlasAdminPadEmbedToken");
     document.body.classList.add("admin-embedded-pad");
@@ -788,6 +791,17 @@ async function initializeEmployee(){
   }
   // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
   syncEmployeeSharedFromAtlas(true);
+  if(adminPadHomeMode){
+    // Admin affiche le même accueil que le PAD, en mode "Toutes les tables".
+    employeeState.accessEnabled=true;
+    employeeState.isLocked=false;
+    activeSessionId=null;activeSessionOwnerId="";activeSharedTable=null;
+    homeTableFilter="all";
+    showEmployeeApp();
+    homeTableFilter="all";
+    showEmployeeView("home");
+    return;
+  }
   if(adminTableMode){
     employeeState.accessEnabled=true;
     employeeState.isLocked=false;
