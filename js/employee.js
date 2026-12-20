@@ -390,12 +390,13 @@ function getCurrentEmployeeSession(){
   return getEmployeeSessionById(activeSessionId);
 }
 function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTable){
-  if(!tableSnapshot||!activeSessionOwnerId||(!adminTableMode&&activeSessionOwnerId===getEmployeeSessionStorageKey()))return Promise.resolve(true);
+  if(adminTableMode||!tableSnapshot||!activeSessionOwnerId||activeSessionOwnerId===getEmployeeSessionStorageKey())return Promise.resolve(true);
   const ownerId=String(activeSessionOwnerId);
   const snapshot=clone(tableSnapshot);
   const task=sharedTableSaveQueue.catch(()=>{}).then(async()=>{
     if(!window.AtlasCloud?.isReady()||!window.AtlasCloud?.updateEmployeeTable)throw new Error("La synchronisation des tables partagées n'est pas disponible.");
-    await window.AtlasCloud.flush();
+    const pendingSaved=await window.AtlasCloud.flush();
+    if(!pendingSaved)throw new Error("La dernière modification n'a pas été confirmée par le cloud. Réessaie.");
     const result=await window.AtlasCloud.updateEmployeeTable(ownerId,snapshot,mode);
     if(!result.saved)throw new Error("La modification de la table n'a pas été confirmée par le cloud.");
     if(result.payload)syncEmployeeSharedFromAtlas(false);
@@ -423,7 +424,7 @@ function saveEmployeeState(options={}){
     }
     if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder});
     sessionStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
-    if(isForeignEmployeeSession()&&options.syncShared!==false){
+    if(isForeignEmployeeSession()&&!adminTableMode&&options.syncShared!==false){
       queueSharedEmployeeTableSave(options.sharedTableMode||"save",activeSharedTable);
     }
     if(options.flush&&window.AtlasCloud?.isReady()){
@@ -3164,7 +3165,7 @@ async function recordTablePayment(session,method,methodLabel,state){
   let cloudSaved=false;
   if(!window.AtlasCloud?.isReady()){
     cloudSaved=false;
-  }else if(isForeignEmployeeSession(session)){
+  }else if(isForeignEmployeeSession(session)&&!adminTableMode){
     cloudSaved=await sharedTableSaveQueue;
   }else{
     cloudSaved=await window.AtlasCloud.flush();
