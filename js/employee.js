@@ -170,7 +170,7 @@ function writeEmployeeSharedToAtlas(options={}){
       selectedRoomId:String(selectedRoomId||"").slice(0,160),
       selectedCategoryId:String(selectedCategoryId||"").slice(0,160),
       selectedStockArea:String(selectedStockArea||"").slice(0,160),
-      activeTableId:String(activeSessionId||"").slice(0,160)
+      activeTableId:String(isForeignEmployeeSession()?"":activeSessionId||"").slice(0,160)
     },
     updatedAt:padSessionUpdatedAt
   };
@@ -197,6 +197,10 @@ function writeEmployeeSharedToAtlas(options={}){
 }
 function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(!employeeState)return false;
+  const viewingForeignTable=isForeignEmployeeSession();
+  const foreignTableId=viewingForeignTable?activeSessionId:null;
+  const foreignOwnerId=viewingForeignTable?activeSessionOwnerId:null;
+  const foreignView=viewingForeignTable?employeeView:null;
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
   const fields=["stockAreas","stockCategories","stockProducts","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
@@ -319,7 +323,11 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     if(Array.isArray(shared.employeePadSessions.activeTables))employeeState.activeTables=clone(shared.employeePadSessions.activeTables);
     if(Array.isArray(shared.employeePadSessions.completedOrders))employeeState.completedOrders=clone(shared.employeePadSessions.completedOrders);
   }
-  if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId))activeSessionId=null;
+  if(viewingForeignTable&&activeSharedTable){
+    activeSessionId=foreignTableId;activeSessionOwnerId=foreignOwnerId;
+    if(foreignView)employeeView=foreignView;
+  }
+  if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId)&&!isForeignEmployeeSession())activeSessionId=null;
   return true;
 }
 function migrateLegacyDraftStockFlags(){
@@ -663,7 +671,7 @@ async function initializeEmployee(){
           return;
         }
         if(!byId("employeeApp").hidden&&!employeeState.isLocked){
-          if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId))activeSessionId=null;
+          if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId)&&!isForeignEmployeeSession())activeSessionId=null;
           showEmployeeView(employeeView);
         }
       });
