@@ -35,6 +35,7 @@ let selectedStockArea = null;
 let activeSessionId = null;
 let activeSessionOwnerId = null;
 let activeSharedTable = null;
+let tablePaymentSaveLocks=new Set();
 let sharedTableSaveQueue = Promise.resolve();
 let pendingEmployeeAreaDeleteId = null;
 let pendingEmployeeCategoryDeleteId = null;
@@ -2898,6 +2899,8 @@ function renderTablePaymentModal(session,state={}){
   document.body.appendChild(overlay);
 }
 async function recordTablePayment(session,method,methodLabel,state){
+  const lockKey=String(session?.id||"");
+  if(tablePaymentSaveLocks.has(lockKey)){showToast("Un encaissement est déjà en cours de validation.");return;}
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
   let amountCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
   if(state.mode==="items"){
@@ -2946,20 +2949,25 @@ async function recordTablePayment(session,method,methodLabel,state){
   }
   const now=new Date().toISOString();
   const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,amountCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
+  tablePaymentSaveLocks.add(lockKey);
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
   const saved=saveEmployeeState({flush:true});
-  if(!saved){data.transactions.pop();alert("Le paiement n'a pas pu être sauvegardé.");return;}
+  if(!saved){data.transactions.pop();tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;}
   let cloudSaved=true;
   if(isForeignEmployeeSession(session))cloudSaved=await sharedTableSaveQueue;
   else if(window.AtlasCloud?.isReady())cloudSaved=await window.AtlasCloud.flush();
   if(!cloudSaved){
-    data.transactions=data.transactions.filter(item=>item.id!==tx.id);
-    (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
+    const rollbackSession=getEmployeeSessionById(session.id)||session;
+    const rollbackData=getTablePaymentData(rollbackSession);
+    rollbackData.transactions=rollbackData.transactions.filter(item=>item.id!==tx.id);
+    (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
+    tablePaymentSaveLocks.delete(lockKey);
     saveEmployeeState({flush:true});
     alert("Le paiement n'a pas été confirmé par le cloud. Aucun encaissement n'a été validé. Vérifie la connexion puis recommence.");
     return;
   }
+  tablePaymentSaveLocks.delete(lockKey);
   const refreshedSession=getEmployeeSessionById(session.id)||session;
   const updated=getTablePaymentTotals(refreshedSession);
   renderTablePaymentModal(refreshedSession,{mode:state.mode==="items"?"items":"amount",selected:{},amountValue:""});
