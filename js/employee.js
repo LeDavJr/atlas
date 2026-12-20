@@ -2151,6 +2151,7 @@ async function markEmployeeReservationArrived(id){
     existingSession.reservationNames.push(reservation.name);
   }
   employeeState.reservations.splice(index,1);
+  activeSessionOwnerId=getEmployeeSessionStorageKey();activeSharedTable=null;
   activeSessionId=existingSession?.id||employeeState.activeTables[0].id;
   selectedStockArea=null;selectedCategoryId=null;
   showEmployeeView("service");
@@ -2512,6 +2513,7 @@ function renderActiveService(host,session){
   heading.appendChild(title);
   heading.appendChild(makeNode("p","service-edit-hint","Appuie sur le numéro de table ou le nombre de couverts pour le modifier."));
   if(session.roomName)heading.appendChild(makeNode("p","",session.roomName));
+  if(isForeignEmployeeSession(session))heading.appendChild(makeNode("p","service-edit-hint","Table ouverte par "+(session.employeeName||"un autre employé")+" · propriétaire inchangé"));
   const tableActions=makeNode("div","button-row");
   tableActions.append(
     makeButton("← Tables",()=>{activeSessionId=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
