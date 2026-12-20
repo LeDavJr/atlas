@@ -248,7 +248,7 @@ function renderTablePaymentModal(session,state={}){
   modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
   const header=makeNode("header","atlas-payment-header");
   const heading=makeNode("div");
-  heading.append(makeNode("p","kicker","ATLAS · ENCAISSEMENT"),makeNode("h2","","Paiement — Table "+session.tableName),makeNode("small","", "Propriétaire : "+(session.employeeName||session.employeeName||"Administration")));
+  heading.append(makeNode("p","kicker","ATLAS · ENCAISSEMENT"),makeNode("h2","","Paiement — Table "+session.tableName),makeNode("small","", "Propriétaire : "+(session.employeeName||"Administration")));
   const close=makeButton("✕",()=>overlay.remove(),"small-button");
   close.setAttribute("aria-label","Fermer la caisse");
   header.append(heading,close);modal.appendChild(header);
