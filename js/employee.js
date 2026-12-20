@@ -395,6 +395,11 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
   const snapshot=clone(tableSnapshot);
   const task=sharedTableSaveQueue.catch(()=>{}).then(async()=>{
     if(!window.AtlasCloud?.isReady()||!window.AtlasCloud?.updateEmployeeTable)throw new Error("La synchronisation des tables partagées n'est pas disponible.");
+    if(adminTableMode){
+      const adminSaved=await window.AtlasCloud.flush();
+      if(!adminSaved)throw new Error("La modification de la table n'a pas été confirmée par le cloud administrateur.");
+      return true;
+    }
     const pendingSaved=await window.AtlasCloud.flush();
     if(!pendingSaved)throw new Error("La dernière modification n'a pas été confirmée par le cloud. Réessaie.");
     const result=await window.AtlasCloud.updateEmployeeTable(ownerId,snapshot,mode);
