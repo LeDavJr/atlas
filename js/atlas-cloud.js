@@ -437,6 +437,20 @@
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
     return result.released===true;
   }
+  async function updateEmployeeTable(ownerInviteId,table,mode="save"){
+    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
+    if(!table||!table.id)throw new Error("Table invalide.");
+    await flushEmployeeSave();
+    const result=await invokeEmployeeSync("update-table",{
+      ownerInviteId:String(ownerInviteId||""),
+      sessionId:String(table.id),
+      table:clone(table),
+      mode:mode==="close"||mode==="dismiss"?mode:"save"
+    });
+    if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
+    if(result.payload)persistPayload(result.payload);
+    return {saved:result.saved===true,mode:result.mode||mode,payload:result.payload||null};
+  }
   async function registerEmployeePinHash(pinHash){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!/^[a-f0-9]{64}$/i.test(String(pinHash||"")))throw new Error("Code personnel invalide.");
@@ -502,6 +516,7 @@
     registerEmployeePinHash,
     claimEmployeeTable,
     releaseEmployeeTable,
+    updateEmployeeTable,
     verifyEmployeePin,
     changeEmployeePin,
     validateEmployeePinChange,
