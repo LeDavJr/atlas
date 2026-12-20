@@ -2692,7 +2692,7 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 
 
 /* Caisse identique au PAD : styles partagés */
-.atlas-payment-overlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:12px;background:#050914eF;overflow:auto}
+.atlas-payment-overlay{position:fixed;inset:0;z-index:10100;display:grid;place-items:center;padding:12px;background:#050914eF;overflow:auto}
 .atlas-payment-modal{width:min(1500px,100%);max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #394866;border-radius:20px;background:#101827;box-shadow:0 24px 90px #000b;padding:18px}
 .atlas-payment-header{display:flex;justify-content:space-between;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--border)}
 .atlas-payment-header h2{margin:0 0 4px;font-size:clamp(20px,3vw,30px)}
