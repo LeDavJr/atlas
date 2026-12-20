@@ -1911,19 +1911,21 @@ function employeeTableLockKey(table){
   return "name:"+(normalized||"table");
 }
 function getAllEmployeeActiveTables(){
-  // Le timer global peut se déclencher avant la fin du chargement cloud du PAD intégré.
-  // Dans cette phase, aucune table ne doit être calculée tant que employeeState est absent.
+  // Le PAD intégré peut recevoir un instantané cloud incomplet ou de forme ancienne.
+  // Normaliser les collections avant toute itération évite de faire planter l'écran entier.
   if(!employeeState||typeof employeeState!=="object")return [];
   const all=new Map();
-  (sharedActiveTables||[]).forEach(session=>{
-    if(!session||typeof session!=="object")return;
+  const sharedTables=Array.isArray(sharedActiveTables)?sharedActiveTables:[];
+  const ownTables=Array.isArray(employeeState.activeTables)?employeeState.activeTables:[];
+  sharedTables.forEach(session=>{
+    if(!session||typeof session!=="object"||!session.id)return;
     const ownerId=String(session.ownerInviteId||session.employeeSessionKey||"");
     all.set(ownerId+"|"+String(session.id),{...session,ownerInviteId:ownerId});
   });
   const ownName=[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ").trim();
-  (employeeState.activeTables||[]).forEach(session=>{
-    if(!session||typeof session!=="object")return;
-    const ownerId=getEmployeeSessionStorageKey();
+  const ownerId=getEmployeeSessionStorageKey();
+  ownTables.forEach(session=>{
+    if(!session||typeof session!=="object"||!session.id)return;
     all.set(ownerId+"|"+String(session.id),{...session,ownerInviteId:ownerId,employeeName:ownName});
   });
   return [...all.values()].sort((a,b)=>String(a.tableName||"").localeCompare(String(b.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
