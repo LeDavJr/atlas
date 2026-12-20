@@ -3577,3 +3577,6 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  border-left-color:#d83c4c;
  color:#ffe8eb;
 }
+
+/* La fenêtre d'options Admin doit passer devant la fenêtre de table qui la contient visuellement. */
+.admin-table-product-options-overlay{z-index:10200!important;}
