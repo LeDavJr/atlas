@@ -252,18 +252,10 @@
           </div>
         </section>
 
-        <!-- TABLES -->
+        <!-- TABLES : écran PAD partagé -->
         <section id="tablesSection" class="section">
-          <div class="page-heading">
-            <div><span class="eyebrow">SERVICE EN COURS</span><h1>Tables</h1><p>Toutes les tables ouvertes du restaurant, leurs commandes et leur propriétaire.</p></div>
-            <div class="button-row"><button type="button" class="primary" onclick="openAdminTableCreator()">+ Ouvrir une table</button><button type="button" class="small-button" onclick="renderAdminLiveTables()">Actualiser</button></div>
-          </div>
-          <div class="panel-card">
-            <div class="admin-live-tables-summary">
-              <strong id="adminLiveTablesCount">0 table ouverte</strong>
-              <span id="adminLiveTablesCovers">0 couvert</span>
-            </div>
-            <div id="adminLiveTables" class="admin-live-tables"></div>
+          <div class="admin-pad-home-shell">
+            <iframe id="adminPadHomeFrame" class="admin-pad-home-frame" title="Écran Tables du PAD" loading="eager"></iframe>
           </div>
         </section>
 
@@ -736,6 +728,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=13" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
-  <script src="js/app.js?v=113" defer></script>
+  <script src="js/app.js?v=114" defer></script>
 </body>
 </html>
