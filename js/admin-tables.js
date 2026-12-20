@@ -23,8 +23,9 @@ function current(){
 }
 function writePayload(payload){
  localStorage.setItem(KEY,JSON.stringify(payload));
- if(typeof window.saveData==="function")window.saveData();
- else if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(payload);
+ // Sauvegarder exactement le payload construit ici : saveData() réinjecterait
+ // les anciens tableaux globaux et pourrait écraser le stock modifié dans ce module.
+ if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(payload);
  window.dispatchEvent(new CustomEvent("atlasadmin:tables-updated"));
 }
 function persistSession(session,mutatePayload){
