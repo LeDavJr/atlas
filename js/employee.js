@@ -2875,7 +2875,7 @@ function renderTablePaymentModal(session,state={}){
   right.append(makeNode("h3","","Moyens de paiement"));
   const methods=[["card","Carte bleue"],["cash","Espèces"],["check","Chèque"],["ancv","ANCV · Chèques-vacances"],["meal_ticket","Chèque restaurant"],["meal_card","Carte restaurant"],["other","Autre"]];
   const methodGrid=makeNode("div","atlas-payment-method-grid");
-  methods.forEach(([key,label])=>methodGrid.appendChild(makeButton(label,()=>recordTablePayment(session,key,label,state),"atlas-payment-method")));
+  methods.forEach(([key,label])=>methodGrid.appendChild(makeButton(label,()=>{if(key==="other"){const custom=prompt("Nom du moyen de paiement :");if(custom?.trim())recordTablePayment(session,key,custom.trim(),state);}else recordTablePayment(session,key,label,state);},"atlas-payment-method")));
   right.appendChild(methodGrid);
   right.append(makeNode("h3","","Paiements enregistrés"));
   const history=makeNode("div","atlas-payment-history");
