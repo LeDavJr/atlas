@@ -21,6 +21,19 @@
     </div>
   </div>
 
+  <div id="kioskScreen" class="auth-shell" hidden>
+    <form id="kioskPinForm" class="auth-card">
+      <div class="employee-logo">A</div>
+      <p class="eyebrow">ATLAS · ESPACE COLLABORATEUR</p>
+      <h1>Bonjour !</h1>
+      <p class="auth-subtitle">Veuillez saisir votre code PIN pour accéder à votre PAD.</p>
+      <label for="kioskPin">Code personnel à 4 chiffres</label>
+      <input id="kioskPin" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" maxlength="4" type="password" placeholder="••••" required>
+      <p id="kioskPinError" class="auth-error" aria-live="polite"></p>
+      <button class="button button-primary" type="submit">Accéder à mon PAD</button>
+    </form>
+  </div>
+
   <div id="setupScreen" class="auth-shell" hidden>
     <form id="pinSetupForm" class="auth-card">
       <div class="employee-login-avatar" id="setupAvatar" role="img" aria-label="Photo de profil">A</div>
