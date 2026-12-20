@@ -1553,8 +1553,8 @@ function updatePadOrderTimers(){
     }
   });
 
-  // L'alerte est calculée sur TOUS les bons ouverts, même si le pad affiche un autre onglet.
-  (employeeState?.activeTables||[]).forEach(session=>{
+  // L'alerte est calculée sur toutes les tables de l'équipe, pas uniquement celles du propriétaire connecté.
+  getAllEmployeeActiveTables().forEach(session=>{
     const sessionOrders=getPadOrdersForSession(session,sharedOrders);
     const overdueOrders=sessionOrders.map(order=>({order,stations:getPadOverdueStations(order,now)}))
       .filter(entry=>entry.stations.length);
