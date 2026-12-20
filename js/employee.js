@@ -355,7 +355,7 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
   if(!tableSnapshot||!activeSessionOwnerId||activeSessionOwnerId===getEmployeeSessionStorageKey())return Promise.resolve(true);
   const ownerId=String(activeSessionOwnerId);
   const snapshot=clone(tableSnapshot);
-  sharedTableSaveQueue=sharedTableSaveQueue.then(async()=>{
+  const task=sharedTableSaveQueue.catch(()=>{}).then(async()=>{
     if(!window.AtlasCloud?.isReady()||!window.AtlasCloud?.updateEmployeeTable)throw new Error("La synchronisation des tables partagées n'est pas disponible.");
     await window.AtlasCloud.flush();
     const result=await window.AtlasCloud.updateEmployeeTable(ownerId,snapshot,mode);
@@ -372,12 +372,17 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
     showToast(error.message||"Impossible d'enregistrer la table partagée.");
     throw error;
   });
-  return sharedTableSaveQueue;
+  sharedTableSaveQueue=task;
+  return task;
 }
 function saveEmployeeState(options={}){
   if(!employeeState)return false;
   try{
     employeeState.updatedAt=new Date().toISOString();
+    if(activeSessionId){
+      const activeSession=getCurrentEmployeeSession();
+      if(activeSession)activeSession.updatedAt=employeeState.updatedAt;
+    }
     if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder});
     localStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
     if(isForeignEmployeeSession()&&options.syncShared!==false){
@@ -1775,6 +1780,13 @@ function renderHome(host){
   }
 }
 async function openConfiguredEmployeeTable(table){
+  const existingShared=getAllEmployeeActiveTables().find(item=>item.floorTableId===table.id||
+    (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
+  if(existingShared&&String(existingShared.ownerInviteId)!==getEmployeeSessionStorageKey()){
+    activeSessionOwnerId=String(existingShared.ownerInviteId||"");
+    activeSharedTable=clone(existingShared);activeSessionId=existingShared.id;
+    selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");return;
+  }
   let session=employeeState.activeTables.find(item=>item.floorTableId===table.id||
     (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
   const isNew=!session;
@@ -2650,7 +2662,7 @@ async function saveEmployeeTableField(event){
   let previousTableKey="",previousTableName="";
   if(field==="tableName"){
     if(!value){showToast("Le numéro de table ne peut pas être vide.");return;}
-    const duplicate=employeeState.activeTables.some(item=>item.id!==sessionId&&item.tableName.toLocaleLowerCase("fr-FR")===value.toLocaleLowerCase("fr-FR"));
+    const duplicate=getAllEmployeeActiveTables().some(item=>!(String(item.ownerInviteId||"")===String(activeSessionOwnerId||getEmployeeSessionStorageKey())&&String(item.id)===String(sessionId))&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===value.toLocaleLowerCase("fr-FR"));
     if(duplicate){showToast("Une autre table porte déjà ce numéro.");return;}
     previousTableName=session.tableName;
     previousTableKey=employeeTableLockKey(session);
