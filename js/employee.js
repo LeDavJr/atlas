@@ -9,6 +9,9 @@ let selectedRoomId = null;
 let selectedCategoryId = null;
 let selectedStockArea = null;
 let activeSessionId = null;
+let activeSessionOwnerId = null;
+let activeSharedTable = null;
+let sharedTableSaveQueue = Promise.resolve();
 let pendingEmployeeAreaDeleteId = null;
 let pendingEmployeeCategoryDeleteId = null;
 let managerAdminMode = false;
@@ -333,12 +336,48 @@ function migrateLegacyDraftStockFlags(){
   });
   return changed;
 }
+function isForeignEmployeeSession(session=activeSharedTable){
+  return Boolean(session&&activeSessionOwnerId&&activeSessionOwnerId!==getEmployeeSessionStorageKey()&&String(session.id)===String(activeSessionId));
+}
+function getEmployeeSessionById(sessionId){
+  if(activeSharedTable&&String(activeSharedTable.id)===String(sessionId)&&isForeignEmployeeSession(activeSharedTable))return activeSharedTable;
+  return (employeeState?.activeTables||[]).find(session=>String(session.id)===String(sessionId))||null;
+}
+function getCurrentEmployeeSession(){
+  return getEmployeeSessionById(activeSessionId);
+}
+function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTable){
+  if(!tableSnapshot||!activeSessionOwnerId||activeSessionOwnerId===getEmployeeSessionStorageKey())return Promise.resolve(true);
+  const ownerId=String(activeSessionOwnerId);
+  const snapshot=clone(tableSnapshot);
+  sharedTableSaveQueue=sharedTableSaveQueue.then(async()=>{
+    if(!window.AtlasCloud?.isReady()||!window.AtlasCloud?.updateEmployeeTable)throw new Error("La synchronisation des tables partagées n'est pas disponible.");
+    await window.AtlasCloud.flush();
+    const result=await window.AtlasCloud.updateEmployeeTable(ownerId,snapshot,mode);
+    if(!result.saved)throw new Error("La modification de la table n'a pas été confirmée par le cloud.");
+    if(result.payload)syncEmployeeSharedFromAtlas(false);
+    if(mode==="save"&&activeSharedTable&&String(activeSharedTable.id)===String(snapshot.id)){
+      const refreshed=sharedActiveTables.find(table=>String(table.id)===String(snapshot.id)&&String(table.ownerInviteId)===ownerId);
+      if(refreshed)activeSharedTable=clone(refreshed);
+      else activeSharedTable=snapshot;
+    }
+    return true;
+  }).catch(error=>{
+    console.error("Modification de table partagée impossible:",error);
+    showToast(error.message||"Impossible d'enregistrer la table partagée.");
+    throw error;
+  });
+  return sharedTableSaveQueue;
+}
 function saveEmployeeState(options={}){
   if(!employeeState)return false;
   try{
     employeeState.updatedAt=new Date().toISOString();
     if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder});
     localStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
+    if(isForeignEmployeeSession()&&options.syncShared!==false){
+      queueSharedEmployeeTableSave(options.sharedTableMode||"save",activeSharedTable);
+    }
     if(options.flush&&window.AtlasCloud?.isReady()){
       window.AtlasCloud.flush().catch(error=>console.warn("Sauvegarde immédiate du PAD impossible :",error));
     }
