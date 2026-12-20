@@ -3191,6 +3191,7 @@ async function closeEmployeeTable(sessionId){
     const committed=await sharedTableSaveQueue;
     if(!committed)return;
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
+    selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
   }else{
     employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
     if(index>=0)employeeState.activeTables.splice(index,1);
