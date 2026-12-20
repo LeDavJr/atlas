@@ -2675,3 +2675,17 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .admin-table-window .product-options-actions{display:flex;gap:10px;margin-top:16px}
 .admin-table-window .product-options-actions button{flex:1}
 @media(max-width:760px){.admin-table-catalog-products{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Commande en cours Admin : commandes de quantité compactes et alignées comme sur le PAD */
+.admin-table-window .admin-table-window-item{gap:12px}
+.admin-table-window .admin-table-window-item>div:first-child{flex:1 1 auto;min-width:0}
+.admin-table-window .admin-table-window-qty.employee-order-quantity-controls{display:flex;flex:0 0 auto;align-items:center;justify-content:flex-end;gap:6px;min-width:0;flex-wrap:nowrap}
+.admin-table-window .employee-order-quantity-button{display:grid;place-items:center;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border:1px solid #39465c;border-radius:10px;background:#202b3d;color:#f4f6fb;font-size:20px;font-weight:800;line-height:1}
+.admin-table-window .employee-order-quantity-value{display:inline-grid;place-items:center;min-width:22px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums}
+.admin-table-window .admin-table-window-qty .small-button{min-height:34px;padding:6px 9px;white-space:nowrap}
+@media(max-width:760px){
+ .admin-table-window .admin-table-window-item{align-items:center;gap:8px}
+ .admin-table-window .admin-table-window-qty.employee-order-quantity-controls{gap:5px}
+ .admin-table-window .employee-order-quantity-button{width:34px;height:34px;min-width:34px;min-height:34px;font-size:18px}
+ .admin-table-window .admin-table-window-qty .small-button{min-height:32px;padding:5px 8px;font-size:10px}
+}
