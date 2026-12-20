@@ -17,6 +17,7 @@ let employeeState = null;
 let sharedActiveTables = [];
 let homeTableFilter = "mine";
 let employeeCloudPinConfigured = false;
+let employeeKioskRestaurantId = "";
 let employeeView = "home";
 let selectedRoomId = null;
 let selectedCategoryId = null;
@@ -514,6 +515,7 @@ function refreshEmployeeAvatars(){
 }
 function showAuthScreen(which){
   byId("invalidInvite").hidden=which!=="invalid";
+  if(byId("kioskScreen"))byId("kioskScreen").hidden=which!=="kiosk";
   byId("setupScreen").hidden=which!=="setup";
   byId("lockScreen").hidden=which!=="lock";
   if(byId("offDutyScreen"))byId("offDutyScreen").hidden=which!=="offDuty";
@@ -581,7 +583,34 @@ function removeProfilePhoto(){
   showToast("Photo de profil supprimée.");
 }
 async function initializeEmployee(){
-  // Chaque ouverture du PAD exige une authentification personnelle.
+  // Le lien commun ouvre toujours le sas PIN, sans reprendre l'identité du dernier compte utilisé.
+  const routeParams=new URLSearchParams(location.hash.slice(1));
+  const kioskId=routeParams.get("kiosk")||"";
+  if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(kioskId)){
+    employeeKioskRestaurantId=kioskId;
+    const verifiedId=sessionStorage.getItem("atlasKioskVerifiedInviteIdV1")||"";
+    if(!verifiedId){
+      try{
+        const kioskResult=await window.AtlasCloud?.initialize();
+        if(kioskResult?.employeeKiosk){
+          showAuthScreen("kiosk");
+          const form=byId("kioskPinForm");
+          if(form&&!form.dataset.bound){
+            form.dataset.bound="true";
+            form.addEventListener("submit",handleKioskPinSubmit);
+          }
+          return;
+        }
+        if(kioskResult?.redirecting)return;
+      }catch(error){
+        showAuthScreen("kiosk");
+        const message=byId("kioskPinError");
+        if(message)message.textContent=error.message||"Connexion impossible. Réessaie.";
+        return;
+      }
+    }
+  }
+  // Chaque compte est chargé après validation du PIN dans le cloud.
   const invitation=parseInvite();
   const shortInviteId=invitation?.shortInviteId||"";
   if(invitation&&!shortInviteId)importInvitation(invitation);
@@ -602,6 +631,7 @@ async function initializeEmployee(){
       if(!cloudResult?.ready)return;
       if(cloudResult.employeePad){
         employeeCloudPinConfigured=cloudResult.hasPin===true;
+        employeeKioskRestaurantId=String(cloudResult.restaurantId||employeeKioskRestaurantId||"");
         const activeInviteId=shortInviteId||cloudResult.inviteId||"";
         const sharedState=window.AtlasCloud.getState?.()||{};
         const cloudInvitation=sharedState.employeeInvitations?.[activeInviteId];
@@ -628,7 +658,7 @@ async function initializeEmployee(){
           catch(error){console.warn("Enregistrement du code de pointage impossible :",error);}
         }
         saveEmployeeState({syncShared:false});
-        try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
+        try{const kioskHash=new URLSearchParams(location.hash.slice(1)).get("kiosk");history.replaceState(null,"",location.pathname+location.search+(kioskHash?"#kiosk="+encodeURIComponent(kioskHash):""));}catch(error){}
       }
       window.AtlasCloud.onState((cloudPayload,meta={})=>{
         // A successful echo of our own save can contain an older in-flight
@@ -740,8 +770,14 @@ async function initializeEmployee(){
   // et demander le PIN si un code existe déjà.
   employeeView="home";
   homeTableFilter="mine";
+  const kioskAuthenticated=sessionStorage.getItem("atlasKioskVerifiedInviteIdV1")===employeeState.inviteId;
+  if(kioskAuthenticated){
+    sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
+  }
   if(employeeState.accessEnabled===false){
     showAuthScreen("offDuty");
+  }else if(kioskAuthenticated){
+    showEmployeeApp();
   }else if(employeeCloudPinConfigured||employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
@@ -790,9 +826,33 @@ async function createEmployeePin(event){
     catch(error){error.textContent=error.message||"Impossible d’enregistrer le code pour la pointeuse.";return;}
   }
   employeeState.pinHash=pinHash;
-  employeeState.isLocked=false;
+  employeeState.isLocked=true;
   saveEmployeeState();
+  if(employeeKioskRestaurantId){
+    try{
+      sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
+      sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
+    }catch(storageError){}
+    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
+    return;
+  }
   showEmployeeApp();
+}
+async function handleKioskPinSubmit(event){
+  event.preventDefault();
+  const input=byId("kioskPin"),error=byId("kioskPinError"),submit=byId("kioskPinForm")?.querySelector('button[type="submit"]');
+  const pin=String(input?.value||"").replace(/[^0-9]/g,"").slice(0,4);
+  if(!/^\\d{4}$/.test(pin)){if(error)error.textContent="Saisis un code PIN à 4 chiffres.";return;}
+  if(submit)submit.disabled=true;
+  if(error)error.textContent="";
+  try{
+    await window.AtlasCloud.authenticateEmployeeKioskPin(pin,employeeKioskRestaurantId);
+    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
+  }catch(err){
+    if(error)error.textContent=err.message||"Code incorrect. Réessaie.";
+    if(input){input.value="";input.focus();}
+    if(submit)submit.disabled=false;
+  }
 }
 let automaticUnlockInProgress=false;
 async function handleAutomaticUnlockInput(){
@@ -842,6 +902,14 @@ function lockEmployee(){
   adminSelectedAreaId=null;adminSelectedCategoryId=null;editingAdminProductId=null;adminPendingDelete=null;
   employeeState.isLocked=true;
   saveEmployeeState();
+  if(employeeKioskRestaurantId){
+    try{
+      sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
+      sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
+    }catch(error){}
+    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
+    return;
+  }
   byId("unlockPin").value="";
   byId("pinUnlockError").textContent="";
   byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
