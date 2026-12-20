@@ -20,6 +20,7 @@
   let employeeSaveWaiters=[];
   let subscription=null;
   let employeeInviteId="";
+  let employeeRestaurantId="";
   let employeeAccessEnabled=true;
   let employeePollTimer=null;
   let employeePolling=false;
@@ -311,6 +312,7 @@
       return {ready:false,revoked:true,employeePad:true,inviteId:employeeInviteId};
     }
     revision=Number(data.revision)||0;
+    employeeRestaurantId=String(data.restaurantId||"");
     employeeAccessEnabled=data.accessEnabled!==false;
     const payload=persistPayload(data.payload||{});
     ready=true;
@@ -551,6 +553,7 @@
     updateEmployeeTable,
     verifyEmployeePin,
     authenticateEmployeeKioskPin,
+    getEmployeeRestaurantId:()=>employeeRestaurantId,
     changeEmployeePin,
     validateEmployeePinChange,
     requestEmployeePinReset,
