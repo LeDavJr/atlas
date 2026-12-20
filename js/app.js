@@ -784,6 +784,7 @@ function showSection(id, button) {
   }
 
   target.classList.add("active");
+  if(id==="tablesSection")renderAdminLiveTables();
 
   document.querySelectorAll("nav button, .settings-nav").forEach(btn =>
     btn.classList.remove("active")
@@ -1175,9 +1176,191 @@ function closeAllOpenTablesFromAdmin(){
   alert(count+" table(s) du PAD clôturée(s), ainsi que toutes les commandes ouvertes. L'historique et les tickets sont conservés.");
 }
 
+function getAdminEmployeeSessionMap(){
+  let payload={};
+  try{payload=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};}catch(error){}
+  const map=payload.employeePadSessionsByEmployee&&typeof payload.employeePadSessionsByEmployee==="object"&&!Array.isArray(payload.employeePadSessionsByEmployee)
+    ?payload.employeePadSessionsByEmployee:{};
+  return {payload,map};
+}
+function getAdminEmployeeName(inviteId,entry,session){
+  const employee=entry?.employee||employeeInvitationsData?.[inviteId]?.employee||{};
+  return [employee.firstName,employee.lastName].filter(Boolean).join(" ").trim()||session?.employeeName||"Employé";
+}
+function getAdminOpenTables(){
+  const {map}=getAdminEmployeeSessionMap();
+  const result=[];
+  Object.entries(map).forEach(([ownerId,entry])=>{
+    (Array.isArray(entry?.activeTables)?entry.activeTables:[]).forEach(session=>{
+      if(session&&session.id)result.push({...session,ownerInviteId:ownerId,employeeName:getAdminEmployeeName(ownerId,entry,session)});
+    });
+  });
+  const known=new Set(result.map(session=>String(session.id)));
+  (employeePadSessionsData.activeTables||[]).forEach(session=>{
+    if(session?.id&&!known.has(String(session.id)))result.push({...session,ownerInviteId:String(session.ownerInviteId||session.employeeSessionKey||""),employeeName:session.employeeName||"Employé"});
+  });
+  return result.sort((x,y)=>String(x.tableName||"").localeCompare(String(y.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
+}
+function renderAdminLiveTables(){
+  const host=el("adminLiveTables");
+  if(!host)return;
+  host.innerHTML="";
+  const sessions=getAdminOpenTables();
+  const count=el("adminLiveTablesCount"),covers=el("adminLiveTablesCovers");
+  if(count)count.textContent=sessions.length+(sessions.length>1?" tables ouvertes":" table ouverte");
+  if(covers){const total=sessions.reduce((sum,s)=>sum+(Number(s.guests)||0),0);covers.textContent=total+" "+(total>1?"couverts":"couvert");}
+  if(!sessions.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Aucune table ouverte pour le moment.";host.appendChild(empty);return;}
+  sessions.forEach(session=>{
+    const card=document.createElement("article");card.className="panel-card admin-live-table-card";
+    const head=document.createElement("div");head.className="admin-live-table-heading";
+    const title=document.createElement("h3");title.textContent="Table "+(session.tableName||"—");
+    const state=document.createElement("span");state.className="admin-live-table-badge";state.textContent="Ouverte";
+    head.append(title,state);
+    const meta=document.createElement("p");meta.className="muted";meta.textContent=(Number(session.guests)||0)+" couverts · Ouverte par "+session.employeeName+(session.roomName?" · "+session.roomName:"");
+    const opened=document.createElement("small");opened.className="muted";opened.textContent=session.openedAt?"Depuis "+formatTimeOnly(session.openedAt):"Service en cours";
+    card.append(head,meta,opened);
+    const editRow=document.createElement("div");editRow.className="admin-live-table-edit";
+    const tableNameInput=document.createElement("input");tableNameInput.value=session.tableName||"";tableNameInput.setAttribute("aria-label","Nom de table");
+    const guestsInput=document.createElement("input");guestsInput.type="number";guestsInput.min="1";guestsInput.max="50";guestsInput.value=String(Number(session.guests)||1);guestsInput.setAttribute("aria-label","Nombre de couverts");
+    const saveDetails=document.createElement("button");saveDetails.type="button";saveDetails.className="small-button";saveDetails.textContent="Modifier table";
+    saveDetails.addEventListener("click",()=>updateAdminTableDetails(session.id,tableNameInput.value,guestsInput.value));
+    editRow.append(tableNameInput,guestsInput,saveDetails);card.appendChild(editRow);
+    const draft=document.createElement("div");draft.className="admin-live-table-lines";
+    (session.items||[]).forEach((item,index)=>{const line=document.createElement("p");line.textContent=(Number(item.quantity)||1)+" × "+(item.name||"Article")+(item.cuisson?" · "+item.cuisson:"")+((item.options||[]).length?" · "+item.options.map(option=>option.name).join(", "):"");const remove=document.createElement("button");remove.type="button";remove.className="danger-button";remove.textContent="Retirer";remove.addEventListener("click",()=>removeAdminTableDraftItem(session.id,index));line.appendChild(remove);draft.appendChild(line);});
+    const tickets=serviceOrdersData.filter(order=>order&&!order.closed&&order.source==="employee-pad"&&String(order.employeeSessionId||"")===String(session.id));
+    tickets.forEach(order=>(order.items||[]).forEach(item=>{const line=document.createElement("p");line.textContent=(Number(item.quantity)||1)+" × "+(item.name||"Article")+" · "+(item.station==="bar"?"Bar":"Cuisine")+" · "+(order.stationStatus?.[item.station]||"À préparer");draft.appendChild(line);}));
+    if(!draft.childNodes.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Aucun article pour le moment.";draft.appendChild(empty);}
+    card.appendChild(draft);
+    const actions=document.createElement("div");actions.className="admin-live-table-actions";
+    const ownerLabel=document.createElement("label");ownerLabel.textContent="Propriétaire";
+    const ownerSelect=document.createElement("select");ownerSelect.className="admin-live-owner-select";
+    Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
+      if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt)return;
+      const person=invite.employee||{};
+      const option=document.createElement("option");option.value=id;option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
+      option.selected=id===session.ownerInviteId;ownerSelect.appendChild(option);
+    });
+    if(![...ownerSelect.options].some(option=>option.value===session.ownerInviteId)&&session.ownerInviteId){const option=document.createElement("option");option.value=session.ownerInviteId;option.textContent=session.employeeName;option.selected=true;ownerSelect.appendChild(option);}
+    const transfer=document.createElement("button");transfer.type="button";transfer.className="small-button";transfer.textContent="Changer le propriétaire";
+    transfer.addEventListener("click",()=>transferAdminTableOwner(session.id,session.ownerInviteId,ownerSelect.value));
+    ownerLabel.appendChild(ownerSelect);actions.append(ownerLabel,transfer);
+    const command=document.createElement("div");command.className="admin-live-command";
+    const product=document.createElement("select");product.setAttribute("aria-label","Produit");
+    const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Ajouter un produit…";product.appendChild(placeholder);
+    stockProductsData.forEach(item=>{const option=document.createElement("option");option.value=item.id;option.textContent=item.name+" · "+(Number(item.price)||0).toFixed(2)+" €";product.appendChild(option);});
+    const qty=document.createElement("input");qty.type="number";qty.min="1";qty.step="1";qty.value="1";qty.setAttribute("aria-label","Quantité");
+    const add=document.createElement("button");add.type="button";add.className="small-button";add.textContent="Ajouter";
+    add.addEventListener("click",()=>addAdminTableDraftItem(session.id,product.value,qty.value));
+    const send=document.createElement("button");send.type="button";send.className="primary";send.textContent="Envoyer la commande";
+    send.addEventListener("click",()=>sendAdminTableOrder(session.id));
+    const close=document.createElement("button");close.type="button";close.className="danger-button";close.textContent="Clôturer la table";close.addEventListener("click",()=>closeAdminTable(session.id));
+    command.append(product,qty,add,send);card.append(actions,command,close);host.appendChild(card);
+  });
+}
+function updateAdminTableDetails(sessionId,tableNameValue,guestsValue){
+  const tableName=String(tableNameValue||"").trim(),guests=Number(guestsValue);
+  if(!tableName||!Number.isInteger(guests)||guests<1||guests>50){alert("Indique un nom de table et un nombre de couverts entre 1 et 50.");return;}
+  const {payload,map}=getAdminEmployeeSessionMap();
+  let session=null;
+  Object.values(map).forEach(entry=>{const found=(entry?.activeTables||[]).find(item=>String(item.id)===String(sessionId));if(found)session=found;});
+  if(!session)return;
+  session.tableName=tableName;session.guests=guests;session.updatedAt=new Date().toISOString();
+  payload.employeePadSessionsByEmployee=map;localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
+  saveData();renderAdminLiveTables();updateDashboard();
+}
+function removeAdminTableDraftItem(sessionId,index){
+  const {payload,map}=getAdminEmployeeSessionMap();
+  let session=null;
+  Object.values(map).forEach(entry=>{const found=(entry?.activeTables||[]).find(item=>String(item.id)===String(sessionId));if(found)session=found;});
+  const line=session?.items?.[index];if(!line)return;
+  if(line.stockDeducted===true){
+    const product=stockProductsData.find(item=>String(item.id)===String(line.productId));
+    if(product){product.quantity=Number(((Number(product.quantity)||0)+(Number(line.quantity)||0)).toFixed(3));product.updatedAt=new Date().toISOString();}
+  }
+  session.items.splice(index,1);payload.employeePadSessionsByEmployee=map;localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
+  saveData();renderAdminLiveTables();
+}
+function closeAdminTable(sessionId){
+  if(!confirm("Clôturer cette table et archiver ses commandes ?"))return;
+  const {payload,map}=getAdminEmployeeSessionMap();let ownerId="",entry=null,index=-1;
+  for(const [id,value] of Object.entries(map)){const found=(value?.activeTables||[]).findIndex(item=>String(item.id)===String(sessionId));if(found>=0){ownerId=id;entry=value;index=found;break;}}
+  if(!entry||index<0)return;
+  const session=entry.activeTables[index],now=new Date().toISOString();
+  const tickets=serviceOrdersData.filter(order=>String(order.employeeSessionId||"")===String(sessionId));
+  const revenue=tickets.reduce((sum,order)=>sum+(order.items||[]).reduce((subtotal,item)=>subtotal+(Number(item.quantity)||0)*(Number(item.price)||0),0),0);
+  entry.activeTables.splice(index,1);
+  if(!Array.isArray(entry.completedOrders))entry.completedOrders=[];
+  entry.completedOrders.unshift({...session,closedAt:now,revenue:Number(revenue.toFixed(2))});
+  entry.updatedAt=now;
+  serviceOrdersData=serviceOrdersData.map(order=>String(order.employeeSessionId||"")===String(sessionId)?{...order,closed:true,closedAt:now}:order);
+  payload.employeePadSessionsByEmployee=map;localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
+  employeePadSessionsData.activeTables=Object.values(map).flatMap(value=>Array.isArray(value?.activeTables)?value.activeTables:[]);
+  saveData();renderAdminLiveTables();renderEmployeePadSessions();renderOrders();updateDashboard();
+}
+function transferAdminTableOwner(sessionId,fromOwner,toOwner){
+  if(!toOwner||toOwner===fromOwner)return;
+  const {payload,map}=getAdminEmployeeSessionMap();
+  const source=map[fromOwner],target=map[toOwner];
+  if(!source||!Array.isArray(source.activeTables))return;
+  const index=source.activeTables.findIndex(session=>String(session.id)===String(sessionId));
+  if(index<0)return;
+  const session=source.activeTables[index];
+  const targetInvite=employeeInvitationsData?.[toOwner];
+  const person=targetInvite?.employee||{};
+  const newName=[person.firstName,person.lastName].filter(Boolean).join(" ").trim()||"Employé";
+  if(!confirm("Transférer la propriété de la table "+session.tableName+" de "+getAdminEmployeeName(fromOwner,source,session)+" à "+newName+" ?"))return;
+  source.activeTables.splice(index,1);
+  map[toOwner]=map[toOwner]&&typeof map[toOwner]==="object"?map[toOwner]:{employee:person,activeTables:[],completedOrders:[],updatedAt:""};
+  if(!Array.isArray(map[toOwner].activeTables))map[toOwner].activeTables=[];
+  map[toOwner].employee=person;
+  map[toOwner].activeTables.push({...session,employeeName:newName,employeeSessionKey:toOwner,ownerInviteId:undefined,ownerChangedAt:new Date().toISOString(),previousOwnerInviteId:fromOwner});
+  source.updatedAt=map[toOwner].updatedAt=new Date().toISOString();
+  payload.employeePadSessionsByEmployee=map;
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
+  employeePadSessionsData.activeTables=Object.values(map).flatMap(entry=>Array.isArray(entry?.activeTables)?entry.activeTables:[]);
+  saveData();renderAdminLiveTables();renderEmployeePadSessions();
+}
+function addAdminTableDraftItem(sessionId,productId,quantityValue){
+  const quantity=Number(quantityValue);
+  const product=stockProductsData.find(item=>String(item.id)===String(productId));
+  if(!product||!Number.isInteger(quantity)||quantity<1){alert("Choisis un produit et une quantité entière valide.");return;}
+  const {map}=getAdminEmployeeSessionMap();
+  const session=Object.values(map).flatMap(entry=>Array.isArray(entry?.activeTables)?entry.activeTables:[]).find(item=>String(item.id)===String(sessionId));
+  if(!session)return;
+  const available=Number(product.quantity)||0;
+  if(available<quantity){alert("Stock insuffisant pour "+product.name+". Disponible : "+available+".");return;}
+  product.quantity=Number((available-quantity).toFixed(3));product.updatedAt=new Date().toISOString();
+  const category=stockCategoriesData.find(item=>item.id===product.categoryId);
+  const area=category?stockAreasData.find(item=>item.id===category.area):null;
+  const existing=(session.items||[]).find(item=>String(item.productId)===String(productId)&&!item.cuisson&&!(item.options||[]).length);
+  if(!Array.isArray(session.items))session.items=[];
+  if(existing)existing.quantity=(Number(existing.quantity)||0)+quantity;
+  else session.items.push({productId:product.id,name:product.name,quantity,unit:product.unit||"unité",price:Number(product.price)||0,cuisson:"",options:[],stockDeducted:true,station:getOrderStationForProduct(product),categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||""});
+  saveData();renderAdminLiveTables();
+}
+function sendAdminTableOrder(sessionId){
+  const {map}=getAdminEmployeeSessionMap();
+  let ownerId="",session=null;
+  for(const [id,entry] of Object.entries(map)){const found=(entry?.activeTables||[]).find(item=>String(item.id)===String(sessionId));if(found){ownerId=id;session=found;break;}}
+  if(!session||!Array.isArray(session.items)||!session.items.length){alert("Ajoute au moins un article avant d'envoyer.");return;}
+  const now=new Date().toISOString();
+  const items=session.items.map(line=>{
+    const product=stockProductsData.find(item=>String(item.id)===String(line.productId));
+    const category=product?stockCategoriesData.find(item=>item.id===product.categoryId):null;
+    const area=category?stockAreasData.find(item=>item.id===category.area):null;
+    return {...line,productId:product?.id||line.productId,name:product?.name||line.name,price:Number(product?.price??line.price)||0,station:line.station||getOrderStationForProduct(product||{}),categoryName:category?.name||line.categoryName||"",areaId:area?.id||line.areaId||"",areaName:area?.name||line.areaName||""};
+  });
+  const order={id:"ticket-"+makeId(),tableName:String(session.tableName||"Table"),guests:Number(session.guests)||1,roomName:session.roomName||"",createdAt:now,serverSentAt:now,employeeSessionId:session.id,items,stationStatus:{bar:items.some(item=>item.station==="bar")?"pending":"none",cuisine:items.some(item=>item.station==="cuisine")?"pending":"none"},stationReceivedAt:{bar:items.some(item=>item.station==="bar")?now:null,cuisine:items.some(item=>item.station==="cuisine")?now:null},stationCompletedAt:{},stationAcknowledgedAt:{},closed:false,source:"employee-pad",employeeName:"Administration"};
+  if(!Array.isArray(session.sentOrders))session.sentOrders=[];
+  session.sentOrders.push(order);session.items=[];
+  serviceOrdersData.unshift(order);
+  saveData();renderAdminLiveTables();renderOrders();updateDashboard();
+  alert("Commande envoyée au bar et en cuisine.");
+}
 function renderEmployeePadSessions() {
   const host = el("employeePadSessions");
   if (!host) return;
+  renderAdminLiveTables();
   host.innerHTML = "";
   const active = Array.isArray(employeePadSessionsData.activeTables) ? employeePadSessionsData.activeTables : [];
   const completed = Array.isArray(employeePadSessionsData.completedOrders) ? employeePadSessionsData.completedOrders : [];

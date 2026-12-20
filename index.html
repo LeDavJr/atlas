@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=44">
+  <link rel="stylesheet" href="css/style.css?v=45">
 </head>
 <body>
   <div class="app-shell">
@@ -255,17 +255,15 @@
         <!-- TABLES -->
         <section id="tablesSection" class="section">
           <div class="page-heading">
-            <div><span class="eyebrow">SALLE</span><h1>Gestion des tables</h1><p>Configurez les capacités et les disponibilités.</p></div>
+            <div><span class="eyebrow">SERVICE EN COURS</span><h1>Tables</h1><p>Toutes les tables ouvertes du restaurant, leurs commandes et leur propriétaire.</p></div>
+            <button type="button" class="primary" onclick="renderAdminLiveTables()">Actualiser</button>
           </div>
           <div class="panel-card">
-            <h3>Capacité des tables</h3>
-            <p>Définissez le nombre maximum de personnes par table.</p>
-            <div id="tableCapacityList" class="data-list"></div>
-          </div>
-          <div class="panel-card">
-            <h3>État des tables</h3>
-            <p>Appuyez sur une table pour modifier son état.</p>
-            <div id="tableList" class="table-grid"></div>
+            <div class="admin-live-tables-summary">
+              <strong id="adminLiveTablesCount">0 table ouverte</strong>
+              <span id="adminLiveTablesCovers">0 couvert</span>
+            </div>
+            <div id="adminLiveTables" class="admin-live-tables"></div>
           </div>
         </section>
 
@@ -738,6 +736,6 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=13" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
-  <script src="js/app.js?v=97" defer></script>
+  <script src="js/app.js?v=98" defer></script>
 </body>
 </html>
