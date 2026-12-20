@@ -1453,7 +1453,7 @@ function transferAdminTableOwner(sessionId,fromOwner,toOwner){
   const session=source.activeTables[index];
   const targetInvite=toOwner===ADMIN_TABLE_OWNER_ID?null:employeeInvitationsData?.[toOwner];
   const targetEmployee=employeesData?.find(employee=>String(employee.id)===String(toOwner));
-  if(toOwner!==ADMIN_TABLE_OWNER_ID&&(!targetEmployee||targetEmployee.accessEnabled===false||targetInvite?.accessEnabled===false||targetInvite?.revokedAt))return false;
+  if(toOwner!==ADMIN_TABLE_OWNER_ID&&(!targetInvite&&!targetEmployee||targetEmployee?.accessEnabled===false||targetInvite?.accessEnabled===false||targetInvite?.revokedAt))return false;
   const person=toOwner===ADMIN_TABLE_OWNER_ID?{firstName:"Responsable",lastName:"",role:"responsable"}:(targetInvite?.employee||targetEmployee||{});
   const newName=toOwner===ADMIN_TABLE_OWNER_ID?"Responsable":([person.firstName,person.lastName].filter(Boolean).join(" ").trim()||"Employé");
   if(!confirm("Transférer la propriété de la table "+session.tableName+" de "+getAdminEmployeeName(fromOwner,source,session)+" à "+newName+" ?"))return false;
