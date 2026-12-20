@@ -56,15 +56,31 @@ function persist(s,mutate){
 }
 function render(){
  const root=$("adminTablesRoot");if(!root)return;
+ // Garder les trois positions de défilement avant de reconstruire les éléments.
+ const pageScroll=window.scrollY||document.documentElement.scrollTop||0;
+ const previousOverlay=document.querySelector(".admin-table-window-overlay");
+ const overlayScroll=previousOverlay?.scrollTop||0;
+ const bodyScroll=previousOverlay?.querySelector(".admin-table-window-body")?.scrollTop||0;
  const {p,all,session}=current();root.innerHTML="";
  const covers=all.reduce((n,s)=>n+Math.max(0,Number(s.guests)||0),0);
  const summary=document.createElement("section");summary.className="admin-tables-summary";
  summary.innerHTML='<div><strong>'+all.length+' '+(all.length>1?'tables ouvertes':'table ouverte')+'</strong><span>'+covers+' '+(covers>1?'couverts':'couvert')+'</span></div>';root.appendChild(summary);
- if(!all.length){const empty=document.createElement("div");empty.className="admin-tables-empty";empty.textContent="Aucune table ouverte pour le moment.";root.appendChild(empty);return;}
- const list=document.createElement("div");list.className="admin-tables-list";
- all.forEach(s=>{const b=document.createElement("button");b.type="button";b.className="admin-live-table-card";const t=totals(s,p),rows=orderRows(s,p),ready=ordersFor(s,p).some(o=>["bar","cuisine"].some(k=>o.stationStatus?.[k]==="done"&&!o.stationAcknowledgedAt?.[k]));b.innerHTML='<strong class="admin-table-tile-name">'+esc(s.tableName||"—")+'</strong><span class="admin-table-tile-covers">'+esc(s.guests||0)+' couverts</span><span class="admin-table-tile-owner">'+esc(s.employeeName||"Équipe")+'</span><span class="admin-table-tile-status">'+(ready?'COMMANDE PRÊTE':'OUVERTE')+'</span><span class="admin-table-tile-total">'+money(t.totalCents)+' · '+rows.length+' ligne(s)</span>';b.onclick=()=>{selectedId=s.id;render();};list.appendChild(b);});
- root.appendChild(list);
- if(session)openTableWindow(session,p);
+ if(!all.length){const empty=document.createElement("div");empty.className="admin-tables-empty";empty.textContent="Aucune table ouverte pour le moment.";root.appendChild(empty);}
+ else{
+  const list=document.createElement("div");list.className="admin-tables-list";
+  all.forEach(s=>{const b=document.createElement("button");b.type="button";b.className="admin-live-table-card";const t=totals(s,p),rows=orderRows(s,p),ready=ordersFor(s,p).some(o=>["bar","cuisine"].some(k=>o.stationStatus?.[k]==="done"&&!o.stationAcknowledgedAt?.[k]));b.innerHTML='<strong class="admin-table-tile-name">'+esc(s.tableName||"—")+'</strong><span class="admin-table-tile-covers">'+esc(s.guests||0)+' couverts</span><span class="admin-table-tile-owner">'+esc(s.employeeName||"Équipe")+'</span><span class="admin-table-tile-status">'+(ready?'COMMANDE PRÊTE':'OUVERTE')+'</span><span class="admin-table-tile-total">'+money(t.totalCents)+' · '+rows.length+' ligne(s)</span>';b.onclick=()=>{selectedId=s.id;render();};list.appendChild(b);});
+  root.appendChild(list);
+ }
+ if(session){
+  openTableWindow(session,p);
+  const nextOverlay=document.querySelector(".admin-table-window-overlay");
+  const nextBody=nextOverlay?.querySelector(".admin-table-window-body");
+  if(nextOverlay)nextOverlay.scrollTop=overlayScroll;
+  if(nextBody)nextBody.scrollTop=bodyScroll;
+ }
+ // Restaurer immédiatement puis après le rendu, pour neutraliser le scroll automatique du focus.
+ window.scrollTo(0,pageScroll);
+ if(typeof window.requestAnimationFrame==="function")window.requestAnimationFrame(()=>window.scrollTo(0,pageScroll));
 }
 function closeTableWindow(){document.querySelector(".admin-table-window-overlay")?.remove();selectedId="";catalogSelection=["",""];render();}
 function openTableWindow(session,p){
