@@ -2959,16 +2959,25 @@ async function recordTablePayment(session,method,methodLabel,state){
       const indexes=available.slice(0,paying);
       amountCents=indexes.reduce((sum,index)=>sum+base+(index<remainder?1:0),0);partsCount=count;partsPaid=paying;
       state.partIndexes=indexes;
-    }else if(!raw){amountCents=totals.dueCents;tenderedCents=amountCents;}
-    else{
-      tenderedCents=paymentCents(Number(raw.replace(/\s/g,"").replace(",", ".")));
-      amountCents=tenderedCents;
-      if(method==="cash"&&Number.isInteger(tenderedCents)&&tenderedCents>totals.dueCents){
-        amountCents=totals.dueCents;
-        changeCents=tenderedCents-totals.dueCents;
+    }else if(!raw){
+      amountCents=totals.dueCents;
+      tenderedCents=amountCents;
+    }else{
+      const enteredAmount=Number(raw.replace(/\s/g,"").replace(",", "."));
+      tenderedCents=Number.isFinite(enteredAmount)?Math.round(enteredAmount*100):NaN;
+      if(method==="cash"){
+        if(!Number.isInteger(tenderedCents)||tenderedCents<=0){alert("Indique un montant d'espèces valide.");return;}
+        if(totals.dueCents<=0){alert("Cette table est déjà intégralement payée. Aucun règlement supplémentaire n'est nécessaire.");return;}
+        amountCents=Math.min(tenderedCents,totals.dueCents);
+        changeCents=Math.max(0,tenderedCents-totals.dueCents);
+      }else{
+        amountCents=tenderedCents;
       }
     }
-    if(!Number.isInteger(amountCents)||amountCents<=0||amountCents>totals.dueCents){alert("Montant invalide. Le paiement doit être supérieur à 0 € et ne pas dépasser le reste dû.");return;}
+    if(!Number.isInteger(amountCents)||amountCents<=0||amountCents>totals.dueCents){
+      alert(method==="cash"?"Le montant en espèces doit être supérieur à 0 € et la table doit avoir un solde à régler.":"Montant invalide. Le paiement doit être supérieur à 0 € et ne pas dépasser le reste dû.");
+      return;
+    }
     if(amountCents===totals.dueCents){
       let remainingCredit=getTablePaymentCredits(data);
       for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
@@ -3020,7 +3029,10 @@ async function recordTablePayment(session,method,methodLabel,state){
   const refreshedSession=getEmployeeSessionById(session.id)||session;
   const updated=getTablePaymentTotals(refreshedSession);
   renderTablePaymentModal(refreshedSession,{mode:state.mode==="items"?"items":"amount",selected:{},amountValue:""});
-  if(changeCents>0)alert("Paiement en espèces accepté.\nMontant dû : "+paymentEuro(amountCents)+"\nReçu : "+paymentEuro(tenderedCents)+"\n\nMONNAIE À RENDRE : "+paymentEuro(changeCents));
+  if(changeCents>0){
+    const changeMessage="PAIEMENT EN ESPÈCES ACCEPTÉ\n\nMontant de la note : "+paymentEuro(amountCents)+"\nSomme remise : "+paymentEuro(tenderedCents)+"\n\nMONNAIE À RENDRE : "+paymentEuro(changeCents);
+    alert(changeMessage);
+  }
   if(updated.dueCents===0)showToast("Table entièrement payée. Tu peux maintenant la clôturer.");
 }
 async function voidTablePayment(session,transactionId,state){
