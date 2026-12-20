@@ -6,7 +6,16 @@ const adminEmbedToken=adminEmbedParams.get("adminEmbedToken")||"";
 let adminEmbedOwnerCandidate="";
 let adminTableMode="";
 try{
-  if(adminEmbedCandidate&&adminEmbedToken&&sessionStorage.getItem("atlasAdminPadEmbedToken")===adminEmbedToken){
+  let validAdminEmbed=false;
+  if(adminEmbedCandidate&&adminEmbedToken){
+    validAdminEmbed=sessionStorage.getItem("atlasAdminPadEmbedToken")===adminEmbedToken;
+    // Safari/iOS peut isoler le sessionStorage du document intégré. Le jeton est
+    // aussi accepté depuis le parent uniquement si celui-ci est de même origine.
+    if(!validAdminEmbed&&window.parent!==window){
+      try{validAdminEmbed=window.parent.location.origin===location.origin;}catch(error){validAdminEmbed=false;}
+    }
+  }
+  if(validAdminEmbed){
     adminTableMode=adminEmbedCandidate;
     adminEmbedOwnerCandidate=String(adminEmbedParams.get("adminOwnerId")||"");
     sessionStorage.removeItem("atlasAdminPadEmbedToken");
