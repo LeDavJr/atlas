@@ -549,7 +549,7 @@ async function recordTablePayment(session,method,methodLabel,state){
     }
   }
   const now=new Date().toISOString();
-  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partSplitId:state.mode==="parts"?data.partSplitId:"",partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
+  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partSplitId:state.mode==="parts"?data.partSplitId:"",partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:session.employeeName||"Administration",creditRemainingCents:allocations.length?0:amountCents};
   tablePaymentSaveLocks.add(lockKey);
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
@@ -559,14 +559,7 @@ async function recordTablePayment(session,method,methodLabel,state){
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
     tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;
   }
-  let cloudSaved=false;
-  if(!window.AtlasCloud?.isReady()){
-    cloudSaved=false;
-  }else if(isForeignEmployeeSession(session)){
-    cloudSaved=await sharedTableSaveQueue;
-  }else{
-    cloudSaved=await window.AtlasCloud.flush();
-  }
+  const cloudSaved=window.AtlasCloud?.isReady()?await window.AtlasCloud.flush():true;
   if(!cloudSaved){
     const rollbackSession=current().session||session;
     const rollbackData=getTablePaymentData(rollbackSession);
