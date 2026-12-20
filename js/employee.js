@@ -2908,7 +2908,7 @@ function renderTablePaymentModal(session,state={}){
   document.body.appendChild(overlay);
   overlay.scrollTop=previousOverlayScroll;
   modal.scrollTop=previousModalScroll;
-  window.scrollTo({top:previousPageScroll,left:0,behavior:"instant"});
+  window.scrollTo(0,previousPageScroll);
 }
 async function recordTablePayment(session,method,methodLabel,state){
   const lockKey=String(session?.id||"");
