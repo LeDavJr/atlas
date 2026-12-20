@@ -3411,10 +3411,17 @@ function renderActiveService(host,session){
       stockLabel.dataset.stockQuantityLabel="true";
       const titleRow=makeNode("div","product-title-row");
       titleRow.appendChild(makeNode("strong","",product.name));
-      const noteButton=makeButton("✎",event=>{
-        event?.stopPropagation?.();
+      const noteButton=makeNode("span","product-note-button","✎");
+      noteButton.setAttribute("role","button");
+      noteButton.setAttribute("tabindex","0");
+      noteButton.addEventListener("pointerdown",event=>event.stopPropagation());
+      noteButton.addEventListener("click",event=>{
+        event.stopPropagation();
         openProductNote(product.id);
-      },"product-note-button");
+      });
+      noteButton.addEventListener("keydown",event=>{
+        if(event.key==="Enter"||event.key===" "){event.preventDefault();event.stopPropagation();openProductNote(product.id);}
+      });
       noteButton.setAttribute("aria-label","Ajouter une note pour "+product.name);
       noteButton.title="Ajouter une consigne pour le bar ou la cuisine";
       titleRow.appendChild(noteButton);
