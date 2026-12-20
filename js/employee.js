@@ -3422,8 +3422,14 @@ function selectEmployeeStockProduct(productId){
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   if(!product)return;
   if((Number(product.quantity)||0)<=0){alert(product.name+" : stock insuffisant.");return;}
-  // Le clic court ajoute toujours le produit. Les options (même facultatives)
-  // sont accessibles uniquement via le gestionnaire d'appui long du catalogue.
+  const assigned=getEmployeeProductOptionGroupIds(product);
+  const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id));
+  const hasRequired=groups.some(group=>group.required===true);
+  const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
+  const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
+  const hasLegacyRequiredCooking=categoryName.includes("viande")&&!groups.some(group=>String(group.name||"").toLocaleLowerCase("fr-FR").includes("cuisson"));
+  if(hasRequired||hasLegacyRequiredCooking){openProductOptions(productId);return;}
+  // Les options facultatives restent accessibles uniquement par appui long.
   addProductToEmployeeOrder(productId);
 }
 
