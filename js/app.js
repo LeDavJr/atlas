@@ -1229,7 +1229,9 @@ function openAdminPadTable(session){
   const ownerControls=document.createElement("div");ownerControls.className="admin-pad-owner-controls";ownerControls.append(ownerSelect,transfer);
   header.append(identity,ownerControls,close);
   const frame=document.createElement("iframe");frame.className="admin-pad-table-frame";frame.title="PAD — Table "+session.tableName;
-  frame.src="employee.html#"+new URLSearchParams({i:session.ownerInviteId,adminTable:session.id}).toString();
+  const embedToken=makeId()+makeId();
+  try{sessionStorage.setItem("atlasAdminPadEmbedToken",embedToken);}catch(error){}
+  frame.src="employee.html#"+new URLSearchParams({i:session.ownerInviteId,adminTable:session.id,adminEmbedToken:embedToken}).toString();
   panel.append(header,frame);overlay.appendChild(panel);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
