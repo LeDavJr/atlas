@@ -399,6 +399,32 @@ async function mutateOwnedEmployeeTable(
     ownerSession.activeTables = ownerSession.activeTables.slice();
     ownerSession.activeTables[index] = nextTable;
     ownerSession.updatedAt = new Date().toISOString();
+    if (mode === "save") {
+      const locks = isObject(payload.activeTableLocks) ? { ...payload.activeTableLocks } : {};
+      const oldKey = currentTable.floorTableId ? "floor:" + String(currentTable.floorTableId) : "name:" + normalizeEmployeeTableName(currentTable.tableName);
+      const newKey = nextTable.floorTableId ? "floor:" + String(nextTable.floorTableId) : "name:" + normalizeEmployeeTableName(nextTable.tableName);
+      if (oldKey !== newKey) {
+        for (const [otherKey, lock] of Object.entries(locks)) {
+          if (!isObject(lock) || (lock.ownerInviteId === ownerInviteId && lock.sessionId === sessionId)) continue;
+          const sameTable = nextTable.floorTableId
+            ? String(lock.floorTableId || "") === String(nextTable.floorTableId) || normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName)
+            : normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName);
+          if (sameTable) return { ok: false, error: "Ce numéro de table est déjà utilisé par une autre table ouverte.", status: 409 };
+        }
+        for (const [key, lock] of Object.entries(locks)) {
+          if (isObject(lock) && lock.ownerInviteId === ownerInviteId && lock.sessionId === sessionId) delete locks[key];
+        }
+        locks[newKey] = {
+          ownerInviteId,
+          ownerName: [ownerInvitation.employee?.firstName, ownerInvitation.employee?.lastName].filter(Boolean).join(" ") || "Employé",
+          sessionId,
+          tableName: String(nextTable.tableName || "Table").slice(0, 80),
+          floorTableId: String(nextTable.floorTableId || "").slice(0, 160),
+          updatedAt: new Date().toISOString()
+        };
+        payload.activeTableLocks = locks;
+      }
+    }
     if (mode === "close") {
       ownerSession.activeTables.splice(index, 1);
       if (!Array.isArray(ownerSession.completedOrders)) ownerSession.completedOrders = [];
