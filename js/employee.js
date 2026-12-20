@@ -2769,12 +2769,12 @@ function renderTablePaymentModal(session,state={}){
   left.append(makeNode("h3","","Commande de la table"),makeNode("p","product-help","Tous les articles fusionnés · options et cuissons conservées"));
   const lines=totals.lines;
   if(!lines.length)left.appendChild(makeNode("p","empty-state","Aucun article envoyé à la préparation."));
-  lines.forEach(line=>{
+  else if(!lines.some(line=>line.remainingQuantity>0))left.appendChild(makeNode("p","empty-state","Tous les articles ont été réglés."));
+  lines.filter(line=>line.remainingQuantity>0).forEach(line=>{
     const row=makeNode("div","atlas-payment-order-line");
     const details=makeNode("div","atlas-payment-line-info");
-    details.append(makeNode("strong","",line.quantity+" × "+line.name),makeNode("small","",line.remainingQuantity+" restant(s) · "+line.paidQuantity+" payé(s) · "+paymentEuro(line.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));
+    details.append(makeNode("strong","",line.remainingQuantity+" × "+line.name),makeNode("small","",paymentEuro(line.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));
     if(line.options?.length)details.appendChild(makeNode("small","",line.options.map(option=>option.name).join(" · ")));
-    if(line.paidQuantity)details.appendChild(makeNode("small","atlas-payment-paid-hint",line.paidQuantity+" déjà payé(s)"));
     row.append(details,makeNode("strong","",paymentEuro(line.remainingCents)));
     left.appendChild(row);
   });
@@ -2882,7 +2882,7 @@ function renderTablePaymentModal(session,state={}){
   data.transactions.slice().reverse().forEach(tx=>{
     const row=makeNode("div","atlas-payment-history-row"+(tx.voidedAt?" is-void":""));
     const label=makeNode("div");label.append(makeNode("strong","",tx.methodLabel||tx.method),makeNode("small","",new Date(tx.createdAt).toLocaleString("fr-FR")));
-    if(tx.allocations?.length)label.appendChild(makeNode("small","", "Paiement par article"));
+    if(tx.allocations?.length)label.appendChild(makeNode("small","", "Paiement par article · "+tx.allocations.reduce((sum,item)=>sum+(Number(item.quantity)||0),0)+" unité(s)"));
     if(tx.partCount)label.appendChild(makeNode("small","",tx.partsPaid+" part(s) sur "+tx.partCount));
     const amount=makeNode("strong","",paymentEuro(tx.amountCents||0)+(tx.voidedAt?" · annulé":""));
     row.append(label,amount);
