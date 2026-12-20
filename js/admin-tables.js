@@ -51,16 +51,29 @@ function mergeAdminTableSessions(source,target,p){
  const targetIdentity={id:target.id,tableName:target.tableName,floorTableId:target.floorTableId,ownerInviteId:target.ownerInviteId,employeeSessionKey:target.employeeSessionKey,employeeName:target.employeeName};
  const sourceOrders=Array.isArray(source.sentOrders)?source.sentOrders:[];
  const targetOrders=Array.isArray(target.sentOrders)?target.sentOrders:[];
- const ids=new Set(targetOrders.map(o=>String(o?.id||"")).filter(Boolean));
- const incoming=sourceOrders.filter(o=>!ids.has(String(o?.id||""))).map(o=>({...o,employeeSessionId:target.id,tableName:target.tableName}));
+ const sourceIds=new Set(sourceOrders.map(o=>String(o?.id||"")).filter(Boolean));
+ const sourceName=String(source.tableName||"").toLocaleLowerCase("fr-FR").trim();
+ const globalSourceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).filter(o=>o&&o.source==="employee-pad"&&(
+   String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||
+   (!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===sourceName)
+ ));
+ const usedOrderIds=new Set(targetOrders.map(o=>String(o?.id||"")).filter(Boolean));
+ const incoming=[...sourceOrders,...globalSourceOrders].filter(o=>!usedOrderIds.has(String(o?.id||""))).map(o=>({...o,employeeSessionId:target.id,tableName:target.tableName}));
  target.sentOrders=[...targetOrders,...incoming];
- const sourceIds=new Set(sourceOrders.map(o=>String(o?.id||"")));
- p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(o=>o&&(String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===String(source.tableName||"").toLocaleLowerCase("fr-FR").trim()))?{...o,employeeSessionId:target.id,tableName:target.tableName}:o);
+ p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(o=>o&&(
+   String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||
+   (!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===sourceName)
+ )?{...o,employeeSessionId:target.id,tableName:target.tableName}:o);
+ const targetIdentityId=target.id;
  target.items=[...(Array.isArray(target.items)?target.items:[]),...(Array.isArray(source.items)?source.items:[])];
  const td=paymentData(target),sd=paymentData(source);
- const used=new Set(td.transactions.map(t=>String(t.id||"")).filter(Boolean));
+ const usedTxIds=new Set(td.transactions.map(t=>String(t.id||"")).filter(Boolean));
  const remap=new Map();
- const incomingTx=sd.transactions.map(t=>{const z={...t};if(z.id&&used.has(String(z.id))){const old=String(z.id);z.id=old+"-merge-"+Math.random().toString(36).slice(2,8);remap.set(old,z.id);}if(z.id)used.add(String(z.id));return z;});
+ const incomingTx=sd.transactions.map(t=>{
+   const z={...t};
+   if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);z.id=old+"-merge-"+Math.random().toString(36).slice(2,8);remap.set(old,z.id);}
+   if(z.id)usedTxIds.add(String(z.id));return z;
+ });
  td.transactions=[...td.transactions,...incomingTx];
  td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
  td.notes=[String(td.notes||"").trim(),String(sd.notes||"").trim()].filter(Boolean).join("\n");
@@ -73,7 +86,7 @@ function mergeAdminTableSessions(source,target,p){
  const sourceOwner=String(source.ownerInviteId||source.employeeSessionKey||"");
  const sourceEntry=map[sourceOwner];
  if(sourceEntry)sourceEntry.activeTables=(sourceEntry.activeTables||[]).filter(t=>String(t.id)!==String(source.id));
- if(p.activeTableLocks&&typeof p.activeTableLocks==="object")Object.keys(p.activeTableLocks).forEach(key=>{const lock=p.activeTableLocks[key];if(lock&&String(lock.ownerInviteId||"")===sourceOwner&&String(lock.sessionId||"")===String(source.id))delete p.activeTableLocks[key];});
+ if(p.activeTableLocks&&typeof p.activeTableLocks==="object")Object.keys(p.activeTableLocks).forEach(key=>{const lock=p.activeTableLocks[key];if(lock&&String(lock.sessionId||"")===String(source.id))delete p.activeTableLocks[key];});
  if(source.floorTableId&&p.floorPlanTableStates&&typeof p.floorPlanTableStates==="object")p.floorPlanTableStates[source.floorTableId]=false;
  return target;
 }
