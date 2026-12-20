@@ -2926,7 +2926,10 @@ async function recordTablePayment(session,method,methodLabel,state){
       });
     });
     amountCents=Math.max(0,selectedCents-covered);
-    if(amountCents>totals.dueCents){alert("Le montant sélectionné dépasse le reste à payer.");return;}
+    if(amountCents>totals.dueCents){
+      creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
+      alert("Le montant sélectionné dépasse le reste à payer.");return;
+    }
   }else{
     const raw=String(state.amountValue||"").trim();
     if(state.mode==="parts"){
@@ -2953,7 +2956,11 @@ async function recordTablePayment(session,method,methodLabel,state){
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
   const saved=saveEmployeeState({flush:true});
-  if(!saved){data.transactions.pop();tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;}
+  if(!saved){
+    data.transactions.pop();
+    (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
+    tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;
+  }
   let cloudSaved=true;
   if(isForeignEmployeeSession(session))cloudSaved=await sharedTableSaveQueue;
   else if(window.AtlasCloud?.isReady())cloudSaved=await window.AtlasCloud.flush();
