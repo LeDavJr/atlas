@@ -904,7 +904,10 @@ async function handleKioskPinSubmit(event){
   try{
     employeeKioskRestaurantId=employeeKioskRestaurantId||new URLSearchParams(location.hash.slice(1)).get("kiosk")||"";
     await window.AtlasCloud.authenticateEmployeeKioskPin(pin,employeeKioskRestaurantId);
-    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
+    // L'authentification cloud est terminée : initialiser le PAD dans la page
+    // courante. Une navigation vers la même URL laisse Safari iOS sur le sas PIN.
+    await initializeEmployee();
+    kioskPinAuthInProgress=false;
   }catch(err){
     if(error)error.textContent=err.message||"Code incorrect. Réessaie.";
     if(input){input.value="";input.disabled=false;input.focus();}
@@ -3388,19 +3391,29 @@ document.addEventListener("pointerdown",unlockPadAudio,{passive:true});
 document.addEventListener("touchstart",unlockPadAudio,{passive:true});
 document.addEventListener("keydown",unlockPadAudio);
 document.addEventListener("DOMContentLoaded",initializeEmployee);
+function lockPadWhenLeaving(){
+  if(!employeeState||!employeeState.pinHash||employeeState.accessEnabled===false)return;
+  employeeWasHidden=true;
+  employeeState.isLocked=true;
+  // Masquer le PAD immédiatement, sans dépendre de la fin de la sauvegarde cloud.
+  const input=byId("unlockPin");
+  if(input)input.value="";
+  showAuthScreen("lock");
+  saveEmployeeState({flush:true});
+}
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden"&&employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){
-    employeeWasHidden=true;
-    employeeState.isLocked=true;
-    saveEmployeeState({flush:true});
+  if(document.visibilityState==="hidden"){
+    lockPadWhenLeaving();
   }else if(document.visibilityState==="visible"&&employeeWasHidden&&employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){
     employeeWasHidden=false;
-    lockEmployee();
+    employeeState.isLocked=true;
+    byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+    showAuthScreen("lock");
+    reactivatePadPinInput(true);
+    saveEmployeeState({flush:true});
   }
 });
-window.addEventListener("pagehide",()=>{
-  if(employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){employeeState.isLocked=true;saveEmployeeState({flush:true});}
-});
+window.addEventListener("pagehide",lockPadWhenLeaving);
 function reactivatePadPinInput(clearValue=false){
   if(!employeeState||!employeeState.pinHash||employeeState.accessEnabled===false)return;
   const lockScreen=byId("lockScreen");
@@ -3419,12 +3432,13 @@ function reactivatePadPinInput(clearValue=false){
 }
 window.addEventListener("pageshow",event=>{
   if(!employeeState||!employeeState.pinHash||employeeState.accessEnabled===false)return;
-  if(event.persisted||employeeState.isLocked){
+  if(event.persisted||employeeWasHidden||employeeState.isLocked){
     employeeWasHidden=false;
     employeeState.isLocked=true;
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     showAuthScreen("lock");
     reactivatePadPinInput(true);
+    saveEmployeeState({flush:true});
   }
 });
 window.addEventListener("focus",()=>reactivatePadPinInput(false));
