@@ -131,7 +131,7 @@ function mergeSharedRecords(existing,incoming){
 }
 function writeEmployeeSharedToAtlas(options={}){
   if(!employeeState)return;
-  if(employeeState.accessEnabled===false&&!adminTableMode){
+  if(employeeState.accessEnabled===false&&!adminTableMode&&!adminPadHomeMode){
     const shared={
       employeeInvitations:{
         [employeeState.inviteId]:{
@@ -261,7 +261,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     const remoteAvatar=shared.employeeAvatars[avatarKey];
     employeeState.avatarDataUrl=typeof remoteAvatar==="string"&&remoteAvatar.startsWith("data:image/")?remoteAvatar:"";
   }
-  if(employeeState.accessEnabled===false&&!adminTableMode){
+  if(employeeState.accessEnabled===false&&!adminTableMode&&!adminPadHomeMode){
     employeeState.stockAreas=[];
     employeeState.stockCategories=[];
     employeeState.stockProducts=[];
@@ -790,6 +790,9 @@ async function initializeEmployee(){
     saveEmployeeState({syncShared:false});
   }
   // Les données de gestion présentes dans Atlas priment sur la copie initiale du lien.
+  // L'accueil Admin doit toujours pouvoir consulter les tables, même si le compte
+  // employé servant de contexte est momentanément hors service.
+  if(adminPadHomeMode)employeeState.accessEnabled=true;
   syncEmployeeSharedFromAtlas(true);
   if(adminPadHomeMode){
     // Admin affiche le même accueil que le PAD, en mode "Toutes les tables".
