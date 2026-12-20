@@ -463,7 +463,8 @@ function importInvitation(payload){
     padSessionUpdatedAt:""
   };
   saveEmployeeState({syncShared:false});
-  try{history.replaceState(null,"",location.pathname+location.search);}catch(error){}
+  // Ne pas effacer le lien d'invitation ici : AtlasCloud doit encore lire
+  // son identifiant avant de charger le PIN et les données de cet employé.
 }
 async function hashPin(pin){
   const data=new TextEncoder().encode(pin);
