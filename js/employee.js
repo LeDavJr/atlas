@@ -1,7 +1,16 @@
 const EMPLOYEE_DEMO_KEY = "atlasEmployeeDemoV1";
 const ATLAS_SHARED_STORAGE_KEY = "atlasDataV1";
-const adminTableMode=new URLSearchParams(location.hash.slice(1)).get("adminTable")||"";
-if(adminTableMode)document.body.classList.add("admin-embedded-pad");
+const adminEmbedParams=new URLSearchParams(location.hash.slice(1));
+const adminEmbedCandidate=adminEmbedParams.get("adminTable")||"";
+const adminEmbedToken=adminEmbedParams.get("adminEmbedToken")||"";
+let adminTableMode="";
+try{
+  if(adminEmbedCandidate&&adminEmbedToken&&sessionStorage.getItem("atlasAdminPadEmbedToken")===adminEmbedToken){
+    adminTableMode=adminEmbedCandidate;
+    sessionStorage.removeItem("atlasAdminPadEmbedToken");
+    document.body.classList.add("admin-embedded-pad");
+  }
+}catch(error){}
 let employeeState = null;
 let sharedActiveTables = [];
 let homeTableFilter = "mine";
