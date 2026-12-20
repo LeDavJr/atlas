@@ -235,7 +235,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     const remoteAvatar=shared.employeeAvatars[avatarKey];
     employeeState.avatarDataUrl=typeof remoteAvatar==="string"&&remoteAvatar.startsWith("data:image/")?remoteAvatar:"";
   }
-  if(employeeState.accessEnabled===false){
+  if(employeeState.accessEnabled===false&&!adminTableMode){
     employeeState.stockAreas=[];
     employeeState.stockCategories=[];
     employeeState.stockProducts=[];
