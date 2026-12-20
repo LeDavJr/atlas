@@ -2689,3 +2689,51 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  .admin-table-window .employee-order-quantity-button{width:34px;height:34px;min-width:34px;min-height:34px;font-size:18px}
  .admin-table-window .admin-table-window-qty .small-button{min-height:32px;padding:5px 8px;font-size:10px}
 }
+
+
+/* Caisse identique au PAD : styles partagés */
+.atlas-payment-overlay{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:12px;background:#050914eF;overflow:auto}
+.atlas-payment-modal{width:min(1500px,100%);max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #394866;border-radius:20px;background:#101827;box-shadow:0 24px 90px #000b;padding:18px}
+.atlas-payment-header{display:flex;justify-content:space-between;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.atlas-payment-header h2{margin:0 0 4px;font-size:clamp(20px,3vw,30px)}
+.atlas-payment-header small{color:var(--muted)}
+.atlas-payment-layout{display:grid;grid-template-columns:minmax(230px,1fr) minmax(280px,1.15fr) minmax(230px,1fr);gap:12px;margin-top:14px}
+.atlas-payment-panel{min-width:0;border:1px solid var(--border);border-radius:15px;background:#151e2e;padding:14px}
+.atlas-payment-panel h3{margin:0 0 10px;font-size:17px}
+.atlas-payment-panel .product-help{margin:0 0 12px;color:var(--muted);font-size:12px}
+.atlas-payment-order-line,.atlas-payment-select-line,.atlas-payment-history-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #2a3548}
+.atlas-payment-line-info,.atlas-payment-history-row>div{display:grid;gap:3px;min-width:0}
+.atlas-payment-line-info small,.atlas-payment-history-row small{color:var(--muted);font-size:11px}
+.atlas-payment-paid-hint{color:#58d7a2!important}
+.atlas-payment-totals{margin-top:14px;border-top:1px solid var(--border);padding-top:10px}
+.atlas-payment-total-row,.atlas-payment-due{display:flex;justify-content:space-between;gap:10px;padding:7px 0}
+.atlas-payment-due{margin-top:5px;padding:12px;border-radius:10px;background:#33275e;border:1px solid #8061e8;font-size:16px}
+.atlas-payment-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:14px}
+.atlas-payment-mode{min-height:48px;padding:8px 4px;border:1px solid var(--border);border-radius:10px;background:#202b3d;color:var(--text);font-size:12px}
+.atlas-payment-mode.active{background:#6343b8;border-color:#a68aff}
+.atlas-payment-due-card{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px;border-radius:12px;background:#202b3d;margin-bottom:12px}
+.atlas-payment-due-card strong{font-size:clamp(22px,3vw,32px)}
+.atlas-payment-amount{width:100%;padding:14px;border:1px solid #536487;border-radius:12px;background:#0d1523;color:var(--text);font-size:24px;text-align:right}
+.atlas-payment-keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+.atlas-payment-key{min-height:48px;border:1px solid #3a4964;border-radius:10px;background:#202b3d;color:white;font-size:20px;font-weight:750}
+.atlas-payment-selection{display:grid;gap:9px}
+.atlas-payment-select-line{display:grid;grid-template-columns:minmax(0,1fr) auto auto}
+.atlas-payment-qty-controls{display:flex;align-items:center;gap:8px}
+.atlas-payment-qty-controls .small-button{min-width:34px;padding:7px}
+.atlas-payment-method-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:16px}
+.atlas-payment-method{min-height:54px;padding:8px;border:1px solid #485875;border-radius:11px;background:#202b3d;color:var(--text);font-weight:650}
+.atlas-payment-method:active,.atlas-payment-method:focus{border-color:#a68aff;background:#33275e}
+.atlas-payment-history{display:grid;gap:5px;max-height:240px;overflow:auto}
+.atlas-payment-history-row{font-size:12px}
+.atlas-payment-history-row .small-button{padding:5px 8px;font-size:11px}
+.atlas-payment-history-row.is-void{opacity:.55;text-decoration:line-through}
+.atlas-payment-part-row{display:flex;align-items:center;gap:9px;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)}
+.atlas-payment-part-row span{margin-right:auto}
+.atlas-payment-part-result{color:var(--muted);font-size:12px}
+.atlas-payment-footer{display:flex;justify-content:space-between;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.atlas-payment-footer .button{min-width:220px}
+@media(max-width:950px){.atlas-payment-layout{grid-template-columns:1fr 1fr}.atlas-payment-center{grid-column:1/-1;grid-row:1}.atlas-payment-order{grid-column:1}.atlas-payment-methods{grid-column:2}}
+@media(max-width:620px){.atlas-payment-overlay{padding:0;place-items:stretch}.atlas-payment-modal{max-height:100dvh;border-radius:0;padding:12px}.atlas-payment-layout{grid-template-columns:1fr}.atlas-payment-center,.atlas-payment-order,.atlas-payment-methods{grid-column:1;grid-row:auto}.atlas-payment-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.atlas-payment-footer{position:sticky;bottom:-12px;background:#101827;padding:12px 0}.atlas-payment-footer .button{min-width:0;flex:1}.atlas-payment-footer .small-button{flex:0 0 auto}}
+
+.atlas-payment-part-input{width:84px;min-height:40px;padding:7px;border:1px solid #536487;border-radius:9px;background:#0d1523;color:var(--text);font-size:18px;text-align:center}
+.atlas-payment-part-input:disabled{opacity:.6}
