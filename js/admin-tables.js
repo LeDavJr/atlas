@@ -130,10 +130,10 @@ function makeItemRow(s,row,p){
 function makeDraftRow(s,line,index,p){
  const row=document.createElement("div");row.className="admin-table-window-item";
  const info=document.createElement("div");info.innerHTML='<strong>'+esc(line.quantity||0)+' × '+esc(line.name||"Article")+'</strong><small>'+esc(line.cuisson||"")+(line.options?.length?" · "+esc(line.options.map(o=>o.name).join(", ")):"")+'</small><small>'+money(cents(((Number(line.price)||0)+(line.options||[]).reduce((n,o)=>n+(Number(o.price)||0),0))*(Number(line.quantity)||0)))+'</small>';
- const controls=document.createElement("div");controls.className="admin-table-window-qty";
- const minus=document.createElement("button");minus.type="button";minus.textContent="−";minus.onclick=()=>adjustDraft(s.id,index,-1);
- const qty=document.createElement("strong");qty.textContent=String(line.quantity||0);
- const plus=document.createElement("button");plus.type="button";plus.textContent="+";plus.onclick=()=>adjustDraft(s.id,index,1);
+ const controls=document.createElement("div");controls.className="admin-table-window-qty employee-order-quantity-controls";
+ const minus=document.createElement("button");minus.type="button";minus.className="employee-order-quantity-button";minus.setAttribute("aria-label","Diminuer la quantité");minus.textContent="−";minus.onclick=()=>adjustDraft(s.id,index,-1);
+ const qty=document.createElement("strong");qty.className="employee-order-quantity-value";qty.textContent=String(line.quantity||0);
+ const plus=document.createElement("button");plus.type="button";plus.className="employee-order-quantity-button";plus.setAttribute("aria-label","Augmenter la quantité");plus.textContent="+";plus.onclick=()=>adjustDraft(s.id,index,1);
  const remove=document.createElement("button");remove.type="button";remove.className="small-button";remove.textContent="Retirer";remove.onclick=()=>removeDraft(s.id,index);
  controls.append(minus,qty,plus,remove);row.append(info,controls);return row;
 }
