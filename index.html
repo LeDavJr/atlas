@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
-  <link rel="stylesheet" href="css/style.css?v=51">
+  <link rel="stylesheet" href="css/style.css?v=52">
 </head>
 <body>
   <div class="app-shell">
@@ -254,7 +254,7 @@
 
         <!-- TABLES : même interface et mêmes actions que l'accueil du PAD -->
         <section id="tablesSection" class="section">
-          <div class="page-heading"><div><span class="eyebrow">SERVICE EN COURS</span><h1>Tables</h1><p>Gestion indépendante des tables ouvertes sur les PAD, synchronisée avec les comptes employés.</p></div><button type="button" class="secondary-button" onclick="window.AtlasAdminTables?.render()">↻ Actualiser</button></div><div id="adminTablesRoot" class="admin-tables-root"><p class="muted">Chargement des tables…</p></div>
+          <div class="admin-tables-page-heading"><div class="admin-tables-heading-copy"><span class="eyebrow">SERVICE EN COURS</span><h1>Tables</h1><p>Toutes les tables ouvertes du restaurant, leurs commandes et leur propriétaire.</p></div><div class="admin-tables-heading-actions"><button type="button" class="primary admin-open-table-button" id="adminOpenTableButton">＋ Ouvrir une table</button><button type="button" class="secondary-button admin-refresh-tables-button" id="adminRefreshTablesButton">↻ Actualiser</button></div></div><div id="adminTablesRoot" class="admin-tables-root"><p class="muted">Chargement des tables…</p></div>
         </section>
 
         <!-- PLAN DE SALLE -->
@@ -727,6 +727,6 @@
   <script src="js/atlas-cloud.js?v=13" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
   <script src="js/app.js?v=120" defer></script>
-  <script src="js/admin-tables.js?v=2" defer></script>
+  <script src="js/admin-tables.js?v=3" defer></script>
 </body>
 </html>
