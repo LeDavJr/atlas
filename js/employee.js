@@ -416,6 +416,16 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
       }else{
         ownerEntry.activeTables[tableIndex]=clone(snapshot);
       }
+      if(mode!=="save"&&sharedState.activeTableLocks&&typeof sharedState.activeTableLocks==="object"){
+        Object.entries(sharedState.activeTableLocks).forEach(([key,lock])=>{
+          if(!lock||typeof lock!=="object")return;
+          const sameOwner=String(lock.ownerInviteId||"")===ownerId;
+          const sameSession=String(lock.sessionId||"")===String(snapshot.id);
+          const sameFloor=Boolean(snapshot.floorTableId)&&String(lock.floorTableId||"")===String(snapshot.floorTableId);
+          const sameName=String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(snapshot.tableName||"").trim().toLocaleLowerCase("fr-FR");
+          if(sameOwner&&(sameSession||sameFloor||sameName))delete sharedState.activeTableLocks[key];
+        });
+      }
       ownerEntry.updatedAt=new Date().toISOString();
       sharedState.employeePadSessionsByEmployee[ownerId]=ownerEntry;
       const entries=Object.values(sharedState.employeePadSessionsByEmployee).filter(entry=>entry&&typeof entry==="object");
