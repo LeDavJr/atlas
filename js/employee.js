@@ -842,7 +842,7 @@ async function handleKioskPinSubmit(event){
   event.preventDefault();
   const input=byId("kioskPin"),error=byId("kioskPinError"),submit=byId("kioskPinForm")?.querySelector('button[type="submit"]');
   const pin=String(input?.value||"").replace(/[^0-9]/g,"").slice(0,4);
-  if(!/^\\d{4}$/.test(pin)){if(error)error.textContent="Saisis un code PIN à 4 chiffres.";return;}
+  if(!/^\d{4}$/.test(pin)){if(error)error.textContent="Saisis un code PIN à 4 chiffres.";return;}
   if(submit)submit.disabled=true;
   if(error)error.textContent="";
   try{
