@@ -656,7 +656,7 @@ async function initializeEmployee(){
       const cloudResult=await window.AtlasCloud.initialize();
       if(cloudResult?.revoked){showAuthScreen("invalid");return;}
       if(!cloudResult?.ready){
-        if(adminTableMode)showAdminEmbedDiagnostic("initialisation cloud",JSON.stringify({ready:cloudResult?.ready,revoked:cloudResult?.revoked,employeePad:cloudResult?.employeePad,employeeKiosk:cloudResult?.employeeKiosk,redirecting:cloudResult?.redirecting,inviteId:cloudResult?.inviteId,restaurantId:cloudResult?.restaurantId}));
+        if(adminTableMode||adminPadHomeMode)showAdminEmbedDiagnostic("initialisation cloud",JSON.stringify({ready:cloudResult?.ready,revoked:cloudResult?.revoked,employeePad:cloudResult?.employeePad,employeeKiosk:cloudResult?.employeeKiosk,redirecting:cloudResult?.redirecting,inviteId:cloudResult?.inviteId,restaurantId:cloudResult?.restaurantId}));
         return;
       }
       if(cloudResult.employeePad){
@@ -767,7 +767,7 @@ async function initializeEmployee(){
       });
     }catch(error){
       console.error("Connexion cloud du pad impossible :",error);
-      if(adminTableMode){showAdminEmbedDiagnostic("connexion cloud",error);return;}
+      if(adminTableMode||adminPadHomeMode){showAdminEmbedDiagnostic("connexion cloud",error);return;}
       alert("Connexion cloud Atlas impossible : "+(error.message||"Erreur inconnue")+". Réactualise la page.");
       return;
     }
@@ -1295,14 +1295,14 @@ function renderChangePin(host){
   setupLivePinValidation();
 }
 function showAdminEmbedDiagnostic(stage,error){
-  if(!adminTableMode)return;
+  if(!adminTableMode&&!adminPadHomeMode)return;
   const message=String(error?.stack||error?.message||error||"Erreur inconnue");
   console.error("[Atlas Admin PAD] "+stage+":",error);
   const app=byId("employeeApp");if(app)app.hidden=false;
   const host=byId("employeeContent");if(!host)return;
   host.innerHTML="";
   const panel=makeNode("section","card");
-  panel.append(makeNode("h2","","Diagnostic du PAD intégré"),makeNode("p","","Étape : "+stage),makeNode("p","","Table demandée : "+adminTableMode),makeNode("pre","",message));
+  panel.append(makeNode("h2","","Diagnostic du PAD intégré"),makeNode("p","","Étape : "+stage),makeNode("p","",adminTableMode?"Table demandée : "+adminTableMode:"Accueil des tables Admin"),makeNode("pre","",message));
   host.appendChild(panel);
 }
 function renderEmployeeView(){
@@ -1319,7 +1319,7 @@ function renderEmployeeView(){
     else if(employeeView==="changePin")renderChangePin(host);
     else if(employeeView==="adminStocks")renderAdminStocks(host);
   }catch(error){
-    if(!adminTableMode)throw error;
+    if(!adminTableMode&&!adminPadHomeMode)throw error;
     showAdminEmbedDiagnostic("rendu de la vue "+employeeView,error);
   }
 }
