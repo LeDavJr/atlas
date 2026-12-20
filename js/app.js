@@ -1260,7 +1260,7 @@ function openAdminPadTable(session){
   const ownerInvitation=employeeInvitationsData?.[session.ownerInviteId];
   const shellInviteId=session.ownerInviteId!==ADMIN_TABLE_OWNER_ID&&ownerInvitation?.type==="atlas-employee-demo"&&!ownerInvitation.revokedAt&&ownerInvitation.accessEnabled!==false?session.ownerInviteId:Object.entries(employeeInvitationsData||{}).find(([id,invite])=>invite?.type==="atlas-employee-demo"&&!invite.revokedAt&&invite.accessEnabled!==false)?.[0];
   if(!shellInviteId){alert("Crée au moins un compte employé pour ouvrir le PAD intégré.");overlay.remove();return;}
-  frame.src="employee.html?v=167#"+new URLSearchParams({i:shellInviteId,adminTable:session.id,adminOwnerId:session.ownerInviteId,adminEmbedToken:embedToken}).toString();
+  frame.src="employee.html?v=168#"+new URLSearchParams({i:shellInviteId,adminTable:session.id,adminOwnerId:session.ownerInviteId,adminEmbedToken:embedToken}).toString();
   panel.append(header,frame);overlay.appendChild(panel);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
