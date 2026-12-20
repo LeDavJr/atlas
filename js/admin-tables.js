@@ -309,7 +309,7 @@ async function openAdminTable(){
   cancel.onclick=()=>finish(null);confirmButton.onclick=()=>finish(input.value.trim());
   input.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();finish(input.value.trim());}if(event.key==="Escape")finish(null);});
   actions.append(cancel,confirmButton);modal.append(heading,label,input,actions);overlay.appendChild(modal);document.body.appendChild(overlay);
-  requestAnimationFrame(()=>{input.focus();input.select();});
+  input.focus();input.select();
  });
  if(tableName===null||!tableName)return;
  const {p,all}=current();
