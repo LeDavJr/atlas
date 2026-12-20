@@ -66,7 +66,7 @@
     const parameters=new URLSearchParams(location.hash.slice(1));
     const fromUrl=parameters.get("i")||"";
     if(/^[A-Za-z0-9_-]{20,32}$/.test(fromUrl)){
-      try{localStorage.setItem(EMPLOYEE_ACCESS_KEY,fromUrl);}catch(error){}
+      try{sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,fromUrl);}catch(error){}
       return fromUrl;
     }
     const legacyToken=parameters.get("invite")||"";
@@ -79,12 +79,12 @@
         const legacyPayload=JSON.parse(new TextDecoder().decode(bytes));
         const legacyId=String(legacyPayload?.inviteId||"");
         if(legacyPayload?.type==="atlas-employee-demo"&&legacyPayload?.version===1&&/^[A-Za-z0-9_-]{20,32}$/.test(legacyId)){
-          try{localStorage.setItem(EMPLOYEE_ACCESS_KEY,legacyId);}catch(error){}
+          try{sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,legacyId);}catch(error){}
           return legacyId;
         }
       }catch(error){}
     }
-    const stored=localStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
+    const stored=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
     return /^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
   }
   async function invokeEmployeeSync(action,extra={}){
