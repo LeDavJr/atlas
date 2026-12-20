@@ -4536,6 +4536,7 @@ async function copySavedEmployeePadLink(inviteId) {
     return;
   }
   const link = new URL("employee.html", window.location.href);
+  link.searchParams.set("pad", "140");
   if (employeePinHashesData?.[inviteId]) {
     const restaurantId = window.AtlasCloud?.getContext?.()?.restaurantId || "";
     if (!restaurantId) {
