@@ -2496,3 +2496,31 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .admin-pad-home-shell{width:100%;height:calc(100vh - 118px);min-height:620px;overflow:hidden;border:1px solid var(--border-color,rgba(150,160,180,.2));border-radius:16px;background:#0e1420}
 .admin-pad-home-frame{display:block;width:100%;height:100%;min-height:620px;border:0;background:#0e1420}
 @media(max-width:700px){.admin-pad-home-shell,.admin-pad-home-frame{height:calc(100dvh - 100px);min-height:560px;border-radius:10px}}
+
+
+/* Gestion native des tables dans Atlas Admin */
+.admin-tables-root{display:grid;gap:16px}
+.admin-tables-toolbar{display:flex;gap:8px;flex-wrap:wrap}
+.admin-tables-layout{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(320px,1.4fr);gap:16px;align-items:start}
+.admin-tables-list{display:grid;gap:10px}
+.admin-live-table-card{display:grid;gap:7px;width:100%;text-align:left;padding:16px;border:1px solid var(--border-color,#344056);border-radius:16px;background:var(--panel-bg,#192233);color:inherit;cursor:pointer}
+.admin-live-table-card.active{border-color:var(--accent,#788cff);box-shadow:0 0 0 1px var(--accent,#788cff)}
+.admin-live-table-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.admin-live-table-top strong{font-size:1.08rem}
+.admin-live-table-status{font-size:.78rem;color:#79d6a5}
+.admin-live-table-meta{font-size:.88rem;color:var(--muted,#9ba8bb)}
+.admin-live-table-total{font-weight:700;margin-top:3px}
+.admin-table-detail{display:grid;gap:12px;min-width:0}
+.admin-table-detail .panel-card{margin:0}
+.admin-table-detail-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.admin-table-detail-heading h2{margin:.35rem 0}
+.admin-table-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.admin-table-totals>div{display:grid;gap:5px;padding:12px;border-radius:12px;background:var(--input-bg,rgba(120,140,180,.1))}
+.admin-table-totals span,.admin-table-totals strong{font-size:.9rem}
+.admin-table-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border-color,#344056)}
+.admin-table-item>div{display:grid;gap:4px;min-width:0}
+.admin-table-item small{color:var(--muted,#9ba8bb);overflow-wrap:anywhere}
+.admin-table-product-select{width:100%;margin:8px 0;padding:12px;border-radius:10px}
+.admin-table-quantity{width:100px;margin:8px;padding:12px;border-radius:10px}
+@media(max-width:760px){.admin-tables-layout{grid-template-columns:1fr}.admin-tables-list{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-table-totals{grid-template-columns:1fr}.admin-table-detail-heading{flex-direction:column}}
+@media(max-width:430px){.admin-tables-list{grid-template-columns:1fr}}
