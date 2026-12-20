@@ -3392,24 +3392,44 @@ document.addEventListener("touchstart",unlockPadAudio,{passive:true});
 document.addEventListener("keydown",unlockPadAudio);
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 function lockPadWhenLeaving(){
-  if(!employeeState||!employeeState.pinHash||employeeState.accessEnabled===false)return;
+  // En mode lien commun, le PIN est vérifié côté cloud : employeeState.pinHash
+  // peut donc être vide même si un PIN existe bien.
+  if(!employeeState||(!employeeState.pinHash&&!employeeCloudPinConfigured)||employeeState.accessEnabled===false)return;
   employeeWasHidden=true;
   employeeState.isLocked=true;
-  // Masquer le PAD immédiatement, sans dépendre de la fin de la sauvegarde cloud.
-  const input=byId("unlockPin");
-  if(input)input.value="";
-  showAuthScreen("lock");
+  managerAdminMode=false;
+  if(employeeKioskRestaurantId){
+    // Retirer immédiatement le ticket de session : le retour dans l'onglet
+    // doit repasser par le sas PIN commun, même si Safari restaure la page.
+    try{
+      sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
+      sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
+    }catch(error){}
+    const pinInput=byId("kioskPin");
+    if(pinInput){pinInput.value="";pinInput.disabled=false;}
+    showAuthScreen("kiosk");
+  }else{
+    const input=byId("unlockPin");
+    if(input)input.value="";
+    showAuthScreen("lock");
+  }
   saveEmployeeState({flush:true});
 }
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){
     lockPadWhenLeaving();
-  }else if(document.visibilityState==="visible"&&employeeWasHidden&&employeeState&&employeeState.pinHash&&employeeState.accessEnabled!==false){
+  }else if(document.visibilityState==="visible"&&employeeWasHidden&&employeeState&&(employeeState.pinHash||employeeCloudPinConfigured)&&employeeState.accessEnabled!==false){
     employeeWasHidden=false;
     employeeState.isLocked=true;
-    byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
-    showAuthScreen("lock");
-    reactivatePadPinInput(true);
+    if(employeeKioskRestaurantId){
+      const pinInput=byId("kioskPin");
+      if(pinInput){pinInput.value="";pinInput.disabled=false;}
+      showAuthScreen("kiosk");
+    }else{
+      byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+      showAuthScreen("lock");
+      reactivatePadPinInput(true);
+    }
     saveEmployeeState({flush:true});
   }
 });
@@ -3431,13 +3451,19 @@ function reactivatePadPinInput(clearValue=false){
   void lockScreen.offsetHeight;
 }
 window.addEventListener("pageshow",event=>{
-  if(!employeeState||!employeeState.pinHash||employeeState.accessEnabled===false)return;
+  if(!employeeState||(!employeeState.pinHash&&!employeeCloudPinConfigured)||employeeState.accessEnabled===false)return;
   if(event.persisted||employeeWasHidden||employeeState.isLocked){
     employeeWasHidden=false;
     employeeState.isLocked=true;
-    byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
-    showAuthScreen("lock");
-    reactivatePadPinInput(true);
+    if(employeeKioskRestaurantId){
+      const pinInput=byId("kioskPin");
+      if(pinInput){pinInput.value="";pinInput.disabled=false;}
+      showAuthScreen("kiosk");
+    }else{
+      byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+      showAuthScreen("lock");
+      reactivatePadPinInput(true);
+    }
     saveEmployeeState({flush:true});
   }
 });
