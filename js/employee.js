@@ -3843,15 +3843,31 @@ function sendEmployeeOrder(sessionId){
   showToast("Commande envoyée ! Stock déduit et tickets transmis aux écrans.");
 }
 
-function editEmployeeTable(sessionId){
+
+async function editEmployeeTable(sessionId){
   const session=getEmployeeSessionById(sessionId);
   if(!session)return;
+  const sourceOwnerId=isForeignEmployeeSession(session)?String(activeSessionOwnerId||""):getEmployeeSessionStorageKey();
   const tableNameAnswer=prompt("Numéro ou nom de la table :",session.tableName);
   if(tableNameAnswer===null)return;
   const tableName=tableNameAnswer.trim();
   if(!tableName){showToast("Le numéro de table ne peut pas être vide.");return;}
-  const duplicate=employeeState.activeTables.some(item=>item.id!==sessionId&&item.tableName.toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
-  if(duplicate){showToast("Une autre table porte déjà ce numéro.");return;}
+  const duplicate=(sharedActiveTables||[]).find(item=>String(item.id)!==String(sessionId)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
+  if(duplicate){
+    const confirm=await showPadActionConfirmation("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés resteront dans l'historique et ne seront pas recomptés.");
+    if(!confirm)return;
+    try{
+      if(!window.AtlasCloud?.mergeEmployeeTables)throw new Error("La fusion cloud n'est pas disponible. Actualise le PAD.");
+      await window.AtlasCloud.mergeEmployeeTables(sourceOwnerId,session.id,String(duplicate.ownerInviteId||""),String(duplicate.id));
+      syncEmployeeSharedFromAtlas(false);
+      activeSessionId=String(duplicate.id);
+      activeSessionOwnerId=String(duplicate.ownerInviteId||"");
+      activeSharedTable=clone((sharedActiveTables||[]).find(t=>String(t.id)===String(duplicate.id)&&String(t.ownerInviteId)===activeSessionOwnerId)||duplicate);
+      showEmployeeView("service");
+      showToast("Fusion effectuée dans la table "+duplicate.tableName+".");
+    }catch(error){showToast(error.message||"Impossible de fusionner les tables.");}
+    return;
+  }
   const guestsAnswer=prompt("Nombre de couverts :",String(session.guests));
   if(guestsAnswer===null)return;
   const guests=Number(guestsAnswer);
@@ -3859,6 +3875,7 @@ function editEmployeeTable(sessionId){
   session.tableName=tableName;session.guests=guests;
   saveEmployeeState();showEmployeeView("service");showToast("Table mise à jour.");
 }
+
 function showPadActionConfirmation(title){
   return new Promise(resolve=>{
     const overlay=makeNode("div","pad-action-confirm-overlay");
