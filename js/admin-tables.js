@@ -710,7 +710,7 @@ async function recordTablePayment(session,method,methodLabel,state){
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
     tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;
   }
-  const cloudSaved=window.AtlasCloud?.isReady()?await window.AtlasCloud.flush():true;
+  const cloudSaved=window.AtlasCloud?.isReady()?await window.AtlasCloud.flush():false;
   if(!cloudSaved){
     const rollbackSession=current().session||session;
     const rollbackData=getTablePaymentData(rollbackSession);
