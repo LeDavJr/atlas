@@ -2714,9 +2714,9 @@ function getTablePaymentLines(session){
   const groups=new Map();
   orders.forEach(order=>(order.items||[]).forEach((item,index)=>{
     const optionKey=(item.options||[]).map(option=>[String(option.groupId||""),String(option.id||option.name||"")].join(":")).sort().join(",");
-    const key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unitCents].join("|");
     const optionPrice=(item.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
     const unitCents=paymentCents((Number(item.price)||0)+optionPrice);
+    const key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unitCents].join("|");
     const group=groups.get(key)||{key,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents,quantity:0,paidQuantity:0,sources:[]};
     group.quantity+=Math.max(0,Math.floor(Number(item.quantity)||0));
     group.sources.push({orderId:String(order.id),lineIndex:index,quantity:Math.max(0,Math.floor(Number(item.quantity)||0)),unitCents});
@@ -2826,7 +2826,7 @@ function renderTablePaymentModal(session,state={}){
     const payInput=makeNode("input","atlas-payment-part-input");payInput.type="number";payInput.inputMode="numeric";payInput.min="1";payInput.max=String(Math.max(1,availablePartIndexes.length));payInput.value=String(paying);
     payInput.addEventListener("change",()=>{const next=Math.max(1,Math.min(availablePartIndexes.length||1,Math.floor(Number(payInput.value)||1)));renderTablePaymentModal(session,{...state,mode,partCount:count,partsToPay:next});});
     payRow.append(makeNode("span","","Parts à payer"),payInput,makeNode("strong","",paymentEuro(partAmount)));
-    partBox.append(countRow,makeNode("p","atlas-payment-part-result",availablePartIndexes.length+" part(s) restante(s) · "+paymentEuro(base)+" à "+paymentEuro(base+1)+" par part),payRow);
+    partBox.append(countRow,makeNode("p","atlas-payment-part-result",availablePartIndexes.length+" part(s) restante(s) · "+paymentEuro(base)+" à "+paymentEuro(base+1)+" par part"),payRow);
     center.appendChild(partBox);
     amountValue=(partAmount/100).toFixed(2).replace(".",",");
   }else if(mode==="adjust"){
