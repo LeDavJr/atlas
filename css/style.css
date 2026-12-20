@@ -3449,3 +3449,78 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   .admin-table-pad-window .service-session-heading .button-row{width:auto;justify-content:flex-end}
   .admin-table-pad-window .product-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
+
+/* Alignement des actions Admin sur les deux rangées du PAD + champs de table tactiles */
+.admin-table-pad-window .service-session-heading .button-row{
+ display:grid!important;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ align-items:stretch;
+ justify-content:stretch;
+ gap:9px;
+ width:100%;
+}
+.admin-table-pad-window .service-session-heading .button-row>.button,
+.admin-table-pad-window .service-session-heading .button-row>.small-button{
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ width:100%;
+ min-width:0;
+ min-height:54px;
+ margin:0;
+ padding:12px 10px;
+ text-align:center;
+ white-space:normal;
+}
+.admin-table-pad-window .service-session-title h2{
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:5px;
+}
+.admin-table-pad-window .table-inline-edit{
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ min-width:42px;
+ min-height:44px;
+ margin:0 2px;
+ padding:3px 9px;
+ border:1px solid #53688f;
+ border-radius:10px;
+ background:#293751;
+ color:var(--text);
+ font:inherit;
+ font-weight:800;
+ cursor:pointer;
+ touch-action:manipulation;
+}
+.admin-table-pad-window .inline-table-edit{
+ display:inline-flex;
+ align-items:center;
+ gap:5px;
+ margin:0 2px;
+ vertical-align:middle;
+}
+.admin-table-pad-window .inline-table-edit input{
+ width:92px;
+ min-width:0;
+ min-height:44px;
+ padding:5px 8px;
+ border:1px solid var(--accent);
+ border-radius:10px;
+ background:#101827;
+ color:var(--text);
+ font:inherit;
+ font-weight:800;
+ font-size:18px;
+ text-align:center;
+}
+.admin-table-pad-window .inline-table-edit input[name="value"][type="number"]{width:76px}
+.admin-table-pad-window .inline-table-edit .small-button{
+ min-height:42px;
+ padding:8px 11px;
+}
+@media(min-width:601px){
+ .admin-table-pad-window .service-session-heading .button-row{grid-template-columns:repeat(2,minmax(150px,1fr));width:auto}
+}
