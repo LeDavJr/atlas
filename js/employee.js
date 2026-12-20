@@ -2746,6 +2746,14 @@ function getTablePaymentTotals(session){
 function getTablePaymentCredits(data){
   return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),0);
 }
+function refreshTablePaymentSplit(data,dueCents){
+  const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
+  if(!data.partSplitId){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);splitTransactions.forEach(tx=>{if(!tx.partSplitId)tx.partSplitId=data.partSplitId;});}
+  const current=splitTransactions.filter(tx=>tx.partSplitId===data.partSplitId);if(!current.length)return;
+  const count=Math.max(2,Math.min(100,Number(data.partCount)||2)),total=Math.max(0,Number(data.partTotalCents)||0),base=Math.floor(total/count),remainder=total%count;let remaining=0;
+  for(let index=0;index<count;index++){const target=base+(index<remainder?1:0);const paid=current.reduce((sum,tx)=>{const p=(tx.partProgress||[]).filter(x=>Number(x.index)===index);return sum+(p.length?p.reduce((n,x)=>n+(Number(x.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target:0));},0);remaining+=Math.max(0,target-paid);}
+  if(dueCents>0&&remaining!==dueCents){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);data.partTotalCents=dueCents;data.partCount=0;}
+}
 function openTablePayment(sessionId){
   const session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n'est plus ouverte.");return;}
@@ -2760,6 +2768,7 @@ function renderTablePaymentModal(session,state={}){
   const previousPageScroll=window.scrollY||document.documentElement.scrollTop||0;
   previousOverlay?.remove();
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
+  refreshTablePaymentSplit(data,totals.dueCents);
   const overlay=makeNode("div","atlas-payment-overlay");
   const modal=makeNode("section","atlas-payment-modal");
   modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
@@ -2827,12 +2836,12 @@ function renderTablePaymentModal(session,state={}){
     center.appendChild(selection);
   }else if(mode==="parts"){
     const partBox=makeNode("div","atlas-payment-selection");
-    const hasPaidParts=data.transactions.some(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
+    const hasPaidParts=data.transactions.some(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
     const count=Math.max(2,Math.min(100,hasPaidParts?Number(data.partCount)||2:Number(state.partCount)||Number(data.partCount)||2));
     const splitTotal=Number(data.partTotalCents)||totals.dueCents;
     const base=Math.floor(splitTotal/count),remainder=splitTotal%count;
     const partTarget=index=>base+(index<remainder?1:0);
-    const partPaid=index=>data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.partCount)===count).reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(p=>Number(p.index)===index);return sum+(progress.length?progress.reduce((n,p)=>n+(Number(p.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?partTarget(index):0));},0);
+    const partPaid=index=>data.transactions.filter(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&Number(tx.partCount)===count).reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(p=>Number(p.index)===index);return sum+(progress.length?progress.reduce((n,p)=>n+(Number(p.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?partTarget(index):0));},0);
     const availablePartIndexes=Array.from({length:count},(_,i)=>i).filter(i=>partPaid(i)<partTarget(i));
     const paying=Math.max(1,Math.min(availablePartIndexes.length||1,Number(state.partsToPay)||1));
     const partAmount=availablePartIndexes.slice(0,paying).reduce((sum,index)=>sum+partTarget(index)-partPaid(index),0);
@@ -2984,7 +2993,8 @@ async function recordTablePayment(session,method,methodLabel,state){
   }else{
     const raw=String(state.amountValue||"").trim();
     if(state.mode==="parts"){
-      const hasPaidParts=data.transactions.some(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
+      refreshTablePaymentSplit(data,totals.dueCents);
+      const hasPaidParts=data.transactions.some(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
       const count=Math.max(2,Math.min(100,Number(data.partCount)||Number(state.partCount)||2));
       if(hasPaidParts&&Number(data.partCount)!==count){alert("Le nombre de parts ne peut plus être modifié après le premier paiement.");return;}
       if(!hasPaidParts)data.partCount=count;
@@ -2992,7 +3002,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       if(!data.partTotalCents)data.partTotalCents=splitTotal;
       const base=Math.floor(splitTotal/count),remainder=splitTotal%count;
       const target=index=>base+(index<remainder?1:0);
-      const paid=index=>data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.partCount)===count).reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(p=>Number(p.index)===index);return sum+(progress.length?progress.reduce((n,p)=>n+(Number(p.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target(index):0));},0);
+      const paid=index=>data.transactions.filter(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&Number(tx.partCount)===count).reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(p=>Number(p.index)===index);return sum+(progress.length?progress.reduce((n,p)=>n+(Number(p.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target(index):0));},0);
       const available=Array.from({length:count},(_,i)=>i).filter(i=>paid(i)<target(i));
       const paying=Math.max(1,Math.min(available.length||1,Number(state.partsToPay)||1));
       const indexes=available.slice(0,paying);
@@ -3054,7 +3064,7 @@ async function recordTablePayment(session,method,methodLabel,state){
     }
   }
   const now=new Date().toISOString();
-  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
+  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partSplitId:state.mode==="parts"?data.partSplitId:"",partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
   tablePaymentSaveLocks.add(lockKey);
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
