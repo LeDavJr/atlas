@@ -1916,11 +1916,13 @@ function getAllEmployeeActiveTables(){
   if(!employeeState||typeof employeeState!=="object")return [];
   const all=new Map();
   (sharedActiveTables||[]).forEach(session=>{
+    if(!session||typeof session!=="object")return;
     const ownerId=String(session.ownerInviteId||session.employeeSessionKey||"");
     all.set(ownerId+"|"+String(session.id),{...session,ownerInviteId:ownerId});
   });
   const ownName=[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ").trim();
   (employeeState.activeTables||[]).forEach(session=>{
+    if(!session||typeof session!=="object")return;
     const ownerId=getEmployeeSessionStorageKey();
     all.set(ownerId+"|"+String(session.id),{...session,ownerInviteId:ownerId,employeeName:ownName});
   });
