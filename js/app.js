@@ -1480,7 +1480,8 @@ function closeAdminTable(sessionId){
   if(dueCents>0){alert("Impossible de clôturer cette table : il reste "+(dueCents/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"})+" à encaisser. Ouvre la caisse depuis le PAD de cette table.");return;}
   const now=new Date().toISOString();
   const tickets=serviceOrdersData.filter(order=>String(order.employeeSessionId||"")===String(sessionId));
-  const revenue=tickets.reduce((sum,order)=>sum+(order.items||[]).reduce((subtotal,item)=>subtotal+(Number(item.quantity)||0)*(Number(item.price)||0),0),0);
+  const grossRevenue=tickets.reduce((sum,order)=>sum+(order.items||[]).reduce((subtotal,item)=>subtotal+(Number(item.quantity)||0)*((Number(item.price)||0)+(item.options||[]).reduce((v,o)=>v+(Number(o.price)||0),0)),0),0);
+  const revenue=Math.max(0,grossRevenue-(Number(paymentData.discountCents)||0)/100);
   entry.activeTables.splice(index,1);
   if(!Array.isArray(entry.completedOrders))entry.completedOrders=[];
   entry.completedOrders.unshift({...session,closedAt:now,revenue:Number(revenue.toFixed(2))});
