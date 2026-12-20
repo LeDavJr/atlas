@@ -386,6 +386,21 @@ async function mutateOwnedEmployeeTable(
     const index = ownerSession.activeTables.findIndex((table: any) => isObject(table) && String(table.id || "") === sessionId);
     if (index < 0) return { ok: false, error: "Cette table n'est plus ouverte.", status: 404 };
     const currentTable = ownerSession.activeTables[index];
+    const allSessions = isObject(payload.employeePadSessionsByEmployee) ? payload.employeePadSessionsByEmployee : {};
+    for (const [otherOwnerId, otherSession] of Object.entries(allSessions)) {
+      if (!isObject(otherSession) || !Array.isArray(otherSession.activeTables)) continue;
+      for (const otherTable of otherSession.activeTables) {
+        if (!isObject(otherTable)) continue;
+        if (otherOwnerId === ownerInviteId && String(otherTable.id || "") === sessionId) continue;
+        const sameName = normalizeEmployeeTableName(otherTable.tableName) === normalizeEmployeeTableName(incomingTable.tableName);
+        const sameFloorTable = Boolean(incomingTable.floorTableId) && String(otherTable.floorTableId || "") === String(incomingTable.floorTableId);
+        if (sameName || sameFloorTable) {
+          const otherEmployee = isObject(otherSession.employee) ? otherSession.employee : {};
+          const otherName = [otherEmployee.firstName, otherEmployee.lastName].filter(Boolean).join(" ") || "un autre employé";
+          return { ok: false, error: "Cette table est déjà ouverte par " + otherName + ".", status: 409 };
+        }
+      }
+    }
     const nextTable = {
       ...clone(incomingTable),
       id: sessionId,
