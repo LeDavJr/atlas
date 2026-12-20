@@ -652,7 +652,11 @@ async function initializeEmployee(){
           return;
         }
         if(shortInviteId&&cloudResult.hasPin&&employeeKioskRestaurantId){
-          location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
+          // Le hash doit réellement changer : remplacer par la même URL ne relance pas
+    // toujours l’initialisation sur Safari iOS. Le marqueur est retiré après
+    // l’ouverture du PAD et le ticket de validation est consommé une seule fois.
+    const unlockMarker=Date.now().toString(36);
+    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId)+"&unlock="+unlockMarker);
           return;
         }
         const resetAt=String(cloudInvitation.pinResetAt||"");
