@@ -1308,9 +1308,9 @@ function openAdminTableCreator(){
       employeeName:ownerId===ADMIN_TABLE_OWNER_ID?"Responsable":getAdminEmployeeName(ownerId,{},null),
       employeeSessionKey:ownerId,ownerInviteId:ownerId,items:[],sentOrders:[]};
     const open=getAdminOpenTables();
-    const duplicate=open.find(item=>adminTableLockKey(item)===key||String(item.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
     let currentPayload={};try{currentPayload=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};}catch(error){}
     const locks=currentPayload.activeTableLocks||{},key=adminTableLockKey(session);
+    const duplicate=open.find(item=>adminTableLockKey(item)===key||String(item.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
     if(duplicate||locks[key]){alert("Cette table est déjà ouverte"+(duplicate?.employeeName?" par "+duplicate.employeeName:"")+".");return;}
     const {payload,map}=getAdminEmployeeSessionMap();
     const invitation=employeeInvitationsData?.[ownerId];
