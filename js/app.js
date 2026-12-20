@@ -5033,7 +5033,12 @@ async function copyKdsLink(station){
 }
 
 async function copyPointageKioskLink(){
-  const link=new URL("pointeuse.html?build=2",window.location.href).href;
+  const restaurantId=String(window.AtlasCloud?.getContext?.()?.restaurantId||"");
+  if(!restaurantId){alert("Impossible de récupérer le restaurant connecté. Actualise Atlas puis réessaie.");return;}
+  const linkUrl=new URL("pointeuse.html",window.location.href);
+  linkUrl.searchParams.set("build","3");
+  linkUrl.searchParams.set("restaurant",restaurantId);
+  const link=linkUrl.href;
   try{
     if(navigator.clipboard&&window.isSecureContext) await navigator.clipboard.writeText(link);
     else {
@@ -5055,6 +5060,34 @@ async function hashPointagePin(pin){
   for(let i=0;i<pin.length;i++){hash^=pin.charCodeAt(i);hash=Math.imul(hash,16777619);}
   return "demo-"+(hash>>>0).toString(16);
 }
+async function refreshPointageKioskStatus(){
+  const params=new URLSearchParams(window.location.search);
+  const restaurantId=String(params.get("restaurant")||"");
+  const status=el("pointageStatus");
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)){
+    if(status)status.textContent="Lien de pointeuse invalide. Demande un nouveau lien à l'administration.";
+    return false;
+  }
+  try{
+    const response=await fetch("https://tlvnwsttxpqevxuhjtlm.supabase.co/functions/v1/employee-pad-sync",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","apikey":"sb_publishable_eOtXEoW3qa0M0wniO_wkHg_cKiJjDPV"},
+      body:JSON.stringify({action:"pointage-status",restaurantId})
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||result.ok!==true)throw new Error(result.error||"Impossible de charger les pointages.");
+    employeesData=Array.isArray(result.employees)?result.employees:[];
+    employeeTimeEntriesData=Array.isArray(result.entries)?result.entries:[];
+    employeeTimePeriodStartedAtData=String(result.periodStartedAt||"");
+    renderPointage();
+    return true;
+  }catch(error){
+    console.error("Chargement de la pointeuse impossible :",error);
+    if(status)status.textContent=error.message||"Connexion au cloud impossible.";
+    return false;
+  }
+}
+
 async function submitPointage(action){
   if(pointageProcessing)return;
   pointageProcessing=true;
@@ -5068,13 +5101,18 @@ async function submitPointage(action){
       if(status)status.textContent="Saisis un code personnel à 4 chiffres.";
       return;
     }
+    const restaurantId=String(new URLSearchParams(window.location.search).get("restaurant")||window.AtlasCloud?.getContext?.()?.restaurantId||"");
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)){
+      if(status)status.textContent="Lien de pointeuse invalide. Recopie le lien depuis Atlas Admin.";
+      return;
+    }
     const response=await fetch("https://tlvnwsttxpqevxuhjtlm.supabase.co/functions/v1/employee-pad-sync",{
       method:"POST",
       headers:{
         "Content-Type":"application/json",
         "apikey":"sb_publishable_eOtXEoW3qa0M0wniO_wkHg_cKiJjDPV"
       },
-      body:JSON.stringify({action:"record-pointage",pin,direction:action})
+      body:JSON.stringify({action:"record-pointage",pin,direction:action,restaurantId})
     });
     const result=await response.json().catch(()=>({}));
     if(!response.ok||result.ok!==true){
@@ -5086,7 +5124,9 @@ async function submitPointage(action){
     if(status)status.textContent=action==="arrival"
       ?"Arrivée enregistrée pour "+result.employeeName+". Synchronisée dans le cloud."
       :"Départ enregistré pour "+result.employeeName+". Synchronisé dans le cloud.";
-    if(!new URLSearchParams(window.location.search).has("pointeuse")){
+    if(new URLSearchParams(window.location.search).has("pointeuse")){
+      await refreshPointageKioskStatus();
+    }else{
       if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();
       loadData();
       renderEmployees();
@@ -5469,7 +5509,11 @@ document.addEventListener("DOMContentLoaded", function() {
   renderNotifications();
   renderMessages();
   renderEmployees();
-  if(pointageStandalone){renderPointage();window.setInterval(renderPointage,10000);}
+  if(pointageStandalone){
+    refreshPointageKioskStatus();
+    window.setInterval(renderPointage,1000);
+    window.setInterval(refreshPointageKioskStatus,10000);
+  }
   renderStock();
   renderFloorPlanOverview();
   updateDashboard();
