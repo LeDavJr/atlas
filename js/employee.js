@@ -599,8 +599,17 @@ async function initializeEmployee(){
           const form=byId("kioskPinForm");
           if(form&&!form.dataset.bound){
             form.dataset.bound="true";
-            form.addEventListener("submit",event=>event.preventDefault());
-            byId("kioskPin")?.addEventListener("input",handleKioskPinSubmit);
+            // Compatibilité avec les anciennes pages déjà mises en cache : le submit
+            // déclenche lui aussi la connexion, même si l'ancien bouton est encore visible.
+            form.addEventListener("submit",handleKioskPinSubmit);
+            const oldSubmit=form.querySelector('button[type="submit"]');
+            if(oldSubmit)oldSubmit.remove();
+            const pinInput=byId("kioskPin");
+            if(pinInput){
+              pinInput.setAttribute("inputmode","numeric");
+              pinInput.setAttribute("autocomplete","off");
+              pinInput.addEventListener("input",handleKioskPinSubmit);
+            }
           }
           return;
         }
@@ -838,21 +847,49 @@ async function createEmployeePin(event){
   employeeState.isLocked=true;
   saveEmployeeState();
   employeeKioskRestaurantId=employeeKioskRestaurantId||window.AtlasCloud?.getEmployeeRestaurantId?.()||"";
-  byId("pinSetupForm").hidden=true;
-  byId("pinSetupSuccess").hidden=false;
-  byId("pinSetupSuccessButton")?.addEventListener("click",()=>{
+  // Construire l'écran de confirmation en JavaScript aussi : certains navigateurs
+  // peuvent encore servir l'ancien employee.html sans le nouveau bloc HTML.
+  const setupScreen=byId("setupScreen");
+  const setupForm=byId("pinSetupForm");
+  let successCard=byId("pinSetupSuccess");
+  if(!successCard&&setupScreen){
+    successCard=document.createElement("div");
+    successCard.id="pinSetupSuccess";
+    successCard.className="auth-card";
+    const logo=document.createElement("div");logo.className="employee-logo";logo.textContent="A";
+    const eyebrow=document.createElement("p");eyebrow.className="eyebrow";eyebrow.textContent="ATLAS · PREMIÈRE CONNEXION";
+    const title=document.createElement("h1");title.textContent="Ton code est créé !";
+    const description=document.createElement("p");description.className="auth-subtitle";description.textContent="Ton code personnel a bien été enregistré. Tu peux maintenant accéder à ton PAD.";
+    const status=document.createElement("p");status.id="pinSetupSuccessError";status.className="auth-error";status.setAttribute("aria-live","polite");
+    const button=document.createElement("button");button.id="pinSetupSuccessButton";button.type="button";button.className="button button-primary";button.textContent="Accéder au PAD";
+    successCard.append(logo,eyebrow,title,description,status,button);
+    setupScreen.appendChild(successCard);
+  }
+  if(setupForm)setupForm.hidden=true;
+  if(successCard)successCard.hidden=false;
+  let successButton=byId("pinSetupSuccessButton");
+  if(!successButton&&successCard){
+    successButton=document.createElement("button");
+    successButton.id="pinSetupSuccessButton";successButton.type="button";
+    successButton.className="button button-primary";successButton.textContent="Accéder au PAD";
+    successCard.appendChild(successButton);
+  }
+  successButton?.addEventListener("click",()=>{
+    const status=byId("pinSetupSuccessError")||byId("pinSetupError");
+    employeeKioskRestaurantId=employeeKioskRestaurantId||window.AtlasCloud?.getEmployeeRestaurantId?.()||"";
     if(!employeeKioskRestaurantId){
-      error.textContent="Le lien commun PAD est introuvable. Actualise la page puis réessaie.";
+      if(status)status.textContent="Le lien commun PAD n'a pas été récupéré. Actualise la page puis réessaie.";
       return;
     }
     try{
       sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
       sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
     }catch(storageError){}
-    location.assign(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
+    location.href=location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId);
   },{once:true});
 }
-async function handleKioskPinSubmit(){
+async function handleKioskPinSubmit(event){
+  event?.preventDefault();
   const input=byId("kioskPin"),error=byId("kioskPinError");
   const pin=String(input?.value||"").replace(/[^0-9]/g,"").slice(0,4);
   if(input&&input.value!==pin)input.value=pin;
