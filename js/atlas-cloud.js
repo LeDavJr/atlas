@@ -18,6 +18,9 @@
   let saveTimer=null;
   let sending=false;
   let employeeSaveWaiters=[];
+  let saveFlushWaiters=[];
+  let lastSaveSucceeded=false;
+
   let subscription=null;
   let employeeInviteId="";
   let employeeRestaurantId="";
@@ -356,12 +359,12 @@
   async function flushEmployeeSave(){
     if(!ready||!employeeInviteId)return false;
     if(sending){
-      // Wait for the in-flight write, then flush any newer snapshot before
-      // performing a table lock mutation against the same revision.
+      // Join the in-flight save instead of reporting a false failure.
       global.clearTimeout(saveTimer);
       saveTimer=null;
-      await new Promise(resolve=>employeeSaveWaiters.push(resolve));
-      return flushEmployeeSave();
+      const previousSaved=await new Promise(resolve=>employeeSaveWaiters.push(resolve));
+      if(pendingPayload)return flushEmployeeSave();
+      return previousSaved;
     }
     if(!pendingPayload)return false;
     sending=true;
@@ -395,13 +398,20 @@
       sending=false;
       if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,500);
       const waiters=employeeSaveWaiters.splice(0);
-      waiters.forEach(resolve=>resolve());
+      waiters.forEach(resolve=>resolve(saved));
     }
     return saved;
   }
   async function flushSave(){
     if(employeeInviteId)return flushEmployeeSave();
-    if(sending||!ready||!pendingPayload)return false;
+    if(sending){
+      // A caller may explicitly await a save that was already started by a
+      // background queueSave(). Join it, then flush any newer queued snapshot.
+      await new Promise(resolve=>saveFlushWaiters.push(resolve));
+      if(pendingPayload)return flushSave();
+      return lastSaveSucceeded;
+    }
+    if(!ready||!pendingPayload)return false;
     sending=true;
     const payload=pendingPayload;
     pendingPayload=null;
@@ -430,7 +440,10 @@
       console.error("Erreur de synchronisation Atlas:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
+      lastSaveSucceeded=saved;
       sending=false;
+      const waiters=saveFlushWaiters.splice(0);
+      waiters.forEach(resolve=>resolve());
       if(pendingPayload&&!saveTimer)saveTimer=setTimeout(flushSave,100);
     }
     return saved;
