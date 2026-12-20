@@ -377,7 +377,7 @@ async function mutateOwnedEmployeeTable(
     const payload = isObject(row.payload) ? clone(row.payload) : {};
     const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
     const ownerInvitation = invitations[ownerInviteId];
-    if (!isObject(ownerInvitation) || ownerInvitation.type !== "atlas-employee-demo" || ownerInvitation.accessEnabled === false) {
+    if (!isObject(ownerInvitation) || ownerInvitation.type !== "atlas-employee-demo") {
       return { ok: false, error: "Le propriétaire de cette table n'est plus accessible.", status: 404 };
     }
     const sessionMap = isObject(payload.employeePadSessionsByEmployee) ? { ...payload.employeePadSessionsByEmployee } : {};
