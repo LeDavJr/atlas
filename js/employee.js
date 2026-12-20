@@ -2897,7 +2897,7 @@ function renderTablePaymentModal(session,state={}){
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
 }
-function recordTablePayment(session,method,methodLabel,state){
+async function recordTablePayment(session,method,methodLabel,state){
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
   let amountCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
   if(state.mode==="items"){
@@ -2950,8 +2950,19 @@ function recordTablePayment(session,method,methodLabel,state){
   session.paymentUpdatedAt=now;
   const saved=saveEmployeeState({flush:true});
   if(!saved){data.transactions.pop();alert("Le paiement n'a pas pu être sauvegardé.");return;}
-  const updated=getTablePaymentTotals(session);
-  renderTablePaymentModal(session,{mode:state.mode==="items"?"items":"amount",selected:{},amountValue:""});
+  let cloudSaved=true;
+  if(isForeignEmployeeSession(session))cloudSaved=await sharedTableSaveQueue;
+  else if(window.AtlasCloud?.isReady())cloudSaved=await window.AtlasCloud.flush();
+  if(!cloudSaved){
+    data.transactions=data.transactions.filter(item=>item.id!==tx.id);
+    (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
+    saveEmployeeState({flush:true});
+    alert("Le paiement n'a pas été confirmé par le cloud. Aucun encaissement n'a été validé. Vérifie la connexion puis recommence.");
+    return;
+  }
+  const refreshedSession=getEmployeeSessionById(session.id)||session;
+  const updated=getTablePaymentTotals(refreshedSession);
+  renderTablePaymentModal(refreshedSession,{mode:state.mode==="items"?"items":"amount",selected:{},amountValue:""});
   if(updated.dueCents===0)showToast("Table entièrement payée. Tu peux maintenant la clôturer.");
 }
 function voidTablePayment(session,transactionId,state){
