@@ -2472,8 +2472,6 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 @media(max-width:600px){.unassigned-reservations-modal,.assign-reservation-modal{width:100%;max-height:88dvh}.unassigned-reservation-option{padding:12px}}
 
 /* Admin — gestion des tables actives partagées */
-.admin-live-tables-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;font-weight:700}
-.admin-live-tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
 .admin-live-table-card{margin:0!important;display:flex;flex-direction:column;gap:12px}
 .admin-live-table-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .admin-live-table-heading h3{margin:0}
@@ -2489,45 +2487,12 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 @media(max-width:600px){.admin-live-table-edit>*{flex:1 1 100%}.admin-live-command>*{flex:1 1 100%}.admin-live-command input{width:100%}}
 
 /* Admin : accueil des tables en tuiles et PAD complet dans une fenêtre intégrée */
-.admin-pad-table-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
-.admin-pad-table-tile{min-height:132px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;border:1px solid var(--border-color,rgba(150,160,180,.2));border-radius:15px;background:linear-gradient(145deg,#1d3c3a,#182c30);color:var(--text);text-align:left;cursor:pointer}
-.admin-pad-table-tile strong{font-size:27px;line-height:1.1}.admin-pad-table-tile small{font-size:11px;color:var(--muted)}
-.admin-pad-table-tile span{font-size:12px;font-weight:700}.admin-pad-table-status{padding:4px 8px;border-radius:20px;background:#1d4b3e;color:#a5f0d0!important;font-size:9px!important;font-weight:800;letter-spacing:.5px}
-.admin-pad-table-overlay{position:fixed;inset:0;z-index:10000;display:flex;align-items:stretch;justify-content:center;padding:12px;background:rgba(3,8,16,.82);backdrop-filter:blur(8px)}
-.admin-pad-table-panel{display:flex;flex-direction:column;width:min(1200px,100%);height:100%;overflow:hidden;border:1px solid var(--border-color,rgba(150,160,180,.2));border-radius:16px;background:var(--surface,#121a28)}
-.admin-pad-table-header{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--border-color,rgba(150,160,180,.2));flex-wrap:wrap}
-.admin-pad-table-identity{display:flex;flex-direction:column;gap:3px;margin-right:auto}.admin-pad-table-identity strong{font-size:16px}.admin-pad-table-identity small{font-size:11px;color:var(--muted)}
-.admin-pad-owner-controls{display:flex;align-items:center;gap:7px;min-width:0}.admin-pad-owner-controls select{max-width:210px;min-width:130px}
-.admin-pad-owner-picker{position:absolute;z-index:20;top:calc(100% + 8px);right:72px;width:min(340px,calc(100vw - 28px));padding:14px;border:1px solid var(--border-color,rgba(150,160,180,.25));border-radius:14px;background:var(--surface,#121a28);box-shadow:0 12px 36px rgba(0,0,0,.35)}
-.admin-pad-owner-picker[hidden]{display:none}
-.admin-pad-owner-picker select{width:100%;min-height:44px;margin-bottom:10px}
-.admin-pad-owner-picker-actions{display:flex;justify-content:flex-end;gap:8px}
-.admin-pad-table-header{position:relative}
-@media(max-width:600px){.admin-pad-owner-picker{right:8px;top:calc(100% + 6px)}}
-.admin-pad-table-frame{width:100%;height:100%;border:0;background:#101522}
-@media(max-width:600px){.admin-pad-table-overlay{padding:0}.admin-pad-table-panel{border-radius:0}.admin-pad-table-header{gap:7px;padding:9px}.admin-pad-table-identity{flex:1 1 100%}.admin-pad-owner-controls{flex:1}.admin-pad-owner-controls select{max-width:none;flex:1}}
 
-.admin-open-table-creator{position:relative;width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 40px);overflow:auto;padding:24px;border:1px solid var(--border-color,rgba(150,160,180,.2));border-radius:18px;background:var(--surface,#121a28);box-shadow:0 18px 50px rgba(0,0,0,.4)}
-.admin-open-table-creator .page-heading{display:block;margin:0 0 20px;padding:0}
-.admin-open-table-creator .page-heading h2{margin:0 0 6px}
-.admin-open-table-creator .page-heading p{margin:0;color:var(--muted)}
-.admin-open-table-form{display:grid;gap:14px}
-.admin-open-table-form label{display:grid;gap:7px;font-weight:600}
-.admin-open-table-form input,.admin-open-table-form select{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--border-color,rgba(150,160,180,.25));border-radius:10px;background:var(--surface-raised,#1b2434);color:inherit;font:inherit}
-.admin-open-table-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
-.admin-open-table-close{position:absolute;right:14px;top:14px}
-@media(max-width:600px){.admin-open-table-creator{width:100%;max-height:100vh;border-radius:0;padding:20px}.admin-open-table-actions>*{flex:1}}
 
-.admin-pad-table-tile.admin-table-ready.admin-ready-bar:not(.admin-ready-cuisine),
-.admin-pad-table-tile.admin-table-ready.admin-ready-cuisine:not(.admin-ready-bar){animation:adminTableReadyPulse 1s ease-in-out infinite;border-color:#3997ff}
-.admin-pad-table-tile.admin-table-ready.admin-ready-cuisine:not(.admin-ready-bar){border-color:#f59b3c}
-.admin-pad-table-tile.admin-table-ready.admin-ready-bar.admin-ready-cuisine{animation:adminTableReadyBoth 1.4s ease-in-out infinite}
-.admin-pad-table-ready-label{display:block;margin-top:3px;font-size:10px!important;font-weight:950!important;letter-spacing:.5px;color:#83bdff!important}
-.admin-pad-table-tile.admin-ready-cuisine .admin-pad-table-ready-label{color:#ffc47d!important}
-@keyframes adminTableReadyPulse{0%,100%{box-shadow:0 0 0 2px rgba(49,144,255,.3),0 0 10px rgba(49,144,255,.2)}50%{box-shadow:0 0 0 5px rgba(49,144,255,.75),0 0 24px rgba(49,144,255,.5)}}
-@keyframes adminTableReadyBoth{0%,48%{box-shadow:0 0 0 4px rgba(49,144,255,.65)}50%,100%{box-shadow:0 0 0 4px rgba(245,151,52,.65)}}
 
 /* Admin tables: live PAD order preview and preparation state */
-.admin-pad-table-order-preview{display:block;max-width:100%;font-size:10px!important;line-height:1.35;color:var(--text)!important;opacity:.9;overflow-wrap:anywhere}
-.admin-pad-table-preparation-label{display:block;margin-top:2px;font-size:9px!important;font-weight:900!important;letter-spacing:.35px;color:#f6c56e!important;line-height:1.35}
-.admin-pad-table-tile.admin-table-preparing{border-color:#d89b37;box-shadow:0 0 0 2px rgba(216,155,55,.24)}
+
+/* Atlas Admin — onglet Tables : véritable accueil PAD intégré */
+.admin-pad-home-shell{width:100%;height:calc(100vh - 118px);min-height:620px;overflow:hidden;border:1px solid var(--border-color,rgba(150,160,180,.2));border-radius:16px;background:#0e1420}
+.admin-pad-home-frame{display:block;width:100%;height:100%;min-height:620px;border:0;background:#0e1420}
+@media(max-width:700px){.admin-pad-home-shell,.admin-pad-home-frame{height:calc(100dvh - 100px);min-height:560px;border-radius:10px}}
