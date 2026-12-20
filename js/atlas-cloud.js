@@ -66,9 +66,9 @@
     if(!location.pathname.endsWith("/employee.html"))return "";
     const parameters=new URLSearchParams(location.hash.slice(1));
     if(parameters.has("kiosk")){
-      const verified=sessionStorage.getItem(KIOSK_VERIFIED_KEY)||"";
+      let verified={};try{verified=JSON.parse(sessionStorage.getItem(KIOSK_VERIFIED_KEY)||"{}")||{};}catch(error){}
       const stored=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
-      return verified&&verified===stored&&/^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
+      return verified.inviteId===stored&&verified.restaurantId===parameters.get("kiosk")&&/^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
     }
     const fromUrl=parameters.get("i")||"";
     if(/^[A-Za-z0-9_-]{20,32}$/.test(fromUrl)){
@@ -111,7 +111,7 @@
     if(!data||data.ok!==true||!data.inviteId)throw new Error(data?.error||"Code incorrect ou non configuré.");
     employeeInviteId=String(data.inviteId);
     sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,employeeInviteId);
-    sessionStorage.setItem(KIOSK_VERIFIED_KEY,employeeInviteId);
+    sessionStorage.setItem(KIOSK_VERIFIED_KEY,JSON.stringify({inviteId:employeeInviteId,restaurantId:String(restaurantId)}));
     return {inviteId:employeeInviteId};
   }
   async function invokeEmployeeSync(action,extra={}){
