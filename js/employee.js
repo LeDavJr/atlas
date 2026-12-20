@@ -2680,11 +2680,12 @@ function renderService(host){
   form.append(inputField("Nombre de couverts","guests","","number",""));
   const tableNumberInput=form.querySelector('[name="tableName"]');
   const coversInput=form.querySelector('[name="guests"]');
-  tableNumberInput.inputMode="decimal";
+  tableNumberInput.inputMode="numeric";tableNumberInput.pattern="[0-9]*";tableNumberInput.autocomplete="off";
   coversInput.inputMode="numeric";
   const submit=makeNode("button","button button-primary","Ouvrir la table");
   submit.type="submit";submit.style.gridColumn="1/-1";
   form.appendChild(submit);
+  requestAnimationFrame(()=>{if(tableNumberInput.isConnected){tableNumberInput.focus();tableNumberInput.select();}});
   form.addEventListener("submit",openEmployeeTable);
   host.appendChild(list);
   host.appendChild(form);
