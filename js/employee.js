@@ -2713,7 +2713,7 @@ function getTablePaymentLines(session){
   const groups=new Map();
   orders.forEach(order=>(order.items||[]).forEach((item,index)=>{
     const optionKey=(item.options||[]).map(option=>[String(option.groupId||""),String(option.id||option.name||"")].join(":")).sort().join(",");
-    const key=[item.productId||item.name,item.name,item.cuisson||"",optionKey].join("|");
+    const key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unitCents].join("|");
     const optionPrice=(item.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
     const unitCents=paymentCents((Number(item.price)||0)+optionPrice);
     const group=groups.get(key)||{key,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents,quantity:0,paidQuantity:0,sources:[]};
@@ -2809,7 +2809,7 @@ function renderTablePaymentModal(session,state={}){
   }else if(mode==="parts"){
     const partBox=makeNode("div","atlas-payment-selection");
     const hasPaidParts=data.transactions.some(tx=>!tx.voidedAt&&Array.isArray(tx.partIndexes)&&tx.partIndexes.length);
-    const count=Math.max(2,Math.min(100,Number(data.partCount)||Number(state.partCount)||2));
+    const count=Math.max(2,Math.min(100,hasPaidParts?Number(data.partCount)||2:Number(state.partCount)||Number(data.partCount)||2));
     const paidPartIndexes=new Set(data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.partCount)===count).flatMap(tx=>tx.partIndexes||[]));
     const availablePartIndexes=Array.from({length:count},(_,i)=>i).filter(i=>!paidPartIndexes.has(i));
     const paying=Math.max(1,Math.min(availablePartIndexes.length||1,Number(state.partsToPay)||1));
@@ -2941,7 +2941,7 @@ function recordTablePayment(session,method,methodLabel,state){
     if(!Number.isInteger(amountCents)||amountCents<=0||amountCents>totals.dueCents){alert("Montant invalide. Le paiement doit être supérieur à 0 € et ne pas dépasser le reste dû.");return;}
   }
   const now=new Date().toISOString();
-  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel,amountCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
+  const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,amountCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
   const saved=saveEmployeeState({flush:true});
@@ -2963,6 +2963,7 @@ function voidTablePayment(session,transactionId,state){
     if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);
   });
   tx.voidedAt=new Date().toISOString();tx.voidedBy=employeeState.employee?.firstName||"Équipe";
+  if(Array.isArray(tx.partIndexes)&&tx.partIndexes.length&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&Array.isArray(other.partIndexes)&&other.partIndexes.length)){data.partCount=0;data.partTotalCents=0;}
   saveEmployeeState({flush:true});
   renderTablePaymentModal(session,state);
 }
