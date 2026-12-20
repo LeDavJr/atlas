@@ -2641,3 +2641,37 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  .admin-table-window-qty{gap:5px}
  .admin-table-payment-window{width:100%;max-height:100dvh;border-radius:0;align-self:end}
 }
+
+
+/* Catalogue de service Admin : mêmes couleurs, seuils et interactions que le PAD */
+.admin-table-pad-product{
+ display:block;width:100%;min-height:92px;padding:13px 10px;
+ border:1px solid transparent;border-radius:13px;color:#fff;text-align:left;
+ box-shadow:0 5px 15px #0002;touch-action:manipulation;
+}
+.admin-table-pad-product strong{display:block;font-size:13px;overflow-wrap:anywhere}
+.admin-table-pad-product small{display:block;margin-top:7px;font-size:10px;opacity:.92}
+.admin-table-pad-product.product-rose{background:#d85b91;border-color:#f080b0}
+.admin-table-pad-product.product-violet{background:#7854ca;border-color:#9673e8}
+.admin-table-pad-product.product-red{background:#b83f4b;border-color:#e36c77}
+.admin-table-pad-product.product-black{background:#14171d;border-color:#303640}
+.admin-table-pad-product.product-unavailable{opacity:.9}
+.admin-table-catalog-products{grid-template-columns:repeat(3,minmax(0,1fr))}
+.admin-table-catalog-products .admin-table-pad-product{min-width:0}
+.admin-table-window .employee-order-quantity-controls{display:flex;align-items:center;justify-content:center;gap:7px;min-width:104px}
+.admin-table-window .employee-order-quantity-button{width:34px;height:34px;min-width:34px;padding:0;border:1px solid #39465c;border-radius:9px;background:#202b3d;color:#f4f6fb;font-size:21px;font-weight:800;line-height:1;display:grid;place-items:center}
+.admin-table-window .employee-order-quantity-value{min-width:18px;text-align:center;font-variant-numeric:tabular-nums}
+.admin-table-window .product-help{margin:0 0 12px;color:#9ba8ba;font-size:11px;line-height:1.5}
+.admin-table-window .product-options-overlay,.admin-table-window-overlay .product-options-overlay{z-index:10070}
+.admin-table-window-overlay .meat-cooking-overlay{z-index:10070}
+.admin-table-window .product-option-choices-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}
+.admin-table-window .product-option-choice-button{display:flex;align-items:center;justify-content:center;min-height:54px;padding:10px;border:1px solid #344055;border-radius:12px;background:rgba(255,255,255,.035);text-align:center;font-weight:700}
+.admin-table-window .product-option-choice-button:has(input:checked){border-color:#72a7ff;background:rgba(80,140,255,.16)}
+.admin-table-window .product-option-limit{display:block;color:#aab4c3;margin-top:8px}
+.admin-table-window .product-option-group{border:1px solid #344055;border-radius:12px;padding:12px;margin:12px 0}
+.admin-table-window .product-option-group legend{font-weight:800;padding:0 6px}
+.admin-table-window .product-option-choice{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #344055;cursor:pointer}
+.admin-table-window .product-option-choice input{width:20px;height:20px;flex:none}
+.admin-table-window .product-options-actions{display:flex;gap:10px;margin-top:16px}
+.admin-table-window .product-options-actions button{flex:1}
+@media(max-width:760px){.admin-table-catalog-products{grid-template-columns:repeat(2,minmax(0,1fr))}}
