@@ -908,9 +908,12 @@ async function handleKioskPinSubmit(event){
     // Le lien commun et le ticket de session forment un seul parcours :
     // on conserve #kiosk et on laisse le ticket vérifié en sessionStorage.
     // AtlasCloud détecte alors le ticket, charge le bon employé et le PAD s'ouvre.
+    // Le changement du hash seul ne recharge pas le document sur Safari iOS.
+    // Un paramètre de requête unique force un vrai chargement, en conservant
+    // le ticket de session validé pendant le départ de cette page.
     const unlockMarker=Date.now().toString(36);
-    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId)+"&unlock="+unlockMarker);
-    kioskPinAuthInProgress=false;
+    kioskNavigationInProgress=true;
+    location.replace(location.pathname+"?pad=145&unlock="+unlockMarker+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
   }catch(err){
     if(error)error.textContent=err.message||"Code incorrect. Réessaie.";
     if(input){input.value="";input.disabled=false;input.focus();}
@@ -918,6 +921,7 @@ async function handleKioskPinSubmit(event){
   }
 }
 let automaticUnlockInProgress=false;
+let kioskNavigationInProgress=false;
 async function handleAutomaticUnlockInput(){
   const input=byId("unlockPin");
   const error=byId("pinUnlockError");
@@ -976,7 +980,9 @@ function returnToSharedPadLink(){
   if(pinInput){pinInput.value="";pinInput.disabled=false;}
   // Recharger réellement le lien commun avec une URL distincte pour Safari iOS.
   const relock=Date.now().toString(36);
-  location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId)+"&relock="+relock);
+  // Même principe pour le bouton Verrouiller : vrai rechargement du sas PIN.
+  kioskNavigationInProgress=true;
+  location.replace(location.pathname+"?pad=145&relock="+relock+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
 }
 function lockEmployee(){
   if(!employeeKioskRestaurantId){
@@ -3406,6 +3412,9 @@ document.addEventListener("touchstart",unlockPadAudio,{passive:true});
 document.addEventListener("keydown",unlockPadAudio);
 document.addEventListener("DOMContentLoaded",initializeEmployee);
 function lockPadWhenLeaving(){
+  // Ne pas effacer le ticket lors d'une navigation volontaire PIN -> PAD.
+  // La page suivante en a besoin pour reconnaître l'employé déjà authentifié.
+  if(kioskNavigationInProgress)return;
   // En mode lien commun, le PIN est vérifié côté cloud : employeeState.pinHash
   // peut donc être vide même si un PIN existe bien.
   if(!employeeState||(!employeeState.pinHash&&!employeeCloudPinConfigured)||employeeState.accessEnabled===false)return;
