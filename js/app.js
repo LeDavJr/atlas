@@ -1185,7 +1185,7 @@ function getAdminEmployeeSessionMap(){
   return {payload,map};
 }
 function getAdminEmployeeName(inviteId,entry,session){
-  const employee=entry?.employee||employeeInvitationsData?.[inviteId]?.employee||{};
+  const employee=entry?.employee||employeeInvitationsData?.[inviteId]?.employee||employeesData?.find(item=>String(item.id)===String(inviteId))||{};
   return [employee.firstName,employee.lastName].filter(Boolean).join(" ").trim()||session?.employeeName||"Employé";
 }
 function getAdminOpenTables(){
@@ -1279,19 +1279,36 @@ function openAdminTableCreator(){
   heading.append(title,subtitle);
   const form=document.createElement("form");form.className="admin-open-table-form";
   const nameLabel=document.createElement("label");nameLabel.textContent="Numéro ou nom de table";
-  const nameInput=document.createElement("input");nameInput.name="tableName";nameInput.required=true;nameInput.placeholder="Ex. 12";nameInput.autocomplete="off";
+  const nameInput=document.createElement("input");nameInput.name="tableName";nameInput.type="text";nameInput.inputMode="numeric";nameInput.pattern="[0-9]*";nameInput.required=true;nameInput.placeholder="Ex. 12";nameInput.autocomplete="off";
   const datalist=document.createElement("datalist");datalist.id="adminConfiguredTableNames";
   const configured=getAdminConfiguredTables();
   configured.forEach(table=>{const option=document.createElement("option");option.value=table.name;datalist.appendChild(option);});
   nameInput.setAttribute("list",datalist.id);nameLabel.append(nameInput,datalist);
   const guestsLabel=document.createElement("label");guestsLabel.textContent="Nombre de couverts";
-  const guestsInput=document.createElement("input");guestsInput.name="guests";guestsInput.type="number";guestsInput.min="1";guestsInput.max="50";guestsInput.step="1";guestsInput.value="2";guestsInput.required=true;guestsLabel.appendChild(guestsInput);
+  const guestsInput=document.createElement("input");guestsInput.name="guests";guestsInput.type="text";guestsInput.inputMode="numeric";guestsInput.pattern="[0-9]*";guestsInput.autocomplete="off";guestsInput.placeholder="Nombre de couverts";guestsInput.value="";guestsLabel.appendChild(guestsInput);
   const ownerLabel=document.createElement("label");ownerLabel.textContent="Propriétaire (facultatif)";
   const ownerSelect=document.createElement("select");ownerSelect.name="owner";
   const manager=document.createElement("option");manager.value=ADMIN_TABLE_OWNER_ID;manager.textContent="Responsable / Admin";manager.selected=true;ownerSelect.appendChild(manager);
+  const availableOwners=new Map();
+  (employeesData||[]).forEach(employee=>{
+    const id=String(employee?.id||"");if(!id)return;
+    const invite=employeeInvitationsData?.[id];
+    if(employee.accessEnabled===false||invite?.accessEnabled===false||invite?.revokedAt)return;
+    const person=invite?.employee||employee;
+    availableOwners.set(id,{person,invite});
+  });
   Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
     if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt||invite.accessEnabled===false)return;
-    const person=invite.employee||{};const option=document.createElement("option");option.value=id;option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";ownerSelect.appendChild(option);
+    const existing=availableOwners.get(id);
+    availableOwners.set(id,{person:invite.employee||existing?.person||{},invite});
+  });
+  [...availableOwners.entries()].sort((a,b)=>{
+    const name=x=>[x[1].person?.firstName,x[1].person?.lastName].filter(Boolean).join(" ");
+    return name(a).localeCompare(name(b),"fr",{sensitivity:"base"});
+  }).forEach(([id,{person}])=>{
+    const option=document.createElement("option");option.value=id;
+    option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
+    ownerSelect.appendChild(option);
   });
   ownerLabel.appendChild(ownerSelect);
   const actions=document.createElement("div");actions.className="admin-open-table-actions";
@@ -1300,8 +1317,8 @@ function openAdminTableCreator(){
   actions.append(submit,cancel);form.append(nameLabel,guestsLabel,ownerLabel,actions);
   form.addEventListener("submit",event=>{
     event.preventDefault();
-    const tableName=nameInput.value.trim(),guests=Number(guestsInput.value),ownerId=ownerSelect.value||ADMIN_TABLE_OWNER_ID;
-    if(!tableName||!Number.isInteger(guests)||guests<1||guests>50){alert("Renseigne un nom de table et entre 1 et 50 couverts.");return;}
+    const tableName=nameInput.value.trim(),guestText=guestsInput.value.trim(),guests=guestText===""?null:Number(guestText),ownerId=ownerSelect.value||ADMIN_TABLE_OWNER_ID;
+    if(!tableName||(guestText!==""&&(!Number.isInteger(guests)||guests<1||guests>50))){alert("Renseigne un numéro de table et, si nécessaire, un nombre de couverts entre 1 et 50.");return;}
     const configuredTable=configured.find(table=>table.name.toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
     const session={id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests,openedAt:new Date().toISOString(),
       roomId:configuredTable?.roomId||"",roomName:configuredTable?.roomName||"",floorTableId:configuredTable?.id||"",
