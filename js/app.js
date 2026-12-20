@@ -1217,10 +1217,23 @@ function openAdminPadTable(session){
   const ownerSelect=document.createElement("select");ownerSelect.setAttribute("aria-label","Choisir le nouveau propriétaire");
   const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choisir un propriétaire";placeholder.selected=true;ownerSelect.appendChild(placeholder);
   const managerOption=document.createElement("option");managerOption.value=ADMIN_TABLE_OWNER_ID;managerOption.textContent="Responsable / Admin";managerOption.disabled=session.ownerInviteId===ADMIN_TABLE_OWNER_ID;ownerSelect.appendChild(managerOption);
+  const assignableEmployees=new Map();
+  (employeesData||[]).forEach(employee=>{
+    const id=String(employee?.id||"");if(!id)return;
+    const invite=employeeInvitationsData?.[id];
+    if(employee.accessEnabled===false||invite?.accessEnabled===false||invite?.revokedAt)return;
+    assignableEmployees.set(id,{employee:invite?.employee||employee,invite});
+  });
   Object.entries(employeeInvitationsData||{}).forEach(([id,invite])=>{
     if(!invite||invite.type!=="atlas-employee-demo"||invite.revokedAt||invite.accessEnabled===false)return;
-    const person=invite.employee||{};const option=document.createElement("option");option.value=id;
-    option.textContent=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
+    assignableEmployees.set(id,{employee:invite.employee||assignableEmployees.get(id)?.employee||{},invite});
+  });
+  [...assignableEmployees.entries()].sort((a,b)=>{
+    const label=entry=>[entry[1].employee?.firstName,entry[1].employee?.lastName].filter(Boolean).join(" ");
+    return label(a).localeCompare(label(b),"fr",{sensitivity:"base"});
+  }).forEach(([id,{employee}])=>{
+    const option=document.createElement("option");option.value=id;
+    option.textContent=[employee.firstName,employee.lastName].filter(Boolean).join(" ")||"Employé";
     if(id===session.ownerInviteId)option.disabled=true;
     ownerSelect.appendChild(option);
   });
@@ -1346,6 +1359,23 @@ function openAdminTableCreator(){
   panel.append(close,heading,form);overlay.appendChild(panel);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);nameInput.focus();
 }
+function getAdminOrdersForTable(session){
+  const tableName=String(session?.tableName||"").toLocaleLowerCase("fr-FR");
+  const merged=new Map();
+  const candidates=[...(Array.isArray(session?.sentOrders)?session.sentOrders:[]),...(Array.isArray(serviceOrdersData)?serviceOrdersData:[])];
+  candidates.forEach(order=>{
+    if(!order||order.source!=="employee-pad"||order.closed)return;
+    const sameSession=String(order.employeeSessionId||"")===String(session.id);
+    const legacy=!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName;
+    if(sameSession||legacy)merged.set(String(order.id),order);
+  });
+  return [...merged.values()];
+}
+function getAdminReadyStations(session){
+  return [...new Set(getAdminOrdersForTable(session).flatMap(order=>
+    ["bar","cuisine"].filter(station=>order.stationStatus?.[station]==="done"&&!order.stationAcknowledgedAt?.[station])
+  ))];
+}
 function renderAdminLiveTables(){
   const host=el("adminLiveTables");if(!host)return;host.innerHTML="";
   const sessions=getAdminOpenTables();
@@ -1355,13 +1385,21 @@ function renderAdminLiveTables(){
   if(!sessions.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Aucune table ouverte pour le moment.";host.appendChild(empty);return;}
   const grid=document.createElement("div");grid.className="admin-pad-table-grid";
   sessions.forEach(session=>{
-    const button=document.createElement("button");button.type="button";button.className="admin-pad-table-tile";
+    const ready=getAdminReadyStations(session);
+    const readyClass=ready.length?" admin-table-ready "+ready.map(station=>"admin-ready-"+station).join(" "):"";
+    const button=document.createElement("button");button.type="button";button.className="admin-pad-table-tile"+readyClass;
     button.addEventListener("click",()=>openAdminPadTable(session));
     const number=document.createElement("strong");number.textContent=session.tableName||"—";
     const coversLabel=document.createElement("small");coversLabel.textContent=(Number(session.guests)||0)+" couverts";
     const owner=document.createElement("span");owner.textContent=session.employeeName||"Employé";
     const status=document.createElement("small");status.className="admin-pad-table-status";status.textContent="OUVERTE";
-    button.append(number,coversLabel,owner,status);grid.appendChild(button);
+    button.append(number,coversLabel,owner,status);
+    if(ready.length){
+      const alert=document.createElement("small");alert.className="admin-pad-table-ready-label";
+      alert.textContent=ready.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · ");
+      button.appendChild(alert);
+    }
+    grid.appendChild(button);
   });
   host.appendChild(grid);
 }
@@ -1414,8 +1452,9 @@ function transferAdminTableOwner(sessionId,fromOwner,toOwner){
   if(index<0)return false;
   const session=source.activeTables[index];
   const targetInvite=toOwner===ADMIN_TABLE_OWNER_ID?null:employeeInvitationsData?.[toOwner];
-  if(toOwner!==ADMIN_TABLE_OWNER_ID&&(!targetInvite||targetInvite.type!=="atlas-employee-demo"||targetInvite.revokedAt))return false;
-  const person=toOwner===ADMIN_TABLE_OWNER_ID?{firstName:"Responsable",lastName:"",role:"responsable"}:(targetInvite?.employee||{});
+  const targetEmployee=employeesData?.find(employee=>String(employee.id)===String(toOwner));
+  if(toOwner!==ADMIN_TABLE_OWNER_ID&&(!targetEmployee||targetEmployee.accessEnabled===false||targetInvite?.accessEnabled===false||targetInvite?.revokedAt))return false;
+  const person=toOwner===ADMIN_TABLE_OWNER_ID?{firstName:"Responsable",lastName:"",role:"responsable"}:(targetInvite?.employee||targetEmployee||{});
   const newName=toOwner===ADMIN_TABLE_OWNER_ID?"Responsable":([person.firstName,person.lastName].filter(Boolean).join(" ").trim()||"Employé");
   if(!confirm("Transférer la propriété de la table "+session.tableName+" de "+getAdminEmployeeName(fromOwner,source,session)+" à "+newName+" ?"))return false;
   source.activeTables.splice(index,1);
