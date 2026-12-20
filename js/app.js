@@ -210,7 +210,8 @@ function loadData() {
     restaurantPhoneData = typeof saved.restaurantPhone === "string"
       ? saved.restaurantPhone
       : "";
-    managerPinHashData = typeof saved.managerPinHash === "string" ? saved.managerPinHash : "";
+    // Le hash cloud est la source de vérité : un état local ancien ou incomplet ne doit jamais effacer le code déjà chargé.
+    if (typeof saved.managerPinHash === "string" && saved.managerPinHash) managerPinHashData = saved.managerPinHash;
     stockAreasData = Array.isArray(saved.stockAreas)
       ? saved.stockAreas.filter(item => item && item.id && item.name)
           .map(item => ({ id: String(item.id), name: String(item.name).trim() }))
