@@ -2790,6 +2790,16 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 
 .product-button small{display:block;margin-top:7px;font-size:10px;opacity:.9}
 
+.product-rose{background:#d85b91;border-color:#f080b0}
+
+.product-violet{background:#7854ca;border-color:#9673e8}
+
+.product-red{background:#b83f4b;border-color:#e36c77}
+
+.product-black{background:#14171d;border-color:#303640}
+
+.product-unavailable{opacity:.9}
+
 .product-help{margin:0 0 12px;color:var(--muted);font-size:11px;line-height:1.5}
 .product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 
@@ -2859,6 +2869,8 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 
 .pad-ready-cuisine{border-color:#d58a32;background:rgba(213,138,50,.12);color:#ffc47d}
 
+.pad-acknowledge-button{min-height:38px;padding:8px 12px;border:0;border-radius:9px;background:var(--surface2);color:var(--text);font-size:11px;font-weight:850;white-space:nowrap}
+
 .pad-ready-bar .pad-acknowledge-button{background:#2469b8;color:#fff}
 
 .pad-ready-cuisine .pad-acknowledge-button{background:#a95e16;color:#fff}
@@ -2866,6 +2878,8 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .pad-table-ready-label{display:block;margin-top:8px;font-size:10px;font-weight:950;letter-spacing:.6px}
 
   .pad-order-ready-row{align-items:stretch;flex-direction:column}
+
+  .pad-acknowledge-button{width:100%}
 
 .pad-order-station-card.pad-overdue{
   animation:padReadyRed .85s ease-in-out infinite;
@@ -2880,6 +2894,10 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 }
 
 .pad-order-station-card>.pad-ready-label{font-size:12px}
+
+.pad-station-card-bar{border-left:4px solid #3997ff}
+
+.pad-station-card-cuisine{border-left:4px solid #f59b3c}
 
 .pad-order-station-card .pad-station-timer-row{
   grid-column:1/-1;
