@@ -55,7 +55,7 @@ function mergeAdminTableSessions(source,target,p){
  const incoming=sourceOrders.filter(o=>!ids.has(String(o?.id||""))).map(o=>({...o,employeeSessionId:target.id,tableName:target.tableName}));
  target.sentOrders=[...targetOrders,...incoming];
  const sourceIds=new Set(sourceOrders.map(o=>String(o?.id||"")));
- p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(o=>o&&(String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||"")))?{...o,employeeSessionId:target.id,tableName:target.tableName}:o);
+ p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(o=>o&&(String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===String(source.tableName||"").toLocaleLowerCase("fr-FR").trim()))?{...o,employeeSessionId:target.id,tableName:target.tableName}:o);
  target.items=[...(Array.isArray(target.items)?target.items:[]),...(Array.isArray(source.items)?source.items:[])];
  const td=paymentData(target),sd=paymentData(source);
  const used=new Set(td.transactions.map(t=>String(t.id||"")).filter(Boolean));
@@ -231,7 +231,14 @@ function appendAdminEditableTableField(host,session,field,value){
    if(field==="guests"&&(!Number.isInteger(Number(next))||Number(next)<1)){alert("Le nombre de couverts doit être un entier positif.");input.focus();return;}
    const latest=current(),fresh=latest.all.find(item=>String(item.id)===String(session.id));
    if(!fresh){alert("Cette table n'est plus disponible. Actualise les tables.");return;}
-   if(field==="tableName"&&latest.all.some(item=>String(item.id)!==String(session.id)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===next.toLocaleLowerCase("fr-FR"))){alert("Une autre table porte déjà ce numéro.");input.focus();return;}
+   if(field==="tableName"){
+    const duplicate=latest.all.find(item=>String(item.id)!==String(session.id)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===next.toLocaleLowerCase("fr-FR"));
+    if(duplicate){
+     if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être recomptés.")){input.focus();return;}
+     mergeAdminTableSessions(fresh,duplicate,latest.p);
+     write(latest.p);selectedId=String(duplicate.id);render();return;
+    }
+   }
    fresh[field]=field==="guests"?Number(next):next;
    if(persist(fresh))render();
   });
