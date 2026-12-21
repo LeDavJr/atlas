@@ -3408,10 +3408,17 @@ function openStockMenusManager(){
           productsHost.innerHTML="";
           (step.products||[]).forEach((entry,pIndex)=>{
             const row=document.createElement("div");row.className="stock-menu-product-row";
-            const select=document.createElement("select");select.setAttribute("aria-label","Produit du menu");
-            const empty=document.createElement("option");empty.value="";empty.textContent="Choisir un article";select.append(empty);
-            stockProductsData.forEach(product=>{const category=stockCategoriesData.find(x=>x.id===product.categoryId);const area=stockAreasData.find(x=>x.id===category?.area);const option=document.createElement("option");option.value=product.id;option.textContent=(area?.name?area.name+" · ":"")+(category?.name?category.name+" · ":"")+product.name+" · "+Number(product.price||0).toFixed(2)+" €";select.append(option);});
-            select.value=entry.productId||"";select.onchange=()=>entry.productId=select.value;
+            const select=document.createElement("select");select.setAttribute("aria-label","Article ou sous-catégorie du menu");
+            const empty=document.createElement("option");empty.value="";empty.textContent="Choisir un article ou une sous-catégorie";select.append(empty);
+            const categoriesWithProducts=stockCategoriesData.filter(category=>stockProductsData.some(product=>String(product.categoryId)===String(category.id)));
+            const categoryGroup=document.createElement("optgroup");categoryGroup.label="Sous-catégories complètes";
+            categoriesWithProducts.forEach(category=>{const area=stockAreasData.find(x=>String(x.id)===String(category.area));const option=document.createElement("option");option.value="category:"+category.id;option.textContent=(area?.name?area.name+" · ":"")+category.name+" ("+stockProductsData.filter(product=>String(product.categoryId)===String(category.id)).length+" articles)";categoryGroup.append(option);});
+            select.append(categoryGroup);
+            const productGroup=document.createElement("optgroup");productGroup.label="Articles individuels";
+            stockProductsData.forEach(product=>{const category=stockCategoriesData.find(x=>String(x.id)===String(product.categoryId));const area=stockAreasData.find(x=>String(x.id)===String(category?.area));const option=document.createElement("option");option.value="product:"+product.id;option.textContent=(area?.name?area.name+" · ":"")+(category?.name?category.name+" · ":"")+product.name+" · "+Number(product.price||0).toFixed(2)+" €";productGroup.append(option);});
+            select.append(productGroup);
+            select.value=entry.categoryId?"category:"+entry.categoryId:entry.productId?"product:"+entry.productId:"";
+            select.onchange=()=>{const [kind,id]=select.value.split(":");delete entry.productId;delete entry.categoryId;if(kind==="category")entry.categoryId=id;else if(kind==="product")entry.productId=id;};
             const includedLabel=document.createElement("label");includedLabel.className="stock-menu-included";const included=document.createElement("input");included.type="checkbox";included.checked=entry.included!==false;included.onchange=()=>{entry.included=included.checked;extra.disabled=included.checked;};includedLabel.append(included,document.createTextNode("Inclus"));
             const extra=document.createElement("input");extra.type="number";extra.min="0";extra.step="0.01";extra.placeholder="Supplément €";extra.value=entry.included===false?String(entry.supplement||0):"";extra.disabled=entry.included!==false;extra.setAttribute("aria-label","Supplément en euros");extra.onchange=()=>entry.supplement=Math.max(0,Number(extra.value)||0);
             const del=document.createElement("button");del.type="button";del.className="small-button";del.textContent="×";del.onclick=()=>{step.products.splice(pIndex,1);renderProducts();};row.append(select,includedLabel,extra,del);productsHost.append(row);
@@ -3432,8 +3439,8 @@ function openStockMenusManager(){
       if(!draft.steps.length){alert("Ajoutez au moins une catégorie de choix au menu.");return;}
       for(const step of draft.steps){
         step.name=String(step.name||"").trim();step.min=Math.max(0,Number(step.min)||0);step.max=Math.max(1,Number(step.max)||1);
-        if(!step.name||step.min>step.max||!step.products?.length||step.products.some(x=>!x.productId)){alert("Vérifiez chaque catégorie de choix et les articles sélectionnés.");return;}
-        if(step.products.some(x=>!stockProductsData.some(p=>String(p.id)===String(x.productId)))){alert("Un article sélectionné n'existe plus dans les stocks.");return;}
+        if(!step.name||step.min>step.max||!step.products?.length||step.products.some(x=>!x.productId&&!x.categoryId)){alert("Vérifiez chaque catégorie de choix et les articles/sous-catégories sélectionnés.");return;}
+        if(step.products.some(x=>x.productId&&!stockProductsData.some(p=>String(p.id)===String(x.productId))||x.categoryId&&!stockCategoriesData.some(category=>String(category.id)===String(x.categoryId)))){alert("Un article ou une sous-catégorie sélectionné(e) n'existe plus dans les stocks.");return;}
         step.products.forEach(x=>{x.included=x.included!==false;x.supplement=x.included?0:Math.max(0,Number(x.supplement)||0);});
       }
       draft.updatedAt=new Date().toISOString();const index=stockMenusData.findIndex(x=>x.id===draft.id);if(index>=0)stockMenusData[index]=draft;else stockMenusData.push(draft);
