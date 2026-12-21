@@ -2382,8 +2382,10 @@ function renderReservations(host){
   host.append(pageHeading("CLIENTS","Réservations","Réservations du service en cours et calendrier complet partagé avec l'administration."));
   if(reservationCalendarOpen){renderReservationCalendar(host);return;}
   const now=new Date(),today=reservationDateKey(now);
+  // Lire directement le dernier état partagé géré par Atlas Cloud.
+  // La copie locale du Pad peut être plus ancienne que le planning ou les réservations Admin.
   let sharedSchedule={};
-  try{sharedSchedule=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
+  try{sharedSchedule=window.AtlasCloud?.getState?.()||JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
   const exception=sharedSchedule.exceptions?.[today];
   const dayIndex=(now.getDay()+6)%7;
   const daySchedule=sharedSchedule.weekly?.[dayIndex]||{};
@@ -2396,7 +2398,9 @@ function renderReservations(host){
     return start&&end&&current>=start&&current<end;
   });
   const serviceStart=currentService?.start||"",serviceEnd=currentService?.end||"";
-  const currentReservations=currentService?employeeState.reservations.filter(item=>{
+  const reservationsSource=Array.isArray(sharedSchedule.reservations)?sharedSchedule.reservations:(employeeState.reservations||[]);
+  const currentReservations=currentService?reservationsSource.filter(item=>{
+    if(["cancelled","arrived","no_show"].includes(String(item.status||"").toLowerCase()))return false;
     const d=reservationLocalDate(item.date);
     if(!d||reservationDateKey(d)!==today)return false;
     const time=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
