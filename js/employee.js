@@ -3655,8 +3655,10 @@ function renderActiveService(host,session){
   // Le panier est rendu indépendamment du catalogue pour ne pas recréer les boutons produits.
   host.appendChild(renderEmployeeOrderCart(session));
 
-  const cats=employeeState.stockCategories||[];
-  const areas=employeeState.stockAreas||[];
+  const cats=(employeeState.stockCategories||[]).filter(category=>category.catalogVisible!==false);
+  const areas=(employeeState.stockAreas||[]).filter(area=>area.catalogVisible!==false);
+  if(selectedStockArea&&!areas.some(area=>area.id===selectedStockArea)){selectedStockArea=null;selectedCategoryId=null;}
+  if(selectedCategoryId&&!cats.some(category=>category.id===selectedCategoryId)){selectedCategoryId=null;}
   const selectedArea=areas.find(item=>item.id===selectedStockArea);
   const areaSection=makeNode("section","card service-catalogue");
   areaSection.append(makeNode("p","kicker","CATALOGUE"),
