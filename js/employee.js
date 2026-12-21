@@ -471,7 +471,7 @@ function saveEmployeeState(options={}){
     }
     if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder});
     sessionStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
-    if(isForeignEmployeeSession()&&options.syncShared!==false){
+    if(isForeignEmployeeSession()&&options.syncShared!==false&&options.syncForeignTable!==false){
       queueSharedEmployeeTableSave(options.sharedTableMode||"save",activeSharedTable);
     }
     if(options.flush&&window.AtlasCloud?.isReady()){
@@ -3919,7 +3919,7 @@ function getEmployeeOrderStation(product){
   const areaName=String(area?.name||"").toLocaleLowerCase("fr-FR");
   return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
 }
-function sendEmployeeOrder(sessionId){
+async function sendEmployeeOrder(sessionId){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
   const session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
@@ -4022,12 +4022,31 @@ function sendEmployeeOrder(sessionId){
   if(!Array.isArray(session.sentOrders))session.sentOrders=[];
   session.sentOrders.push(clone(order));
   session.items=[];
-  const saved=saveEmployeeState({serviceOrder:order,flush:true});
+  const foreignTable=isForeignEmployeeSession(session);
+  const saved=saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:!foreignTable});
   if(!saved){
     productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
     session.items=previousDraft;
     session.sentOrders=previousSentOrders;
     return;
+  }
+  if(foreignTable){
+    const cloudSaved=await queueSharedEmployeeTableSave("save",session);
+    if(!cloudSaved){
+      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
+      session.items=previousDraft;
+      session.sentOrders=previousSentOrders;
+      try{
+        const shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}");
+        if(Array.isArray(shared.serviceOrders))shared.serviceOrders=shared.serviceOrders.filter(item=>String(item.id)!==String(order.id));
+        localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
+        window.AtlasCloud?.queueSave(shared);
+        await window.AtlasCloud?.flush();
+      }catch(error){console.warn("Rollback commande partagée impossible:",error);}
+      saveEmployeeState({syncShared:false});
+      showEmployeeView("service");
+      return;
+    }
   }
   showEmployeeView("service");
   showToast("Commande envoyée ! Stock déduit et tickets transmis aux écrans.");
