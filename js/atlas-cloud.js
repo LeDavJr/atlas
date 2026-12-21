@@ -360,6 +360,9 @@
   }
   async function flushEmployeeSave(){
     if(!ready||!employeeInviteId)return false;
+    // Aucun payload en attente signifie que le dernier état a déjà été sauvegardé.
+    // Un flush sans travail à faire est donc un succès, pas un échec.
+    if(!pendingPayload&&!sending)return true;
     if(sending){
       global.clearTimeout(saveTimer);
       saveTimer=null;
@@ -413,6 +416,8 @@
   }
   async function flushSave(){
     if(employeeInviteId)return flushEmployeeSave();
+    if(!ready)return false;
+    if(!pendingPayload&&!sending)return true;
     if(sending){
       // A caller may explicitly await a save that was already started by a
       // background queueSave(). Join it, then flush any newer queued snapshot.
