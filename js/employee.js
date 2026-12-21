@@ -3278,10 +3278,11 @@ function openTableNotes(session, mode){
         const selections=(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0));
         const quantity=Math.max(1,Number(line.quantity)||1);
         const baseCents=Math.max(0,Math.round((line.menuBasePrice!=null?Number(line.menuBasePrice):Math.max(0,(Number(line.price)||0)-(Number(line.menuSupplementTotal)||0)))*100));
-        const baseEach=Math.floor(baseCents/selections.length);
+        const weights=selections.map(selection=>Math.max(0,Number(products.find(product=>String(product.id)===String(selection.productId))?.price)||0));
+        const totalWeight=weights.reduce((sum,value)=>sum+value,0);
         let allocatedBase=0;
         selections.forEach((selection,index)=>{
-          const baseShare=index===selections.length-1?baseCents-allocatedBase:baseEach;
+          const baseShare=index===selections.length-1?baseCents-allocatedBase:(totalWeight>0?Math.round(baseCents*weights[index]/totalWeight):Math.floor(baseCents/selections.length));
           allocatedBase+=baseShare;
           const optionCents=(selection.options||[]).reduce((sum,option)=>sum+Math.round((Number(option.price)||0)*100),0);
           const extraCents=Math.round((Number(selection.supplement)||0)*100)+optionCents;
