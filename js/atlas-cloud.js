@@ -338,14 +338,16 @@
       const nextRevision=Number(data.revision)||revision;
       const nextAccessEnabled=data.accessEnabled!==false;
       if(nextRevision>revision||nextAccessEnabled!==employeeAccessEnabled){
-        if(saveTimer||pendingPayload||sending){
-          global.clearTimeout(saveTimer);
-          saveTimer=null;
-          pendingPayload=null;
-          emitConflict({message:"Les données du restaurant ont changé sur un autre appareil. Les dernières données ont été rechargées.",revision:nextRevision});
-        }
+        const hasPendingLocal=Boolean(saveTimer||pendingPayload||sending);
         revision=nextRevision;
         employeeAccessEnabled=nextAccessEnabled;
+        if(hasPendingLocal){
+          // Une autre interface a écrit pendant que le PAD préparait sa sauvegarde.
+          // On conserve la modification locale : l'Edge Function fusionne les champs PAD
+          // autorisés avec la dernière version cloud lors de la sauvegarde suivante.
+          if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,150);
+          return;
+        }
         const payload=persistPayload(data.payload||{});
         emit(payload,{revision,source:"remote",accessEnabled:employeeAccessEnabled});
       }
@@ -359,7 +361,6 @@
   async function flushEmployeeSave(){
     if(!ready||!employeeInviteId)return false;
     if(sending){
-      // Join the in-flight save instead of reporting a false failure.
       global.clearTimeout(saveTimer);
       saveTimer=null;
       const previousSaved=await new Promise(resolve=>employeeSaveWaiters.push(resolve));
@@ -368,35 +369,43 @@
     }
     if(!pendingPayload)return false;
     sending=true;
-    const payload=pendingPayload;
+    let payload=pendingPayload;
     pendingPayload=null;
     global.clearTimeout(saveTimer);
     saveTimer=null;
-    let saved=false;
+    let saved=false,rebased=false;
     try{
-      const data=await invokeEmployeeSync("save",{
-        payload,
-        expectedRevision:revision,
-        sourceClientId:clientId()
-      });
-      if(data.saved){
-        revision=Number(data.revision)||revision+1;
-        const next=persistPayload(data.payload||payload);
-        emit(next,{revision,source:"saved"});
-        global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision}}));
-        saved=true;
-      }else if(data.conflict){
-        revision=Number(data.revision)||revision;
-        const remote=persistPayload(data.payload||{});
-        emit(remote,{revision,source:"conflict"});
-        emitConflict({message:"Une autre session a modifié Atlas en même temps. Les dernières données du cloud ont été rechargées.",revision});
+      for(let attempt=0;attempt<3;attempt++){
+        const data=await invokeEmployeeSync("save",{
+          payload,
+          expectedRevision:revision,
+          sourceClientId:clientId()
+        });
+        if(data.saved){
+          revision=Number(data.revision)||revision+1;
+          const next=persistPayload(data.payload||payload);
+          emit(next,{revision,source:rebased?"saved-merged":"saved"});
+          global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:rebased}}));
+          saved=true;
+          break;
+        }
+        if(data.conflict){
+          revision=Number(data.revision)||revision;
+          rebased=true;
+          if(attempt<2)continue;
+          const remote=persistPayload(data.payload||{});
+          emit(remote,{revision,source:"conflict"});
+          emitConflict({message:"Les modifications ont changé plusieurs fois pendant la sauvegarde. Réessaie.",revision});
+          break;
+        }
+        break;
       }
     }catch(error){
       console.error("Erreur de synchronisation du PAD:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
       sending=false;
-      if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,500);
+      if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,250);
       const waiters=employeeSaveWaiters.splice(0);
       waiters.forEach(resolve=>resolve(saved));
     }
