@@ -3614,3 +3614,15 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-vat-effective{font-size:10px;color:var(--muted,#9aa4b2)}
 .stock-category-actions{flex-wrap:wrap;align-items:center}
 @media(max-width:640px){.stock-vat-select{max-width:155px}.stock-area-vat{max-width:95px}.stock-vat-field{width:100%;margin:4px 0}}
+
+
+/* Avertissement de réservation — modal compact, responsive et lisible sur mobile */
+.reserved-table-warning-overlay{z-index:11000;display:grid;place-items:center;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.reserved-table-warning-dialog{box-sizing:border-box;width:min(460px,100%);max-width:460px;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:auto;min-height:0;display:flex;flex-direction:column;gap:0;overflow-y:auto;padding:clamp(22px,5vw,30px);border:1px solid #344258;border-radius:24px;background:#171f2e;color:#f4f6fb;text-align:left;box-shadow:0 28px 90px #000b}
+.reserved-table-warning-kicker{margin:0 0 10px;color:#91a5ff;font-size:12px;font-weight:850;letter-spacing:2.4px}
+.reserved-table-warning-title{margin:0 0 14px!important;font-size:clamp(22px,5vw,28px)!important;line-height:1.2;overflow-wrap:anywhere}
+.reserved-table-warning-detail{margin:0 0 24px;color:#c4ccda;font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+.reserved-table-warning-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;margin-top:auto}
+.reserved-table-warning-actions button{box-sizing:border-box;width:100%;min-width:0;min-height:52px;padding:12px 10px;border:1px solid #39465c;border-radius:13px;background:#202b3d;color:#f4f6fb;font-size:15px;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+.reserved-table-warning-actions .reserved-table-warning-primary{grid-column:1/-1;min-height:56px;border-color:#8194ff;background:#8194ff;color:#10182c;font-size:17px}
+@media(max-width:520px){.reserved-table-warning-dialog{width:min(440px,100%);border-radius:22px}.reserved-table-warning-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
