@@ -1807,6 +1807,23 @@ function addStaffReservation() {
 // DEMANDES CLIENTS
 // ==========================================
 
+async function copyPublicReservationLink() {
+  const context = window.AtlasCloud?.getContext?.();
+  const restaurantId = String(context?.restaurantId || "");
+  if (!restaurantId) {
+    alert("Le restaurant n'est pas encore connecté au cloud. Recharge Atlas puis réessaie.");
+    return;
+  }
+  const url = new URL("reservation.html", window.location.href);
+  url.searchParams.set("restaurant", restaurantId);
+  try {
+    await navigator.clipboard.writeText(url.href);
+    notify("Lien de réservation copié", "Tu peux maintenant le partager sur Instagram ou ton site.");
+  } catch (error) {
+    window.prompt("Copie ce lien de réservation :", url.href);
+  }
+}
+
 function simulateClientRequest() {
   const name = el("simulationName").value.trim();
   const phone = el("simulationPhone").value.trim();
