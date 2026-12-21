@@ -466,7 +466,7 @@ function openTableAddition(session, mode){
   const doc = new pdf({orientation:"portrait",unit:"mm",format:"a5"});
   const pageW=148, margin=12, right=pageW-margin;
   const money=(cents)=>(Number(cents||0)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
-  const lines=mode==="admin"?getTablePaymentLines(session):getTablePaymentLines(session);
+  const lines=(mode==="admin"?getTablePaymentLines(session):getTablePaymentLines(session)).filter(line=>(Number(line.remainingQuantity??line.quantity)||0)>0);
   const totals=mode==="admin"?getTablePaymentTotals(session):getTablePaymentTotals(session);
   let y=15;
   doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text("ATLAS",pageW/2,y,{align:"center"});
@@ -489,16 +489,18 @@ function openTableAddition(session, mode){
     doc.text(nameLines,margin,y);
     let nextY=y+nameLines.length*4;
     if(optionLines.length){doc.setFontSize(7);doc.text(optionLines,margin+2,nextY);doc.setFontSize(9);nextY+=optionLines.length*3.5;}
-    doc.text(String(line.quantity||0),right-30,y,{align:"right"});
+    const billQuantity=Number(line.remainingQuantity??line.quantity)||0;
+    const billLineCents=Number(line.remainingCents??line.grossCents)||0;
+    doc.text(String(billQuantity),right-30,y,{align:"right"});
     doc.text(money(line.unitCents),right-15,y,{align:"right"});
-    doc.text(money(line.grossCents),right,y,{align:"right"});
+    doc.text(money(billLineCents),right,y,{align:"right"});
     y=Math.max(y+needed,nextY+3);
   }
   y+=2;doc.setDrawColor(120);doc.line(margin,y,right,y);y+=7;
   doc.setFont("helvetica","normal");doc.text("Sous-total",right-35,y,{align:"right"});doc.text(money(totals.subtotalCents),right,y,{align:"right"});y+=6;
   if(totals.discountCents>0){doc.text("Remise",right-35,y,{align:"right"});doc.text("- "+money(totals.discountCents),right,y,{align:"right"});y+=6;}
-  doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text("TOTAL À PAYER",right-35,y,{align:"right"});doc.text(money(totals.totalCents),right,y,{align:"right"});y+=7;
-  if(totals.paidCents>0){doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text("Déjà réglé",right-35,y,{align:"right"});doc.text(money(totals.paidCents),right,y,{align:"right"});y+=6;doc.setFont("helvetica","bold");doc.text("RESTE À PAYER",right-35,y,{align:"right"});doc.text(money(totals.dueCents),right,y,{align:"right"});y+=8;}
+  doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text("RESTE À RÉGLER",right-35,y,{align:"right"});doc.text(money(totals.dueCents),right,y,{align:"right"});y+=7;
+  if(totals.paidCents>0){doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text("Déjà réglé",right-35,y,{align:"right"});doc.text(money(totals.paidCents),right,y,{align:"right"});y+=6;}
   y+=3;doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Merci de votre visite !",pageW/2,y,{align:"center"});
   doc.autoPrint();
   const blob=doc.output("blob"),url=URL.createObjectURL(blob);
