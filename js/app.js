@@ -3431,7 +3431,7 @@ function openStockMenusManager(){
     const price=makeField("Prix de vente",draft.price,"number","0,00");
     const description=makeField("Description (facultative)",draft.description,"text","Une courte description");
     const fields=document.createElement("div");fields.className="stock-menu-main-fields stock-menu-main-fields-new";
-    fields.append(name.wrap,price.wrap,description.wrap);details.append(fields);modal.append(details);
+    fields.append(name.wrap,price.wrap,description.wrap);name.input.oninput=()=>draft.name=name.input.value;price.input.oninput=()=>draft.price=price.input.value;description.input.oninput=()=>draft.description=description.input.value;details.append(fields);modal.append(details);
 
     const stepsSection=document.createElement("section");stepsSection.className="stock-menu-steps-section";
     const stepsHeading=document.createElement("div");stepsHeading.className="stock-menu-section-heading";
