@@ -1965,7 +1965,7 @@ function renderPadSentOrders(host,session){
     row.appendChild(makeNode("p",item.menuParent?"pad-sent-menu-title":"",item.quantity+" × "+(item.name||"Article")+(item.cuisson?" · "+item.cuisson:"")+((item.options||[]).length?" · "+item.options.map(option=>option.name).join(", "):"")+(item.note&&!item.menuParent?" · NOTE : "+item.note:"")));
     if(item.menuParent){
       (item.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(selection=>{
-        row.appendChild(makeNode("small","pad-sent-menu-component","- "+selection.name+(Number(selection.supplement)>0?" · "+Number(selection.supplement).toFixed(2)+" €":"")));
+        const optionLabel=(selection.options||[]).map(option=>option.name+(Number(option.price)>0?" (+"+Number(option.price).toFixed(2)+" €)":"")).join(", ");row.appendChild(makeNode("small","pad-sent-menu-component","- "+selection.name+(Number(selection.supplement)>0?" · "+Number(selection.supplement).toFixed(2)+" €":"")+(optionLabel?" · "+optionLabel:"")));
       });
     }
     lines.appendChild(row);
@@ -2961,7 +2961,7 @@ function openEmployeeMenuSelection(menuId){
     field.appendChild(host);modal.appendChild(field);stepHosts.push({step,index,min,max,field});
   });
   const total=makeNode("div","cart-total employee-menu-total");
-  const updateTotal=()=>{const supplement=[...choices.values()].flat().reduce((sum,item)=>sum+item.supplement,0);total.replaceChildren(makeNode("span","","Total menu"),makeNode("strong","",(Number(menu.price||0)+supplement).toFixed(2)+" €"));};
+  const updateTotal=()=>{const supplement=[...choices.values()].flat().reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);total.replaceChildren(makeNode("span","","Total menu"),makeNode("strong","",(Number(menu.price||0)+supplement).toFixed(2)+" €"));};
   updateTotal();modal.appendChild(total);
   const actions=makeNode("div","modal-actions");
   const cancel=makeButton("Annuler",()=>overlay.remove(),"small-button");
@@ -2971,7 +2971,7 @@ function openEmployeeMenuSelection(menuId){
     const deductions=new Map();selected.forEach(item=>{deductions.set(item.productId,(deductions.get(item.productId)||0)+1);(item.options||[]).forEach(o=>{if(o.stockProductId){const id=String(o.stockProductId);deductions.set(id,(deductions.get(id)||0)+(Number(o.stockQuantity)||1));}});});
     for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}}
     deductions.forEach((qty,id)=>{const product=employeeState.stockProducts.find(item=>String(item.id)===id);product.quantity=Number(((Number(product.quantity)||0)-qty).toFixed(3));product.updatedAt=new Date().toISOString();});
-    const supplement=selected.reduce((sum,item)=>sum+item.supplement,0);
+    const supplement=selected.reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);
     const session=getCurrentEmployeeSession();if(!session){showToast("Aucune table active.");return;}
     session.items=Array.isArray(session.items)?session.items:[];
     session.items.push({type:"menu",productId:"menu:"+menu.id,menuId:menu.id,name:menu.name,price:Number(menu.price||0)+supplement,menuBasePrice:Number(menu.price||0),menuSupplementTotal:supplement,quantity:1,menuSelections:selected,stockDeducted:true,options:[],cuisson:"",note:""});
@@ -3005,7 +3005,7 @@ function renderEmployeeOrderCart(session){
     if((line.options||[]).length)info.appendChild(makeNode("small","employee-order-options-label",(line.options||[]).map(option=>option.name).join(" · ")));
     if(line.note)info.appendChild(makeNode("small","employee-order-note","Note : "+line.note));
     if(line.type==="menu"){
-      const menuDetails=makeNode("div","employee-menu-component-list");(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(item=>{const detail=makeNode("small","employee-menu-component","- "+item.name+(Number(item.supplement)>0?" · +"+Number(item.supplement).toFixed(2)+" €":""));menuDetails.appendChild(detail);});info.appendChild(menuDetails);
+      const menuDetails=makeNode("div","employee-menu-component-list");(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(item=>{const optionTotal=(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0);const optionLabel=(item.options||[]).map(option=>option.name+(Number(option.price)>0?" (+"+Number(option.price).toFixed(2)+" €)":"")).join(", ");const detail=makeNode("small","employee-menu-component","- "+item.name+(Number(item.supplement)>0?" · +"+Number(item.supplement).toFixed(2)+" €":"")+(optionLabel?" · "+optionLabel:""));menuDetails.appendChild(detail);});info.appendChild(menuDetails);
       row.title="Menu composé";
     }else{
       row.title="Appuie pour modifier les options";
