@@ -3135,10 +3135,10 @@ function openTableAddition(session, mode){
       priceCents:Math.round((Number(option.price)||0)*100)
     }));
     const nameLines=doc.splitTextToSize(name,68);
-    const menuRows=line.menuParent?(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).map(selection=>({
-      name:"- "+String(selection.name||"Article"),
-      priceCents:Math.round((Number(selection.supplement)||0)*100)
-    })):[];
+    const menuRows=line.menuParent?(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).flatMap(selection=>[
+      {name:"- "+String(selection.name||"Article"),priceCents:Math.round((Number(selection.supplement)||0)*100)},
+      ...(selection.options||[]).map(option=>({name:"  "+String(option.name||"Option"),priceCents:Math.round((Number(option.price)||0)*100)}))
+    ]):[];
     const menuRowLayouts=menuRows.map(item=>({...item,lines:doc.splitTextToSize(item.name,78)}));
     const menuHeight=menuRowLayouts.reduce((sum,item)=>sum+Math.max(3.5,item.lines.length*3.5),0);
     const optionRowLayouts=optionRows.map(option=>({ ...option, lines:doc.splitTextToSize(option.name,78) }));
