@@ -64,8 +64,23 @@ function kdsRender(){
     ?Object.values(state.employeePadSessionsByEmployee):[];
   employeeSessions.forEach(entry=>{
     [...(Array.isArray(entry?.activeTables)?entry.activeTables:[]),...(Array.isArray(entry?.completedOrders)?entry.completedOrders:[])].forEach(session=>{
-      (Array.isArray(session?.sentOrders)?session.sentOrders:[]).forEach(order=>{
-        if(order?.id&&!orderMap.has(String(order.id)))orderMap.set(String(order.id),order);
+      (Array.isArray(session?.sentOrders)?session.sentOrders:[]).forEach(padOrder=>{
+        if(!padOrder?.id)return;
+        const id=String(padOrder.id);
+        const sharedOrder=orderMap.get(id);
+        if(!sharedOrder){orderMap.set(id,padOrder);return;}
+        // La copie du ticket stockée dans la session PAD est la plus récente
+        // pour les consignes saisies sur les lignes d'articles.
+        const mergedItems=(Array.isArray(padOrder.items)?padOrder.items:[]).map((item,index)=>{
+          const sharedItem=(sharedOrder.items||[])[index];
+          return {
+            ...(sharedItem||{}),
+            ...item,
+            note:String(item?.note||sharedItem?.note||""),
+            options:Array.isArray(item?.options)&&item.options.length?item.options:(sharedItem?.options||[])
+          };
+        });
+        orderMap.set(id,{...sharedOrder,...padOrder,items:mergedItems});
       });
     });
   });
