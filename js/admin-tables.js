@@ -19,7 +19,7 @@ function sessions(p){
 function current(){const p=read(),all=sessions(p);return {p,all,session:all.find(s=>String(s.id)===String(selectedId))||null};}
 function ordersFor(s,p,includeClosed=false){
  const map=new Map(),table=String(s.tableName||"").toLocaleLowerCase("fr-FR");
- [...(Array.isArray(s.sentOrders)?s.sentOrders:[]),...(Array.isArray(p.serviceOrders)?p.serviceOrders:[])].forEach(o=>{
+ [...(Array.isArray(p.serviceOrders)?p.serviceOrders:[]),...(Array.isArray(s.sentOrders)?s.sentOrders:[])].forEach(o=>{
   if(!o||o.source!=="employee-pad")return;
   if(o.employeeSessionId===s.id||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR")===table))map.set(String(o.id),o);
  });
