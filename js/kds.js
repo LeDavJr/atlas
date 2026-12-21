@@ -80,7 +80,16 @@ function kdsRender(){
             options:Array.isArray(item?.options)&&item.options.length?item.options:(sharedItem?.options||[])
           };
         });
-        orderMap.set(id,{...sharedOrder,...padOrder,items:mergedItems});
+        orderMap.set(id,{
+          ...padOrder,
+          ...sharedOrder,
+          // Le statut du poste (pending/preparing/done) vient de la source
+          // que l'écran vient de modifier. Le PAD ne doit pas réécrire un ancien statut.
+          stationStatus:sharedOrder.stationStatus||padOrder.stationStatus||{},
+          stationCompletedAt:sharedOrder.stationCompletedAt||padOrder.stationCompletedAt||{},
+          stationAcknowledgedAt:sharedOrder.stationAcknowledgedAt||padOrder.stationAcknowledgedAt||{},
+          items:mergedItems
+        });
       });
     });
   });
