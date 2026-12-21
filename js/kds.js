@@ -133,6 +133,12 @@ function kdsRender(){
           extras.textContent=item.options.map(option=>option.name).join(" · ");
           row.appendChild(extras);
         }
+        if(String(item.note||"").trim()){
+          const note=document.createElement("small");
+          note.className="kds-ticket-note";
+          note.textContent="NOTE : "+String(item.note).trim();
+          row.appendChild(note);
+        }
         lines.appendChild(row);
       });
 
@@ -194,6 +200,12 @@ function kdsRender(){
           extras.className="kds-ticket-options";
           extras.textContent=item.options.map(option=>option.name).join(" · ");
           row.appendChild(extras);
+        }
+        if(String(item.note||"").trim()){
+          const note=document.createElement("small");
+          note.className="kds-ticket-note";
+          note.textContent="NOTE : "+String(item.note).trim();
+          row.appendChild(note);
         }
         lines.appendChild(row);
       });
