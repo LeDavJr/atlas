@@ -159,6 +159,7 @@ function writeEmployeeSharedToAtlas(options={}){
   shared.stockAreas=mergeSharedRecords(shared.stockAreas,employeeState.stockAreas);
   shared.stockCategories=mergeSharedRecords(shared.stockCategories,employeeState.stockCategories);
   shared.stockProducts=mergeSharedRecords(shared.stockProducts,employeeState.stockProducts);
+  shared.stockMenus=clone(employeeState.stockMenus||[]);
   shared.floorPlans=clone(employeeState.floorPlans||{});
   shared.floorPlanRooms=clone(employeeState.floorPlanRooms||[]);
   shared.floorPlanConfigured=Boolean(employeeState.floorPlanConfigured);
@@ -231,7 +232,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   const foreignView=viewingForeignTable?employeeView:null;
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
-  const fields=["stockAreas","stockCategories","stockProducts","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
+  const fields=["stockAreas","stockCategories","stockProducts","stockMenus","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
   sharedActiveTables=[];
   const sharedSessionMap=shared?.employeePadSessionsByEmployee;
   if(sharedSessionMap&&typeof sharedSessionMap==="object"&&!Array.isArray(sharedSessionMap)){
@@ -288,6 +289,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   }
   if(Array.isArray(shared.stockAreas))employeeState.stockAreas=clone(shared.stockAreas);
   if(Array.isArray(shared.stockCategories))employeeState.stockCategories=clone(shared.stockCategories);
+  if(Array.isArray(shared.stockMenus))employeeState.stockMenus=clone(shared.stockMenus);
   if(Array.isArray(shared.optionGroups))employeeState.optionGroups=clone(shared.optionGroups);
   else employeeState.optionGroups=[];
   if(Array.isArray(shared.stockProducts)){
@@ -523,6 +525,7 @@ function importInvitation(payload){
     stockAreas:Array.isArray(snap.stockAreas)?clone(snap.stockAreas):[],
     stockCategories:Array.isArray(snap.stockCategories)?clone(snap.stockCategories):[],
     stockProducts:Array.isArray(snap.stockProducts)?clone(snap.stockProducts):[],
+    stockMenus:Array.isArray(snap.stockMenus)?clone(snap.stockMenus):[],
     floorPlans:snap.floorPlans&&typeof snap.floorPlans==="object"?clone(snap.floorPlans):{},
     floorPlanRooms:Array.isArray(snap.floorPlanRooms)?clone(snap.floorPlanRooms):[],
     floorPlanConfigured:Boolean(snap.floorPlanConfigured),
