@@ -2910,8 +2910,10 @@ function openEmployeeMenuSelection(menuId){
     field.appendChild(makeNode("legend","",step.name+" · "+(min===max?min+" choix":min+" à "+max+" choix")));
     const host=makeNode("div","employee-menu-choice-list");
     (step.products||[]).forEach(entry=>{
-      const product=(employeeState.stockProducts||[]).find(item=>String(item.id)===String(entry.productId));
-      if(!product)return;
+      const expandedProducts=entry.categoryId
+        ? (employeeState.stockProducts||[]).filter(item=>String(item.categoryId)===String(entry.categoryId))
+        : [(employeeState.stockProducts||[]).find(item=>String(item.id)===String(entry.productId))].filter(Boolean);
+      expandedProducts.forEach(product=>{
       const label=makeNode("label","product-option-choice employee-menu-choice");
       const input=makeNode("input");input.type="checkbox";input.value=String(product.id);
       const extra=entry.included===false?Math.max(0,Number(entry.supplement)||0):0;
@@ -2928,6 +2930,7 @@ function openEmployeeMenuSelection(menuId){
         choices.set(index,selected);updateTotal();
       });
       label.append(input,text,price);host.appendChild(label);
+      });
     });
     field.appendChild(host);modal.appendChild(field);stepHosts.push({step,index,min,max,field});
   });
