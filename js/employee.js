@@ -2991,6 +2991,7 @@ function renderEmployeeOrderCart(session){
   const cartHeading=makeNode("div","employee-order-heading");
   cartHeading.append(makeNode("h2","","Commande en cours"),makeNode("span","employee-order-count",session.items.length+" article(s)"));
   cart.appendChild(cartHeading);
+  const people=tablePeople(session),personSelect=document.createElement("select");personSelect.className="atlas-payment-person-select";personSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>personSelect.appendChild(new Option(person.name,person.id)));personSelect.value=session.activePersonId||"";personSelect.addEventListener("change",()=>{session.activePersonId=personSelect.value||"";saveEmployeeState({flush:true});});cart.append(makeNode("label","product-help","Attribuer les prochains articles à :"),personSelect);
   let total=0;
   if(!session.items.length)cart.appendChild(makeNode("p","employee-order-empty","Aucun article sélectionné. Les produits ajoutés apparaîtront ici."));
   session.items.forEach((line,lineIndex)=>{
@@ -3051,6 +3052,7 @@ function getTablePaymentData(session){
   if(!Array.isArray(session.paymentData.notes))session.paymentData.notes=[];
   return session.paymentData;
 }
+function tablePeople(session){const count=Math.max(1,Math.min(50,Math.floor(Number(session.guests)||1)));if(!Array.isArray(session.people))session.people=[];for(let i=0;i<count;i++)if(!session.people[i])session.people[i]={id:"person-"+(i+1),name:"Personne "+(i+1)};return session.people;}
 function getTablePaymentLines(session){
   const orders=getPadOrdersForSession(session).filter(order=>!order.closed&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt);
   const groups=new Map();
@@ -3060,12 +3062,12 @@ function getTablePaymentLines(session){
     const optionPrice=(item.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
     const unitCents=paymentCents((Number(item.price)||0)+optionPrice);
     const baseUnitCents=item.menuParent?paymentCents(item.menuBasePrice!=null?Number(item.menuBasePrice):Math.max(0,(Number(item.price)||0)-(Number(item.menuSupplementTotal)||0))):unitCents;
-    const key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unitCents].join("|");
-    const group=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents,baseUnitCents,quantity:0,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[]};
+    const personId=String(item.personId||""),key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unitCents,personId].join("|");
+    const group=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents,baseUnitCents,quantity:0,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId};
     if(item.menuParent)group.baseUnitCents=baseUnitCents;
     group.quantity+=Math.max(0,Math.floor(Number(item.quantity)||0));
     if(item.menuParent)group.menuSelections=item.menuSelections||group.menuSelections||[];
-    group.sources.push({orderId:String(order.id),lineIndex:index,quantity:Math.max(0,Math.floor(Number(item.quantity)||0)),unitCents});
+    group.sources.push({orderId:String(order.id),lineIndex:index,quantity:Math.max(0,Math.floor(Number(item.quantity)||0)),unitCents,personId});
     groups.set(key,group);
   }));
   const data=getTablePaymentData(session);
@@ -3467,7 +3469,7 @@ function renderTablePaymentModal(session,state={}){
   const center=makeNode("section","atlas-payment-panel atlas-payment-center");
   const modeBar=makeNode("div","atlas-payment-modes");
   const mode=state.mode||"amount";
-  [["amount","Encaissement"],["parts","Partage"],["items","Par article"],["adjust","Ajustements"]].forEach(([key,label])=>modeBar.appendChild(makeButton(label,()=>{
+  [["amount","Encaissement"],["parts","Partage"],["items","Par article"],["people","Par personne"],["adjust","Ajustements"]].forEach(([key,label])=>modeBar.appendChild(makeButton(label,()=>{
     if(key==="parts"){
       const latestTotals=getTablePaymentTotals(session);
       const latestData=getTablePaymentData(session);
@@ -3485,7 +3487,11 @@ function renderTablePaymentModal(session,state={}){
   center.appendChild(modeBar);
   let amountValue=String(state.amountValue??"");
   let selected=state.selected||{};
-  if(mode==="items"){
+  if(mode==="people"){
+    const people=tablePeople(session),box=makeNode("div","atlas-payment-selection");box.append(makeNode("h3","","Répartition par personne"),makeNode("p","product-help","Attribue les articles restants à chaque personne. Les quantités déjà encaissées restent verrouillées."));
+    lines.filter(line=>line.remainingQuantity>0).forEach(line=>{const row=makeNode("div","atlas-payment-select-line"),info=makeNode("div");info.append(makeNode("strong","",line.remainingQuantity+" × "+line.name),makeNode("small","",paymentEuro(line.unitCents)+" / unité"));const select=document.createElement("select");select.className="atlas-payment-person-select";[[ "", "À attribuer" ],...people.map(person=>[person.id,person.name])].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;select.appendChild(option);});select.value=line.personId||"";select.addEventListener("change",()=>{const refs=new Map(getPadOrdersForSession(session).map(order=>[String(order.id),order]));line.sources.forEach(source=>{const order=refs.get(String(source.orderId));if(order?.items?.[source.lineIndex])order.items[source.lineIndex].personId=select.value||"";});session.sentOrders=(session.sentOrders||[]).map(order=>refs.get(String(order.id))||order);const saved=isForeignEmployeeSession(session)?queueSharedEmployeeTableSave("save",session):saveEmployeeState({flush:true});Promise.resolve(saved).then(()=>renderTablePaymentModal(getEmployeeSessionById(session.id)||session,{...state,mode:"people"}));});row.append(info,select);box.appendChild(row);});
+    people.forEach(person=>{const assigned=lines.filter(line=>line.personId===person.id&&line.remainingQuantity>0),amount=assigned.reduce((sum,line)=>sum+line.remainingCents,0);const pay=makeButton("Encaisser "+person.name+" · "+paymentEuro(amount),()=>{if(!assigned.length){alert("Aucun article attribué à cette personne.");return;}const selected={};assigned.forEach(line=>selected[line.key]=line.remainingQuantity);renderTablePaymentModal(session,{...state,mode:"items",selected,personId:person.id,amountValue:""});},"button button-primary");pay.disabled=!assigned.length;box.appendChild(pay);});const unassigned=lines.filter(line=>!line.personId&&line.remainingQuantity>0).reduce((sum,line)=>sum+line.remainingCents,0);box.append(makeNode("div","atlas-payment-total-row","Articles à attribuer : "+paymentEuro(unassigned)));center.appendChild(box);
+  }else if(mode==="items"){
     const selection=makeNode("div","atlas-payment-selection");
     selection.append(makeNode("h3","","Articles à encaisser"),makeNode("p","product-help","Choisis une quantité pour chaque article. Tu peux payer une seule unité."));
     lines.filter(line=>line.remainingQuantity>0).forEach(line=>{
@@ -4303,7 +4309,7 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
   const existingLine=session.items.find(item=>
     String(item.productId)===String(productId)&&
     String(item.cuisson||"")===String(cuisson||"")&&
-    getOptionKey(item.options)===optionKey&&String(item.note||"")===String(note||"")
+    getOptionKey(item.options)===optionKey&&String(item.note||"")===String(note||"")&&String(item.personId||"")===String(session.activePersonId||"")
   );
   for(const [stockId,needed] of stockDeltas){
     const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);
@@ -4318,7 +4324,7 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
       existingLine.optionStockDeductedQuantity=(Number(existingLine.optionStockDeductedQuantity)||0)+quantity;
     }
   }else{
-    session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true,optionStockDeductedQuantity:options.some(option=>option.stockProductId)?quantity:0});
+    session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),personId:String(session.activePersonId||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true,optionStockDeductedQuantity:options.some(option=>option.stockProductId)?quantity:0});
   }
   saveEmployeeState({flush:true});
   // Le catalogue reste monté pour préserver les appuis rapides, mais son indicateur
@@ -4374,8 +4380,8 @@ async function sendEmployeeOrder(sessionId){
     const options=Array.isArray(line.options)?line.options:[];
     const optionKey=options.map(option=>String(option.id)).sort().join(",");
     const note=String(line.note||"").trim();
-    const key=id+"|"+cuisson+"|"+optionKey+"|"+note;
-    const current=orderLines.get(key)||{productId:id,quantity:0,optionStockDeductedQuantity:0,cuisson,options,note};
+    const personId=String(line.personId||"");const key=id+"|"+cuisson+"|"+optionKey+"|"+note+"|"+personId;
+    const current=orderLines.get(key)||{productId:id,quantity:0,optionStockDeductedQuantity:0,cuisson,options,note,personId};
     current.quantity+=quantity;
     current.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     orderLines.set(key,current);
@@ -4425,13 +4431,13 @@ async function sendEmployeeOrder(sessionId){
       categoryName:category?.name||"",
       areaId:area?.id||category?.area||"",
       areaName:area?.name||"",
-      station:getEmployeeOrderStation(product)
+      station:getEmployeeOrderStation(product),personId:line.personId||""
     });
   }
 
   const menuOrderItems=[];
   session.items.filter(line=>line.type==="menu").forEach(line=>{
-    menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:""});
+    menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||""});
     (line.menuSelections||[]).forEach(selection=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
       if(!product)return;
