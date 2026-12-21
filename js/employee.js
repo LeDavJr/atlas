@@ -1905,7 +1905,7 @@ function renderPadSentOrders(host,session){
   const groupedItems=new Map();
   orders.forEach(order=>{
     (order.items||[]).forEach(item=>{
-      const key=String(item.productId||"")+"|"+String(item.name||"").trim().toLocaleLowerCase("fr-FR")+"|"+String(item.unit||"unité")+"|"+String(item.cuisson||"")+"|"+(item.options||[]).map(option=>String(option.id)).sort().join(",");
+      const key=String(item.productId||"")+"|"+String(item.name||"").trim().toLocaleLowerCase("fr-FR")+"|"+String(item.unit||"unité")+"|"+String(item.cuisson||"")+"|"+(item.options||[]).map(option=>String(option.id)).sort().join(",")+"|"+String(item.note||"");
       const current=groupedItems.get(key)||{...item,quantity:0};
       current.quantity+=Number(item.quantity)||0;
       groupedItems.set(key,current);
@@ -1916,7 +1916,7 @@ function renderPadSentOrders(host,session){
   groupedItems.forEach(item=>{
     const optionPrice=(item.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
     tableAmount+=((Number(item.price)||0)+optionPrice)*(Number(item.quantity)||0);
-    lines.appendChild(makeNode("p","",""+item.quantity+" × "+(item.name||"Article")+(item.cuisson?" · "+item.cuisson:"")+((item.options||[]).length?" · "+item.options.map(option=>option.name).join(", "):"")));
+    lines.appendChild(makeNode("p","",""+item.quantity+" × "+(item.name||"Article")+(item.cuisson?" · "+item.cuisson:"")+((item.options||[]).length?" · "+item.options.map(option=>option.name).join(", "):"")+(item.note?" · NOTE : "+item.note:"")));
   });
   tableTotal.textContent=tableAmount.toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
   section.appendChild(lines);
