@@ -518,8 +518,8 @@ function sendDraft(id){
   if(line.type==="menu")continue;
   const productId=String(line.productId||""),quantity=Number(line.quantity)||0,options=Array.isArray(line.options)?line.options:[];
   if(!productId||!Number.isFinite(quantity)||quantity<=0){alert("Une quantité du panier est invalide.");return;}
-  const personId=String(line.personId||"");const key=productId+"|"+String(line.cuisson||"")+"|"+options.map(o=>String(o.id)).sort().join(",")+"|"+String(line.note||"")+"|"+personId;
-  const entry=grouped.get(key)||{productId,quantity:0,cuisson:String(line.cuisson||""),options,note:String(line.note||""),optionStockDeductedQuantity:0,personId};
+  const personId=String(line.personId||""),sharePersonIds=Array.isArray(line.sharePersonIds)?line.sharePersonIds.map(String).sort():[];const key=productId+"|"+String(line.cuisson||"")+"|"+options.map(o=>String(o.id)).sort().join(",")+"|"+String(line.note||"")+"|"+personId+"|"+sharePersonIds.join(",");
+  const entry=grouped.get(key)||{productId,quantity:0,cuisson:String(line.cuisson||""),options,note:String(line.note||""),optionStockDeductedQuantity:0,personId,sharePersonIds};
   entry.quantity+=quantity;entry.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));grouped.set(key,entry);
   if(line.stockDeducted!==true)pending.set(productId,(pending.get(productId)||0)+quantity);
   const untracked=Math.max(0,quantity-Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0)));
