@@ -842,3 +842,7 @@ body.admin-embedded-pad .toast{bottom:18px}
 .employee-menu-choice span{flex:1}
 .employee-menu-choice strong{white-space:nowrap;color:var(--success,#65c99a)}
 .employee-menu-total{margin:16px 0}
+
+.employee-menu-selection-modal .product-option-group{margin:12px 0}
+.employee-menu-selection-modal .product-option-choice{min-height:44px}
+.employee-menu-selection-modal .product-option-choice input{flex:0 0 auto}
