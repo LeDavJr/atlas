@@ -2985,6 +2985,7 @@ function removeEmployeeMenuLine(sessionId,lineIndex){
   session.items.splice(lineIndex,1);saveEmployeeState({flush:true});showEmployeeView("service");
 }
 
+function openEmployeeSharePicker(session,line,onSave){const people=tablePeople(session),selected=new Set((line.sharePersonIds||[]).map(String)),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.append(makeNode("p","kicker","PARTAGE DE L’ARTICLE"),makeNode("h2","","Partager « "+line.name+" »"),makeNode("p","product-help","Sélectionne les personnes entre lesquelles répartir le prix. Chaque part sera ajoutée à leur note personnelle."));const list=makeNode("div","product-option-choices-list");people.forEach(person=>{const label=makeNode("label","product-option-choice"),input=document.createElement("input");input.type="checkbox";input.checked=selected.has(String(person.id));input.onchange=()=>input.checked?selected.add(String(person.id)):selected.delete(String(person.id));label.append(input,makeNode("span","",person.name));list.appendChild(label);});modal.appendChild(list);const actions=makeNode("div","product-options-actions"),all=makeButton("Tout le monde",()=>{people.forEach(person=>selected.add(String(person.id)));list.querySelectorAll("input").forEach(input=>input.checked=true);},"small-button"),cancel=makeButton("Annuler",()=>overlay.remove(),"small-button"),ok=makeButton("Valider le partage",()=>{if(selected.size<2){alert("Sélectionne au moins deux personnes pour partager cet article.");return;}onSave([...selected]);overlay.remove();},"button button-primary");actions.append(all,cancel,ok);modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};document.body.appendChild(overlay);}
 function renderEmployeeOrderCart(session){
   const cart=makeNode("section","card employee-order-card");
   cart.dataset.padOrderCart=session.id;
@@ -3021,7 +3022,7 @@ function renderEmployeeOrderCart(session){
     [minus,plus].forEach(button=>button.addEventListener("click",event=>event.stopPropagation()));
     quantityControls.append(minus,makeNode("strong","employee-order-quantity-value",String(line.quantity)),plus);
     }
-    const linePersonSelect=document.createElement("select");linePersonSelect.className="atlas-payment-person-select employee-order-person-select";linePersonSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>linePersonSelect.appendChild(new Option(person.name,person.id)));linePersonSelect.value=line.personId||"";linePersonSelect.setAttribute("aria-label","Attribuer "+line.name+" à une personne");linePersonSelect.addEventListener("change",event=>{event.stopPropagation();line.personId=linePersonSelect.value||"";saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});linePersonSelect.addEventListener("click",event=>event.stopPropagation());row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),linePersonSelect,quantityControls);
+    const linePersonSelect=document.createElement("select");linePersonSelect.className="atlas-payment-person-select employee-order-person-select";linePersonSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>linePersonSelect.appendChild(new Option(person.name,person.id)));linePersonSelect.value=line.personId||"";linePersonSelect.disabled=Array.isArray(line.sharePersonIds)&&line.sharePersonIds.length>1;linePersonSelect.setAttribute("aria-label","Attribuer "+line.name+" à une personne");linePersonSelect.addEventListener("change",event=>{event.stopPropagation();line.personId=linePersonSelect.value||"";line.sharePersonIds=[];saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});linePersonSelect.addEventListener("click",event=>event.stopPropagation());const shareButton=makeButton((line.sharePersonIds||[]).length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":"À partager entre…",()=>openEmployeeSharePicker(session,line,ids=>{line.sharePersonIds=ids;line.personId="";saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);}),"small-button");shareButton.onclick=event=>{event.stopPropagation();openEmployeeSharePicker(session,line,ids=>{line.sharePersonIds=ids;line.personId="";saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});};row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),linePersonSelect,shareButton,quantityControls);
     cart.appendChild(row);
   });
   const totalRow=makeNode("div","cart-total");
@@ -3062,19 +3063,18 @@ function getTablePaymentLines(session){
     const optionPrice=(item.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
     const unitCents=paymentCents((Number(item.price)||0)+optionPrice);
     const baseUnitCents=item.menuParent?paymentCents(item.menuBasePrice!=null?Number(item.menuBasePrice):Math.max(0,(Number(item.price)||0)-(Number(item.menuSupplementTotal)||0))):unitCents;
-    const personId=String(item.personId||""),key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unitCents,personId].join("|");
-    const group=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents,baseUnitCents,quantity:0,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId};
+    const sharedPeople=Array.isArray(item.sharePersonIds)?item.sharePersonIds.map(String).filter(Boolean):[],shares=sharedPeople.length>1?sharedPeople:[""];
+    shares.forEach((sharePersonId,shareIndex)=>{const shareUnitCents=sharePersonId?Math.floor(unitCents/shares.length)+(shareIndex<unitCents%shares.length?1:0):unitCents,personId=sharePersonId||String(item.personId||""),key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,shareUnitCents,personId,sharePersonId].join("|");
+    const group=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents:shareUnitCents,baseUnitCents,quantity:0,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId};
     if(item.menuParent)group.baseUnitCents=baseUnitCents;
-    group.quantity+=Math.max(0,Math.floor(Number(item.quantity)||0));
-    if(item.menuParent)group.menuSelections=item.menuSelections||group.menuSelections||[];
-    group.sources.push({orderId:String(order.id),lineIndex:index,quantity:Math.max(0,Math.floor(Number(item.quantity)||0)),unitCents,personId});
-    groups.set(key,group);
+    group.quantity+=Math.max(0,Math.floor(Number(item.quantity)||0));if(item.menuParent)group.menuSelections=item.menuSelections||group.menuSelections||[];
+    group.sources.push({orderId:String(order.id),lineIndex:index,quantity:Math.max(0,Math.floor(Number(item.quantity)||0)),unitCents:shareUnitCents,personId,sharePersonId});groups.set(key,group);});
   }));
   const data=getTablePaymentData(session);
   const allocations=data.transactions.filter(tx=>!tx.voidedAt).flatMap(tx=>Array.isArray(tx.allocations)?tx.allocations:[]);
   groups.forEach(group=>{
     group.sources.forEach(source=>{
-      source.paidQuantity=allocations.filter(a=>String(a.orderId)===source.orderId&&Number(a.lineIndex)===source.lineIndex).reduce((sum,a)=>sum+(Number(a.quantity)||0),0);
+      source.paidQuantity=allocations.filter(a=>String(a.orderId)===source.orderId&&Number(a.lineIndex)===source.lineIndex&&String(a.sharePersonId||"")===String(source.sharePersonId||"")).reduce((sum,a)=>sum+(Number(a.quantity)||0),0);
       group.paidQuantity+=source.paidQuantity;
     });
     group.remainingQuantity=Math.max(0,group.quantity-group.paidQuantity);
@@ -3669,7 +3669,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       let qty=Number(selected[line.key])||0;
       line.sources.forEach(source=>{
         const already=source.paidQuantity||0,available=Math.max(0,source.quantity-already),take=Math.min(qty,available);
-        if(take>0){allocations.push({orderId:source.orderId,lineIndex:source.lineIndex,quantity:take,unitCents:source.unitCents});qty-=take;}
+        if(take>0){allocations.push({orderId:source.orderId,lineIndex:source.lineIndex,quantity:take,unitCents:source.unitCents,...(source.sharePersonId?{sharePersonId:source.sharePersonId}:{})});qty-=take;}
       });
     });
     amountCents=Math.max(0,selectedCents-covered);
@@ -4431,13 +4431,13 @@ async function sendEmployeeOrder(sessionId){
       categoryName:category?.name||"",
       areaId:area?.id||category?.area||"",
       areaName:area?.name||"",
-      station:getEmployeeOrderStation(product),personId:line.personId||""
+      station:getEmployeeOrderStation(product),personId:line.personId||"",sharePersonIds:Array.isArray(line.sharePersonIds)?line.sharePersonIds.slice():[]
     });
   }
 
   const menuOrderItems=[];
   session.items.filter(line=>line.type==="menu").forEach(line=>{
-    menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||session.activePersonId||""});
+    menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||session.activePersonId||"",sharePersonIds:Array.isArray(line.sharePersonIds)?line.sharePersonIds.slice():[]});
     (line.menuSelections||[]).forEach(selection=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
       if(!product)return;
