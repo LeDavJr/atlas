@@ -2138,8 +2138,33 @@ function renderHome(host){
   }
 }
 function padReservationForCurrentService(tableName){
- const now=new Date(),hour=now.getHours(),start=hour>=17?17:hour>=10?10:null,end=hour>=17?23:hour>=10?15:null;if(start===null)return null;const key=reservationDateKey(now);
- return (employeeState.reservations||[]).find(r=>{if(!r||!r.table||["cancelled","arrived","no_show"].includes(r.status))return false;const d=reservationLocalDate(r.date);return d&&reservationDateKey(d)===key&&d.getHours()>=start&&d.getHours()<end&&String(r.table).trim().toLocaleLowerCase("fr-FR")===String(tableName).trim().toLocaleLowerCase("fr-FR");})||null;
+ const now=new Date(),today=reservationDateKey(now),current=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+ let shared={};
+ try{shared=window.AtlasCloud?.getState?.()||{};}catch(error){}
+ const exception=shared.exceptions?.[today],dayIndex=(now.getDay()+6)%7,day=shared.weekly?.[dayIndex]||{};
+ const services=exception?.type==="closed"?[]:
+   exception?.type==="custom"?Object.entries(exception.services||{}).filter(([,v])=>v?.enabled).map(([key,v])=>({key,...v})):
+   ["lunch","dinner"].filter(key=>day[key]?.enabled).map(key=>({key,...day[key]}));
+ const activeServices=services.filter(service=>{
+   const start=String(service.start||"").slice(0,5),end=String(service.end||"").slice(0,5);
+   return start&&end&&current>=start&&current<end;
+ });
+ if(!activeServices.length)return null;
+ const byId=new Map();
+ [...(Array.isArray(employeeState.reservations)?employeeState.reservations:[]),
+   ...(Array.isArray(shared.reservations)?shared.reservations:[])].forEach(item=>{if(item?.id)byId.set(String(item.id),item);});
+ const wanted=String(tableName).trim().toLocaleLowerCase("fr-FR");
+ return [...byId.values()].find(r=>{
+   if(!r||!r.table||["cancelled","arrived","no_show"].includes(String(r.status||"").toLowerCase()))return false;
+   if(String(r.table).trim().toLocaleLowerCase("fr-FR")!==wanted)return false;
+   const d=reservationLocalDate(r.date);
+   if(!d||reservationDateKey(d)!==today)return false;
+   const time=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+   return services.some(service=>{
+     const start=String(service.start||"").slice(0,5),end=String(service.end||"").slice(0,5);
+     return start&&end&&time>=start&&time<end;
+   });
+ })||null;
 }
 function confirmPadReservedTable(reservation,tableName){
  return new Promise(resolve=>{const overlay=makeNode("div","pad-action-confirm-overlay reserved-table-warning-overlay");const panel=makeNode("section","pad-action-confirm-dialog reserved-table-warning-dialog");panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");panel.append(makeNode("p","kicker","RÉSERVATION"),makeNode("h2","","Attention, la table est réservée"),makeNode("p","muted","La table "+tableName+" est réservée pour "+reservation.name+" à "+new Date(reservation.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+"."));const actions=makeNode("div","pad-action-confirm-buttons");const finish=value=>{overlay.remove();resolve(value);};actions.append(makeButton("Annuler",()=>finish("cancel"),"small-button"),makeButton("Ouvrir la table",()=>finish("open"),"small-button"),makeButton("Réservation",()=>finish("reservation"),"button button-primary"));panel.appendChild(actions);overlay.appendChild(panel);overlay.addEventListener("click",event=>{if(event.target===overlay)finish("cancel");});document.body.appendChild(overlay);});
