@@ -24,6 +24,7 @@
         <button class="active" onclick="showSection('dashboard',this)"><span>⌂</span>Accueil</button>
         <button onclick="showSection('ordersSection',this)"><span>▤</span>Commandes</button>
         <button onclick="showSection('tablesSection',this)"><span>▦</span>Tables</button>
+        <button onclick="showSection('cashClosingSection',this)"><span>€</span>Clôture caisse</button>
         <button onclick="showSection('floorPlanSection',this)"><span>⌘</span>Plan de salle</button>
         <button onclick="showSection('stockSection',this)"><span>▤</span>Stocks</button>
         <button onclick="showSection('reservationsSection',this)"><span>▣</span>Réservations</button>
@@ -256,6 +257,7 @@
         <section id="tablesSection" class="section">
           <div class="admin-tables-page-heading"><div class="admin-tables-heading-copy"><span class="eyebrow">SERVICE EN COURS</span><h1>Tables</h1><p>Toutes les tables ouvertes du restaurant, leurs commandes et leur propriétaire.</p></div><div class="admin-tables-heading-actions"><button type="button" class="primary admin-open-table-button" id="adminOpenTableButton">＋ Ouvrir une table</button><button type="button" class="secondary-button admin-refresh-tables-button" id="adminRefreshTablesButton">↻ Actualiser</button></div></div><div id="adminTablesRoot" class="admin-tables-root"><p class="muted">Chargement des tables…</p></div>
         </section>
+        <section id="cashClosingSection" class="section"><div id="cashClosingRoot"><p class="muted">Chargement de la caisse…</p></div></section>
 
         <!-- PLAN DE SALLE -->
         <section id="floorPlanSection" class="section">
@@ -729,5 +731,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
   <script src="js/app.js?v=129" defer></script>
   <script src="js/admin-tables.js?v=46" defer></script>
+  <script src="js/cash-closing.js?v=1" defer></script>
 </body>
 </html>
