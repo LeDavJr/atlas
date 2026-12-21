@@ -289,7 +289,7 @@ function renderDetail(host,s,p){
   const unit=(Number(line.price)||0)+(line.options||[]).reduce((n,o)=>n+(Number(o.price)||0),0),subtotal=unit*(Number(line.quantity)||0);draftTotal+=subtotal;
   info.appendChild(Object.assign(document.createElement("strong"),{textContent:(line.name||"Article")+" × "+line.quantity}));
   info.appendChild(Object.assign(document.createElement("small"),{textContent:line.cuisson?"Cuisson : "+line.cuisson:Number(line.price||0).toFixed(2)+" € / unité"}));
-  if((line.options||[]).length)info.appendChild(Object.assign(document.createElement("small"),{className:"employee-order-options-label",textContent:line.options.map(o=>o.name).join(" · ")}));
+  if((line.options||[]).length)info.appendChild(Object.assign(document.createElement("small"),{className:"employee-order-options-label",textContent:line.options.map(o=>o.name).join(" · ")}));if(line.note)info.appendChild(Object.assign(document.createElement("small"),{className:"employee-order-note",textContent:"Note : "+line.note}));
   const sub=Object.assign(document.createElement("strong"),{className:"employee-order-subtotal",textContent:money(cents(subtotal))});
   const controls=document.createElement("div");controls.className="employee-order-quantity-controls";
   const minus=document.createElement("button");minus.type="button";minus.className="employee-order-quantity-button";minus.textContent="−";minus.setAttribute("aria-label","Diminuer la quantité");minus.onclick=()=>adjustDraft(s.id,index,-1);
@@ -390,8 +390,8 @@ function sendDraft(id){
  for(const line of session.items){
   const productId=String(line.productId||""),quantity=Number(line.quantity)||0,options=Array.isArray(line.options)?line.options:[];
   if(!productId||!Number.isFinite(quantity)||quantity<=0){alert("Une quantité du panier est invalide.");return;}
-  const key=productId+"|"+String(line.cuisson||"")+"|"+options.map(o=>String(o.id)).sort().join(",");
-  const entry=grouped.get(key)||{productId,quantity:0,cuisson:String(line.cuisson||""),options,optionStockDeductedQuantity:0};
+  const key=productId+"|"+String(line.cuisson||"")+"|"+options.map(o=>String(o.id)).sort().join(",")+"|"+String(line.note||"");
+  const entry=grouped.get(key)||{productId,quantity:0,cuisson:String(line.cuisson||""),options,note:String(line.note||""),optionStockDeductedQuantity:0};
   entry.quantity+=quantity;entry.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));grouped.set(key,entry);
   if(line.stockDeducted!==true)pending.set(productId,(pending.get(productId)||0)+quantity);
   const untracked=Math.max(0,quantity-Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0)));
@@ -408,7 +408,7 @@ function sendDraft(id){
   const product=(p.stockProducts||[]).find(x=>String(x.id)===line.productId);
   if(!product){alert("Un produit du panier n'existe plus dans le catalogue.");return;}
   const category=(p.stockCategories||[]).find(x=>String(x.id)===String(product.categoryId)),area=category?(p.stockAreas||[]).find(x=>String(x.id)===String(category.area)):null;
-  orderItems.push({productId:product.id,name:product.name,cuisson:line.cuisson,options:line.options,
+  orderItems.push({productId:product.id,name:product.name,cuisson:line.cuisson,options:line.options,note:line.note||"",
    optionStockDeductedQuantity:line.options.some(o=>o.stockProductId)?line.quantity:0,quantity:line.quantity,unit:product.unit||"unité",price:Number(product.price)||0,
    categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getAdminOrderStation(product,p)});
  }
