@@ -846,3 +846,5 @@ body.admin-embedded-pad .toast{bottom:18px}
 .employee-menu-selection-modal .product-option-group{margin:12px 0}
 .employee-menu-selection-modal .product-option-choice{min-height:44px}
 .employee-menu-selection-modal .product-option-choice input{flex:0 0 auto}
+
+.menu-choice-disabled{opacity:.55;cursor:not-allowed!important}.menu-choice-disabled input{cursor:not-allowed}.menu-choice-out-of-stock{display:inline-flex;align-items:center;padding:4px 7px;border-radius:6px;background:rgba(210,65,65,.14);color:#e06b6b;font-size:10px;font-weight:800;letter-spacing:.04em;white-space:nowrap}
