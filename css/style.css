@@ -3605,3 +3605,12 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .atlas-payment-notice h3{margin:0 0 12px;font-size:1.35rem;font-weight:800}
 .atlas-payment-notice p{margin:0 0 22px;line-height:1.55;font-size:1.05rem;overflow-wrap:anywhere}
 .atlas-payment-notice button{width:100%;min-height:54px}
+
+
+/* TVA des catégories et sous-catégories du stock */
+.stock-vat-select{min-height:34px;padding:6px 9px;border:1px solid var(--border-color,#394150);border-radius:8px;background:var(--card-bg,#171e2b);color:inherit;font:inherit;font-size:12px;max-width:190px}
+.stock-area-vat{max-width:112px}
+.stock-vat-field{display:flex;flex-direction:column;gap:4px;align-items:flex-start;font-size:11px;color:var(--muted,#9aa4b2);margin-right:8px}
+.stock-vat-effective{font-size:10px;color:var(--muted,#9aa4b2)}
+.stock-category-actions{flex-wrap:wrap;align-items:center}
+@media(max-width:640px){.stock-vat-select{max-width:155px}.stock-area-vat{max-width:95px}.stock-vat-field{width:100%;margin:4px 0}}
