@@ -3771,3 +3771,10 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  .stock-menus-footer-new{bottom:-16px;flex-wrap:wrap}
  .stock-menus-footer-new button{flex:1}
 }
+
+/* Menu details shared by Admin and employee Pad */
+.pad-sent-menu-line{display:grid;gap:3px;margin:10px 0 14px;padding:2px 0}
+.pad-sent-menu-title{font-weight:750;margin:0;color:var(--text)}
+.pad-sent-menu-component{display:block;padding-left:14px;color:var(--muted);font-size:.92em;line-height:1.45}
+.employee-menu-component-list{display:grid;gap:3px;margin-top:5px}
+.employee-menu-component{display:block;padding-left:12px;color:var(--muted);font-size:.88em;line-height:1.4}
