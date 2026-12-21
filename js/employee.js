@@ -2457,64 +2457,46 @@ function showReservationTableChoice(reservation,currentTable,otherTable){
     document.body.appendChild(overlay);
   });
 }
+function choosePadReservationOwner(reservation){
+  return new Promise(resolve=>{
+    document.querySelector(".reservation-owner-overlay")?.remove();
+    const overlay=makeNode("div","pad-action-confirm-overlay reservation-owner-overlay");
+    const panel=makeNode("section","pad-action-confirm-dialog reservation-owner-dialog");
+    panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+    panel.append(makeNode("p","kicker","ARRIVÉE RÉSERVATION"),makeNode("h2","","Choisir le propriétaire"),makeNode("p","muted","Qui sera responsable de la table de "+reservation.name+" ?"));
+    const select=document.createElement("select");select.className="reservation-owner-select";select.add(new Option("Sélectionner un employé",""));
+    (employeeState.teamEmployees||[]).forEach(item=>{const name=[item.firstName,item.lastName].filter(Boolean).join(" ").trim();if(item.id&&name)select.add(new Option(name,item.id));});
+    const actions=makeNode("div","pad-action-confirm-buttons");
+    const finish=value=>{overlay.remove();resolve(value);};
+    actions.append(makeButton("Annuler",()=>finish(null),"small-button"),makeButton("Continuer",()=>{if(!select.value){showToast("Choisis un propriétaire.");return;}finish(select.value);},"button button-primary"));
+    panel.append(select,actions);overlay.appendChild(panel);overlay.addEventListener("click",event=>{if(event.target===overlay)finish(null);});document.body.appendChild(overlay);select.focus();
+  });
+}
 async function markEmployeeReservationArrived(id){
-  const index=employeeState.reservations.findIndex(item=>item.id===id);
-  if(index<0)return;
+  const index=employeeState.reservations.findIndex(item=>item.id===id);if(index<0)return;
   const reservation=employeeState.reservations[index];
+  const ownerId=await choosePadReservationOwner(reservation);if(!ownerId)return;
+  const owner=(employeeState.teamEmployees||[]).find(item=>String(item.id)===String(ownerId));if(!owner)return;
   let tableName=String(reservation.table||"").trim();
-  const askTable=async()=>await showPadTableNumberDialog(reservation.name);
-  if(!tableName){
-    tableName=await askTable();
-    if(tableName===null)return;
-    if(!tableName){showToast("Saisis un numéro de table pour faire arriver la réservation.");return;}
-  }
-  let normalized=tableName.toLocaleLowerCase("fr-FR");
-  let existingSession=employeeState.activeTables.find(item=>String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized);
-  if(existingSession){
-    const choice=await showReservationTableChoice(reservation,tableName);
-    if(!choice)return;
-    if(choice.mode==="other"){
-      const alternative=await askTable();
-      if(alternative===null)return;
-      if(!alternative){showToast("Saisis un numéro de table.");return;}
-      tableName=alternative.trim();normalized=tableName.toLocaleLowerCase("fr-FR");
-      existingSession=employeeState.activeTables.find(item=>String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized);
-      if(existingSession){
-        const secondChoice=await showReservationTableChoice(reservation,tableName);
-        if(!secondChoice)return;
-        if(secondChoice.mode!=="merge"){showToast("Choisis un autre numéro de table.");return;}
-      }
-    }else tableName=choice.table;
-  }
+  if(!tableName){tableName=await showPadTableNumberDialog(reservation.name);if(tableName===null)return;if(!tableName){showToast("Saisis un numéro de table.");return;}}
+  const normalized=tableName.toLocaleLowerCase("fr-FR");
+  const isCurrentOwner=String(ownerId)===getEmployeeSessionStorageKey();
+  let existingSession=isCurrentOwner?employeeState.activeTables.find(item=>String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized):sharedActiveTables.find(item=>String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized);
+  if(existingSession){const choice=await showReservationTableChoice(reservation,tableName);if(!choice)return;if(choice.mode!=="merge"){const alternative=await showPadTableNumberDialog(reservation.name);if(alternative===null)return;if(!alternative)return;tableName=alternative.trim();}}
   const configuredTable=getConfiguredEmployeeTables().find(item=>item.name.toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
   if(configuredTable)employeeState.floorPlanTableStates[configuredTable.id]=true;
-  if(!existingSession){
-    const session={
-      id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-      tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),
-      employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" "),
-      employeeSessionKey:getEmployeeSessionStorageKey(),floorTableId:configuredTable?.id||"",items:[],
-      arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name
-    };
-    try{
-      const claim=await window.AtlasCloud?.claimEmployeeTable(employeeTableLockKey(session),session.id,tableName,session.floorTableId||"");
-      if(!claim?.claimed){showToast("Cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:" sur un autre PAD")+".");return;}
-    }catch(error){showToast(error.message||"Impossible de réserver cette table dans le cloud.");return;}
-    employeeState.activeTables.unshift(session);
+  const ownerName=[owner.firstName,owner.lastName].filter(Boolean).join(" ").trim();
+  if(isCurrentOwner){
+    if(existingSession){existingSession.guests=(Number(existingSession.guests)||0)+(Number(reservation.guests)||0);existingSession.reservationIds=[...(existingSession.reservationIds||[]),reservation.id];existingSession.reservationNames=[...(existingSession.reservationNames||[]),reservation.name];}
+    else employeeState.activeTables.unshift({id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),floorTableId:configuredTable?.id||"",items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name});
+    activeSessionOwnerId=String(ownerId);activeSharedTable=null;activeSessionId=employeeState.activeTables[0].id;
+    saveEmployeeState({flush:true});
   }else{
-    existingSession.guests=(Number(existingSession.guests)||0)+(Number(reservation.guests)||0);
-    existingSession.reservationIds=Array.isArray(existingSession.reservationIds)?existingSession.reservationIds:[...(existingSession.reservationId?[existingSession.reservationId]:[])];
-    existingSession.reservationIds.push(reservation.id);
-    existingSession.reservationNames=Array.isArray(existingSession.reservationNames)?existingSession.reservationNames:[...(existingSession.reservationName?[existingSession.reservationName]:[])];
-    existingSession.reservationNames.push(reservation.name);
+    const session={id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),floorTableId:configuredTable?.id||"",items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name};
+    try{const result=await window.AtlasCloud.updateEmployeeTable(String(ownerId),session,"save");if(!result?.saved){showToast("Impossible d'attribuer la table à cet employé dans le cloud.");return;}syncEmployeeSharedFromAtlas(false);activeSessionOwnerId=String(ownerId);activeSharedTable=clone(session);activeSessionId=session.id;}
+    catch(error){showToast(error?.message||"Impossible d'ouvrir la table pour cet employé.");return;}
   }
-  employeeState.reservations.splice(index,1);
-  activeSessionOwnerId=getEmployeeSessionStorageKey();activeSharedTable=null;
-  activeSessionId=existingSession?.id||employeeState.activeTables[0].id;
-  selectedStockArea=null;selectedCategoryId=null;
-  showEmployeeView("service");
-  saveEmployeeState({flush:true});
-  showToast("Réservation arrivée. Table "+tableName+" ouverte sur le PAD.");
+  employeeState.reservations.splice(index,1);showEmployeeView("service");showToast("Réservation arrivée. Table "+tableName+" attribuée à "+ownerName+".");
 }
 function nextDateTime(){
   const date=new Date(Date.now()+60*60*1000);
