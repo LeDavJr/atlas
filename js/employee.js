@@ -2496,7 +2496,7 @@ async function markEmployeeReservationArrived(id){
     try{const result=await window.AtlasCloud.updateEmployeeTable(String(ownerId),session,"save");if(!result?.saved){showToast("Impossible d'attribuer la table à cet employé dans le cloud.");return;}syncEmployeeSharedFromAtlas(false);activeSessionOwnerId=String(ownerId);activeSharedTable=clone(session);activeSessionId=session.id;}
     catch(error){showToast(error?.message||"Impossible d'ouvrir la table pour cet employé.");return;}
   }
-  employeeState.reservations.splice(index,1);showEmployeeView("service");showToast("Réservation arrivée. Table "+tableName+" attribuée à "+ownerName+".");
+  employeeState.reservations.splice(index,1);saveEmployeeState({flush:true,syncForeignTable:false});showEmployeeView("service");showToast("Réservation arrivée. Table "+tableName+" attribuée à "+ownerName+".");
 }
 function nextDateTime(){
   const date=new Date(Date.now()+60*60*1000);
