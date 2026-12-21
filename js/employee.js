@@ -2902,6 +2902,32 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
   showEmployeeView("service");
 }
 
+
+function openMenuProductCustomization(product, existing, onSave, adminState){
+  const stock=adminState||employeeState;
+  const assigned=adminState?(()=>{const c=(stock.stockCategories||[]).find(x=>String(x.id)===String(product.categoryId));return [...(c?.optionGroupIds||[]),...(product.categoryOptionGroupIds||[]),...(product.optionGroupIds||[])];})():getEmployeeProductOptionGroupIds(product);
+  const assignedGroups=(stock.optionGroups||[]).filter(g=>assigned.includes(g.id));
+  const missing=assignedGroups.find(g=>g.required&&(!Array.isArray(g.options)||!g.options.length));
+  if(missing){alert("Le groupe obligatoire « "+missing.name+" » ne contient aucune option.");return;}
+  const groups=assignedGroups.filter(g=>Array.isArray(g.options)&&g.options.length),category=(stock.stockCategories||[]).find(c=>String(c.id)===String(product.categoryId)),categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR"),legacy=categoryName.includes("viande")&&!groups.some(g=>String(g.name||"").toLocaleLowerCase("fr-FR").includes("cuisson"));
+  let cooking=String(existing?.cuisson||"");const overlay=adminState?document.createElement("div"):makeNode("div","product-options-overlay");
+  if(adminState)overlay.className="product-options-overlay admin-table-product-options-overlay";
+  const modal=adminState?document.createElement("section"):makeNode("section","product-options-modal");
+  if(adminState)modal.className="product-options-modal";
+  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+  const node=(tag,cls,txt)=>adminState?Object.assign(document.createElement(tag),{className:cls||"",textContent:txt||""}):makeNode(tag,cls||"",txt||"");
+  modal.append(node("p","kicker","PERSONNALISATION DU MENU"),node("h2","",product.name));
+  const note=node("textarea","product-note-textarea");note.placeholder="Consigne pour le bar ou la cuisine…";note.rows=3;note.value=String(existing?.note||"");modal.appendChild(note);
+  const selected=new Map();
+  if(legacy){const f=node("fieldset","product-option-group");f.appendChild(node("legend","","Cuisson · obligatoire"));["Bleu","Saignant","À point","Bien cuit"].forEach(v=>{const l=node("label","product-option-choice"),i=document.createElement("input");i.type="radio";i.name=adminState?"admin-menu-cooking":"pad-menu-cooking";i.checked=cooking===v;i.addEventListener("change",()=>{if(i.checked)cooking=v;});l.append(i,node("span","",v));f.appendChild(l);});modal.appendChild(f);}
+  groups.forEach(g=>{const ids=(existing?.options||[]).filter(o=>(g.options||[]).some(x=>String(x.id)===String(o.id))).map(o=>String(o.id));selected.set(g.id,new Set(ids));const f=node("fieldset","product-option-group");f.appendChild(node("legend","",g.name+(g.required?" · obligatoire":" · facultatif")));(g.options||[]).forEach(o=>{const l=node("label","product-option-choice"),i=document.createElement("input");i.type="checkbox";i.checked=ids.includes(String(o.id));i.addEventListener("change",()=>{const set=selected.get(g.id),max=g.max===null?Infinity:Math.max(1,Number(g.max)||1);if(i.checked){if(max===1){set.clear();f.querySelectorAll("input[type=checkbox]").forEach(x=>{if(x!==i)x.checked=false;});}else if(set.size>=max){i.checked=false;alert("Maximum : "+max+" choix.");return;}set.add(String(o.id));}else set.delete(String(o.id));});l.append(i,node("span","",o.name+(Number(o.price)>0?" · +"+Number(o.price).toFixed(2)+" €":"")));f.appendChild(l);});modal.appendChild(f);});
+  const actions=node("div","product-options-actions");const cancel=adminState?document.createElement("button"):null;
+  if(adminState){cancel.type="button";cancel.className="small-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();}else actions.appendChild(makeButton("Annuler",()=>overlay.remove(),"small-button"));
+  const validate=()=>{if(legacy&&!cooking){alert("Choisis une cuisson avant de continuer.");return;}const options=[];for(const g of groups){const ids=[...(selected.get(g.id)||[])],min=Math.max(g.required?1:0,Number(g.min)||0),max=g.max===null?Infinity:Math.max(1,Number(g.max)||1);if(ids.length<min||ids.length>max){alert("Le groupe « "+g.name+" » nécessite "+min+" à "+(max===Infinity?"plusieurs":max)+" choix.");return;}ids.forEach(id=>{const o=(g.options||[]).find(x=>String(x.id)===id);if(o)options.push({id:o.id,groupId:g.id,groupName:g.name,name:o.name,price:Number(o.price)||0,stockProductId:o.stockProductId||null,stockQuantity:Number(o.stockQuantity)||1});});}overlay.remove();onSave({options,cuisson:cooking,note:String(note.value||"").trim()});};
+  if(adminState){const ok=document.createElement("button");ok.type="button";ok.className="button button-primary";ok.textContent="Valider";ok.onclick=validate;actions.append(cancel,ok);}else actions.appendChild(makeButton("Valider",validate,"button button-primary"));
+  modal.appendChild(actions);overlay.appendChild(modal);overlay.addEventListener("click",e=>{if(e.target===overlay)overlay.remove();});document.body.appendChild(overlay);
+}
+
 function openEmployeeMenuSelection(menuId){
   const menu=(employeeState.stockMenus||[]).find(item=>String(item.id)===String(menuId)&&item.active!==false);
   if(!menu)return;
@@ -2926,17 +2952,10 @@ function openEmployeeMenuSelection(menuId){
       const extra=entry.included===false?Math.max(0,Number(entry.supplement)||0):0;
       const text=makeNode("span","",product.name);
       const price=makeNode("strong","",extra>0?"+"+extra.toFixed(2)+" €":"Inclus");
-      input.addEventListener("change",()=>{
-        const selected=choices.get(index)||[];
-        if(input.checked){
-          if(selected.length>=max){input.checked=false;showToast("Maximum : "+max+" choix pour "+step.name+".");return;}
-          selected.push({productId:String(product.id),name:product.name,unit:product.unit||"unité",station:getEmployeeOrderStation(product),supplement:extra,stepName:step.name,stepIndex:index});
-        }else{
-          const position=selected.findIndex(item=>item.productId===String(product.id));if(position>=0)selected.splice(position,1);
-        }
-        choices.set(index,selected);updateTotal();
-      });
-      label.append(input,text,price);host.appendChild(label);
+      const addChoice=details=>{const selected=choices.get(index)||[];if(selected.length>=max){input.checked=false;showToast("Maximum : "+max+" choix pour "+step.name+".");return;}selected.push({productId:String(product.id),name:product.name,unit:product.unit||"unité",station:getEmployeeOrderStation(product),supplement:extra,stepName:step.name,stepIndex:index,options:details?.options||[],cuisson:details?.cuisson||"",note:details?.note||""});choices.set(index,selected);input.checked=true;updateTotal();};
+      input.addEventListener("change",()=>{const selected=choices.get(index)||[];if(input.checked){if(selected.length>=max){input.checked=false;showToast("Maximum : "+max+" choix pour "+step.name+".");return;}const assigned=getEmployeeProductOptionGroupIds(product),groups=(employeeState.optionGroups||[]).filter(g=>assigned.includes(g.id)&&Array.isArray(g.options)&&g.options.length),category=employeeState.stockCategories.find(c=>String(c.id)===String(product.categoryId)),legacy=String(category?.name||"").toLocaleLowerCase("fr-FR").includes("viande")&&!groups.some(g=>String(g.name||"").toLocaleLowerCase("fr-FR").includes("cuisson"));if(groups.some(g=>g.required)||legacy){input.checked=false;openMenuProductCustomization(product,null,addChoice);return;}addChoice(null);}else{const pos=selected.findIndex(x=>x.productId===String(product.id));if(pos>=0)selected.splice(pos,1);choices.set(index,selected);updateTotal();}});
+      let pressTimer=null,longPressed=false;label.addEventListener("pointerdown",event=>{if(event.button!==undefined&&event.button!==0)return;longPressed=false;pressTimer=setTimeout(()=>{longPressed=true;const selected=choices.get(index)||[],current=selected.find(x=>x.productId===String(product.id));openMenuProductCustomization(product,current,details=>{if(current){Object.assign(current,details);choices.set(index,selected);updateTotal();}else addChoice(details);});},650);});const clearPress=()=>{clearTimeout(pressTimer);pressTimer=null;};label.addEventListener("pointerup",clearPress);label.addEventListener("pointercancel",clearPress);label.addEventListener("pointerleave",clearPress);label.addEventListener("click",event=>{if(longPressed){event.preventDefault();event.stopPropagation();longPressed=false;}});
+            label.append(input,text,price);host.appendChild(label);
       });
     });
     field.appendChild(host);modal.appendChild(field);stepHosts.push({step,index,min,max,field});
@@ -2949,7 +2968,7 @@ function openEmployeeMenuSelection(menuId){
   const confirmButton=makeButton("Ajouter au panier",()=>{
     for(const entry of stepHosts){const count=(choices.get(entry.index)||[]).length;if(count<entry.min||count>entry.max){showToast("Choisis entre "+entry.min+" et "+entry.max+" article(s) pour "+entry.step.name+".");return;}}
     const selected=[...choices.entries()].sort((a,b)=>a[0]-b[0]).flatMap(([,items])=>items);if(!selected.length){showToast("Sélectionne les articles du menu.");return;}
-    const deductions=new Map();selected.forEach(item=>deductions.set(item.productId,(deductions.get(item.productId)||0)+1));
+    const deductions=new Map();selected.forEach(item=>{deductions.set(item.productId,(deductions.get(item.productId)||0)+1);(item.options||[]).forEach(o=>{if(o.stockProductId){const id=String(o.stockProductId);deductions.set(id,(deductions.get(id)||0)+(Number(o.stockQuantity)||1));}});});
     for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}}
     deductions.forEach((qty,id)=>{const product=employeeState.stockProducts.find(item=>String(item.id)===id);product.quantity=Number(((Number(product.quantity)||0)-qty).toFixed(3));product.updatedAt=new Date().toISOString();});
     const supplement=selected.reduce((sum,item)=>sum+item.supplement,0);
@@ -2962,7 +2981,7 @@ function openEmployeeMenuSelection(menuId){
 }
 function removeEmployeeMenuLine(sessionId,lineIndex){
   const session=getEmployeeSessionById(sessionId),line=session?.items?.[lineIndex];if(!session||line?.type!=="menu")return;
-  (line.menuSelections||[]).forEach(selection=>{const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));});
+  (line.menuSelections||[]).forEach(selection=>{const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));(selection.options||[]).forEach(o=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===String(o.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(o.stockQuantity)||1)).toFixed(3));});});
   session.items.splice(lineIndex,1);saveEmployeeState({flush:true});showEmployeeView("service");
 }
 
@@ -4398,7 +4417,7 @@ async function sendEmployeeOrder(sessionId){
       if(!product)return;
       const category=employeeState.stockCategories.find(item=>String(item.id)===String(product.categoryId));
       const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
-      menuOrderItems.push({productId:product.id,name:product.name,quantity:1,price:0,menuChild:true,menuName:line.name,menuStep:selection.stepName||"",menuStepIndex:Number(selection.stepIndex)||0,menuSupplement:Number(selection.supplement)||0,categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getEmployeeOrderStation(product),options:[],note:"Menu : "+line.name});
+      menuOrderItems.push({productId:product.id,name:product.name,quantity:1,price:0,menuChild:true,menuName:line.name,menuStep:selection.stepName||"",menuStepIndex:Number(selection.stepIndex)||0,menuSupplement:Number(selection.supplement)||0,categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getEmployeeOrderStation(product),options:clone(selection.options||[]),cuisson:selection.cuisson||"",note:["Menu : "+line.name,selection.note||""].filter(Boolean).join(" · ")});
     });
   });
   orderItems.push(...menuOrderItems);
