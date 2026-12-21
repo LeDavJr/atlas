@@ -3679,3 +3679,12 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-menu-included{display:flex;gap:6px;align-items:center;white-space:nowrap}
 .stock-menus-footer{justify-content:flex-end;margin-top:18px}
 @media(max-width:620px){.stock-heading-actions{width:100%}.stock-menu-main-fields{grid-template-columns:1fr}.stock-menu-main-fields .stock-edit-field:nth-child(2){grid-column:1}.stock-menu-product-row{grid-template-columns:1fr auto 100px 32px}.stock-menu-step-head{grid-template-columns:1fr 42px 42px 42px 42px}.stock-menu-step-head span{font-size:0}.stock-menu-step-head button{grid-column:1/-1}.stock-menu-list-row{align-items:flex-start;flex-direction:column}.stock-menu-list-row>div:last-child{width:100%}}
+
+.admin-menu-selection-modal{max-width:680px;max-height:88dvh;overflow:auto}
+.admin-menu-selection-modal>h2{margin:4px 0 8px}
+.admin-menu-selection-modal>p:not(.kicker){color:var(--muted);margin:0 0 16px}
+.admin-menu-selection-modal .product-option-group{margin:12px 0}
+.admin-menu-selection-modal .product-option-choice{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.admin-menu-selection-modal .product-option-choice span{flex:1}
+.admin-menu-selection-modal .product-option-choice strong{white-space:nowrap;color:var(--success,#65c99a)}
+.admin-menu-selection-modal .cart-total{display:block;margin:16px 0;font-size:1.35rem}
