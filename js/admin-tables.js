@@ -468,7 +468,7 @@ function openTableAddition(session, mode){
   const money=(cents)=>(Number(cents||0)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
   const {p}=current();
   const requiredOptionGroupIds=new Set((p.optionGroups||[]).filter(group=>group.required===true).map(group=>String(group.id)));
-  const visiblePaidOptions=options=>(options||[]).filter(option=>Number(option.price)>0&&!requiredOptionGroupIds.has(String(option.groupId||"")));
+  const visibleOptionalOptions=options=>(options||[]).filter(option=>!requiredOptionGroupIds.has(String(option.groupId||"")));
   const lines=(mode==="admin"?getTablePaymentLines(session):getTablePaymentLines(session)).filter(line=>(Number(line.quantity)||0)>0);
   const totals=mode==="admin"?getTablePaymentTotals(session):getTablePaymentTotals(session);
   let y=15;
@@ -490,16 +490,28 @@ function openTableAddition(session, mode){
     const paidCents=paidQuantity*unitCents;
     const remainingCents=remainingQuantity*unitCents;
     const name=String(line.name||"Article")+(line.cuisson?" · "+line.cuisson:"");
-    const optionText=visiblePaidOptions(line.options).map(option=>option.name).filter(Boolean).join(", ");
+    const optionRows=visibleOptionalOptions(line.options).filter(option=>String(option.name||"").trim()).map(option=>({
+      name:String(option.name),
+      priceCents:Math.round((Number(option.price)||0)*100)
+    }));
     const nameLines=doc.splitTextToSize(name,68);
-    const optionLines=optionText?doc.splitTextToSize(optionText,68):[];
+    const optionRowLayouts=optionRows.map(option=>({ ...option, lines:doc.splitTextToSize(option.name,78) }));
+    const optionHeight=optionRowLayouts.reduce((sum,option)=>sum+Math.max(3.5,option.lines.length*3.5),0);
     const statusLines=paidQuantity>0?1:0;
-    const needed=Math.max(nameLines.length+optionLines.length,1)*4+statusLines*3.5+3;
+    const needed=Math.max(nameLines.length*4,4)+optionHeight+statusLines*3.5+3;
     if(y+needed>190){doc.addPage();y=15;}
     doc.setFont("helvetica","normal");doc.setFontSize(9);
     doc.text(nameLines,margin,y);
     let nextY=y+nameLines.length*4;
-    if(optionLines.length){doc.setFontSize(7);doc.text(optionLines,margin+2,nextY);doc.setFontSize(9);nextY+=optionLines.length*3.5;}
+    if(optionRowLayouts.length){
+      doc.setFontSize(7);
+      optionRowLayouts.forEach(option=>{
+        doc.text(option.lines,margin+2,nextY);
+        doc.text(option.priceCents>0?"+"+money(option.priceCents):money(0),right,nextY,{align:"right"});
+        nextY+=Math.max(3.5,option.lines.length*3.5);
+      });
+      doc.setFontSize(9);
+    }
     doc.text(String(quantity),right-30,y,{align:"right"});
     doc.text(money(unitCents),right-15,y,{align:"right"});
     doc.text(money(remainingCents),right,y,{align:"right"});
