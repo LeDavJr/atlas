@@ -2935,6 +2935,53 @@ function refreshTablePaymentSplit(data,dueCents){
   for(let index=0;index<count;index++){const target=base+(index<remainder?1:0);const paid=current.reduce((sum,tx)=>{const p=(tx.partProgress||[]).filter(x=>Number(x.index)===index);return sum+(p.length?p.reduce((n,x)=>n+(Number(x.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target:0));},0);remaining+=Math.max(0,target-paid);}
   if(dueCents>0&&remaining!==dueCents){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);data.partTotalCents=dueCents;data.partCount=0;}
 }
+
+function openTableAddition(session, mode){
+  const pdf = window.jspdf && window.jspdf.jsPDF;
+  if(!pdf){ alert("Le générateur PDF n'est pas disponible. Recharge la page puis réessaie."); return; }
+  const doc = new pdf({orientation:"portrait",unit:"mm",format:"a5"});
+  const pageW=148, margin=12, right=pageW-margin;
+  const money=(cents)=>(Number(cents||0)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+  const lines=mode==="admin"?getTablePaymentLines(session):getTablePaymentLines(session);
+  const totals=mode==="admin"?getTablePaymentTotals(session):getTablePaymentTotals(session);
+  let y=15;
+  doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text("ATLAS",pageW/2,y,{align:"center"});
+  y+=7;doc.setFontSize(11);doc.text("ADDITION",pageW/2,y,{align:"center"});
+  y+=7;doc.setFont("helvetica","normal");doc.setFontSize(9);
+  doc.text("Table : "+String(session.tableName||"—"),margin,y);y+=5;
+  doc.text("Couverts : "+String(session.guests||1),margin,y);y+=5;
+  doc.text("Date : "+new Date().toLocaleString("fr-FR"),margin,y);y+=5;
+  doc.setDrawColor(120);doc.line(margin,y,right,y);y+=7;
+  doc.setFont("helvetica","bold");doc.setFontSize(9);
+  doc.text("ARTICLE",margin,y);doc.text("QTÉ",right-30,y,{align:"right"});doc.text("PU",right-15,y,{align:"right"});doc.text("TOTAL",right,y,{align:"right"});y+=5;
+  doc.setFont("helvetica","normal");
+  for(const line of lines){
+    const name=String(line.name||"Article")+(line.cuisson?" · "+line.cuisson:"");
+    const optionText=(line.options||[]).map(x=>x.name).filter(Boolean).join(", ");
+    const nameLines=doc.splitTextToSize(name,68);
+    const optionLines=optionText?doc.splitTextToSize(optionText,68):[];
+    const needed=Math.max(nameLines.length+optionLines.length,1)*4+3;
+    if(y+needed>190){doc.addPage();y=15;}
+    doc.text(nameLines,margin,y);
+    let nextY=y+nameLines.length*4;
+    if(optionLines.length){doc.setFontSize(7);doc.text(optionLines,margin+2,nextY);doc.setFontSize(9);nextY+=optionLines.length*3.5;}
+    doc.text(String(line.quantity||0),right-30,y,{align:"right"});
+    doc.text(money(line.unitCents),right-15,y,{align:"right"});
+    doc.text(money(line.grossCents),right,y,{align:"right"});
+    y=Math.max(y+needed,nextY+3);
+  }
+  y+=2;doc.setDrawColor(120);doc.line(margin,y,right,y);y+=7;
+  doc.setFont("helvetica","normal");doc.text("Sous-total",right-35,y,{align:"right"});doc.text(money(totals.subtotalCents),right,y,{align:"right"});y+=6;
+  if(totals.discountCents>0){doc.text("Remise",right-35,y,{align:"right"});doc.text("- "+money(totals.discountCents),right,y,{align:"right"});y+=6;}
+  doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text("TOTAL À PAYER",right-35,y,{align:"right"});doc.text(money(totals.totalCents),right,y,{align:"right"});y+=7;
+  if(totals.paidCents>0){doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text("Déjà réglé",right-35,y,{align:"right"});doc.text(money(totals.paidCents),right,y,{align:"right"});y+=6;doc.setFont("helvetica","bold");doc.text("RESTE À PAYER",right-35,y,{align:"right"});doc.text(money(totals.dueCents),right,y,{align:"right"});y+=8;}
+  y+=3;doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Merci de votre visite !",pageW/2,y,{align:"center"});
+  doc.autoPrint();
+  const blob=doc.output("blob"),url=URL.createObjectURL(blob);
+  const win=window.open(url,"_blank");
+  if(!win){doc.save("addition-table-"+String(session.tableName||"atlas").replace(/[^a-z0-9_-]/gi,"_")+".pdf");}
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
 function openTablePayment(sessionId){
   const session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n'est plus ouverte.");return;}
@@ -3362,6 +3409,7 @@ function renderActiveService(host,session){
   const tableActions=makeNode("div","button-row");
   tableActions.append(
     makeButton("← Tables",()=>{activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
+    makeButton("Addition",()=>openTableAddition(session,"pad"),"button button-secondary"),
     makeButton("Paiement",()=>openTablePayment(session.id),"button button-primary"),
     makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"),
     makeButton("Fermer la table",()=>dismissEmptyEmployeeTable(session.id),"small-button")
