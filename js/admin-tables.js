@@ -376,7 +376,9 @@ function makeDraftRow(s,line,index,p){
  const qty=document.createElement("strong");qty.className="employee-order-quantity-value";qty.textContent=String(line.quantity||0);
  const plus=document.createElement("button");plus.type="button";plus.className="employee-order-quantity-button";plus.setAttribute("aria-label","Augmenter la quantité");plus.textContent="+";plus.onclick=()=>adjustDraft(s.id,index,1);
  const remove=document.createElement("button");remove.type="button";remove.className="small-button";remove.textContent="Retirer";remove.onclick=()=>removeDraft(s.id,index);
- controls.append(minus,qty,plus,remove);row.append(info,controls);return row;
+ controls.append(minus,qty,plus,remove);
+ const personSelect=document.createElement("select");personSelect.className="atlas-payment-person-select";personSelect.appendChild(new Option("Non attribué",""));tablePeople(s).forEach(person=>personSelect.appendChild(new Option(person.name,person.id)));personSelect.value=line.personId||"";personSelect.setAttribute("aria-label","Attribuer cet article à une personne");personSelect.addEventListener("change",()=>{line.personId=personSelect.value||"";persist(s);render();});
+ row.append(info,personSelect,controls);return row;
 }
 
 function openMenuProductCustomization(product, existing, onSave, adminState){
