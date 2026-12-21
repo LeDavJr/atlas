@@ -894,8 +894,19 @@ function renderOrders() {
       const time = document.createElement("small");
       time.textContent = formatOrderTime(order.createdAt);
       heading.append(title, time);
-      const lines = document.createElement("p");
-      lines.textContent = order.items.map(item => item.quantity + " " + item.name + (item.cuisson ? " · " + item.cuisson : "") + ((item.options||[]).length ? " · " + item.options.map(option=>option.name).join(", ") : "")).join(" · ");
+      const lines = document.createElement("div");
+      lines.className = "service-order-history-lines";
+      order.items.forEach(item => {
+        const line = document.createElement("p");
+        line.textContent = item.quantity + " " + item.name + (item.cuisson ? " · " + item.cuisson : "") + ((item.options||[]).length ? " · " + item.options.map(option=>option.name).join(", ") : "");
+        if (item.note) {
+          const note = document.createElement("small");
+          note.className = "service-order-item-note";
+          note.textContent = "Note · " + item.note;
+          line.appendChild(note);
+        }
+        lines.appendChild(line);
+      });
       const statuses = document.createElement("div");
       statuses.className = "service-order-statuses";
       statuses.append(
