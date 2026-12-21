@@ -422,7 +422,20 @@ function reservationForCurrentService(p,tableName){
  })||null;
 }
 function confirmReservedTable(reservation,tableName){
- return new Promise(resolve=>{const overlay=document.createElement("div");overlay.className="admin-table-window-overlay reserved-table-warning-overlay";const modal=document.createElement("section");modal.className="admin-table-window admin-table-pad-window";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");const title=document.createElement("h2");title.textContent="Attention, la table est réservée";const detail=document.createElement("p");detail.textContent="La table "+tableName+" est réservée pour "+reservation.name+" à "+new Date(reservation.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+".";const actions=document.createElement("div");actions.className="modal-actions";const finish=value=>{overlay.remove();resolve(value);};const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Annuler";cancel.onclick=()=>finish("cancel");const open=document.createElement("button");open.type="button";open.className="secondary-button";open.textContent="Ouvrir la table";open.onclick=()=>finish("open");const booking=document.createElement("button");booking.type="button";booking.className="primary";booking.textContent="Réservation";booking.onclick=()=>finish("reservation");actions.append(cancel,open,booking);modal.append(title,detail,actions);overlay.appendChild(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)finish("cancel");});document.body.appendChild(overlay);});
+ return new Promise(resolve=>{
+  const overlay=document.createElement("div");overlay.className="admin-table-window-overlay reserved-table-warning-overlay";
+  const modal=document.createElement("section");modal.className="admin-table-window admin-table-pad-window reserved-table-warning-dialog";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+  const kicker=document.createElement("p");kicker.className="reserved-table-warning-kicker";kicker.textContent="RÉSERVATION";
+  const title=document.createElement("h2");title.className="reserved-table-warning-title";title.textContent="Attention, la table est réservée";
+  const detail=document.createElement("p");detail.className="reserved-table-warning-detail";detail.textContent="La table "+tableName+" est réservée pour "+reservation.name+" à "+new Date(reservation.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+".";
+  const actions=document.createElement("div");actions.className="reserved-table-warning-actions";
+  const finish=value=>{overlay.remove();resolve(value);};
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="reserved-table-warning-secondary";cancel.textContent="Annuler";cancel.onclick=()=>finish("cancel");
+  const open=document.createElement("button");open.type="button";open.className="reserved-table-warning-secondary";open.textContent="Ouvrir la table";open.onclick=()=>finish("open");
+  const booking=document.createElement("button");booking.type="button";booking.className="reserved-table-warning-primary";booking.textContent="Réservation";booking.onclick=()=>finish("reservation");
+  actions.append(cancel,open,booking);modal.append(kicker,title,detail,actions);overlay.appendChild(modal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)finish("cancel");});document.body.appendChild(overlay);
+ });
 }
 async function openAdminTable(){
  const tableName=await new Promise(resolve=>{
