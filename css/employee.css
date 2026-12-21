@@ -821,3 +821,14 @@ body.admin-embedded-pad .toast{bottom:18px}
 .product-note-button{flex:0 0 auto;min-width:38px;min-height:34px;padding:4px 10px;border:1px solid var(--border,#34445f);border-radius:10px;background:rgba(125,151,255,.13);color:var(--accent,#829bff);font-size:19px;font-weight:700;line-height:1}
 .product-note-textarea{display:block;width:100%;min-height:110px;box-sizing:border-box;margin:14px 0;padding:14px;border:1px solid var(--border,#34445f);border-radius:12px;background:#101827;color:var(--text,#f4f6fb);font:inherit;resize:vertical}
 .employee-order-note{color:#a9bbff!important;white-space:normal}
+
+
+/* Avertissement de réservation — même présentation compacte que l'Admin */
+.pad-action-confirm-overlay.reserved-table-warning-overlay{z-index:11000;display:grid;place-items:center;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.pad-action-confirm-dialog.reserved-table-warning-dialog{box-sizing:border-box;width:min(460px,100%);max-width:460px;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));height:auto;min-height:0;display:flex;flex-direction:column;gap:0;overflow-y:auto;padding:clamp(22px,5vw,30px);border:1px solid #344258;border-radius:24px;background:#171f2e;color:#f4f6fb;text-align:left;box-shadow:0 28px 90px #000b}
+.reserved-table-warning-kicker{margin:0 0 10px;color:#91a5ff;font-size:12px;font-weight:850;letter-spacing:2.4px}
+.reserved-table-warning-title{margin:0 0 14px!important;font-size:clamp(22px,5vw,28px)!important;line-height:1.2;overflow-wrap:anywhere}
+.reserved-table-warning-detail{margin:0 0 24px;color:#c4ccda;font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+.reserved-table-warning-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;margin-top:auto}
+.reserved-table-warning-actions button{box-sizing:border-box;width:100%;min-width:0;min-height:52px;padding:12px 10px;border:1px solid #39465c;border-radius:13px;background:#202b3d;color:#f4f6fb;font-size:15px;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+.reserved-table-warning-actions .reserved-table-warning-primary{grid-column:1/-1;min-height:56px;border-color:#8194ff;background:#8194ff;color:#10182c;font-size:17px}
