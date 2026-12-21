@@ -2381,16 +2381,31 @@ function showReservationSlot(host,day,hour,matches){
 function renderReservations(host){
   host.append(pageHeading("CLIENTS","Réservations","Réservations du service en cours et calendrier complet partagé avec l'administration."));
   if(reservationCalendarOpen){renderReservationCalendar(host);return;}
-  const now=new Date(),hour=now.getHours();
-  const serviceStart=hour>=17?17:10,serviceEnd=hour>=17?23:15;
-  const today=reservationDateKey(now);
-  const currentReservations=employeeState.reservations.filter(item=>{
+  const now=new Date(),today=reservationDateKey(now);
+  let sharedSchedule={};
+  try{sharedSchedule=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
+  const exception=sharedSchedule.exceptions?.[today];
+  const dayIndex=(now.getDay()+6)%7;
+  const daySchedule=sharedSchedule.weekly?.[dayIndex]||{};
+  const configuredServices=exception?.type==="closed"?[]:
+    exception?.type==="custom"?Object.entries(exception.services||{}).filter(([,service])=>service?.enabled).map(([key,service])=>({key,...service})):
+    ["lunch","dinner"].filter(key=>daySchedule[key]?.enabled).map(key=>({key,...daySchedule[key]}));
+  const currentService=configuredServices.find(service=>{
+    const start=String(service.start||"").slice(0,5),end=String(service.end||"").slice(0,5);
+    const current=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+    return start&&end&&current>=start&&current<end;
+  });
+  const serviceStart=currentService?.start||"",serviceEnd=currentService?.end||"";
+  const currentReservations=currentService?employeeState.reservations.filter(item=>{
     const d=reservationLocalDate(item.date);
-    return d&&reservationDateKey(d)===today&&d.getHours()>=serviceStart&&d.getHours()<serviceEnd;
-  }).sort((a,b)=>new Date(a.date)-new Date(b.date));
+    if(!d||reservationDateKey(d)!==today)return false;
+    const time=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+    return time>=serviceStart&&time<serviceEnd;
+  }).sort((a,b)=>new Date(a.date)-new Date(b.date)):[];
   const serviceCard=makeNode("section","card reservation-service-card");
-  serviceCard.append(makeNode("p","kicker","SERVICE EN COURS"),makeNode("h2","",hour>=17?"Service du soir":"Service du midi"));
-  if(currentReservations.length){
+  const serviceLabel=currentService?(currentService.key==="lunch"?"Service du midi":currentService.key==="dinner"?"Service du soir":"Service en cours"):"Aucun service en cours";
+  serviceCard.append(makeNode("p","kicker","SERVICE EN COURS"),makeNode("h2","",serviceLabel));
+  if(currentService&&currentReservations.length){
     currentReservations.forEach(item=>{
       const row=makeNode("article","reservation-service-item");
       row.append(makeNode("strong","",item.name+" · "+(item.guests||0)+" pers. · "+new Date(item.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})),
@@ -2401,7 +2416,7 @@ function renderReservations(host){
         makeButton("Détails",()=>showReservationDetails(item),"small-button"));
       row.appendChild(actions);serviceCard.appendChild(row);
     });
-  }else serviceCard.appendChild(makeNode("p","muted","Aucune réservation pour ce service."));
+  }else serviceCard.appendChild(makeNode("p","muted",currentService?"Aucune réservation pour ce service.":"Aucun service configuré ou en cours selon le planning Admin."));
   serviceCard.appendChild(makeButton("+ de réservations",()=>{reservationCalendarOpen=true;reservationCalendarDate=new Date();showEmployeeView("reservations");},"button button-primary"));
   serviceCard.appendChild(makeButton("＋ Ajouter une réservation",()=>reservationOpenForm(host,nextDateTime()),"small-button"));
   host.appendChild(serviceCard);
