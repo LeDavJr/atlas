@@ -2978,7 +2978,7 @@ function renderEmployeeOrderCart(session){
     const row=makeNode("div","cart-line employee-order-line");
     const info=makeNode("div","employee-order-info");
     info.append(makeNode("strong","",line.name+" × "+line.quantity),
-      makeNode("small","",line.cuisson?"Cuisson : "+line.cuisson:(Number(line.price)||0).toFixed(2)+" € / unité"));
+      makeNode("small","",line.cuisson?"Cuisson : "+line.cuisson:(Number(line.type==="menu"?(line.menuBasePrice??Math.max(0,(Number(line.price)||0)-(Number(line.menuSupplementTotal)||0))):line.price)||0).toFixed(2)+" € / unité"));
     if(line.cuisson)info.appendChild(makeNode("small","",(Number(line.price)||0).toFixed(2)+" € / unité"));
     const optionPrice=(line.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
     const subtotal=((Number(line.price)||0)+optionPrice)*line.quantity;
@@ -3040,8 +3040,10 @@ function getTablePaymentLines(session){
     const optionKey=(item.options||[]).map(option=>[String(option.groupId||""),String(option.id||option.name||"")].join(":")).sort().join(",");
     const optionPrice=(item.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
     const unitCents=paymentCents((Number(item.price)||0)+optionPrice);
+    const baseUnitCents=item.menuParent?paymentCents(item.menuBasePrice!=null?Number(item.menuBasePrice):Math.max(0,(Number(item.price)||0)-(Number(item.menuSupplementTotal)||0))):unitCents;
     const key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unitCents].join("|");
-    const group=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents,quantity:0,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[]};
+    const group=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents,baseUnitCents,quantity:0,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[]};
+    if(item.menuParent)group.baseUnitCents=baseUnitCents;
     group.quantity+=Math.max(0,Math.floor(Number(item.quantity)||0));
     if(item.menuParent)group.menuSelections=item.menuSelections||group.menuSelections||[];
     group.sources.push({orderId:String(order.id),lineIndex:index,quantity:Math.max(0,Math.floor(Number(item.quantity)||0)),unitCents});
@@ -3155,7 +3157,7 @@ function openTableAddition(session, mode){
       doc.setFontSize(9);
     }
     doc.text(String(quantity),right-30,y,{align:"right"});
-    doc.text(money(unitCents),right-15,y,{align:"right"});
+    doc.text(money(line.menuParent?line.baseUnitCents:unitCents),right-15,y,{align:"right"});
     doc.text(money(remainingCents),right,y,{align:"right"});
     if(paidQuantity>0){
       doc.setFontSize(7);doc.setTextColor(80,110,80);
@@ -3412,7 +3414,7 @@ function renderTablePaymentModal(session,state={}){
   lines.filter(line=>line.remainingQuantity>0).forEach(line=>{
     const row=makeNode("div","atlas-payment-order-line");
     const details=makeNode("div","atlas-payment-line-info");
-    details.append(makeNode("strong","",line.remainingQuantity+" × "+line.name),makeNode("small","",paymentEuro(line.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));
+    details.append(makeNode("strong","",line.remainingQuantity+" × "+line.name),makeNode("small","",paymentEuro(line.menuParent?line.baseUnitCents:line.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));
     if(line.options?.length)details.appendChild(makeNode("small","",line.options.map(option=>option.name).join(" · ")));
     row.append(details,makeNode("strong","",paymentEuro(line.remainingCents)));
     left.appendChild(row);
@@ -3449,7 +3451,7 @@ function renderTablePaymentModal(session,state={}){
     selection.append(makeNode("h3","","Articles à encaisser"),makeNode("p","product-help","Choisis une quantité pour chaque article. Tu peux payer une seule unité."));
     lines.filter(line=>line.remainingQuantity>0).forEach(line=>{
       const row=makeNode("div","atlas-payment-select-line");
-      const info=makeNode("div");info.append(makeNode("strong","",line.name),makeNode("small","",paymentEuro(line.unitCents)+" / unité"));
+      const info=makeNode("div");info.append(makeNode("strong","",line.name),makeNode("small","",paymentEuro(line.menuParent?line.baseUnitCents:line.unitCents)+" / unité"));
       const controls=makeNode("div","atlas-payment-qty-controls");
       const qty=Math.max(0,Math.min(line.remainingQuantity,Number(selected[line.key])||0));
       controls.append(makeButton("−",()=>renderTablePaymentModal(session,{...state,mode,selected:{...selected,[line.key]:Math.max(0,qty-1)}}),"small-button"),makeNode("strong","",String(qty)),makeButton("+",()=>renderTablePaymentModal(session,{...state,mode,selected:{...selected,[line.key]:Math.min(line.remainingQuantity,qty+1)}}),"small-button"));
