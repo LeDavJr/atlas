@@ -947,7 +947,7 @@ function renderTablePaymentModal(session,state={}){
   lines.forEach(line=>line.sources.forEach(source=>{
     const key=String(source.orderId)+"|"+source.lineIndex;
     const item=physicalLines.get(key)||{line,quantity:0,paidQuantity:0,remainingQuantity:0,remainingCents:0,sources:[],sharePersonIds:[]};
-    item.quantity+=source.quantity;item.paidQuantity+=source.paidQuantity||0;item.remainingQuantity+=Math.max(0,source.quantity-(source.paidQuantity||0));item.remainingCents+=Math.max(0,source.quantity-(source.paidQuantity||0))*source.unitCents;item.sources.push(source);
+    item.quantity=Math.max(item.quantity,source.quantity);item.paidQuantity=item.sources.length?Math.min(item.paidQuantity,source.paidQuantity||0):(source.paidQuantity||0);item.remainingQuantity=Math.max(0,item.quantity-item.paidQuantity);item.remainingCents+=Math.max(0,source.quantity-(source.paidQuantity||0))*source.unitCents;item.sources.push(source);
     if(source.sharePersonId&&!item.sharePersonIds.includes(source.sharePersonId))item.sharePersonIds.push(source.sharePersonId);
     physicalLines.set(key,item);
   }));
