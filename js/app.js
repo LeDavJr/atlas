@@ -3290,6 +3290,14 @@ function renderStockAreaTabs() {
     button.setAttribute("aria-pressed", String(stockActiveArea === area.id));
     button.textContent = area.name;
     button.addEventListener("click", () => setStockArea(area.id));
+    const catalogLabel=document.createElement("label");
+    catalogLabel.className="stock-catalog-visibility";
+    const catalogCheck=document.createElement("input");
+    catalogCheck.type="checkbox";
+    catalogCheck.checked=area.catalogVisible!==false;
+    catalogCheck.setAttribute("aria-label","Afficher "+area.name+" dans le catalogue des tables");
+    catalogCheck.addEventListener("change",()=>{area.catalogVisible=catalogCheck.checked;saveData();});
+    catalogLabel.append(catalogCheck,document.createTextNode("Catalogue"));
     const vat = document.createElement("select");
     vat.className = "stock-vat-select stock-area-vat";
     vat.setAttribute("aria-label", "TVA par défaut de " + area.name);
@@ -3304,7 +3312,7 @@ function renderStockAreaTabs() {
     remove.title = "Retirer l'espace " + area.name;
     remove.setAttribute("aria-label", "Retirer l'espace " + area.name);
     remove.addEventListener("click", () => deleteStockArea(area.id));
-    group.append(button, vat, remove);
+    group.append(button, catalogLabel, vat, remove);
     container.appendChild(group);
   });
 }
@@ -3324,7 +3332,7 @@ function addStockArea() {
     alert("Un espace porte déjà ce nom."); return;
   }
   const id = "stock-area-" + makeId();
-  stockAreasData.push({ id, name });
+  stockAreasData.push({ id, name, catalogVisible: true });
   stockActiveArea = id;
   if (input) input.value = "";
   saveData();
@@ -3605,6 +3613,15 @@ function renderStock() {
 
     const actions = document.createElement("div");
     actions.className = "stock-category-actions";
+    const catalogLabel=document.createElement("label");
+    catalogLabel.className="stock-catalog-visibility";
+    const catalogCheck=document.createElement("input");
+    catalogCheck.type="checkbox";
+    catalogCheck.checked=category.catalogVisible!==false;
+    catalogCheck.setAttribute("aria-label","Afficher "+category.name+" dans le catalogue des tables");
+    catalogCheck.addEventListener("change",()=>{category.catalogVisible=catalogCheck.checked;saveData();});
+    catalogLabel.append(catalogCheck,document.createTextNode("Afficher au catalogue"));
+    actions.appendChild(catalogLabel);
     const vatLabel = document.createElement("label");
     vatLabel.className = "stock-vat-field";
     vatLabel.textContent = "TVA sous-catégorie";
