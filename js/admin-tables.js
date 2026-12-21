@@ -17,18 +17,18 @@ function sessions(p){
  return out.sort((a,b)=>String(a.tableName||"").localeCompare(String(b.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
 }
 function current(){const p=read(),all=sessions(p);return {p,all,session:all.find(s=>String(s.id)===String(selectedId))||null};}
-function ordersFor(s,p){
+function ordersFor(s,p,includeClosed=false){
  const map=new Map(),table=String(s.tableName||"").toLocaleLowerCase("fr-FR");
  [...(Array.isArray(s.sentOrders)?s.sentOrders:[]),...(Array.isArray(p.serviceOrders)?p.serviceOrders:[])].forEach(o=>{
   if(!o||o.source!=="employee-pad")return;
   if(o.employeeSessionId===s.id||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR")===table))map.set(String(o.id),o);
  });
- return [...map.values()].filter(o=>!o.closed&&!o.cancelled&&!o.cancelledAt&&!o.voidedAt).sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
+ return [...map.values()].filter(o=>!o.cancelled&&!o.cancelledAt&&!o.voidedAt&&(includeClosed||!o.closed)).sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
 function paymentData(s){if(!s.paymentData||typeof s.paymentData!=="object")s.paymentData={transactions:[],discountCents:0,notes:[]};if(!Array.isArray(s.paymentData.transactions))s.paymentData.transactions=[];if(!Array.isArray(s.paymentData.notes))s.paymentData.notes=[];return s.paymentData;}
-function paymentLines(s,p){
+function paymentLines(s,p,includeClosed=false){
  const groups=new Map(),data=paymentData(s),allocations=data.transactions.filter(t=>!t.voidedAt).flatMap(t=>Array.isArray(t.allocations)?t.allocations:[]);
- ordersFor(s,p).forEach(o=>(o.items||[]).forEach((item,index)=>{
+ ordersFor(s,p,includeClosed).forEach(o=>(o.items||[]).forEach((item,index)=>{
   const opts=item.options||[],optionKey=opts.map(x=>[String(x.groupId||""),String(x.id||x.name||"")].join(":")).sort().join(",");
   const unit=cents((Number(item.price)||0)+opts.reduce((n,x)=>n+(Number(x.price)||0),0)),key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unit].join("|");
   const g=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:unit,quantity:0,paidQuantity:0,sources:[]};
@@ -37,7 +37,7 @@ function paymentLines(s,p){
  groups.forEach(g=>{g.sources.forEach(src=>{src.paidQuantity=allocations.filter(a=>String(a.orderId)===src.orderId&&Number(a.lineIndex)===src.lineIndex).reduce((n,a)=>n+(Number(a.quantity)||0),0);g.paidQuantity+=src.paidQuantity;});g.remainingQuantity=Math.max(0,g.quantity-g.paidQuantity);g.grossCents=g.quantity*g.unitCents;g.remainingCents=g.remainingQuantity*g.unitCents;});
  return [...groups.values()];
 }
-function totals(s,p){const data=paymentData(s),lines=paymentLines(s,p),subtotal=lines.reduce((n,x)=>n+x.grossCents,0),discount=Math.min(subtotal,Math.max(0,Number(data.discountCents)||0)),paid=data.transactions.filter(t=>!t.voidedAt).reduce((n,t)=>n+(Number(t.amountCents)||0),0),total=Math.max(0,subtotal-discount);return {lines,subtotalCents:subtotal,discountCents:discount,totalCents:total,paidCents:paid,dueCents:Math.max(0,total-paid)};}
+function totals(s,p,includeClosed=false){const data=paymentData(s),lines=paymentLines(s,p,includeClosed),subtotal=lines.reduce((n,x)=>n+x.grossCents,0),discount=Math.min(subtotal,Math.max(0,Number(data.discountCents)||0)),paid=data.transactions.filter(t=>!t.voidedAt).reduce((n,t)=>n+(Number(t.amountCents)||0),0),total=Math.max(0,subtotal-discount);return {lines,subtotalCents:subtotal,discountCents:discount,totalCents:total,paidCents:paid,dueCents:Math.max(0,total-paid)};}
 function orderRows(s,p){const rows=[];(s.items||[]).forEach((x,i)=>rows.push({kind:"draft",index:i,line:x}));ordersFor(s,p).forEach(o=>(o.items||[]).forEach(x=>rows.push({kind:"sent",order:o,line:x})));return rows;}
 function write(p){
  const map=p.employeePadSessionsByEmployee||{};
@@ -166,6 +166,58 @@ function updateAdminOrderTimers(){
  for(const key of adminAlertedOrderStations)if(!liveAlerts.has(key))adminAlertedOrderStations.delete(key);
  if(hasNewAlert&&document.visibilityState==="visible"){playAdminAlertBell();try{if(typeof navigator!=="undefined"&&typeof navigator.vibrate==="function")navigator.vibrate([240,120,240]);}catch(error){}}
 }
+function localDateKey(value){const date=new Date(value||Date.now());if(Number.isNaN(date.getTime()))return "";return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");}
+function tableHistoryForDate(p,dateKey){
+ const map=p.employeePadSessionsByEmployee&&typeof p.employeePadSessionsByEmployee==="object"?p.employeePadSessionsByEmployee:{},all=[],seen=new Set();
+ Object.entries(map).forEach(([ownerId,entry])=>{
+  const employee=entry.employee||p.employeeInvitations?.[ownerId]?.employee||{},employeeName=[employee.firstName,employee.lastName].filter(Boolean).join(" ")||"Employé";
+  [...(Array.isArray(entry.completedOrders)?entry.completedOrders:[]),...(Array.isArray(entry.activeTables)?entry.activeTables:[])].forEach(session=>{
+   if(!session?.id||seen.has(String(session.id)))return;
+   if(localDateKey(session.openedAt||session.createdAt||session.closedAt)!==dateKey)return;
+   seen.add(String(session.id));all.push({...session,ownerInviteId:ownerId,employeeName:session.employeeName||employeeName});
+  });
+ });
+ [...(p.employeePadSessions?.completedOrders||[]),...(p.employeePadSessions?.activeTables||[])].forEach(session=>{
+  if(!session?.id||seen.has(String(session.id)))return;
+  if(localDateKey(session.openedAt||session.createdAt||session.closedAt)!==dateKey)return;
+  seen.add(String(session.id));all.push({...session,ownerInviteId:String(session.ownerInviteId||session.employeeSessionKey||""),employeeName:session.employeeName||"Employé"});
+ });
+ return all.sort((a,b)=>new Date(a.openedAt||a.createdAt||0)-new Date(b.openedAt||b.createdAt||0));
+}
+function openTableHistory(){
+ const overlay=document.createElement("div");overlay.className="admin-table-window-overlay admin-table-history-overlay";
+ Object.assign(overlay.style,{position:"fixed",inset:"0",zIndex:"100000",background:"rgba(0,0,0,.68)",display:"flex",alignItems:"center",justifyContent:"center",padding:"14px",overflowY:"auto"});
+ const modal=document.createElement("section");modal.className="admin-table-window admin-table-history-window";
+ Object.assign(modal.style,{width:"min(100%,760px)",maxHeight:"92vh",overflowY:"auto",padding:"20px"});
+ modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+ const head=document.createElement("div");head.className="admin-table-history-header";
+ const title=document.createElement("div");title.append(Object.assign(document.createElement("p"),{className:"kicker",textContent:"ATLAS · TABLES"}),Object.assign(document.createElement("h2"),{textContent:"Historique des tables"}));
+ head.append(title,makeButton("Fermer",()=>overlay.remove(),"small-button"));modal.appendChild(head);
+ const dateLabel=document.createElement("label");dateLabel.className="admin-table-history-date-label";dateLabel.textContent="Date de service";
+ const dateInput=document.createElement("input");dateInput.type="date";dateInput.value=localDateKey(new Date());dateInput.className="admin-table-history-date";dateInput.setAttribute("aria-label","Choisir la date de l'historique");dateLabel.appendChild(dateInput);modal.appendChild(dateLabel);
+ const content=document.createElement("div");content.className="admin-table-history-results";modal.appendChild(content);
+ function showHistory(){
+  const p=read(),items=tableHistoryForDate(p,dateInput.value);content.innerHTML="";
+  const labelDate=dateInput.value?new Date(dateInput.value+"T12:00:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"";
+  content.appendChild(Object.assign(document.createElement("p"),{className:"admin-table-history-count",textContent:items.length+" table(s) ouverte(s) "+(labelDate?"le "+labelDate:"")}));
+  if(!items.length){content.appendChild(Object.assign(document.createElement("p"),{className:"empty-state",textContent:"Aucune table enregistrée pour cette date."}));return;}
+  items.forEach(session=>{
+   const card=document.createElement("article");card.className="admin-table-history-card";
+   const opened=new Date(session.openedAt||session.createdAt||session.closedAt||Date.now()),closed=session.closedAt?new Date(session.closedAt):null,calc=totals(session,p,true);
+   const top=document.createElement("div");top.className="admin-table-history-entry";
+   const left=document.createElement("div");left.append(Object.assign(document.createElement("strong"),{textContent:"Table "+String(session.tableName||"—")}),Object.assign(document.createElement("small"),{textContent:opened.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+" · "+String(session.guests||0)+" couverts · "+String(session.employeeName||"Équipe")}));
+   const right=document.createElement("div");right.append(Object.assign(document.createElement("strong"),{textContent:money(calc.totalCents)}),Object.assign(document.createElement("small"),{textContent:closed?"Clôturée à "+closed.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}):"Encore ouverte"}));
+   top.append(left,right);card.appendChild(top);
+   const actions=document.createElement("div");actions.className="admin-table-history-actions";
+   actions.append(makeButton("Réimprimer l’addition",()=>{overlay.remove();openTableAddition(session,"admin",true);},"button button-secondary"));
+   actions.append(makeButton("Créer une note",()=>{overlay.remove();openTableNotes(session,"admin",true);},"button button-primary"));
+   card.appendChild(actions);content.appendChild(card);
+  });
+ }
+ dateInput.addEventListener("change",showHistory);showHistory();
+ overlay.appendChild(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
+ const onKey=event=>{if(event.key==="Escape"){overlay.remove();document.removeEventListener("keydown",onKey);}};document.addEventListener("keydown",onKey);
+}
 function render(){
  const root=$("adminTablesRoot");if(!root)return;
  // Garder les trois positions de défilement avant de reconstruire les éléments.
@@ -174,6 +226,8 @@ function render(){
  const overlayScroll=previousOverlay?.scrollTop||0;
  const bodyScroll=previousOverlay?.querySelector(".admin-table-window-body")?.scrollTop||0;
  const {p,all,session}=current();root.innerHTML="";
+ const toolbar=document.createElement("div");toolbar.className="admin-tables-toolbar";
+ toolbar.appendChild(makeButton("Historique",openTableHistory,"button button-secondary admin-table-history-button"));root.appendChild(toolbar);
  const covers=all.reduce((n,s)=>n+Math.max(0,Number(s.guests)||0),0);
  const summary=document.createElement("section");summary.className="admin-tables-summary";
  summary.innerHTML='<div><strong>'+all.length+' '+(all.length>1?'tables ouvertes':'table ouverte')+'</strong><span>'+covers+' '+(covers>1?'couverts':'couvert')+'</span></div>';root.appendChild(summary);
@@ -448,8 +502,8 @@ function makeButton(text,fn,cls){const b=makeNode("button",cls||"button",text);b
 function paymentEuro(value){return money(value);}
 function paymentCents(value){return Math.round((Number(value)||0)*100);}
 function getTablePaymentData(session){return paymentData(session);}
-function getTablePaymentLines(session){return paymentLines(session,current().p);}
-function getTablePaymentTotals(session){return totals(session,current().p);}
+function getTablePaymentLines(session,includeClosed=false){return paymentLines(session,current().p,includeClosed);}
+function getTablePaymentTotals(session,includeClosed=false){return totals(session,current().p,includeClosed);}
 function getTablePaymentCredits(data){return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),0);}
 function refreshTablePaymentSplit(data,dueCents){
  const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
@@ -460,7 +514,7 @@ function refreshTablePaymentSplit(data,dueCents){
  if(dueCents>0&&remaining!==dueCents){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);data.partTotalCents=dueCents;data.partCount=0;}
 }
 
-function openTableAddition(session, mode){
+function openTableAddition(session, mode, includeClosed=false){
   const pdf = window.jspdf && window.jspdf.jsPDF;
   if(!pdf){ alert("Le générateur PDF n'est pas disponible. Recharge la page puis réessaie."); return; }
   const doc = new pdf({orientation:"portrait",unit:"mm",format:"a5"});
@@ -469,15 +523,15 @@ function openTableAddition(session, mode){
   const {p}=current();
   const requiredOptionGroupIds=new Set((p.optionGroups||[]).filter(group=>group.required===true).map(group=>String(group.id)));
   const visibleOptionalOptions=options=>(options||[]).filter(option=>!requiredOptionGroupIds.has(String(option.groupId||"")));
-  const lines=(mode==="admin"?getTablePaymentLines(session):getTablePaymentLines(session)).filter(line=>(Number(line.quantity)||0)>0);
-  const totals=mode==="admin"?getTablePaymentTotals(session):getTablePaymentTotals(session);
+  const lines=(mode==="admin"?getTablePaymentLines(session,includeClosed):getTablePaymentLines(session,includeClosed)).filter(line=>(Number(line.quantity)||0)>0);
+  const totals=mode==="admin"?getTablePaymentTotals(session,includeClosed):getTablePaymentTotals(session,includeClosed);
   let y=15;
   doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text("ATLAS",pageW/2,y,{align:"center"});
   y+=7;doc.setFontSize(11);doc.text("ADDITION",pageW/2,y,{align:"center"});
   y+=7;doc.setFont("helvetica","normal");doc.setFontSize(9);
   doc.text("Table : "+String(session.tableName||"—"),margin,y);y+=5;
   doc.text("Couverts : "+String(session.guests||1),margin,y);y+=5;
-  doc.text("Date : "+new Date().toLocaleString("fr-FR"),margin,y);y+=5;
+  doc.text("Date : "+new Date(session.openedAt||session.closedAt||Date.now()).toLocaleString("fr-FR"),margin,y);y+=5;
   doc.setDrawColor(120);doc.line(margin,y,right,y);y+=7;
   doc.setFont("helvetica","bold");doc.setFontSize(9);
   doc.text("ARTICLE",margin,y);doc.text("QTÉ",right-30,y,{align:"right"});doc.text("PU",right-15,y,{align:"right"});doc.text("TOTAL",right,y,{align:"right"});y+=5;
@@ -539,7 +593,7 @@ function openTableAddition(session, mode){
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 
-function openTableNotes(session, mode){
+function openTableNotes(session, mode, includeClosed=false){
   const pdf=window.jspdf&&window.jspdf.jsPDF;
   if(!pdf){alert("Le générateur PDF n'est pas disponible. Recharge la page puis réessaie.");return;}
   const stockState=current().p;
@@ -548,8 +602,8 @@ function openTableNotes(session, mode){
   const areas=Array.isArray(stockState.stockAreas)?stockState.stockAreas:[];
   const optionGroups=Array.isArray(stockState.optionGroups)?stockState.optionGroups:[];
   const requiredIds=new Set(optionGroups.filter(g=>g.required===true).map(g=>String(g.id)));
-  const lines=getTablePaymentLines(session).filter(line=>(Number(line.quantity)||0)>0);
-  const totals=getTablePaymentTotals(session);
+  const lines=getTablePaymentLines(session,includeClosed).filter(line=>(Number(line.quantity)||0)>0);
+  const totals=getTablePaymentTotals(session,includeClosed);
   const totalCents=Math.max(0,Number(totals.totalCents)||0);
   const overlay=makeNode("div","atlas-notes-overlay");
   Object.assign(overlay.style,{position:"fixed",inset:"0",zIndex:"100000",background:"rgba(0,0,0,.68)",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",overflowY:"auto"});
@@ -658,8 +712,8 @@ function openTableNotes(session, mode){
     y+=7;doc.setFontSize(11);doc.text("NOTE DE CAISSE",pageW/2,y,{align:"center"});
     y+=7;doc.setFont("helvetica","normal");doc.setFontSize(9);
     doc.text("Table : "+String(session.tableName||"—"),margin,y);y+=5;
-    doc.text("Date : "+new Date().toLocaleString("fr-FR"),margin,y);y+=5;
-    if(mealsCount!=null){doc.text("Nombre de repas : "+String(mealsCount),margin,y);y+=5;}
+    doc.text("Date : "+new Date(session.openedAt||session.closedAt||Date.now()).toLocaleString("fr-FR"),margin,y);y+=5;
+    doc.text("Nombre de repas : "+String(mealsCount==null?(session.guests||1):mealsCount),margin,y);y+=5;
     doc.line(margin,y,right,y);y+=7;
     if(type==="detaillee"){
       doc.setFont("helvetica","bold");doc.text("ARTICLE",margin,y);doc.text("QTÉ",right-30,y,{align:"right"});doc.text("TTC",right,y,{align:"right"});y+=5;
