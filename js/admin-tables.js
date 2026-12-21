@@ -597,7 +597,7 @@ function openTableNotes(session, mode){
   function taxRows(amountOverride){
     const source=allocateDiscount();
     if(source.some(line=>line.vatRate==null||![5.5,10,20].includes(line.vatRate))){
-      const missing=source.filter(line=>line.vatRate==null||![5.5,10,20].includes(line.vatRate]).map(line=>line.name);
+      const missing=source.filter(line=>line.vatRate==null||![5.5,10,20].includes(line.vatRate)).map(line=>line.name);
       alert("TVA non configurée ou invalide pour : "+[...new Set(missing)].join(", ")+". Renseigne le taux dans les stocks Admin avant de générer la note.");
       return null;
     }
@@ -648,6 +648,8 @@ function openTableNotes(session, mode){
         const nameLines=doc.splitTextToSize(name,88);
         doc.text(nameLines,margin,y);doc.text(String(line.quantity||0),right-30,y,{align:"right"});doc.text(money(line.netCents),right,y,{align:"right"});
         y+=Math.max(5,nameLines.length*4);
+        const lineHt=Math.round(line.netCents/(1+line.vatRate/100)),lineVat=line.netCents-lineHt;
+        doc.setFontSize(7);doc.text("HT "+money(lineHt)+" · TVA "+line.vatRate+" % : "+money(lineVat),margin+2,y);doc.setFontSize(9);y+=3.5;
         const opts=(line.options||[]).filter(option=>!requiredIds.has(String(option.groupId||"")));
         opts.forEach(option=>{
           if(y>185){doc.addPage();y=15;}
