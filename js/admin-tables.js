@@ -618,7 +618,7 @@ function openTableAddition(session, mode, includeClosed=false){
       priceCents:Math.round((Number(option.price)||0)*100)
     }));
     const nameLines=doc.splitTextToSize(name,68);
-    const menuRows=line.menuParent?(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).map(selection=>({
+    const menuRows=line.menuParent?(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).flatMap(selection=>({
       name:"- "+String(selection.name||"Article"),
       priceCents:Math.round((Number(selection.supplement)||0)*100)
     }).concat((selection.options||[]).map(option=>({name:"  "+String(option.name||"Option"),priceCents:Math.round((Number(option.price)||0)*100)})))):[];
