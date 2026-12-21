@@ -31,7 +31,7 @@ function paymentLines(s,p){
  ordersFor(s,p).forEach(o=>(o.items||[]).forEach((item,index)=>{
   const opts=item.options||[],optionKey=opts.map(x=>[String(x.groupId||""),String(x.id||x.name||"")].join(":")).sort().join(",");
   const unit=cents((Number(item.price)||0)+opts.reduce((n,x)=>n+(Number(x.price)||0),0)),key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unit].join("|");
-  const g=groups.get(key)||{key,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:unit,quantity:0,paidQuantity:0,sources:[]};
+  const g=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:unit,quantity:0,paidQuantity:0,sources:[]};
   const qty=Math.max(0,Math.floor(Number(item.quantity)||0));g.quantity+=qty;g.sources.push({orderId:String(o.id),lineIndex:index,quantity:qty,unitCents:unit});groups.set(key,g);
  }));
  groups.forEach(g=>{g.sources.forEach(src=>{src.paidQuantity=allocations.filter(a=>String(a.orderId)===src.orderId&&Number(a.lineIndex)===src.lineIndex).reduce((n,a)=>n+(Number(a.quantity)||0),0);g.paidQuantity+=src.paidQuantity;});g.remainingQuantity=Math.max(0,g.quantity-g.paidQuantity);g.grossCents=g.quantity*g.unitCents;g.remainingCents=g.remainingQuantity*g.unitCents;});
@@ -538,6 +538,185 @@ function openTableAddition(session, mode){
   if(!win){doc.save("addition-table-"+String(session.tableName||"atlas").replace(/[^a-z0-9_-]/gi,"_")+".pdf");}
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
+
+function openTableNotes(session, mode){
+  const pdf=window.jspdf&&window.jspdf.jsPDF;
+  if(!pdf){alert("Le générateur PDF n'est pas disponible. Recharge la page puis réessaie.");return;}
+  const stockState=current().p;
+  const products=Array.isArray(stockState.stockProducts)?stockState.stockProducts:[];
+  const categories=Array.isArray(stockState.stockCategories)?stockState.stockCategories:[];
+  const areas=Array.isArray(stockState.stockAreas)?stockState.stockAreas:[];
+  const optionGroups=Array.isArray(stockState.optionGroups)?stockState.optionGroups:[];
+  const requiredIds=new Set(optionGroups.filter(g=>g.required===true).map(g=>String(g.id)));
+  const lines=getTablePaymentLines(session).filter(line=>(Number(line.quantity)||0)>0);
+  const totals=getTablePaymentTotals(session);
+  const totalCents=Math.max(0,Number(totals.totalCents)||0);
+  const overlay=makeNode("div","atlas-notes-overlay");
+  Object.assign(overlay.style,{position:"fixed",inset:"0",zIndex:"100000",background:"rgba(0,0,0,.68)",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px",overflowY:"auto"});
+  const modal=makeNode("section","atlas-notes-modal");
+  Object.assign(modal.style,{width:"min(100%,520px)",maxHeight:"90vh",overflowY:"auto",background:"var(--panel,#fff)",color:"var(--text,#111)",borderRadius:"18px",padding:"20px",boxShadow:"0 20px 60px rgba(0,0,0,.3)"});
+  const header=makeNode("div","atlas-notes-header");
+  const heading=makeNode("div");
+  heading.append(makeNode("p","kicker","ATLAS · DOCUMENTS"),makeNode("h2","","Notes — Table "+String(session.tableName||"—")),makeNode("p","product-help","Génération indépendante des paiements · Total initial : "+paymentEuro(totalCents)));
+  const close=makeButton("✕",()=>overlay.remove(),"small-button");
+  header.append(heading,close);Object.assign(header.style,{display:"flex",justifyContent:"space-between",gap:"12px",alignItems:"flex-start"});
+  modal.appendChild(header);
+  const choices=makeNode("div","atlas-notes-choices");
+  Object.assign(choices.style,{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"10px",marginTop:"16px"});
+  const choice=(title,desc,action)=>{
+    const b=makeButton(title+"\n"+desc,action,"button button-secondary");
+    Object.assign(b.style,{minHeight:"76px",whiteSpace:"pre-line",display:"flex",flexDirection:"column",alignItems:"flex-start",justifyContent:"center",textAlign:"left",padding:"12px"});
+    choices.appendChild(b);
+  };
+  choice("Sans détails","Récapitulatif TVA",()=>{overlay.remove();generate("sans-details",null);});
+  choice("Détaillée","Articles, HT et TVA",()=>{overlay.remove();generate("detaillee",null);});
+  choice("Nombre de repas","Saisir une quantité",()=>openKeypad("meals"));
+  choice("Montant","Modifier le total à la baisse",()=>openKeypad("amount"));
+  modal.appendChild(choices);
+  overlay.appendChild(modal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.appendChild(overlay);
+
+  function getRate(line){
+    const product=products.find(item=>String(item.id)===String(line.productId));
+    const category=categories.find(item=>String(item.id)===String(product?.categoryId));
+    const area=areas.find(item=>String(item.id)===String(category?.area));
+    const raw=category?.vatRate!=null?category.vatRate:area?.vatRate;
+    return raw==null||raw===""?null:Number(raw);
+  }
+  function allocateDiscount(){
+    const subtotal=Math.max(0,Number(totals.subtotalCents)||0),discount=Math.min(subtotal,Math.max(0,Number(totals.discountCents)||0));
+    let used=0;
+    return lines.map((line,index)=>{
+      const gross=Math.max(0,Number(line.grossCents)||0);
+      const share=index===lines.length-1?discount-used:(subtotal>0?Math.round(discount*gross/subtotal):0);
+      used+=share;
+      return {...line,netCents:Math.max(0,gross-share),vatRate:getRate(line)};
+    });
+  }
+  function taxRows(amountOverride){
+    const source=allocateDiscount();
+    if(source.some(line=>line.vatRate==null||![5.5,10,20].includes(line.vatRate))){
+      const missing=source.filter(line=>line.vatRate==null||![5.5,10,20].includes(line.vatRate]).map(line=>line.name);
+      alert("TVA non configurée ou invalide pour : "+[...new Set(missing)].join(", ")+". Renseigne le taux dans les stocks Admin avant de générer la note.");
+      return null;
+    }
+    const original=source.reduce((sum,line)=>sum+line.netCents,0);
+    const scale=amountOverride==null||original<=0?1:Math.max(0,Math.min(1,amountOverride/original));
+    const buckets=new Map();
+    source.forEach(line=>{
+      const cents=Math.round(line.netCents*scale);
+      const key=String(line.vatRate);
+      const bucket=buckets.get(key)||{rate:line.vatRate,ttcCents:0,htCents:0,vatCents:0};
+      bucket.ttcCents+=cents;buckets.set(key,bucket);
+    });
+    buckets.forEach(bucket=>{
+      bucket.htCents=Math.round(bucket.ttcCents/(1+bucket.rate/100));
+      bucket.vatCents=bucket.ttcCents-bucket.htCents;
+    });
+    const rows=[...buckets.values()].sort((a,b)=>a.rate-b.rate);
+    if(amountOverride!=null&&rows.length){
+      const diff=amountOverride-rows.reduce((sum,row)=>sum+row.ttcCents,0);
+      rows[rows.length-1].ttcCents+=diff;
+      rows[rows.length-1].htCents+=Math.round(diff/(1+rows[rows.length-1].rate/100));
+      rows[rows.length-1].vatCents=rows[rows.length-1].ttcCents-rows[rows.length-1].htCents;
+    }
+    return {rows,source};
+  }
+  function money(cents){return (Number(cents||0)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";}
+  function generate(type,extra){
+    const amount=type==="amount"?extra:totalCents;
+    if(amount==null||amount<0||amount>totalCents){alert("Le montant doit être compris entre 0 € et "+money(totalCents)+".");return;}
+    const tax=taxRows(type==="amount"?amount:null);
+    if(!tax)return;
+    const doc=new pdf({orientation:"portrait",unit:"mm",format:"a5"});
+    const pageW=148,margin=12,right=pageW-margin;
+    let y=15;
+    doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text("ATLAS",pageW/2,y,{align:"center"});
+    y+=7;doc.setFontSize(11);doc.text("NOTE DE CAISSE",pageW/2,y,{align:"center"});
+    y+=7;doc.setFont("helvetica","normal");doc.setFontSize(9);
+    doc.text("Table : "+String(session.tableName||"—"),margin,y);y+=5;
+    doc.text("Date : "+new Date().toLocaleString("fr-FR"),margin,y);y+=5;
+    if(type==="meals"){doc.text("Nombre de repas : "+String(extra),margin,y);y+=5;}
+    doc.line(margin,y,right,y);y+=7;
+    if(type==="detaillee"){
+      doc.setFont("helvetica","bold");doc.text("ARTICLE",margin,y);doc.text("QTÉ",right-30,y,{align:"right"});doc.text("TTC",right,y,{align:"right"});y+=5;
+      doc.setFont("helvetica","normal");
+      tax.source.forEach(line=>{
+        if(y>185){doc.addPage();y=15;}
+        const name=String(line.name||"Article")+(line.cuisson?" · "+line.cuisson:"");
+        const nameLines=doc.splitTextToSize(name,88);
+        doc.text(nameLines,margin,y);doc.text(String(line.quantity||0),right-30,y,{align:"right"});doc.text(money(line.netCents),right,y,{align:"right"});
+        y+=Math.max(5,nameLines.length*4);
+        const opts=(line.options||[]).filter(option=>!requiredIds.has(String(option.groupId||"")));
+        opts.forEach(option=>{
+          if(y>185){doc.addPage();y=15;}
+          doc.setFontSize(7);doc.text(String(option.name||""),margin+2,y);
+          const unit=Math.round((Number(option.price)||0)*100),lineTotal=unit*(Number(line.quantity)||0);
+          doc.text(money(lineTotal),right,y,{align:"right"});doc.setFontSize(9);y+=3.5;
+        });
+      });
+      y+=2;doc.line(margin,y,right,y);y+=6;
+    }
+    doc.setFont("helvetica","bold");doc.setFontSize(10);doc.text("RÉCAPITULATIF TVA",margin,y);y+=6;
+    doc.setFont("helvetica","bold");doc.setFontSize(8);doc.text("TAUX",margin,y);doc.text("HT",right-42,y,{align:"right"});doc.text("TVA",right-20,y,{align:"right"});doc.text("TTC",right,y,{align:"right"});y+=4;
+    doc.setFont("helvetica","normal");
+    tax.rows.forEach(row=>{
+      if(y>185){doc.addPage();y=15;}
+      doc.text(row.rate+" %",margin,y);doc.text(money(row.htCents),right-42,y,{align:"right"});doc.text(money(row.vatCents),right-20,y,{align:"right"});doc.text(money(row.ttcCents),right,y,{align:"right"});y+=5;
+    });
+    y+=2;doc.line(margin,y,right,y);y+=6;
+    const ht=tax.rows.reduce((sum,row)=>sum+row.htCents,0),vat=tax.rows.reduce((sum,row)=>sum+row.vatCents,0);
+    doc.setFont("helvetica","normal");doc.text("Total HT",right-35,y,{align:"right"});doc.text(money(ht),right,y,{align:"right"});y+=5;
+    doc.text("Total TVA",right-35,y,{align:"right"});doc.text(money(vat),right,y,{align:"right"});y+=6;
+    doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text("TOTAL TTC",right-35,y,{align:"right"});doc.text(money(amount),right,y,{align:"right"});
+    if(type==="amount"&&amount<totalCents){y+=6;doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Montant ajusté depuis le total initial de "+money(totalCents),margin,y);}
+    y+=9;doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Document récapitulatif · Généré par ATLAS",pageW/2,y,{align:"center"});
+    doc.autoPrint();
+    const blob=doc.output("blob"),url=URL.createObjectURL(blob),win=window.open(url,"_blank");
+    if(!win)doc.save("note-caisse-table-"+String(session.tableName||"atlas").replace(/[^a-z0-9_-]/gi,"_")+".pdf");
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }
+  function openKeypad(kind){
+    const keypadOverlay=makeNode("div","atlas-notes-keypad-overlay");
+    Object.assign(keypadOverlay.style,{position:"fixed",inset:"0",zIndex:"100001",background:"rgba(0,0,0,.72)",display:"flex",alignItems:"center",justifyContent:"center",padding:"16px"});
+    const box=makeNode("section","atlas-notes-keypad");
+    Object.assign(box.style,{width:"min(100%,360px)",background:"var(--panel,#fff)",color:"var(--text,#111)",borderRadius:"18px",padding:"18px"});
+    box.append(makeNode("h3","",kind==="meals"?"Nombre de repas":"Montant de la note"));
+    const input=makeNode("input","atlas-payment-amount");
+    input.type="text";input.inputMode=kind==="meals"?"numeric":"decimal";
+    input.value=kind==="meals"?"":(totalCents/100).toFixed(2).replace(".",",");
+    input.placeholder=kind==="meals"?"Nombre de repas":"Montant en euros";
+    input.readOnly=true;input.style.width="100%";input.style.textAlign="center";input.style.fontSize="24px";
+    box.appendChild(input);
+    const keys=makeNode("div","atlas-payment-keypad");
+    ["7","8","9","4","5","6","1","2","3",",","0","⌫"].forEach(key=>keys.appendChild(makeButton(key,()=>{
+      let value=input.value;
+      if(key==="⌫")value=value.slice(0,-1);
+      else if(key===","){if(kind==="meals"||value.includes(","))return;value=value?value+",":"0,";}
+      else value+=key;
+      input.value=value;
+    },"atlas-payment-key")));
+    box.appendChild(keys);
+    const actions=makeNode("div","atlas-notes-keypad-actions");
+    Object.assign(actions.style,{display:"flex",gap:"8px",justifyContent:"flex-end",marginTop:"12px"});
+    actions.append(makeButton("Annuler",()=>keypadOverlay.remove(),"small-button"),makeButton("Valider",()=>{
+      const parsed=Number(input.value.replace(",","."));
+      if(kind==="meals"){
+        if(!Number.isInteger(parsed)||parsed<1||parsed>999){alert("Saisis un nombre de repas entier entre 1 et 999.");return;}
+        keypadOverlay.remove();overlay.remove();generate("meals",parsed);
+      }else{
+        const cents=Math.round(parsed*100);
+        if(!Number.isFinite(parsed)||cents<0||cents>totalCents){alert("Le montant ne peut pas dépasser "+money(totalCents)+".");return;}
+        keypadOverlay.remove();overlay.remove();generate("amount",cents);
+      }
+    },"button button-primary"));
+    box.appendChild(actions);keypadOverlay.appendChild(box);
+    keypadOverlay.addEventListener("click",event=>{if(event.target===keypadOverlay)keypadOverlay.remove();});
+    document.body.appendChild(keypadOverlay);
+  }
+}
+
 function renderTablePaymentModal(session,state={}){
   const previousOverlay=document.querySelector(".atlas-payment-overlay");
   const previousModal=previousOverlay?.querySelector(".atlas-payment-modal");
@@ -733,7 +912,7 @@ function renderTablePaymentModal(session,state={}){
   right.appendChild(history);
   body.append(left,center,right);modal.appendChild(body);
   const footer=makeNode("footer","atlas-payment-footer");
-  footer.append(makeButton("Fermer",()=>overlay.remove(),"small-button"),makeButton("Terminer et clôturer la table",()=>{overlay.remove();closeTable(session.id);},"button button-primary"));
+  footer.append(makeButton("Fermer",()=>overlay.remove(),"small-button"),makeButton("Notes",()=>openTableNotes(session,"admin"),"button button-secondary"),makeButton("Terminer et clôturer la table",()=>{overlay.remove();closeTable(session.id);},"button button-primary"));
   modal.appendChild(footer);overlay.appendChild(modal);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
