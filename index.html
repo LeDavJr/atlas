@@ -332,13 +332,15 @@
           </div>
 
           <div class="panel-card stock-setup-card">
-            <h3>Créer une catégorie</h3>
-            <p>Ajoutez uniquement les catégories utiles à votre restaurant. Toutes les catégories, y compris celles proposées au départ, peuvent être renommées ou supprimées.</p>
-            <div class="stock-inline-form">
-              <label for="newStockCategory">Nom de la catégorie</label>
-              <input id="newStockCategory" placeholder="Ex. Jus de fruits, Garnitures, Épicerie…">
-              <button type="button" class="primary" onclick="addStockCategory()">+ Ajouter la catégorie</button>
+            <div class="stock-setup-heading">
+              <div><h3>Organiser mes stocks</h3><p>Ajoutez une sous-catégorie à l’espace sélectionné, puis complétez-la avec vos articles quand vous le souhaitez.</p></div>
             </div>
+            <div class="stock-inline-form">
+              <label for="newStockCategory">Nouvelle sous-catégorie</label>
+              <input id="newStockCategory" placeholder="Ex. Softs, Bières, Vins, Cocktails…">
+              <button type="button" class="primary" onclick="addStockCategory()">+ Créer la sous-catégorie</button>
+            </div>
+            <p class="stock-setup-hint">Exemple : Bar → Softs → Coca-Cola, Orangina…</p>
           </div>
 
           <select id="stockProductCategory" hidden aria-hidden="true"></select>
