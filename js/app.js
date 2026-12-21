@@ -30,6 +30,7 @@ let managerPinHashData = "";
 let stockAreasData = defaultStockAreas();
 let stockCategoriesData = [];
 let stockProductsData = [];
+let stockMenusData = [];
 let optionGroupsData = [];
 let optionGroupsMenuOpen = false;
 let expandedOptionGroupId = null;
@@ -139,6 +140,7 @@ function saveData() {
       stockAreas: stockAreasData,
       stockCategories: stockCategoriesData,
       stockProducts: stockProductsData,
+      stockMenus: stockMenusData,
       optionGroups: optionGroupsData,
       floorPlans: floorPlansData,
       floorPlanRooms: floorPlanRoomsData,
@@ -238,6 +240,7 @@ function loadData() {
           item && item.id && item.categoryId && item.name
         )
       : [];
+    stockMenusData = Array.isArray(saved.stockMenus) ? saved.stockMenus.filter(menu => menu && menu.id && menu.name).map(menu => ({...menu, steps:Array.isArray(menu.steps)?menu.steps:[]})) : [];
     optionGroupsData = Array.isArray(saved.optionGroups) ? saved.optionGroups.filter(group => group && group.id && group.name).map(group => ({...group, options:Array.isArray(group.options)?group.options.filter(option=>option&&option.id&&option.name):[], required:Boolean(group.required), min:Number.isFinite(Number(group.min))?Math.max(0,Number(group.min)):0, max:group.max===null?null:Math.max(1,Number(group.max)||1)})) : [];
     const savedFloorPlans = saved.floorPlans && typeof saved.floorPlans === "object"
       ? saved.floorPlans : {};
