@@ -507,7 +507,11 @@ function openTableAddition(session, mode){
       doc.setFontSize(7);
       optionRowLayouts.forEach(option=>{
         doc.text(option.lines,margin+2,nextY);
-        doc.text(option.priceCents>0?"+"+money(option.priceCents):money(0),right,nextY,{align:"right"});
+        const optionUnitLabel=option.priceCents>0?"+"+money(option.priceCents):money(0);
+        const optionTotalCents=option.priceCents*remainingQuantity;
+        const optionTotalLabel=optionTotalCents>0?"+"+money(optionTotalCents):money(0);
+        doc.text(optionUnitLabel,right-15,nextY,{align:"right"});
+        doc.text(optionTotalLabel,right,nextY,{align:"right"});
         nextY+=Math.max(3.5,option.lines.length*3.5);
       });
       doc.setFontSize(9);
