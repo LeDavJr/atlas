@@ -4201,7 +4201,12 @@ function getEmployeeOrderStation(product){
   return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
 }
 async function sendEmployeeOrder(sessionId){
-  if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
+  // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
+  // On attend leur enregistrement, sans recharger un ancien panier depuis le cloud.
+  if(window.AtlasCloud?.isReady()){
+    const synced=await window.AtlasCloud.flush();
+    if(!synced){showToast("La synchronisation du panier n’est pas confirmée. Réessaie dans un instant.");return;}
+  }
   const session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
   if(!Array.isArray(session.items)||!session.items.length){showToast("Ajoute au moins un article avant d’envoyer.");return;}
