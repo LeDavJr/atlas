@@ -3044,16 +3044,36 @@ function openTableNotes(session, mode){
   modal.appendChild(header);
   const choices=makeNode("div","atlas-notes-choices");
   Object.assign(choices.style,{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"10px",marginTop:"16px"});
-  const choice=(title,desc,action)=>{
+  let selectedType=null,selectedExtra=null;
+  const choiceButtons={};
+  const choice=(key,title,desc,action)=>{
     const b=makeButton(title+"\n"+desc,action,"button button-secondary");
-    Object.assign(b.style,{minHeight:"76px",whiteSpace:"pre-line",display:"flex",flexDirection:"column",alignItems:"flex-start",justifyContent:"center",textAlign:"left",padding:"12px"});
-    choices.appendChild(b);
+    Object.assign(b.style,{minHeight:"76px",whiteSpace:"pre-line",display:"flex",flexDirection:"column",alignItems:"flex-start",justifyContent:"center",textAlign:"left",padding:"12px",border:"2px solid transparent"});
+    choiceButtons[key]=b;choices.appendChild(b);
   };
-  choice("Sans détails","Récapitulatif TVA",()=>{overlay.remove();generate("sans-details",null);});
-  choice("Détaillée","Articles, HT et TVA",()=>{overlay.remove();generate("detaillee",null);});
-  choice("Nombre de repas","Saisir une quantité",()=>openKeypad("meals"));
-  choice("Montant","Modifier le total à la baisse",()=>openKeypad("amount"));
+  function updateSelection(){
+    Object.entries(choiceButtons).forEach(([key,button])=>{
+      const active=key===selectedType;
+      button.style.border=active?"2px solid #16a34a":"2px solid transparent";
+      button.style.background=active?"rgba(22,163,74,.14)":"";
+      button.setAttribute("aria-pressed",active?"true":"false");
+    });
+    generateButton.disabled=!selectedType;
+    generateButton.style.opacity=selectedType?"1":".5";
+  }
+  choice("sans-details","Sans détails","Récapitulatif TVA",()=>{selectedType="sans-details";selectedExtra=null;updateSelection();});
+  choice("detaillee","Détaillée","Articles, HT et TVA",()=>{selectedType="detaillee";selectedExtra=null;updateSelection();});
+  choice("meals","Nombre de repas","Saisir une quantité",()=>openKeypad("meals"));
+  choice("amount","Montant","Modifier le total à la baisse",()=>openKeypad("amount"));
   modal.appendChild(choices);
+  const generateButton=makeButton("Générer la note",()=>{
+    if(!selectedType){alert("Sélectionne un format de note.");return;}
+    overlay.remove();
+    generate(selectedType,selectedExtra);
+  },"button button-primary");
+  Object.assign(generateButton.style,{width:"100%",marginTop:"16px",minHeight:"52px"});
+  modal.appendChild(generateButton);
+  updateSelection();
   overlay.appendChild(modal);
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
@@ -3187,11 +3207,11 @@ function openTableNotes(session, mode){
       const parsed=Number(input.value.replace(",","."));
       if(kind==="meals"){
         if(!Number.isInteger(parsed)||parsed<1||parsed>999){alert("Saisis un nombre de repas entier entre 1 et 999.");return;}
-        keypadOverlay.remove();overlay.remove();generate("meals",parsed);
+        selectedType="meals";selectedExtra=parsed;keypadOverlay.remove();updateSelection();
       }else{
         const cents=Math.round(parsed*100);
         if(!Number.isFinite(parsed)||cents<0||cents>totalCents){alert("Le montant ne peut pas dépasser "+money(totalCents)+".");return;}
-        keypadOverlay.remove();overlay.remove();generate("amount",cents);
+        selectedType="amount";selectedExtra=cents;keypadOverlay.remove();updateSelection();
       }
     },"button button-primary"));
     box.appendChild(actions);keypadOverlay.appendChild(box);
