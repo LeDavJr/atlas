@@ -3778,3 +3778,5 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .pad-sent-menu-component{display:block;padding-left:14px;color:var(--muted);font-size:.92em;line-height:1.45}
 .employee-menu-component-list{display:grid;gap:3px;margin-top:5px}
 .employee-menu-component{display:block;padding-left:12px;color:var(--muted);font-size:.88em;line-height:1.4}
+
+.menu-choice-disabled{opacity:.55;cursor:not-allowed!important}.menu-choice-disabled input{cursor:not-allowed}.menu-choice-out-of-stock{display:inline-flex;align-items:center;padding:4px 7px;border-radius:6px;background:rgba(210,65,65,.14);color:#e06b6b;font-size:10px;font-weight:800;letter-spacing:.04em;white-space:nowrap}
