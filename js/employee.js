@@ -3044,7 +3044,7 @@ function openTableNotes(session, mode){
   modal.appendChild(header);
   const choices=makeNode("div","atlas-notes-choices");
   Object.assign(choices.style,{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:"10px",marginTop:"16px"});
-  let selectedType=null,selectedExtra=null;
+  let selectedType=null,selectedMeals=null,selectedAmount=null;
   const choiceButtons={};
   const choice=(key,title,desc,action)=>{
     const b=makeButton(title+"\n"+desc,action,"button button-secondary");
@@ -3058,18 +3058,20 @@ function openTableNotes(session, mode){
       button.style.background=active?"rgba(22,163,74,.14)":"";
       button.setAttribute("aria-pressed",active?"true":"false");
     });
+    if(choiceButtons.meals)choiceButtons.meals.textContent="Nombre de repas\n"+(selectedMeals==null?"Saisir une quantité":selectedMeals+" repas");
+    if(choiceButtons.amount)choiceButtons.amount.textContent="Montant\n"+(selectedAmount==null?"Modifier le total à la baisse":money(selectedAmount));
     generateButton.disabled=!selectedType;
     generateButton.style.opacity=selectedType?"1":".5";
   }
-  choice("sans-details","Sans détails","Récapitulatif TVA",()=>{selectedType="sans-details";selectedExtra=null;updateSelection();});
-  choice("detaillee","Détaillée","Articles, HT et TVA",()=>{selectedType="detaillee";selectedExtra=null;updateSelection();});
+  choice("sans-details","Sans détails","Récapitulatif TVA",()=>{selectedType="sans-details";updateSelection();});
+  choice("detaillee","Détaillée","Articles, HT et TVA",()=>{selectedType="detaillee";updateSelection();});
   choice("meals","Nombre de repas","Saisir une quantité",()=>openKeypad("meals"));
   choice("amount","Montant","Modifier le total à la baisse",()=>openKeypad("amount"));
   modal.appendChild(choices);
   const generateButton=makeButton("Générer la note",()=>{
     if(!selectedType){alert("Sélectionne un format de note.");return;}
     overlay.remove();
-    generate(selectedType,selectedExtra);
+    generate(selectedType,selectedAmount,selectedMeals);
   },"button button-primary");
   Object.assign(generateButton.style,{width:"100%",marginTop:"16px",minHeight:"52px"});
   modal.appendChild(generateButton);
@@ -3122,13 +3124,13 @@ function openTableNotes(session, mode){
       rows[rows.length-1].htCents+=Math.round(diff/(1+rows[rows.length-1].rate/100));
       rows[rows.length-1].vatCents=rows[rows.length-1].ttcCents-rows[rows.length-1].htCents;
     }
-    return {rows,source};
+    return {rows,source:source.map(line=>({...line,netCents:Math.round(line.netCents*scale)}))};
   }
   function money(cents){return (Number(cents||0)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";}
-  function generate(type,extra){
-    const amount=type==="amount"?extra:totalCents;
-    if(amount==null||amount<0||amount>totalCents){alert("Le montant doit être compris entre 0 € et "+money(totalCents)+".");return;}
-    const tax=taxRows(type==="amount"?amount:null);
+  function generate(type,amountOverride,mealsCount){
+    const amount=amountOverride==null?totalCents:amountOverride;
+    if(amount<0||amount>totalCents){alert("Le montant doit être compris entre 0 € et "+money(totalCents)+".");return;}
+    const tax=taxRows(amountOverride);
     if(!tax)return;
     const doc=new pdf({orientation:"portrait",unit:"mm",format:"a5"});
     const pageW=148,margin=12,right=pageW-margin;
@@ -3138,7 +3140,7 @@ function openTableNotes(session, mode){
     y+=7;doc.setFont("helvetica","normal");doc.setFontSize(9);
     doc.text("Table : "+String(session.tableName||"—"),margin,y);y+=5;
     doc.text("Date : "+new Date().toLocaleString("fr-FR"),margin,y);y+=5;
-    if(type==="meals"){doc.text("Nombre de repas : "+String(extra),margin,y);y+=5;}
+    if(mealsCount!=null){doc.text("Nombre de repas : "+String(mealsCount),margin,y);y+=5;}
     doc.line(margin,y,right,y);y+=7;
     if(type==="detaillee"){
       doc.setFont("helvetica","bold");doc.text("ARTICLE",margin,y);doc.text("QTÉ",right-30,y,{align:"right"});doc.text("TTC",right,y,{align:"right"});y+=5;
@@ -3173,7 +3175,7 @@ function openTableNotes(session, mode){
     doc.setFont("helvetica","normal");doc.text("Total HT",right-35,y,{align:"right"});doc.text(money(ht),right,y,{align:"right"});y+=5;
     doc.text("Total TVA",right-35,y,{align:"right"});doc.text(money(vat),right,y,{align:"right"});y+=6;
     doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text("TOTAL TTC",right-35,y,{align:"right"});doc.text(money(amount),right,y,{align:"right"});
-    if(type==="amount"&&amount<totalCents){y+=6;doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Montant ajusté depuis le total initial de "+money(totalCents),margin,y);}
+    if(amountOverride!=null&&amount<totalCents){y+=6;doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Montant ajusté depuis le total initial de "+money(totalCents),margin,y);}
     y+=9;doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Document récapitulatif · Généré par ATLAS",pageW/2,y,{align:"center"});
     doc.autoPrint();
     const blob=doc.output("blob"),url=URL.createObjectURL(blob),win=window.open(url,"_blank");
@@ -3188,7 +3190,7 @@ function openTableNotes(session, mode){
     box.append(makeNode("h3","",kind==="meals"?"Nombre de repas":"Montant de la note"));
     const input=makeNode("input","atlas-payment-amount");
     input.type="text";input.inputMode=kind==="meals"?"numeric":"decimal";
-    input.value=kind==="meals"?"":(totalCents/100).toFixed(2).replace(".",",");
+    input.value=kind==="meals"?(selectedMeals==null?"":String(selectedMeals)):(selectedAmount==null?(totalCents/100).toFixed(2).replace(".",","):(selectedAmount/100).toFixed(2).replace(".",","));
     input.placeholder=kind==="meals"?"Nombre de repas":"Montant en euros";
     input.readOnly=true;input.style.width="100%";input.style.textAlign="center";input.style.fontSize="24px";
     box.appendChild(input);
@@ -3207,11 +3209,11 @@ function openTableNotes(session, mode){
       const parsed=Number(input.value.replace(",","."));
       if(kind==="meals"){
         if(!Number.isInteger(parsed)||parsed<1||parsed>999){alert("Saisis un nombre de repas entier entre 1 et 999.");return;}
-        selectedType="meals";selectedExtra=parsed;keypadOverlay.remove();updateSelection();
+        selectedMeals=parsed;keypadOverlay.remove();updateSelection();
       }else{
         const cents=Math.round(parsed*100);
         if(!Number.isFinite(parsed)||cents<0||cents>totalCents){alert("Le montant ne peut pas dépasser "+money(totalCents)+".");return;}
-        selectedType="amount";selectedExtra=cents;keypadOverlay.remove();updateSelection();
+        selectedAmount=cents;keypadOverlay.remove();updateSelection();
       }
     },"button button-primary"));
     box.appendChild(actions);keypadOverlay.appendChild(box);
