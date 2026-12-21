@@ -2429,29 +2429,51 @@ function showReservationHistory(id) {
 }
 
 
-function markReservationArrived(id) {
-  const index = reservationsData.findIndex(item => item.id === id);
-  if (index < 0) return;
-  const reservation = reservationsData[index];
-  if (!confirm("Marquer la réservation de " + reservation.name +
-      " comme arrivée ? Elle sera conservée dans l'historique avec sa table occupée.")) return;
-
-  if (reservation.table) {
-    const table = findEffectiveTable(reservation.table);
-    if (table) {
-      if (floorPlanConfiguredData) floorPlanTableStatesData[table.id] = true;
-      else if (Number.isInteger(table.legacyIndex)) tablesData[table.legacyIndex] = true;
-    }
+function chooseReservationOwner(reservation, employees) {
+  return new Promise(resolve => {
+    document.querySelector(".reservation-owner-overlay")?.remove();
+    const overlay=document.createElement("div");overlay.className="edit-overlay reservation-owner-overlay";
+    const panel=document.createElement("section");panel.className="panel-card edit-modal";
+    panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+    const title=document.createElement("h2");title.textContent="Choisir le propriétaire";
+    const description=document.createElement("p");description.className="muted";description.textContent="Qui sera responsable de la table de "+reservation.name+" ?";
+    const select=document.createElement("select");select.style.width="100%";
+    select.add(new Option("Sélectionner un employé",""));
+    employees.forEach(item=>{const name=[item.firstName,item.lastName].filter(Boolean).join(" ").trim();if(item.id&&name)select.add(new Option(name,item.id));});
+    const actions=document.createElement("div");actions.className="modal-actions";
+    const finish=value=>{overlay.remove();resolve(value);};
+    const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Annuler";cancel.onclick=()=>finish(null);
+    const confirmButton=document.createElement("button");confirmButton.type="button";confirmButton.className="primary";confirmButton.textContent="Continuer";confirmButton.onclick=()=>{if(!select.value){alert("Choisis un propriétaire.");return;}finish(select.value);};
+    actions.append(cancel,confirmButton);panel.append(title,description,select,actions);overlay.appendChild(panel);
+    overlay.addEventListener("click",event=>{if(event.target===overlay)finish(null);});document.body.appendChild(overlay);select.focus();
+  });
+}
+async function markReservationArrived(id) {
+  const index=reservationsData.findIndex(item=>item.id===id);if(index<0)return;
+  const reservation=reservationsData[index];
+  const employees=(employeesData||[]).filter(item=>item&&item.id&&item.firstName);
+  if(!employees.length){alert("Aucun employé n'est enregistré. Ajoute d'abord un employé dans l'administration.");return;}
+  const ownerId=await chooseReservationOwner(reservation,employees);if(!ownerId)return;
+  if(!confirm("Marquer la réservation de "+reservation.name+" comme arrivée et ouvrir sa table au nom de l'employé sélectionné ?"))return;
+  const owner=employees.find(item=>String(item.id)===String(ownerId));const ownerName=[owner?.firstName,owner?.lastName].filter(Boolean).join(" ").trim();
+  if(reservation.table){
+    const table=findEffectiveTable(reservation.table);
+    if(table){if(floorPlanConfiguredData)floorPlanTableStatesData[table.id]=true;else if(Number.isInteger(table.legacyIndex))tablesData[table.legacyIndex]=true;}
+    const {payload,map}=getAdminEmployeeSessionMap();
+    const entry=map[ownerId]&&typeof map[ownerId]==="object"?map[ownerId]:{employee:owner,activeTables:[],completedOrders:[]};
+    entry.employee=owner;entry.activeTables=Array.isArray(entry.activeTables)?entry.activeTables:[];
+    const existing=entry.activeTables.find(session=>String(session.tableName||"").toLocaleLowerCase("fr-FR")===String(reservation.table).toLocaleLowerCase("fr-FR"));
+    if(existing){existing.guests=(Number(existing.guests)||0)+(Number(reservation.guests)||0);existing.reservationIds=[...(existing.reservationIds||[]),reservation.id];existing.reservationNames=[...(existing.reservationNames||[]),reservation.name];}
+    else entry.activeTables.unshift({id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName:String(reservation.table),guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name,floorTableId:table?.id||""});
+    map[ownerId]=entry;payload.employeePadSessionsByEmployee=map;
+    const entries=Object.values(map).filter(item=>item&&typeof item==="object");
+    employeePadSessionsData={employee:null,activeTables:entries.flatMap(item=>item.activeTables||[]),completedOrders:entries.flatMap(item=>item.completedOrders||[]),updatedAt:new Date().toISOString()};
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
   }
-  reservation.status = "arrived";
-  addHistory(reservation, "Client marqué comme arrivé depuis Atlas Admin.");
-  saveData();
-  renderReservations();
-  initializeTables();
-  updateAllTableSelects();
-  updateDashboard();
-  notify("Client arrivé", reservation.name +
-    (reservation.table ? " — Table " + reservation.table + " conservée occupée." : "."));
+  reservation.status="arrived";reservation.ownerInviteId=ownerId;reservation.ownerName=ownerName;
+  addHistory(reservation,"Client marqué comme arrivé. Propriétaire de la table : "+ownerName+".");
+  saveData();renderReservations();initializeTables();updateAllTableSelects();updateDashboard();
+  notify("Client arrivé",reservation.name+(reservation.table?" — Table "+reservation.table+" attribuée à "+ownerName+".":" — Propriétaire : "+ownerName+"."));
 }
 
 function cancelReservation(id) {
