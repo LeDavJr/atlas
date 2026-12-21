@@ -2167,7 +2167,16 @@ function padReservationForCurrentService(tableName){
  })||null;
 }
 function confirmPadReservedTable(reservation,tableName){
- return new Promise(resolve=>{const overlay=makeNode("div","pad-action-confirm-overlay reserved-table-warning-overlay");const panel=makeNode("section","pad-action-confirm-dialog reserved-table-warning-dialog");panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");panel.append(makeNode("p","kicker","RÉSERVATION"),makeNode("h2","","Attention, la table est réservée"),makeNode("p","muted","La table "+tableName+" est réservée pour "+reservation.name+" à "+new Date(reservation.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+"."));const actions=makeNode("div","pad-action-confirm-buttons");const finish=value=>{overlay.remove();resolve(value);};actions.append(makeButton("Annuler",()=>finish("cancel"),"small-button"),makeButton("Ouvrir la table",()=>finish("open"),"small-button"),makeButton("Réservation",()=>finish("reservation"),"button button-primary"));panel.appendChild(actions);overlay.appendChild(panel);overlay.addEventListener("click",event=>{if(event.target===overlay)finish("cancel");});document.body.appendChild(overlay);});
+ return new Promise(resolve=>{
+  const overlay=makeNode("div","pad-action-confirm-overlay reserved-table-warning-overlay");
+  const panel=makeNode("section","pad-action-confirm-dialog reserved-table-warning-dialog");
+  panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+  panel.append(makeNode("p","reserved-table-warning-kicker","RÉSERVATION"),makeNode("h2","reserved-table-warning-title","Attention, la table est réservée"),makeNode("p","reserved-table-warning-detail","La table "+tableName+" est réservée pour "+reservation.name+" à "+new Date(reservation.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+"."));
+  const actions=makeNode("div","reserved-table-warning-actions");
+  const finish=value=>{overlay.remove();resolve(value);};
+  actions.append(makeButton("Annuler",()=>finish("cancel"),"reserved-table-warning-secondary"),makeButton("Ouvrir la table",()=>finish("open"),"reserved-table-warning-secondary"),makeButton("Réservation",()=>finish("reservation"),"reserved-table-warning-primary"));
+  panel.appendChild(actions);overlay.appendChild(panel);overlay.addEventListener("click",event=>{if(event.target===overlay)finish("cancel");});document.body.appendChild(overlay);
+ });
 }
 async function openConfiguredEmployeeTable(table){
   const existingShared=getAllEmployeeActiveTables().find(item=>item.floorTableId===table.id||
