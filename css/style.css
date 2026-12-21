@@ -3688,3 +3688,13 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .admin-menu-selection-modal .product-option-choice span{flex:1}
 .admin-menu-selection-modal .product-option-choice strong{white-space:nowrap;color:var(--success,#65c99a)}
 .admin-menu-selection-modal .cart-total{display:block;margin:16px 0;font-size:1.35rem}
+
+/* Stock category creation and bulk article entry */
+.stock-setup-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.stock-setup-hint{margin:12px 0 0;color:var(--muted);font-size:12px}
+.stock-category-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.stock-category-bulk-button{min-height:34px;padding:7px 10px;margin:0!important;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:11px;font-weight:600;white-space:nowrap}
+.stock-bulk-category-modal{width:min(560px,calc(100vw - 28px));max-height:calc(100vh - 32px);overflow:auto}
+.stock-bulk-category-textarea{width:100%;min-height:150px;margin:16px 0 8px;padding:13px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;line-height:1.55;resize:vertical}
+.stock-bulk-category-info{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+@media(max-width:640px){.stock-category-heading{align-items:flex-start;flex-direction:column}.stock-category-heading>.stock-category-actions{width:100%}.stock-category-title{width:100%}.stock-category-bulk-button{min-height:36px}.stock-setup-card .stock-inline-form{grid-template-columns:1fr}.stock-setup-card .stock-inline-form button{width:100%}}
