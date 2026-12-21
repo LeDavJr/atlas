@@ -31,8 +31,9 @@ function paymentLines(s,p,includeClosed=false){
  ordersFor(s,p,includeClosed).forEach(o=>(o.items||[]).forEach((item,index)=>{
   if(item.menuChild)return;
   const opts=item.options||[],optionKey=opts.map(x=>[String(x.groupId||""),String(x.id||x.name||"")].join(":")).sort().join(",");
-  const unit=cents((Number(item.price)||0)+opts.reduce((n,x)=>n+(Number(x.price)||0),0)),key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unit].join("|");
-  const g=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:unit,quantity:0,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[]};
+  const unit=cents((Number(item.price)||0)+opts.reduce((n,x)=>n+(Number(x.price)||0),0)),baseUnitCents=item.menuParent?cents(item.menuBasePrice!=null?Number(item.menuBasePrice):Math.max(0,(Number(item.price)||0)-(Number(item.menuSupplementTotal)||0))):unit,key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,unit].join("|");
+  const g=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:unit,baseUnitCents,quantity:0,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[]};
+  if(item.menuParent)g.baseUnitCents=baseUnitCents;
   const qty=Math.max(0,Math.floor(Number(item.quantity)||0));g.quantity+=qty;if(item.menuParent)g.menuSelections=item.menuSelections||g.menuSelections||[];g.sources.push({orderId:String(o.id),lineIndex:index,quantity:qty,unitCents:unit});groups.set(key,g);
  }));
  groups.forEach(g=>{g.sources.forEach(src=>{src.paidQuantity=allocations.filter(a=>String(a.orderId)===src.orderId&&Number(a.lineIndex)===src.lineIndex).reduce((n,a)=>n+(Number(a.quantity)||0),0);g.paidQuantity+=src.paidQuantity;});g.remainingQuantity=Math.max(0,g.quantity-g.paidQuantity);g.grossCents=g.quantity*g.unitCents;g.remainingCents=g.remainingQuantity*g.unitCents;});
@@ -344,7 +345,7 @@ function renderDetail(host,s,p){
   const row=document.createElement("div");row.className="cart-line employee-order-line";const info=document.createElement("div");info.className="employee-order-info";
   const unit=(Number(line.price)||0)+(line.options||[]).reduce((n,o)=>n+(Number(o.price)||0),0),subtotal=unit*(Number(line.quantity)||0);draftTotal+=subtotal;
   info.appendChild(Object.assign(document.createElement("strong"),{textContent:(line.name||"Article")+" × "+line.quantity}));
-  info.appendChild(Object.assign(document.createElement("small"),{textContent:line.cuisson?"Cuisson : "+line.cuisson:Number(line.price||0).toFixed(2)+" € / unité"}));
+  info.appendChild(Object.assign(document.createElement("small"),{textContent:line.cuisson?"Cuisson : "+line.cuisson:Number(line.type==="menu"?(line.menuBasePrice??Math.max(0,(Number(line.price)||0)-(Number(line.menuSupplementTotal)||0))):line.price||0).toFixed(2)+" € / unité"}));
   if(line.type==="menu"){const details=document.createElement("div");details.className="employee-menu-component-list";(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(x=>details.appendChild(Object.assign(document.createElement("small"),{className:"employee-menu-component",textContent:"- "+x.name+(Number(x.supplement)>0?" · +"+Number(x.supplement).toFixed(2)+" €":"")})));info.appendChild(details);}else if((line.options||[]).length)info.appendChild(Object.assign(document.createElement("small"),{className:"employee-order-options-label",textContent:line.options.map(o=>o.name).join(" · ")}));if(line.note)info.appendChild(Object.assign(document.createElement("small"),{className:"employee-order-note",textContent:"Note : "+line.note}));
   const sub=Object.assign(document.createElement("strong"),{className:"employee-order-subtotal",textContent:money(cents(subtotal))});
   const controls=document.createElement("div");controls.className="employee-order-quantity-controls";
@@ -632,7 +633,7 @@ function openTableAddition(session, mode, includeClosed=false){
       doc.setFontSize(9);
     }
     doc.text(String(quantity),right-30,y,{align:"right"});
-    doc.text(money(unitCents),right-15,y,{align:"right"});
+    doc.text(money(line.menuParent?line.baseUnitCents:unitCents),right-15,y,{align:"right"});
     doc.text(money(remainingCents),right,y,{align:"right"});
     if(paidQuantity>0){
       doc.setFontSize(7);doc.setTextColor(80,110,80);
@@ -892,7 +893,7 @@ function renderTablePaymentModal(session,state={}){
   lines.filter(line=>line.remainingQuantity>0).forEach(line=>{
     const row=makeNode("div","atlas-payment-order-line");
     const details=makeNode("div","atlas-payment-line-info");
-    details.append(makeNode("strong","",line.remainingQuantity+" × "+line.name),makeNode("small","",paymentEuro(line.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));
+    details.append(makeNode("strong","",line.remainingQuantity+" × "+line.name),makeNode("small","",paymentEuro(line.menuParent?line.baseUnitCents:line.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));
     if(line.options?.length)details.appendChild(makeNode("small","",line.options.map(option=>option.name).join(" · ")));
     row.append(details,makeNode("strong","",paymentEuro(line.remainingCents)));
     left.appendChild(row);
@@ -929,7 +930,7 @@ function renderTablePaymentModal(session,state={}){
     selection.append(makeNode("h3","","Articles à encaisser"),makeNode("p","product-help","Choisis une quantité pour chaque article. Tu peux payer une seule unité."));
     lines.filter(line=>line.remainingQuantity>0).forEach(line=>{
       const row=makeNode("div","atlas-payment-select-line");
-      const info=makeNode("div");info.append(makeNode("strong","",line.name),makeNode("small","",paymentEuro(line.unitCents)+" / unité"));
+      const info=makeNode("div");info.append(makeNode("strong","",line.name),makeNode("small","",paymentEuro(line.menuParent?line.baseUnitCents:line.unitCents)+" / unité"));
       const controls=makeNode("div","atlas-payment-qty-controls");
       const qty=Math.max(0,Math.min(line.remainingQuantity,Number(selected[line.key])||0));
       controls.append(makeButton("−",()=>renderTablePaymentModal(session,{...state,mode,selected:{...selected,[line.key]:Math.max(0,qty-1)}}),"small-button"),makeNode("strong","",String(qty)),makeButton("+",()=>renderTablePaymentModal(session,{...state,mode,selected:{...selected,[line.key]:Math.min(line.remainingQuantity,qty+1)}}),"small-button"));
