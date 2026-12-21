@@ -266,6 +266,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     employeeState.stockAreas=[];
     employeeState.stockCategories=[];
     employeeState.stockProducts=[];
+    employeeState.stockMenus=[];
     employeeState.optionGroups=[];
     employeeState.floorPlans={};
     employeeState.floorPlanRooms=[];
@@ -2920,7 +2921,7 @@ function openEmployeeMenuSelection(menuId){
         const selected=choices.get(index)||[];
         if(input.checked){
           if(selected.length>=max){input.checked=false;showToast("Maximum : "+max+" choix pour "+step.name+".");return;}
-          selected.push({productId:String(product.id),name:product.name,unit:product.unit||"unité",station:getEmployeeOrderStation(product),supplement:extra});
+          selected.push({productId:String(product.id),name:product.name,unit:product.unit||"unité",station:getEmployeeOrderStation(product),supplement:extra,stepName:step.name});
         }else{
           const position=selected.findIndex(item=>item.productId===String(product.id));if(position>=0)selected.splice(position,1);
         }
