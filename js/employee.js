@@ -3272,13 +3272,32 @@ function openTableNotes(session, mode){
     return raw==null||raw===""?null:Number(raw);
   }
   function allocateDiscount(){
-    const subtotal=Math.max(0,Number(totals.subtotalCents)||0),discount=Math.min(subtotal,Math.max(0,Number(totals.discountCents)||0));
+    const expanded=[];
+    lines.forEach(line=>{
+      if(line.menuParent&&(line.menuSelections||[]).length){
+        const selections=(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0));
+        const quantity=Math.max(1,Number(line.quantity)||1);
+        const baseCents=Math.max(0,Math.round((line.menuBasePrice!=null?Number(line.menuBasePrice):Math.max(0,(Number(line.price)||0)-(Number(line.menuSupplementTotal)||0)))*100));
+        const baseEach=Math.floor(baseCents/selections.length);
+        let allocatedBase=0;
+        selections.forEach((selection,index)=>{
+          const baseShare=index===selections.length-1?baseCents-allocatedBase:baseEach;
+          allocatedBase+=baseShare;
+          const optionCents=(selection.options||[]).reduce((sum,option)=>sum+Math.round((Number(option.price)||0)*100),0);
+          const extraCents=Math.round((Number(selection.supplement)||0)*100)+optionCents;
+          const grossCents=(baseShare+extraCents)*quantity;
+          expanded.push({...line,productId:selection.productId,name:String(line.name||"Menu")+" · "+String(selection.name||"Article"),menuParent:false,quantity,grossCents,menuSelections:undefined,vatRate:getRate({productId:selection.productId})});
+        });
+      }else{
+        expanded.push({...line,grossCents:Math.max(0,Number(line.grossCents)||0),vatRate:getRate(line)});
+      }
+    });
+    const subtotal=expanded.reduce((sum,line)=>sum+line.grossCents,0),discount=Math.min(subtotal,Math.max(0,Number(totals.discountCents)||0));
     let used=0;
-    return lines.map((line,index)=>{
-      const gross=Math.max(0,Number(line.grossCents)||0);
-      const share=index===lines.length-1?discount-used:(subtotal>0?Math.round(discount*gross/subtotal):0);
+    return expanded.map((line,index)=>{
+      const share=index===expanded.length-1?discount-used:(subtotal>0?Math.round(discount*line.grossCents/subtotal):0);
       used+=share;
-      return {...line,netCents:Math.max(0,gross-share),vatRate:getRate(line)};
+      return {...line,netCents:Math.max(0,line.grossCents-share)};
     });
   }
   function taxRows(amountOverride){
