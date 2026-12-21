@@ -214,7 +214,7 @@ function loadData() {
     if (typeof saved.managerPinHash === "string" && saved.managerPinHash) managerPinHashData = saved.managerPinHash;
     stockAreasData = Array.isArray(saved.stockAreas)
       ? saved.stockAreas.filter(item => item && item.id && item.name)
-          .map(item => ({ id: String(item.id), name: String(item.name).trim() }))
+          .map(item => ({ ...item, id: String(item.id), name: String(item.name).trim(), vatRate: item.vatRate == null || item.vatRate === "" ? null : Number(item.vatRate) }))
           .filter(item => item.name)
       : defaultStockAreas();
     if (!stockAreasData.length) stockAreasData = defaultStockAreas();
