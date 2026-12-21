@@ -1226,6 +1226,36 @@ function padEmployeeTimeWeekMinutes(entries,employeeId){
     return total+Math.max(0,Math.floor((clippedEnd-clippedStart)/60000));
   },0);
 }
+function downloadEmployeeSchedulePdf(mode){
+  const roster=Array.isArray(employeeState.teamEmployees)?employeeState.teamEmployees.filter(person=>person&&person.id):[];
+  const current={id:employeeState.inviteId,firstName:employeeState.employee?.firstName||"",lastName:employeeState.employee?.lastName||"",role:employeeState.employee?.role||"équipe"};
+  if(!roster.some(person=>String(person.id)===String(current.id)))roster.unshift(current);
+  const collator=new Intl.Collator("fr",{sensitivity:"base"});
+  roster.sort((a,b)=>collator.compare(String(a.lastName||""),String(b.lastName||""))||collator.compare(String(a.firstName||""),String(b.firstName||"")));
+  const team=mode==="team";
+  const shown=team?roster:roster.filter(person=>String(person.id)===String(current.id));
+  const schedules=employeeState.employeeSchedules&&typeof employeeState.employeeSchedules==="object"?employeeState.employeeSchedules:{};
+  const dayNames=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+  const escape=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  const rows=shown.map(person=>{
+    const days=Array.isArray(schedules[person.id]?.days)?schedules[person.id].days:[];
+    const cells=dayNames.map((day,index)=>{
+      const slots=Array.isArray(days[index]?.slots)?days[index].slots.filter(slot=>slot&&slot.start&&slot.end):[];
+      const shifts=slots.map(slot=>formatPadScheduleTime(slot.start)+" – "+formatPadScheduleTime(slot.end)+(slot.end<=slot.start?" (+1 j)":""));
+      return team?"<td>"+(shifts.length?shifts.map(escape).join("<br>"):"Repos")+"</td>":"<tr><th>"+day+"</th><td>"+(shifts.length?shifts.map(escape).join("<br>"):"Repos")+"</td></tr>";
+    }).join("");
+    const name=[person.firstName,person.lastName].filter(Boolean).join(" ")||"Employé";
+    return team?"<tr><th>"+escape(name)+"</th>"+cells+"</tr>":"<section><h2>"+escape(name)+"</h2><table><tbody>"+cells+"</tbody></table></section>";
+  }).join("");
+  const title=team?"Planning de toute l'équipe":"Mon planning";
+  const table=team
+    ?"<table><thead><tr><th>Employé</th>"+dayNames.map(day=>"<th>"+day+"</th>").join("")+"</tr></thead><tbody>"+rows+"</tbody></table>"
+    :rows;
+  const html="<!doctype html><html lang='fr'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>"+title+"</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0;padding:24px}h1{font-size:23px;margin:0 0 6px}p{color:#64748b;margin:0 0 22px;font-size:12px}h2{font-size:16px;margin:18px 0 8px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #cbd5e1;padding:10px 8px;text-align:left;vertical-align:top;font-size:12px;line-height:1.6}thead th{background:#eef2f7;font-weight:700}tbody th{background:#f8fafc;width:22%}section{break-inside:avoid} .hint{font-size:10px;color:#64748b;margin-top:18px}@media print{body{padding:0}}</style></head><body><h1>"+title+"</h1><p>"+(team?"Horaires hebdomadaires de tous les employés":"Horaires hebdomadaires personnels")+" · Généré le "+new Date().toLocaleDateString("fr-FR")+"</p>"+table+"<div class='hint'>Document généré depuis le planning ATLAS.</div><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),350));<\/script></body></html>";
+  const popup=window.open("","_blank");
+  if(!popup){showToast("Autorise les fenêtres pop-up pour créer le PDF.");return;}
+  popup.document.open();popup.document.write(html);popup.document.close();
+}
 function renderEmployeeSchedule(host){
   host.appendChild(pageHeading("ORGANISATION DE L'ÉQUIPE","Planning","Consulte les horaires hebdomadaires. Le planning est mis à jour par l'administration et ne peut pas être modifié depuis le PAD."));
 
@@ -1261,6 +1291,9 @@ function renderEmployeeSchedule(host){
   switchRow.append(ownButton,teamButton);
   switchCard.appendChild(switchRow);
   host.appendChild(switchCard);
+  const pdfAction=makeNode("div","pad-schedule-pdf-action");
+  pdfAction.appendChild(makeButton("↓ Télécharger mon planning en PDF",()=>downloadEmployeeSchedulePdf(mode),"button button-primary"));
+  host.appendChild(pdfAction);
   host.appendChild(makeNode("p","pad-schedule-hours-legend","Heures prévues pour l’équipe · Tes heures pointées sont visibles uniquement sur ton planning."));
 
   const shown=mode==="team"?roster:roster.filter(person=>String(person.id)===String(current.id));
