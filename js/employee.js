@@ -2974,7 +2974,7 @@ function openEmployeeMenuSelection(menuId){
     const supplement=selected.reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);
     const session=getCurrentEmployeeSession();if(!session){showToast("Aucune table active.");return;}
     session.items=Array.isArray(session.items)?session.items:[];
-    session.items.push({type:"menu",productId:"menu:"+menu.id,menuId:menu.id,name:menu.name,price:Number(menu.price||0)+supplement,menuBasePrice:Number(menu.price||0),menuSupplementTotal:supplement,quantity:1,menuSelections:selected,stockDeducted:true,options:[],cuisson:"",note:""});
+    session.items.push({type:"menu",productId:"menu:"+menu.id,menuId:menu.id,name:menu.name,price:Number(menu.price||0)+supplement,menuBasePrice:Number(menu.price||0),menuSupplementTotal:supplement,quantity:1,menuSelections:selected,stockDeducted:true,options:[],cuisson:"",note:"",personId:String(session.activePersonId||"")});
     saveEmployeeState({flush:true});overlay.remove();showEmployeeView("service");
   },"button button-primary");
   actions.append(cancel,confirmButton);modal.appendChild(actions);overlay.appendChild(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
@@ -4437,7 +4437,7 @@ async function sendEmployeeOrder(sessionId){
 
   const menuOrderItems=[];
   session.items.filter(line=>line.type==="menu").forEach(line=>{
-    menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||""});
+    menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||session.activePersonId||""});
     (line.menuSelections||[]).forEach(selection=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
       if(!product)return;
