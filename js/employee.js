@@ -2942,6 +2942,8 @@ function openTableAddition(session, mode){
   const doc = new pdf({orientation:"portrait",unit:"mm",format:"a5"});
   const pageW=148, margin=12, right=pageW-margin;
   const money=(cents)=>(Number(cents||0)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+  const requiredOptionGroupIds=new Set((employeeState.optionGroups||[]).filter(group=>group.required===true).map(group=>String(group.id)));
+  const visiblePaidOptions=options=>(options||[]).filter(option=>Number(option.price)>0&&!requiredOptionGroupIds.has(String(option.groupId||"")));
   const lines=(mode==="admin"?getTablePaymentLines(session):getTablePaymentLines(session)).filter(line=>(Number(line.quantity)||0)>0);
   const totals=mode==="admin"?getTablePaymentTotals(session):getTablePaymentTotals(session);
   let y=15;
@@ -2963,7 +2965,7 @@ function openTableAddition(session, mode){
     const paidCents=paidQuantity*unitCents;
     const remainingCents=remainingQuantity*unitCents;
     const name=String(line.name||"Article")+(line.cuisson?" · "+line.cuisson:"");
-    const optionText=(line.options||[]).map(x=>x.name).filter(Boolean).join(", ");
+    const optionText=visiblePaidOptions(line.options).map(option=>option.name).filter(Boolean).join(", ");
     const nameLines=doc.splitTextToSize(name,68);
     const optionLines=optionText?doc.splitTextToSize(optionText,68):[];
     const statusLines=paidQuantity>0?1:0;
