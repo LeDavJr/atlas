@@ -3812,8 +3812,9 @@ function sendEmployeeOrder(sessionId){
     const cuisson=String(line.cuisson||"");
     const options=Array.isArray(line.options)?line.options:[];
     const optionKey=options.map(option=>String(option.id)).sort().join(",");
-    const key=id+"|"+cuisson+"|"+optionKey;
-    const current=orderLines.get(key)||{productId:id,quantity:0,optionStockDeductedQuantity:0,cuisson,options};
+    const note=String(line.note||"").trim();
+    const key=id+"|"+cuisson+"|"+optionKey+"|"+note;
+    const current=orderLines.get(key)||{productId:id,quantity:0,optionStockDeductedQuantity:0,cuisson,options,note};
     current.quantity+=quantity;
     current.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     orderLines.set(key,current);
@@ -3855,6 +3856,7 @@ function sendEmployeeOrder(sessionId){
       name:product.name,
       cuisson:line.cuisson,
       options:clone(line.options||[]),
+      note:String(line.note||"").trim(),
       optionStockDeductedQuantity:Number(line.optionStockDeductedQuantity)||0,
       quantity:line.quantity,
       unit:product.unit||"unité",
