@@ -580,6 +580,15 @@ function updateDashboardCovers(){
   const daily=completed.filter(session=>isToday(session.closedAt))
     .reduce((sum,session)=>sum+Math.max(0,Number(session.guests)||0),0);
   if(el("dailyCovers"))el("dailyCovers").textContent=daily.toLocaleString("fr-FR");
+  const dailyCard=el("dailyCovers")?.closest(".stat-card");
+  if(dailyCard&&!dailyCard.dataset.serviceBreakdownBound){
+    dailyCard.dataset.serviceBreakdownBound="true";
+    dailyCard.classList.add("dashboard-covers-clickable");
+    dailyCard.setAttribute("role","button");dailyCard.setAttribute("tabindex","0");
+    dailyCard.setAttribute("aria-label","Afficher les couverts du midi et du soir");
+    dailyCard.addEventListener("click",openDailyCoversBreakdown);
+    dailyCard.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();openDailyCoversBreakdown();}});
+  }
 
   const openByTable=new Map();
   const addOpen=(name,guests,source)=>{
@@ -625,6 +634,33 @@ function updateDashboardCovers(){
       });
     }
   }
+}
+
+function openDailyCoversBreakdown(){
+  const now=new Date(),dateKey=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
+  const exception=exceptionsData[dateKey],dayIndex=(now.getDay()+6)%7,day=weeklyData[dayIndex]||emptyDay();
+  const configured=exception?.type==="closed"?{lunch:{enabled:false},dinner:{enabled:false}}:exception?.type==="custom"?(exception.services||{}):day;
+  const services={lunch:configured.lunch||{enabled:false,start:"11:30",end:"14:30"},dinner:configured.dinner||{enabled:false,start:"18:30",end:"23:00"}};
+  const sessions=[],seen=new Set(),add=session=>{if(session?.id&&!seen.has(String(session.id))){seen.add(String(session.id));sessions.push(session);}};
+  (employeePadSessionsData.completedOrders||[]).forEach(add);(employeePadSessionsData.activeTables||[]).forEach(add);
+  const counts={lunch:0,dinner:0},tables={lunch:0,dinner:0};
+  sessions.forEach(session=>{
+    const opened=new Date(session.openedAt||session.createdAt||"");
+    if(!Number.isFinite(opened.getTime())||opened.getFullYear()!==now.getFullYear()||opened.getMonth()!==now.getMonth()||opened.getDate()!==now.getDate())return;
+    const time=opened.toTimeString().slice(0,5),guests=Math.max(0,Number(session.guests)||0);
+    for(const key of ["lunch","dinner"]){const service=services[key];if(service?.enabled&&service.start&&service.end&&time>=service.start&&time<service.end){counts[key]+=guests;tables[key]++;break;}}
+  });
+  const overlay=document.createElement("div");overlay.className="dashboard-covers-overlay";
+  const modal=document.createElement("section");modal.className="dashboard-covers-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.setAttribute("aria-labelledby","dashboardCoversTitle");
+  const fmt=value=>Number(value||0).toLocaleString("fr-FR");
+  const serviceCard=(key,titleText)=>{const service=services[key],card=document.createElement("article");card.className="dashboard-covers-service";const heading=document.createElement("h3");heading.textContent=titleText;const total=document.createElement("strong");total.textContent=fmt(counts[key]);const detail=document.createElement("p");detail.textContent=service?.enabled?service.start+" – "+service.end+" · "+tables[key]+" table(s) prise(s) en compte":"Aucun horaire configuré pour ce service.";card.append(heading,total,detail);return card;};
+  const head=document.createElement("div");head.className="dashboard-covers-modal-head";const title=document.createElement("h2");title.id="dashboardCoversTitle";title.textContent="Couverts du jour";const close=document.createElement("button");close.type="button";close.className="dashboard-covers-close";close.textContent="×";close.setAttribute("aria-label","Fermer");head.append(title,close);
+  const intro=document.createElement("p");intro.className="dashboard-covers-modal-intro";intro.textContent=now.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+" · Tables ouvertes et clôturées, selon leur heure d’ouverture.";
+  const grid=document.createElement("div");grid.className="dashboard-covers-services";grid.append(serviceCard("lunch","Couverts ce midi"),serviceCard("dinner","Couverts ce soir"));
+  const footer=document.createElement("p");footer.className="dashboard-covers-modal-foot";footer.textContent="Les couverts des tables encore ouvertes sont inclus. Les tables sont comptées dans le service où elles ont été ouvertes.";
+  const done=()=>overlay.remove();close.addEventListener("click",done);overlay.addEventListener("click",event=>{if(event.target===overlay)done();});
+  modal.append(head,intro,grid,footer);overlay.append(modal);document.body.append(overlay);close.focus();
+  const escHandler=event=>{if(event.key==="Escape"&&overlay.isConnected){done();document.removeEventListener("keydown",escHandler);}};document.addEventListener("keydown",escHandler);
 }
 
 function updateDashboard() {
