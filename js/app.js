@@ -5383,54 +5383,82 @@ function renderEmployees() {
 // REINITIALISATION
 // ==========================================
 
-function resetService() {
-  const confirmed = confirm(
-    "REMETTRE LE SERVICE À ZÉRO ?\n\n" +
-    "Toutes les tables redeviendront libres.\n" +
-    "Toutes les commandes et les tickets du bar et de la cuisine seront supprimés.\n" +
-    "Les commandes enregistrées et le chiffre d’affaires affiché seront remis à zéro.\n" +
-    "Les sessions et l’historique des tables du pad seront vidés.\n\n" +
-    "Les réservations, le plan de salle, les stocks, les produits et les paramètres seront conservés.\n\n" +
-    "Cette action est irréversible. Continuer ?"
+async function resetService() {
+  const confirmed=confirm(
+    "REMETTRE TOUT LE SERVICE À ZÉRO ?\n\n"+
+    "Cette opération va supprimer définitivement :\n"+
+    "• Toutes les tables ouvertes et leurs brouillons.\n"+
+    "• Tous les tickets envoyés au bar et à la cuisine, en attente ou terminés.\n"+
+    "• Toutes les commandes, paiements, règlements, pourboires et historiques de service.\n"+
+    "• Toutes les sessions et archives de tables des PAD.\n"+
+    "• Tous les verrous de tables pour permettre de repartir immédiatement.\n\n"+
+    "Les tables redeviendront libres et le chiffre d’affaires du service repartira de zéro.\n\n"+
+    "Les réservations, le plan de salle, les capacités, les stocks, les produits, les employés, les plannings et les paramètres seront conservés.\n\n"+
+    "ACTION IRRÉVERSIBLE. Continuer ?"
   );
-  if (!confirmed) return;
-
-  // Réinitialise les statuts d’occupation sans supprimer la configuration des tables.
-  tablesData = tablesData.map(() => false);
-  Object.keys(floorPlanTableStatesData || {}).forEach(tableId => {
-    floorPlanTableStatesData[tableId] = false;
-  });
-  getEffectiveTables().forEach(table => {
-    if (floorPlanConfiguredData) floorPlanTableStatesData[table.id] = false;
-    else if (Number.isInteger(table.legacyIndex)) tablesData[table.legacyIndex] = false;
-  });
-
-  // Vide les commandes et tickets, y compris les commandes issues du pad.
-  ordersData = [];
-  serviceOrdersData = [];
-  serviceOrderDraftItems = [];
-
-  // Le pad reçoit un état vide, tout en conservant l’identité du collaborateur connecté.
-  employeePadSessionsData = {
-    employee: employeePadSessionsData?.employee || null,
-    activeTables: [],
-    completedOrders: [],
-    updatedAt: new Date().toISOString()
-  };
+  if(!confirmed)return;
+  const cloud=window.AtlasCloud;
   try{
-    const shared=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};
-    shared.employeePadSessionsByEmployee={};
-    localStorage.setItem(STORAGE_KEY,JSON.stringify(shared));
-  }catch(error){}
+    if(!cloud)throw new Error("Le service cloud Atlas est indisponible.");
+    const connection=cloud.isReady()?{ready:true}:await cloud.initialize();
+    if(!connection?.ready)throw new Error("Connexion cloud obligatoire : connecte-toi à Atlas Admin puis réessaie.");
+  }catch(error){
+    alert(error?.message||"Impossible de vérifier la connexion cloud. Aucune réinitialisation effectuée.");
+    return;
+  }
 
+  const now=new Date().toISOString();
+  // Libère les tables sans toucher à leur configuration ni au plan de salle.
+  tablesData=tablesData.map(()=>false);
+  floorPlanTableStatesData=Object.fromEntries(Object.keys(floorPlanTableStatesData||{}).map(id=>[id,false]));
+  getEffectiveTables().forEach(table=>{
+    if(floorPlanConfiguredData)floorPlanTableStatesData[table.id]=false;
+    else if(Number.isInteger(table.legacyIndex))tablesData[table.legacyIndex]=false;
+  });
+
+  // Efface toutes les sources de commandes : tickets KDS, paiements et brouillons.
+  ordersData=[];
+  serviceOrdersData=[];
+  serviceOrderDraftItems=[];
+
+  // Vide les sessions agrégées et celles de chaque employé, sans supprimer les comptes.
+  employeePadSessionsData={
+    employee:employeePadSessionsData?.employee||null,
+    activeTables:[],
+    completedOrders:[],
+    updatedAt:now
+  };
+  let shared={};
+  try{shared=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};}catch(error){}
+  shared.employeePadSessionsByEmployee={};
+  shared.activeTableLocks={};
+  shared.serviceOrders=[];
+  shared.orders=[];
+  shared.employeePadSessions=employeePadSessionsData;
+  shared.tables=tablesData;
+  shared.floorPlanTableStates=floorPlanTableStatesData;
+  shared.updatedAt=now;
+  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(shared));}
+  catch(error){alert("Impossible de préparer la remise à zéro : "+(error?.message||"stockage indisponible"));return;}
+
+  // Enregistre puis attend la confirmation du cloud avant d'annoncer le succès.
   saveData();
+  try{
+    const saved=await cloud.flush();
+    if(!saved)throw new Error("Le cloud n'a pas confirmé l'enregistrement. Recharge Atlas et vérifie l'état du service avant de recommencer.");
+  }catch(error){
+    alert("La remise à zéro est faite sur cet appareil, mais la synchronisation cloud n'a pas été confirmée : "+(error?.message||"erreur inconnue")+". Ne relance pas l'opération avant d'avoir vérifié la connexion.");
+    return;
+  }
+
   renderOrders();
   renderEmployeePadSessions();
   renderTableCapacities();
   initializeTables();
+  renderFloorPlanOverview();
   updateAllTableSelects();
   updateDashboard();
-  alert("Service réinitialisé : toutes les tables sont libres et les commandes ont été annulées.");
+  alert("Service remis à zéro et synchronisé : tous les tickets bar/cuisine, commandes, paiements, sessions et verrous ont été supprimés. Le restaurant est prêt pour un nouveau service.");
 }
 
 function resetAtlas() {
