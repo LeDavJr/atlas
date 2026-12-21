@@ -3290,6 +3290,13 @@ function renderStockAreaTabs() {
     button.setAttribute("aria-pressed", String(stockActiveArea === area.id));
     button.textContent = area.name;
     button.addEventListener("click", () => setStockArea(area.id));
+    const vat = document.createElement("select");
+    vat.className = "stock-vat-select stock-area-vat";
+    vat.setAttribute("aria-label", "TVA par défaut de " + area.name);
+    vat.title = "TVA par défaut pour les sous-catégories";
+    vat.innerHTML = '<option value="">TVA non définie</option><option value="5.5">5,5 %</option><option value="10">10 %</option><option value="20">20 %</option>';
+    vat.value = area.vatRate == null ? "" : String(area.vatRate);
+    vat.addEventListener("change", () => updateStockVat("area", area.id, vat.value));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "stock-area-remove";
@@ -3297,7 +3304,7 @@ function renderStockAreaTabs() {
     remove.title = "Retirer l'espace " + area.name;
     remove.setAttribute("aria-label", "Retirer l'espace " + area.name);
     remove.addEventListener("click", () => deleteStockArea(area.id));
-    group.append(button, remove);
+    group.append(button, vat, remove);
     container.appendChild(group);
   });
 }
@@ -3340,6 +3347,39 @@ function deleteStockArea(areaId) {
   saveData();
   renderStock();
 }
+async function updateStockVat(level, id, rawValue) {
+  const allowed = ["", "5.5", "10", "20"];
+  if (!allowed.includes(String(rawValue))) return;
+  const collection = level === "area" ? stockAreasData : stockCategoriesData;
+  const item = collection.find(entry => entry.id === id);
+  if (!item) return;
+  const previous = item.vatRate ?? null;
+  item.vatRate = rawValue === "" ? null : Number(rawValue);
+  if (!window.AtlasCloud?.isReady()) {
+    item.vatRate = previous;
+    renderStock();
+    alert("Connexion cloud indisponible : la TVA n'a pas été modifiée. Reconnectez Atlas puis réessayez.");
+    return;
+  }
+  saveData();
+  const saved = await window.AtlasCloud.flush();
+  if (!saved) {
+    item.vatRate = previous;
+    saveData();
+    await window.AtlasCloud.flush();
+    renderStock();
+    alert("La TVA n'a pas pu être enregistrée dans le cloud. L'ancienne valeur a été conservée.");
+    return;
+  }
+  renderStock();
+}
+function getStockVat(category) {
+  if (!category) return null;
+  if (category.vatRate != null && Number.isFinite(Number(category.vatRate))) return Number(category.vatRate);
+  const area = stockAreasData.find(entry => entry.id === category.area);
+  return area?.vatRate != null && Number.isFinite(Number(area.vatRate)) ? Number(area.vatRate) : null;
+}
+
 function formatStockNumber(value) {
   const number = Number(value);
   if (!Number.isFinite(number)) return "0";
@@ -3565,6 +3605,21 @@ function renderStock() {
 
     const actions = document.createElement("div");
     actions.className = "stock-category-actions";
+    const vatLabel = document.createElement("label");
+    vatLabel.className = "stock-vat-field";
+    vatLabel.textContent = "TVA sous-catégorie";
+    const vatSelect = document.createElement("select");
+    vatSelect.className = "stock-vat-select";
+    vatSelect.setAttribute("aria-label", "Taux de TVA de " + category.name);
+    vatSelect.innerHTML = '<option value="">Hériter de la catégorie principale</option><option value="5.5">5,5 %</option><option value="10">10 %</option><option value="20">20 %</option>';
+    vatSelect.value = category.vatRate == null ? "" : String(category.vatRate);
+    vatSelect.addEventListener("change", () => updateStockVat("category", category.id, vatSelect.value));
+    const effectiveVat = getStockVat(category);
+    const vatHint = document.createElement("small");
+    vatHint.className = "stock-vat-effective";
+    vatHint.textContent = effectiveVat == null ? "TVA effective : non définie" : "TVA effective : " + String(effectiveVat).replace(".", ",") + " %";
+    vatLabel.append(vatSelect, vatHint);
+    actions.appendChild(vatLabel);
     const rename = document.createElement("button");
     rename.type = "button";
     rename.className = "stock-secondary-button";
