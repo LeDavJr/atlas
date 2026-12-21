@@ -3409,23 +3409,7 @@ function renderActiveService(host,session){
       button.addEventListener("contextmenu",event=>event.preventDefault());
       const stockLabel=makeNode("small","",label);
       stockLabel.dataset.stockQuantityLabel="true";
-      const titleRow=makeNode("div","product-title-row");
-      titleRow.appendChild(makeNode("strong","",product.name));
-      const noteButton=makeNode("span","product-note-button","✎");
-      noteButton.setAttribute("role","button");
-      noteButton.setAttribute("tabindex","0");
-      noteButton.addEventListener("pointerdown",event=>event.stopPropagation());
-      noteButton.addEventListener("click",event=>{
-        event.stopPropagation();
-        openProductNote(product.id);
-      });
-      noteButton.addEventListener("keydown",event=>{
-        if(event.key==="Enter"||event.key===" "){event.preventDefault();event.stopPropagation();openProductNote(product.id);}
-      });
-      noteButton.setAttribute("aria-label","Ajouter une note pour "+product.name);
-      noteButton.title="Ajouter une consigne pour le bar ou la cuisine";
-      titleRow.appendChild(noteButton);
-      button.append(titleRow,stockLabel,makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
+      button.append(makeNode("strong","",product.name),stockLabel,makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
       grid.appendChild(button);
     });
     areaSection.appendChild(grid);
@@ -3551,7 +3535,20 @@ function openProductOptions(productId,lineIndex=null){
   const overlay=makeNode("div","product-options-overlay");
   const modal=makeNode("section","product-options-modal");
   modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
-  modal.append(makeNode("p","kicker","PERSONNALISATION"),makeNode("h2","",product.name));
+  modal.appendChild(makeNode("p","kicker","PERSONNALISATION"));
+  const productTitleRow=makeNode("div","product-title-row");
+  productTitleRow.appendChild(makeNode("h2","",product.name));
+  const noteButton=makeNode("span","product-note-button","✎");
+  noteButton.setAttribute("role","button");noteButton.setAttribute("tabindex","0");
+  noteButton.title="Ajouter une consigne pour le bar ou la cuisine";
+  noteButton.setAttribute("aria-label","Ajouter une note pour "+product.name);
+  const noteArea=makeNode("textarea","product-note-textarea");
+  noteArea.placeholder="Consigne pour le bar ou la cuisine…";
+  noteArea.rows=3;noteArea.value=String(existing?.note||"");noteArea.hidden=!existing?.note;
+  noteButton.addEventListener("click",()=>{noteArea.hidden=!noteArea.hidden;if(!noteArea.hidden)noteArea.focus();});
+  noteButton.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();noteArea.hidden=!noteArea.hidden;if(!noteArea.hidden)noteArea.focus();}});
+  productTitleRow.appendChild(noteButton);
+  modal.append(productTitleRow,noteArea);
   const selections=new Map();
   if(legacyMeatCooking){
     const cookingGroup=makeNode("fieldset","product-option-group");
@@ -3635,12 +3632,13 @@ function openProductOptions(productId,lineIndex=null){
         stock.quantity=Number(((Number(stock.quantity)||0)-delta).toFixed(3));stock.updatedAt=new Date().toISOString();
       }
       existing.options=chosen;
+      existing.note=String(noteArea.value||"").trim();
       existing.optionStockDeductedQuantity=chosen.some(option=>option.stockProductId)?quantity:0;
       if(legacyMeatCooking)existing.cuisson=selectedCooking;
       existing.updatedAt=new Date().toISOString();
       saveEmployeeState({flush:true});
     }else{
-      const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen);
+      const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen,String(noteArea.value||"").trim());
       if(!result)return;
     }
     overlay.remove();showEmployeeView("service");
