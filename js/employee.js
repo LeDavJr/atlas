@@ -2137,6 +2137,13 @@ function renderHome(host){
     host.appendChild(footer);
   }
 }
+function padReservationForCurrentService(tableName){
+ const now=new Date(),hour=now.getHours(),start=hour>=17?17:hour>=10?10:null,end=hour>=17?23:hour>=10?15:null;if(start===null)return null;const key=reservationDateKey(now);
+ return (employeeState.reservations||[]).find(r=>{if(!r||!r.table||["cancelled","arrived","no_show"].includes(r.status))return false;const d=reservationLocalDate(r.date);return d&&reservationDateKey(d)===key&&d.getHours()>=start&&d.getHours()<end&&String(r.table).trim().toLocaleLowerCase("fr-FR")===String(tableName).trim().toLocaleLowerCase("fr-FR");})||null;
+}
+function confirmPadReservedTable(reservation,tableName){
+ return new Promise(resolve=>{const overlay=makeNode("div","pad-action-confirm-overlay reserved-table-warning-overlay");const panel=makeNode("section","pad-action-confirm-dialog reserved-table-warning-dialog");panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");panel.append(makeNode("p","kicker","RÉSERVATION"),makeNode("h2","","Attention, la table est réservée"),makeNode("p","muted","La table "+tableName+" est réservée pour "+reservation.name+" à "+new Date(reservation.date).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})+"."));const actions=makeNode("div","pad-action-confirm-buttons");const finish=value=>{overlay.remove();resolve(value);};actions.append(makeButton("Annuler",()=>finish("cancel"),"small-button"),makeButton("Ouvrir la table",()=>finish("open"),"small-button"),makeButton("Réservation",()=>finish("reservation"),"button button-primary"));panel.appendChild(actions);overlay.appendChild(panel);overlay.addEventListener("click",event=>{if(event.target===overlay)finish("cancel");});document.body.appendChild(overlay);});
+}
 async function openConfiguredEmployeeTable(table){
   const existingShared=getAllEmployeeActiveTables().find(item=>item.floorTableId===table.id||
     (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
@@ -2145,13 +2152,14 @@ async function openConfiguredEmployeeTable(table){
     activeSharedTable=clone(existingShared);activeSessionId=existingShared.id;
     selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");return;
   }
+  const reserved=padReservationForCurrentService(table.name);let reservedMode="open";if(reserved){reservedMode=await confirmPadReservedTable(reserved,table.name);if(reservedMode==="cancel")return;if(reservedMode==="reservation"){reserved.status="arrived";reserved.arrivedAt=new Date().toISOString();}}
   let session=employeeState.activeTables.find(item=>item.floorTableId===table.id||
     (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
   const isNew=!session;
   if(!session){
     session={
       id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-      tableName:table.name,guests:table.seats,roomId:table.roomId,roomName:table.roomName,
+      tableName:table.name,guests:reservedMode==="reservation"?Math.max(1,Number(reserved?.guests)||1):table.seats,roomId:table.roomId,roomName:table.roomName,
       floorTableId:table.id,openedAt:new Date().toISOString(),items:[]
     };
   }
@@ -2161,6 +2169,7 @@ async function openConfiguredEmployeeTable(table){
       showToast("Cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:" sur un autre PAD")+".");return;
     }
   }catch(error){showToast(error.message||"Impossible de réserver cette table dans le cloud.");return;}
+  if(reservedMode==="reservation")employeeState.reservations=employeeState.reservations.filter(item=>String(item.id)!==String(reserved.id));
   if(isNew)employeeState.activeTables.unshift(session);
   else{session.floorTableId=table.id;session.roomId=table.roomId;session.roomName=table.roomName;}
   activeSessionOwnerId=getEmployeeSessionStorageKey();activeSharedTable=null;
@@ -2723,6 +2732,9 @@ async function openEmployeeTable(event){
   if(!tableName||!Number.isInteger(guests)||guests<1){showToast("Renseigne un numéro de table et un nombre de couverts valide.");return;}
   if(submit){submit.disabled=true;submit.textContent="Ouverture…";}
   try{
+    const reserved=padReservationForCurrentService(tableName);let reservedMode="open";
+    if(reserved){reservedMode=await confirmPadReservedTable(reserved,tableName);if(reservedMode==="cancel")return;if(reservedMode==="reservation"){reserved.status="arrived";reserved.arrivedAt=new Date().toISOString();}}
+    const finalGuests=reservedMode==="reservation"?Math.max(1,Number(reserved?.guests)||1):guests;
     const existing=(sharedActiveTables||[]).find(table=>String(table.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
     if(existing){
       const confirmed=await showPadActionConfirmation("La table "+tableName+" est déjà ouverte par "+(existing.employeeName||"un autre employé")+". Veux-tu l'ouvrir ?");
@@ -2734,7 +2746,7 @@ async function openEmployeeTable(event){
     const configured=getConfiguredEmployeeTables().find(table=>String(table.name||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
     const session={
       id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
-      tableName,guests,openedAt:new Date().toISOString(),
+      tableName,guests:finalGuests,openedAt:new Date().toISOString(),
       roomId:configured?.roomId||"",roomName:configured?.roomName||"",
       floorTableId:configured?.id||"",
       employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" "),
@@ -2744,6 +2756,7 @@ async function openEmployeeTable(event){
     const claim=await window.AtlasCloud.claimEmployeeTable(employeeTableLockKey(session),session.id,tableName,session.floorTableId||"");
     if(!claim?.claimed)throw new Error("Cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:" sur un autre PAD")+". Actualise les tables.");
     if(!Array.isArray(employeeState.activeTables))employeeState.activeTables=[];
+    if(reservedMode==="reservation")employeeState.reservations=employeeState.reservations.filter(item=>String(item.id)!==String(reserved.id));
     employeeState.activeTables.unshift(session);
     activeSessionOwnerId=getEmployeeSessionStorageKey();activeSharedTable=null;activeSessionId=session.id;
     selectedStockArea=null;selectedCategoryId=null;
