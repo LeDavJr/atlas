@@ -276,9 +276,10 @@ function renderDetail(host,s,p){
  if(s.roomName)title.appendChild(Object.assign(document.createElement("p"),{textContent:s.roomName}));heading.appendChild(title);
  const actions=document.createElement("div");actions.className="button-row";
  const back=document.createElement("button");back.type="button";back.className="small-button";back.textContent="← Retour aux tables";back.onclick=closeTableWindow;
+ const addition=document.createElement("button");addition.type="button";addition.className="button button-secondary";addition.textContent="Addition";addition.onclick=()=>openTableAddition(s,"admin");
  const payment=document.createElement("button");payment.type="button";payment.className="button button-primary";payment.textContent="Paiement · "+money(totals(s,p).dueCents);payment.onclick=()=>{getTablePaymentData(s);renderTablePaymentModal(s);};
  const close=document.createElement("button");close.type="button";close.className="button button-danger";close.textContent="Clôturer la table";close.onclick=()=>closeTable(s.id);
- actions.append(back,payment,close);heading.appendChild(actions);host.appendChild(heading);
+ actions.append(back,addition,payment,close);heading.appendChild(actions);host.appendChild(heading);
  renderAdminSentOrders(host,s,p);
  const cart=document.createElement("section");cart.className="card employee-order-card";cart.dataset.padOrderCart=String(s.id);
  const cartHeading=document.createElement("div");cartHeading.className="employee-order-heading";
@@ -457,6 +458,53 @@ function refreshTablePaymentSplit(data,dueCents){
  const count=Math.max(2,Math.min(100,Number(data.partCount)||2)),total=Math.max(0,Number(data.partTotalCents)||0),base=Math.floor(total/count),remainder=total%count;let remaining=0;
  for(let index=0;index<count;index++){const target=base+(index<remainder?1:0),paid=currentSplit.reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(x=>Number(x.index)===index);return sum+(progress.length?progress.reduce((n,x)=>n+(Number(x.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target:0));},0);remaining+=Math.max(0,target-paid);}
  if(dueCents>0&&remaining!==dueCents){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);data.partTotalCents=dueCents;data.partCount=0;}
+}
+
+function openTableAddition(session, mode){
+  const pdf = window.jspdf && window.jspdf.jsPDF;
+  if(!pdf){ alert("Le générateur PDF n'est pas disponible. Recharge la page puis réessaie."); return; }
+  const doc = new pdf({orientation:"portrait",unit:"mm",format:"a5"});
+  const pageW=148, margin=12, right=pageW-margin;
+  const money=(cents)=>(Number(cents||0)/100).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+  const lines=mode==="admin"?getTablePaymentLines(session):getTablePaymentLines(session);
+  const totals=mode==="admin"?getTablePaymentTotals(session):getTablePaymentTotals(session);
+  let y=15;
+  doc.setFont("helvetica","bold");doc.setFontSize(18);doc.text("ATLAS",pageW/2,y,{align:"center"});
+  y+=7;doc.setFontSize(11);doc.text("ADDITION",pageW/2,y,{align:"center"});
+  y+=7;doc.setFont("helvetica","normal");doc.setFontSize(9);
+  doc.text("Table : "+String(session.tableName||"—"),margin,y);y+=5;
+  doc.text("Couverts : "+String(session.guests||1),margin,y);y+=5;
+  doc.text("Date : "+new Date().toLocaleString("fr-FR"),margin,y);y+=5;
+  doc.setDrawColor(120);doc.line(margin,y,right,y);y+=7;
+  doc.setFont("helvetica","bold");doc.setFontSize(9);
+  doc.text("ARTICLE",margin,y);doc.text("QTÉ",right-30,y,{align:"right"});doc.text("PU",right-15,y,{align:"right"});doc.text("TOTAL",right,y,{align:"right"});y+=5;
+  doc.setFont("helvetica","normal");
+  for(const line of lines){
+    const name=String(line.name||"Article")+(line.cuisson?" · "+line.cuisson:"");
+    const optionText=(line.options||[]).map(x=>x.name).filter(Boolean).join(", ");
+    const nameLines=doc.splitTextToSize(name,68);
+    const optionLines=optionText?doc.splitTextToSize(optionText,68):[];
+    const needed=Math.max(nameLines.length+optionLines.length,1)*4+3;
+    if(y+needed>190){doc.addPage();y=15;}
+    doc.text(nameLines,margin,y);
+    let nextY=y+nameLines.length*4;
+    if(optionLines.length){doc.setFontSize(7);doc.text(optionLines,margin+2,nextY);doc.setFontSize(9);nextY+=optionLines.length*3.5;}
+    doc.text(String(line.quantity||0),right-30,y,{align:"right"});
+    doc.text(money(line.unitCents),right-15,y,{align:"right"});
+    doc.text(money(line.grossCents),right,y,{align:"right"});
+    y=Math.max(y+needed,nextY+3);
+  }
+  y+=2;doc.setDrawColor(120);doc.line(margin,y,right,y);y+=7;
+  doc.setFont("helvetica","normal");doc.text("Sous-total",right-35,y,{align:"right"});doc.text(money(totals.subtotalCents),right,y,{align:"right"});y+=6;
+  if(totals.discountCents>0){doc.text("Remise",right-35,y,{align:"right"});doc.text("- "+money(totals.discountCents),right,y,{align:"right"});y+=6;}
+  doc.setFont("helvetica","bold");doc.setFontSize(12);doc.text("TOTAL À PAYER",right-35,y,{align:"right"});doc.text(money(totals.totalCents),right,y,{align:"right"});y+=7;
+  if(totals.paidCents>0){doc.setFont("helvetica","normal");doc.setFontSize(9);doc.text("Déjà réglé",right-35,y,{align:"right"});doc.text(money(totals.paidCents),right,y,{align:"right"});y+=6;doc.setFont("helvetica","bold");doc.text("RESTE À PAYER",right-35,y,{align:"right"});doc.text(money(totals.dueCents),right,y,{align:"right"});y+=8;}
+  y+=3;doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text("Merci de votre visite !",pageW/2,y,{align:"center"});
+  doc.autoPrint();
+  const blob=doc.output("blob"),url=URL.createObjectURL(blob);
+  const win=window.open(url,"_blank");
+  if(!win){doc.save("addition-table-"+String(session.tableName||"atlas").replace(/[^a-z0-9_-]/gi,"_")+".pdf");}
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 function renderTablePaymentModal(session,state={}){
   const previousOverlay=document.querySelector(".atlas-payment-overlay");
