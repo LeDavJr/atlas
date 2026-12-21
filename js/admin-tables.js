@@ -943,16 +943,29 @@ function renderTablePaymentModal(session,state={}){
   const lines=totals.lines;
   if(!lines.length)left.appendChild(makeNode("p","empty-state","Aucun article envoyé à la préparation."));
   else if(!lines.some(line=>line.remainingQuantity>0))left.appendChild(makeNode("p","empty-state","Tous les articles ont été réglés."));
-  lines.filter(line=>line.remainingQuantity>0).forEach(line=>{
-    const row=makeNode("div","atlas-payment-order-line");
-    const details=makeNode("div","atlas-payment-line-info");
-    details.append(makeNode("strong","",line.remainingQuantity+" × "+line.name),makeNode("small","",paymentEuro(line.menuParent?line.baseUnitCents:line.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));
-    if(line.options?.length)details.appendChild(makeNode("small","",line.options.map(option=>option.name).join(" · ")));if(line.menuParent&&(line.menuSelections||[]).length)details.appendChild(makeNode("small","",line.menuSelections.map(selection=>selection.name+((selection.options||[]).length?" : "+selection.options.map(option=>option.name).join(", "):"")).join(" · ")));
-    row.append(details,makeNode("strong","",paymentEuro(line.remainingCents)));
-    const assignment=makeButton("À partager / attribuer",(event)=>{event.preventDefault();event.stopPropagation();if(line.paidQuantity>0){alert("Cet article a déjà été partiellement encaissé. Pour préserver l’historique des paiements, sa répartition ne peut plus être modifiée.");return;}const saveAssignment=ids=>{const p=read(),orders=ordersFor(session,p,true),refs=new Map(orders.map(order=>[String(order.id),order]));line.sources.forEach(source=>{const order=refs.get(String(source.orderId)),item=order?.items?.[source.lineIndex];if(!item)return;item.personId=ids.length===1?ids[0]:"";item.sharePersonIds=ids.length>1?ids.slice():[];});session.sentOrders=(session.sentOrders||[]).map(order=>refs.get(String(order.id))||order);persist(session,cloud=>{cloud.serviceOrders=(cloud.serviceOrders||[]).map(order=>refs.get(String(order.id))||order);});renderTablePaymentModal(current().session||session,{...state});};openPaymentAssignmentPicker(session,line,saveAssignment);},"small-button");assignment.disabled=line.paidQuantity>0;row.appendChild(assignment);
-    left.appendChild(row);
+  const physicalLines=new Map();
+  lines.forEach(line=>line.sources.forEach(source=>{
+    const key=String(source.orderId)+"|"+source.lineIndex;
+    const item=physicalLines.get(key)||{line,quantity:0,paidQuantity:0,remainingQuantity:0,remainingCents:0,sources:[],sharePersonIds:[]};
+    item.quantity+=source.quantity;item.paidQuantity+=source.paidQuantity||0;item.remainingQuantity+=Math.max(0,source.quantity-(source.paidQuantity||0));item.remainingCents+=Math.max(0,source.quantity-(source.paidQuantity||0))*source.unitCents;item.sources.push(source);
+    if(source.sharePersonId&&!item.sharePersonIds.includes(source.sharePersonId))item.sharePersonIds.push(source.sharePersonId);
+    physicalLines.set(key,item);
+  }));
+  physicalLines.forEach(item=>{
+    const line=item.line,row=makeNode("div","atlas-payment-order-line"),details=makeNode("div","atlas-payment-line-info");
+    details.append(makeNode("strong","",item.remainingQuantity+" × "+line.name),makeNode("small","",paymentEuro(line.menuParent?line.baseUnitCents:line.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));
+    if(line.options?.length)details.appendChild(makeNode("small","",line.options.map(option=>option.name).join(" · ")));
+    if(line.menuParent&&(line.menuSelections||[]).length)details.appendChild(makeNode("small","",line.menuSelections.map(selection=>selection.name+((selection.options||[]).length?" : "+selection.options.map(option=>option.name).join(", "):"")).join(" · ")));
+    row.append(details,makeNode("strong","",paymentEuro(item.remainingCents)));
+    const assignment=makeButton("À partager / attribuer",(event)=>{event.preventDefault();event.stopPropagation();if(item.paidQuantity>0){alert("Cet article a déjà été partiellement encaissé. Pour préserver l’historique des paiements, sa répartition ne peut plus être modifiée.");return;}const saveAssignment=ids=>{
+      const p=read(),orders=ordersFor(session,p,true),refs=new Map(orders.map(order=>[String(order.id),order]));
+      item.sources.forEach(source=>{const order=refs.get(String(source.orderId)),original=order?.items?.[source.lineIndex];if(!original)return;original.personId=ids.length===1?ids[0]:"";original.sharePersonIds=ids.length>1?ids.slice():[];});
+      session.sentOrders=(session.sentOrders||[]).map(order=>refs.get(String(order.id))||order);
+      persist(session,cloud=>{cloud.serviceOrders=(cloud.serviceOrders||[]).map(order=>refs.get(String(order.id))||order);});renderTablePaymentModal(current().session||session,{...state});
+    };openPaymentAssignmentPicker(session,{...line,sources:item.sources,paidQuantity:item.paidQuantity,sharePersonIds:item.sharePersonIds},saveAssignment);},"small-button");
+    assignment.disabled=item.paidQuantity>0;row.appendChild(assignment);left.appendChild(row);
   });
-  const totalsBox=makeNode("div","atlas-payment-totals");
+const totalsBox=makeNode("div","atlas-payment-totals");
   [["Sous-total",totals.subtotalCents],["Remise",-totals.discountCents],["Total de la table",totals.totalCents],["Déjà encaissé",totals.paidCents],["Reste à payer",totals.dueCents]].forEach(([label,value],index)=>{
     const row=makeNode("div",index===4?"atlas-payment-due":"atlas-payment-total-row");
     row.append(makeNode("span","",label),makeNode("strong","",paymentEuro(value)));totalsBox.appendChild(row);
