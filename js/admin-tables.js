@@ -591,14 +591,33 @@ function openTableAddition(session, mode, includeClosed=false){
       priceCents:Math.round((Number(option.price)||0)*100)
     }));
     const nameLines=doc.splitTextToSize(name,68);
+    const menuRows=line.menuParent?(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).map(selection=>({
+      name:"- "+String(selection.name||"Article"),
+      priceCents:Math.round((Number(selection.supplement)||0)*100)
+    })):[];
+    const menuRowLayouts=menuRows.map(item=>({...item,lines:doc.splitTextToSize(item.name,78)}));
+    const menuHeight=menuRowLayouts.reduce((sum,item)=>sum+Math.max(3.5,item.lines.length*3.5),0);
     const optionRowLayouts=optionRows.map(option=>({ ...option, lines:doc.splitTextToSize(option.name,78) }));
     const optionHeight=optionRowLayouts.reduce((sum,option)=>sum+Math.max(3.5,option.lines.length*3.5),0);
     const statusLines=paidQuantity>0?1:0;
-    const needed=Math.max(nameLines.length*4,4)+optionHeight+statusLines*3.5+3;
+    const needed=Math.max(nameLines.length*4,4)+menuHeight+optionHeight+statusLines*3.5+3;
     if(y+needed>190){doc.addPage();y=15;}
     doc.setFont("helvetica","normal");doc.setFontSize(9);
     doc.text(nameLines,margin,y);
     let nextY=y+nameLines.length*4;
+    if(menuRowLayouts.length){
+      doc.setFontSize(7);
+      menuRowLayouts.forEach(item=>{
+        if(nextY>190){doc.addPage();nextY=15;}
+        doc.text(item.lines,margin+2,nextY);
+        if(item.priceCents>0){
+          doc.text(money(item.priceCents),right-15,nextY,{align:"right"});
+          doc.text(money(item.priceCents*quantity),right,nextY,{align:"right"});
+        }
+        nextY+=Math.max(3.5,item.lines.length*3.5);
+      });
+      doc.setFontSize(9);
+    }
     if(optionRowLayouts.length){
       doc.setFontSize(7);
       optionRowLayouts.forEach(option=>{
@@ -768,6 +787,15 @@ function openTableNotes(session, mode, includeClosed=false){
         y+=Math.max(5,nameLines.length*4);
         const lineHt=Math.round(line.netCents/(1+line.vatRate/100)),lineVat=line.netCents-lineHt;
         doc.setFontSize(7);doc.text("HT "+money(lineHt)+" · TVA "+line.vatRate+" % : "+money(lineVat),margin+2,y);doc.setFontSize(9);y+=3.5;
+        if(line.menuParent){
+          (line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(selection=>{
+            if(y>185){doc.addPage();y=15;}
+            const label="- "+String(selection.name||"Article");
+            doc.setFontSize(7);doc.text(doc.splitTextToSize(label,88),margin+2,y);
+            if(Number(selection.supplement)>0)doc.text("Supplément : "+money(Math.round(Number(selection.supplement)*100)),right,y,{align:"right"});
+            doc.setFontSize(9);y+=3.5;
+          });
+        }
         const opts=(line.options||[]).filter(option=>!requiredIds.has(String(option.groupId||"")));
         opts.forEach(option=>{
           if(y>185){doc.addPage();y=15;}
