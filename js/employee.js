@@ -2975,16 +2975,10 @@ function openTableAddition(session, mode){
     if(optionLines.length){doc.setFontSize(7);doc.text(optionLines,margin+2,nextY);doc.setFontSize(9);nextY+=optionLines.length*3.5;}
     doc.text(String(quantity),right-30,y,{align:"right"});
     doc.text(money(unitCents),right-15,y,{align:"right"});
-    if(paidQuantity>0&&remainingQuantity>0){
-      doc.setFontSize(7.5);
-      doc.text(money(remainingCents)+" + "+money(paidCents),right,y,{align:"right"});
-      doc.setFontSize(9);
-    }else{
-      doc.text(money(quantity*unitCents),right,y,{align:"right"});
-    }
+    doc.text(money(remainingCents),right,y,{align:"right"});
     if(paidQuantity>0){
       doc.setFontSize(7);doc.setTextColor(80,110,80);
-      doc.text("Déjà réglé : "+paidQuantity+" × "+money(unitCents)+" = "+money(paidCents),margin+2,nextY);
+      doc.text("Déjà réglé : "+paidQuantity,margin+2,nextY);
       doc.setTextColor(0,0,0);nextY+=3.5;
     }
     y=Math.max(y+needed,nextY+2);
