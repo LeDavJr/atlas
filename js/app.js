@@ -786,6 +786,7 @@ function showSection(id, button) {
   }
 
   target.classList.add("active");
+  window.dispatchEvent(new CustomEvent("atlasadmin:section-changed",{detail:{id}}));
   if(id==="tablesSection")renderAdminLiveTables();
 
   document.querySelectorAll("nav button, .settings-nav").forEach(btn =>
