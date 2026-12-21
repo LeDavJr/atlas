@@ -2966,7 +2966,7 @@ function openTableAddition(session, mode){
     const optionText=(line.options||[]).map(x=>x.name).filter(Boolean).join(", ");
     const nameLines=doc.splitTextToSize(name,68);
     const optionLines=optionText?doc.splitTextToSize(optionText,68):[];
-    const statusLines=(paidQuantity>0?1:0)+(remainingQuantity>0?1:0);
+    const statusLines=paidQuantity>0?1:0;
     const needed=Math.max(nameLines.length+optionLines.length,1)*4+statusLines*3.5+3;
     if(y+needed>190){doc.addPage();y=15;}
     doc.setFont("helvetica","normal");doc.setFontSize(9);
@@ -2975,15 +2975,16 @@ function openTableAddition(session, mode){
     if(optionLines.length){doc.setFontSize(7);doc.text(optionLines,margin+2,nextY);doc.setFontSize(9);nextY+=optionLines.length*3.5;}
     doc.text(String(quantity),right-30,y,{align:"right"});
     doc.text(money(unitCents),right-15,y,{align:"right"});
-    doc.text(money(quantity*unitCents),right,y,{align:"right"});
+    if(paidQuantity>0&&remainingQuantity>0){
+      doc.setFontSize(7.5);
+      doc.text(money(remainingCents)+" + "+money(paidCents),right,y,{align:"right"});
+      doc.setFontSize(9);
+    }else{
+      doc.text(money(quantity*unitCents),right,y,{align:"right"});
+    }
     if(paidQuantity>0){
       doc.setFontSize(7);doc.setTextColor(80,110,80);
       doc.text("Déjà réglé : "+paidQuantity+" × "+money(unitCents)+" = "+money(paidCents),margin+2,nextY);
-      doc.setTextColor(0,0,0);nextY+=3.5;
-    }
-    if(remainingQuantity>0&&paidQuantity>0){
-      doc.setFontSize(7);doc.setTextColor(90,90,90);
-      doc.text("À régler : "+remainingQuantity+" × "+money(unitCents)+" = "+money(remainingCents),margin+2,nextY);
       doc.setTextColor(0,0,0);nextY+=3.5;
     }
     y=Math.max(y+needed,nextY+2);
