@@ -3789,7 +3789,7 @@ function renderActiveService(host,session){
 
   const cats=(employeeState.stockCategories||[]).filter(category=>category.catalogVisible!==false);
   const areas=(employeeState.stockAreas||[]).filter(area=>area.catalogVisible!==false);
-  if(selectedStockArea&&!areas.some(area=>area.id===selectedStockArea)){selectedStockArea=null;selectedCategoryId=null;}
+  if(selectedStockArea&&selectedStockArea!=="__menus__"&&!areas.some(area=>area.id===selectedStockArea)){selectedStockArea=null;selectedCategoryId=null;}
   if(selectedCategoryId&&!cats.some(category=>category.id===selectedCategoryId)){selectedCategoryId=null;}
   const selectedArea=areas.find(item=>item.id===selectedStockArea);
   const areaSection=makeNode("section","card service-catalogue");
