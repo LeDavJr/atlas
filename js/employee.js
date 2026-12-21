@@ -3021,7 +3021,7 @@ function renderEmployeeOrderCart(session){
     [minus,plus].forEach(button=>button.addEventListener("click",event=>event.stopPropagation()));
     quantityControls.append(minus,makeNode("strong","employee-order-quantity-value",String(line.quantity)),plus);
     }
-    row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),quantityControls);
+    const linePersonSelect=document.createElement("select");linePersonSelect.className="atlas-payment-person-select employee-order-person-select";linePersonSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>linePersonSelect.appendChild(new Option(person.name,person.id)));linePersonSelect.value=line.personId||"";linePersonSelect.setAttribute("aria-label","Attribuer "+line.name+" à une personne");linePersonSelect.addEventListener("change",event=>{event.stopPropagation();line.personId=linePersonSelect.value||"";saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});linePersonSelect.addEventListener("click",event=>event.stopPropagation());row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),linePersonSelect,quantityControls);
     cart.appendChild(row);
   });
   const totalRow=makeNode("div","cart-total");
