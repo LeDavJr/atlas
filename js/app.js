@@ -3359,81 +3359,158 @@ function deleteSelectedFloorPlanItem() {
 function openStockMenusManager(){
   let stage="list";
   let editingId=null;
-  const overlay=document.createElement("div");overlay.className="edit-overlay stock-menus-overlay";
-  const modal=document.createElement("section");modal.className="panel-card edit-modal stock-menus-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
-  const makeField=(labelText,value,type="text",step="")=>{
-    const label=document.createElement("label");label.className="stock-edit-field";label.textContent=labelText;
-    const input=document.createElement("input");input.type=type;input.value=value??"";
-    if(type==="number"){input.min="0";input.step=step||"0.01";}
-    label.append(input);return {label,input};
+  let draft=null;
+  const overlay=document.createElement("div");
+  overlay.className="edit-overlay stock-menus-overlay";
+  const modal=document.createElement("section");
+  modal.className="panel-card edit-modal stock-menus-modal";
+  modal.setAttribute("role","dialog");
+  modal.setAttribute("aria-modal","true");
+
+  const makeButton=(label,className,action)=>{
+    const button=document.createElement("button");
+    button.type="button";button.className=className;button.textContent=label;button.onclick=action;
+    return button;
   };
+  const makeField=(labelText,value,type="text",placeholder="")=>{
+    const wrap=document.createElement("label");
+    wrap.className="stock-edit-field";
+    const caption=document.createElement("span");caption.textContent=labelText;
+    const input=document.createElement("input");input.type=type;input.value=value??"";input.placeholder=placeholder;
+    if(type==="number"){input.min="0";input.step="0.01";}
+    wrap.append(caption,input);return {wrap,input};
+  };
+  const beginNew=()=>{editingId="";draft={id:"menu-"+makeId(),name:"",price:0,description:"",active:true,steps:[]};stage="editor";render();};
+  const beginEdit=id=>{editingId=id;const found=stockMenusData.find(x=>x.id===id);draft=found?JSON.parse(JSON.stringify(found)):{id:"menu-"+makeId(),name:"",price:0,description:"",active:true,steps:[]};stage="editor";render();};
+  const close=()=>overlay.remove();
+
   const render=()=>{
     modal.innerHTML="";
-    const header=document.createElement("div");header.className="stock-menus-header";
-    const copy=document.createElement("div");const kicker=document.createElement("span");kicker.className="eyebrow";kicker.textContent="CATALOGUE / STOCKS";
-    const title=document.createElement("h2");title.textContent=stage==="list"?"Menus et formules":editingId?"Modifier le menu":"Créer un menu";
-    const desc=document.createElement("p");desc.textContent=stage==="list"?"Créez des menus simples à partir des articles existants.":"Donnez un nom au menu, choisissez les articles et définissez son prix.";
-    copy.append(kicker,title,desc);const close=document.createElement("button");close.type="button";close.className="stock-secondary-button";close.textContent="Fermer";close.onclick=()=>overlay.remove();header.append(copy,close);modal.append(header);
+    const header=document.createElement("header");header.className="stock-menus-header stock-menus-header-new";
+    const heading=document.createElement("div");
+    const kicker=document.createElement("span");kicker.className="eyebrow";kicker.textContent="ATLAS · CATALOGUE";
+    const title=document.createElement("h2");title.textContent=stage==="list"?"Menus et formules":editingId?"Modifier le menu":"Nouveau menu";
+    const desc=document.createElement("p");desc.textContent=stage==="list"?"Retrouvez et gérez vos menus.": "Configurez le prix, puis les choix proposés aux clients.";
+    heading.append(kicker,title,desc);
+    header.append(heading,makeButton("✕","stock-menu-close",close));modal.append(header);
+
     if(stage==="list"){
-      const toolbar=document.createElement("div");toolbar.className="stock-menus-toolbar";
-      const add=document.createElement("button");add.type="button";add.className="primary";add.textContent="+ Nouveau menu";add.onclick=()=>{editingId="";stage="editor";render();};toolbar.append(add);modal.append(toolbar);
-      if(!stockMenusData.length){const empty=document.createElement("p");empty.className="stock-empty-state";empty.textContent="Aucun menu pour le moment. Ajoutez un menu ou une formule.";modal.append(empty);}
+      const top=document.createElement("div");top.className="stock-menu-list-intro";
+      const copy=document.createElement("div");const strong=document.createElement("strong");strong.textContent=stockMenusData.length+" menu"+(stockMenusData.length>1?"s":"")+" configuré"+(stockMenusData.length>1?"s":"");
+      const small=document.createElement("p");small.textContent="Créez une formule à partir de vos produits et sous-catégories de stock.";copy.append(strong,small);
+      top.append(copy,makeButton("+ Créer un menu","primary",beginNew));modal.append(top);
+      if(!stockMenusData.length){
+        const empty=document.createElement("div");empty.className="stock-menu-empty";
+        const icon=document.createElement("span");icon.textContent="☷";
+        const strongEmpty=document.createElement("strong");strongEmpty.textContent="Aucun menu pour le moment";
+        const hint=document.createElement("p");hint.textContent="Créez votre première formule en quelques étapes.";
+        empty.append(icon,strongEmpty,hint,makeButton("Créer mon premier menu","primary",beginNew));modal.append(empty);
+      }
       stockMenusData.forEach(menu=>{
-        const row=document.createElement("article");row.className="stock-menu-list-row";
-        const info=document.createElement("div");const name=document.createElement("strong");name.textContent=menu.name;const meta=document.createElement("small");meta.textContent=(menu.steps||[]).length+" étape(s) · "+Number(menu.price||0).toFixed(2)+" €";info.append(name,meta);
-        const actions=document.createElement("div");const edit=document.createElement("button");edit.type="button";edit.className="stock-secondary-button";edit.textContent="Modifier";edit.onclick=()=>{editingId=menu.id;stage="editor";render();};
-        const del=document.createElement("button");del.type="button";del.className="danger-button stock-secondary-button";del.textContent="Supprimer";del.onclick=()=>{if(!confirm("Supprimer le menu « "+menu.name+" » ?"))return;stockMenusData=stockMenusData.filter(x=>x.id!==menu.id);saveData();render();};actions.append(edit,del);row.append(info,actions);modal.append(row);
+        const row=document.createElement("article");row.className="stock-menu-list-row stock-menu-list-card";
+        const info=document.createElement("div");info.className="stock-menu-list-info";
+        const icon=document.createElement("span");icon.className="stock-menu-list-icon";icon.textContent="☷";
+        const text=document.createElement("div");const name=document.createElement("strong");name.textContent=menu.name;
+        const meta=document.createElement("small");meta.textContent=(menu.steps||[]).length+" catégorie(s) de choix";
+        text.append(name,meta);info.append(icon,text);
+        const price=document.createElement("strong");price.className="stock-menu-list-price";price.textContent=Number(menu.price||0).toFixed(2).replace(".",",")+" €";
+        const actions=document.createElement("div");actions.className="stock-menu-list-actions";
+        actions.append(makeButton("Modifier","stock-secondary-button",()=>beginEdit(menu.id)),makeButton("Supprimer","stock-menu-delete",()=>{if(!confirm("Supprimer le menu « "+menu.name+" » ?"))return;stockMenusData=stockMenusData.filter(x=>x.id!==menu.id);saveData();render();}));
+        row.append(info,price,actions);modal.append(row);
       });
       return;
     }
-    const existing=stockMenusData.find(x=>x.id===editingId);
-    const draft=existing?JSON.parse(JSON.stringify(existing)):{id:"menu-"+makeId(),name:"",price:0,description:"",active:true,steps:[]};
-    const name=makeField("Nom du menu",draft.name);
-    const price=makeField("Prix de vente (€)",draft.price,"number","0.01");
-    const description=makeField("Description (facultative)",draft.description);
-    const fields=document.createElement("div");fields.className="stock-menu-main-fields";fields.append(name.label,price.label,description.label);modal.append(fields);
-    const stepsHost=document.createElement("div");stepsHost.className="stock-menu-steps";
+
+    const details=document.createElement("section");details.className="stock-menu-details-card";
+    const sectionTitle=document.createElement("div");sectionTitle.className="stock-menu-section-title";
+    const num=document.createElement("span");num.textContent="1";
+    const sectionCopy=document.createElement("div");const sectionName=document.createElement("strong");sectionName.textContent="Informations du menu";
+    const sectionHint=document.createElement("small");sectionHint.textContent="Comment s’appelle votre formule et combien coûte-t-elle ?";
+    sectionCopy.append(sectionName,sectionHint);sectionTitle.append(num,sectionCopy);details.append(sectionTitle);
+    const name=makeField("Nom du menu",draft.name,"text","Ex. Formule déjeuner");
+    const price=makeField("Prix de vente",draft.price,"number","0,00");
+    const description=makeField("Description (facultative)",draft.description,"text","Une courte description");
+    const fields=document.createElement("div");fields.className="stock-menu-main-fields stock-menu-main-fields-new";
+    fields.append(name.wrap,price.wrap,description.wrap);details.append(fields);modal.append(details);
+
+    const stepsSection=document.createElement("section");stepsSection.className="stock-menu-steps-section";
+    const stepsHeading=document.createElement("div");stepsHeading.className="stock-menu-section-heading";
+    const stepsTitle=document.createElement("div");stepsTitle.className="stock-menu-section-title";
+    const stepNum=document.createElement("span");stepNum.textContent="2";
+    const stepCopy=document.createElement("div");const stepStrong=document.createElement("strong");stepStrong.textContent="Les catégories de choix";
+    const stepHint=document.createElement("small");stepHint.textContent="Ex. Boisson, plat, dessert…";
+    stepCopy.append(stepStrong,stepHint);stepsTitle.append(stepNum,stepCopy);
+    stepsHeading.append(stepsTitle,makeButton("+ Ajouter une catégorie","stock-menu-add-step",()=>{draft.steps.push({id:"step-"+makeId(),name:"",min:1,max:1,products:[]});render();}));
+    stepsSection.append(stepsHeading);
+
     const renderSteps=()=>{
       stepsHost.innerHTML="";
+      if(!draft.steps.length){
+        const hint=document.createElement("div");hint.className="stock-menu-step-empty";
+        hint.textContent="Commencez par ajouter une catégorie, par exemple « Boisson ».";
+        stepsHost.append(hint);return;
+      }
       draft.steps.forEach((step,index)=>{
-        const card=document.createElement("section");card.className="stock-menu-step-editor";
-        const stepHead=document.createElement("div");stepHead.className="stock-menu-step-head";
-        const stepName=document.createElement("input");stepName.value=step.name||"";stepName.placeholder="Ex. Boisson";stepName.setAttribute("aria-label","Nom de l'étape");stepName.oninput=()=>step.name=stepName.value;
-        const min=document.createElement("input");min.type="number";min.min="0";min.max="20";min.value=String(step.min??1);min.title="Nombre minimum de choix";min.onchange=()=>step.min=Math.max(0,Number(min.value)||0);
-        const max=document.createElement("input");max.type="number";max.min="1";max.max="20";max.value=String(step.max??1);max.title="Nombre maximum de choix";max.onchange=()=>step.max=Math.max(1,Number(max.value)||1);
-        const remove=document.createElement("button");remove.type="button";remove.className="danger-button stock-secondary-button";remove.textContent="Retirer";remove.onclick=()=>{draft.steps.splice(index,1);renderSteps();};
-        stepHead.append(stepName,Object.assign(document.createElement("span"),{textContent:"Min."}),min,Object.assign(document.createElement("span"),{textContent:"Max."}),max,remove);card.append(stepHead);
+        const card=document.createElement("article");card.className="stock-menu-step-editor stock-menu-step-card";
+        const top=document.createElement("div");top.className="stock-menu-step-card-top";
+        const title=document.createElement("div");title.className="stock-menu-step-card-title";
+        const badge=document.createElement("span");badge.className="stock-menu-step-number";badge.textContent=String(index+1);
+        const stepName=makeField("Nom de la catégorie",step.name||"","text","Ex. Boisson");
+        stepName.input.oninput=()=>step.name=stepName.input.value;
+        title.append(badge,stepName.wrap);
+        const remove=makeButton("Supprimer","stock-menu-step-remove",()=>{draft.steps.splice(index,1);render();});
+        top.append(title,remove);card.append(top);
+
+        const rules=document.createElement("div");rules.className="stock-menu-rules";
+        const ruleLabel=document.createElement("span");ruleLabel.textContent="Nombre de choix autorisés";
+        const minWrap=document.createElement("label");minWrap.textContent="Minimum";
+        const min=document.createElement("input");min.type="number";min.min="0";min.max="20";min.value=String(step.min??1);min.onchange=()=>step.min=Math.max(0,Number(min.value)||0);minWrap.append(min);
+        const maxWrap=document.createElement("label");maxWrap.textContent="Maximum";
+        const max=document.createElement("input");max.type="number";max.min="1";max.max="20";max.value=String(step.max??1);max.onchange=()=>step.max=Math.max(1,Number(max.value)||1);maxWrap.append(max);
+        rules.append(ruleLabel,minWrap,maxWrap);card.append(rules);
+
+        const choiceHeading=document.createElement("div");choiceHeading.className="stock-menu-choice-heading";
+        const choiceTitle=document.createElement("strong");choiceTitle.textContent="Articles proposés";
+        const choiceHint=document.createElement("small");choiceHint.textContent="Choisissez un article seul ou une sous-catégorie entière.";
+        choiceHeading.append(choiceTitle,choiceHint);card.append(choiceHeading);
         const productsHost=document.createElement("div");productsHost.className="stock-menu-step-products";
-        const renderProducts=()=>{
-          productsHost.innerHTML="";
-          (step.products||[]).forEach((entry,pIndex)=>{
-            const row=document.createElement("div");row.className="stock-menu-product-row";
-            const select=document.createElement("select");select.setAttribute("aria-label","Article ou sous-catégorie du menu");
-            const empty=document.createElement("option");empty.value="";empty.textContent="Choisir un article ou une sous-catégorie";select.append(empty);
-            const categoriesWithProducts=stockCategoriesData.filter(category=>stockProductsData.some(product=>String(product.categoryId)===String(category.id)));
-            const categoryGroup=document.createElement("optgroup");categoryGroup.label="Sous-catégories complètes";
-            categoriesWithProducts.forEach(category=>{const area=stockAreasData.find(x=>String(x.id)===String(category.area));const option=document.createElement("option");option.value="category:"+category.id;option.textContent=(area?.name?area.name+" · ":"")+category.name+" ("+stockProductsData.filter(product=>String(product.categoryId)===String(category.id)).length+" articles)";categoryGroup.append(option);});
-            select.append(categoryGroup);
-            const productGroup=document.createElement("optgroup");productGroup.label="Articles individuels";
-            stockProductsData.forEach(product=>{const category=stockCategoriesData.find(x=>String(x.id)===String(product.categoryId));const area=stockAreasData.find(x=>String(x.id)===String(category?.area));const option=document.createElement("option");option.value="product:"+product.id;option.textContent=(area?.name?area.name+" · ":"")+(category?.name?category.name+" · ":"")+product.name+" · "+Number(product.price||0).toFixed(2)+" €";productGroup.append(option);});
-            select.append(productGroup);
-            select.value=entry.categoryId?"category:"+entry.categoryId:entry.productId?"product:"+entry.productId:"";
-            select.onchange=()=>{const [kind,id]=select.value.split(":");delete entry.productId;delete entry.categoryId;if(kind==="category")entry.categoryId=id;else if(kind==="product")entry.productId=id;};
-            const includedLabel=document.createElement("label");includedLabel.className="stock-menu-included";const included=document.createElement("input");included.type="checkbox";included.checked=entry.included!==false;included.onchange=()=>{entry.included=included.checked;extra.disabled=included.checked;};includedLabel.append(included,document.createTextNode("Inclus"));
-            const extra=document.createElement("input");extra.type="number";extra.min="0";extra.step="0.01";extra.placeholder="Supplément €";extra.value=entry.included===false?String(entry.supplement||0):"";extra.disabled=entry.included!==false;extra.setAttribute("aria-label","Supplément en euros");extra.onchange=()=>entry.supplement=Math.max(0,Number(extra.value)||0);
-            const del=document.createElement("button");del.type="button";del.className="small-button";del.textContent="×";del.onclick=()=>{step.products.splice(pIndex,1);renderProducts();};row.append(select,includedLabel,extra,del);productsHost.append(row);
-          });
-        };
-        const addProduct=document.createElement("button");addProduct.type="button";addProduct.className="small-button";addProduct.textContent="+ Ajouter un article";addProduct.onclick=()=>{step.products=Array.isArray(step.products)?step.products:[];step.products.push({productId:"",included:true,supplement:0});renderProducts();};
-        renderProducts();card.append(productsHost,addProduct);stepsHost.append(card);
+        (step.products||[]).forEach((entry,pIndex)=>{
+          const row=document.createElement("div");row.className="stock-menu-product-row stock-menu-product-card";
+          const selectWrap=document.createElement("label");selectWrap.className="stock-menu-product-select";
+          const selectCaption=document.createElement("span");selectCaption.textContent="Article ou sous-catégorie";
+          const select=document.createElement("select");select.setAttribute("aria-label","Article ou sous-catégorie du menu");
+          const empty=document.createElement("option");empty.value="";empty.textContent="Sélectionner…";select.append(empty);
+          const categoriesWithProducts=stockCategoriesData.filter(category=>stockProductsData.some(product=>String(product.categoryId)===String(category.id)));
+          const categoryGroup=document.createElement("optgroup");categoryGroup.label="Sous-catégories complètes";
+          categoriesWithProducts.forEach(category=>{const area=stockAreasData.find(x=>String(x.id)===String(category.area));const option=document.createElement("option");option.value="category:"+category.id;option.textContent=(area?.name?area.name+" · ":"")+category.name+" ("+stockProductsData.filter(product=>String(product.categoryId)===String(category.id)).length+")";categoryGroup.append(option);});
+          select.append(categoryGroup);
+          const productGroup=document.createElement("optgroup");productGroup.label="Articles individuels";
+          stockProductsData.forEach(product=>{const category=stockCategoriesData.find(x=>String(x.id)===String(product.categoryId));const area=stockAreasData.find(x=>String(x.id)===String(category?.area));const option=document.createElement("option");option.value="product:"+product.id;option.textContent=(area?.name?area.name+" · ":"")+(category?.name?category.name+" · ":"")+product.name;productGroup.append(option);});
+          select.append(productGroup);select.value=entry.categoryId?"category:"+entry.categoryId:entry.productId?"product:"+entry.productId:"";
+          select.onchange=()=>{const [kind,id]=select.value.split(":");delete entry.productId;delete entry.categoryId;if(kind==="category")entry.categoryId=id;else if(kind==="product")entry.productId=id;};
+          selectWrap.append(selectCaption,select);row.append(selectWrap);
+          const included=document.createElement("label");included.className="stock-menu-included-new";
+          const check=document.createElement("input");check.type="checkbox";check.checked=entry.included!==false;
+          const includedText=document.createElement("span");includedText.textContent="Inclus";
+          included.append(check,includedText);
+          const extraWrap=document.createElement("label");extraWrap.className="stock-menu-extra";
+          const extraCaption=document.createElement("span");extraCaption.textContent="Supplément (€)";
+          const extra=document.createElement("input");extra.type="number";extra.min="0";extra.step="0.01";extra.placeholder="0,00";extra.value=entry.included===false?String(entry.supplement||0):"";extra.disabled=entry.included!==false;
+          extra.onchange=()=>entry.supplement=Math.max(0,Number(extra.value)||0);
+          check.onchange=()=>{entry.included=check.checked;extra.disabled=check.checked;if(check.checked){entry.supplement=0;extra.value="";}};
+          extraWrap.append(extraCaption,extra);row.append(included,extraWrap,makeButton("×","stock-menu-product-remove",()=>{step.products.splice(pIndex,1);render();}));
+          productsHost.append(row);
+        });
+        card.append(productsHost);
+        card.append(makeButton("+ Ajouter un article ou une sous-catégorie","stock-menu-add-product",()=>{step.products=Array.isArray(step.products)?step.products:[];step.products.push({productId:"",included:true,supplement:0});render();}));
+        stepsHost.append(card);
       });
     };
-    const addStep=document.createElement("button");addStep.type="button";addStep.className="stock-secondary-button";addStep.textContent="+ Ajouter une catégorie de choix";addStep.onclick=()=>{draft.steps.push({id:"step-"+makeId(),name:"",min:1,max:1,products:[]});renderSteps();};
-    renderSteps();modal.append(stepsHost,addStep);
-    const footer=document.createElement("div");footer.className="stock-menus-footer";
-    const cancel=document.createElement("button");cancel.type="button";cancel.className="stock-secondary-button";cancel.textContent="← Retour";cancel.onclick=()=>{stage="list";render();};
-    const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Enregistrer le menu";
-    save.onclick=()=>{
+    const stepsHost=document.createElement("div");stepsHost.className="stock-menu-steps";
+    renderSteps();stepsSection.append(stepsHost);modal.append(stepsSection);
+
+    const footer=document.createElement("div");footer.className="stock-menus-footer stock-menus-footer-new";
+    footer.append(makeButton("← Retour aux menus","stock-secondary-button",()=>{stage="list";render();}),makeButton("Enregistrer le menu","primary",()=>{
       draft.name=name.input.value.trim();draft.price=Number(price.input.value);draft.description=description.input.value.trim();draft.active=true;
       if(!draft.name||!Number.isFinite(draft.price)||draft.price<0){alert("Indiquez un nom et un prix de menu valide.");return;}
       if(!draft.steps.length){alert("Ajoutez au moins une catégorie de choix au menu.");return;}
@@ -3445,12 +3522,13 @@ function openStockMenusManager(){
       }
       draft.updatedAt=new Date().toISOString();const index=stockMenusData.findIndex(x=>x.id===draft.id);if(index>=0)stockMenusData[index]=draft;else stockMenusData.push(draft);
       saveData();stage="list";render();
-    };
-    footer.append(cancel,save);modal.append(footer);
+    }));
+    modal.append(footer);
   };
-  render();overlay.append(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.append(overlay);
+  render();overlay.append(modal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)close();});
+  document.body.append(overlay);
 }
-
 function renderStockAreaTabs() {
   const container = el("stockAreaTabs");
   if (!container) return;
