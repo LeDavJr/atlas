@@ -4585,27 +4585,17 @@ async function createEmployeeInvite() {
     return;
   }
 
-  const output = el("employeeInviteLink");
-  if (output) { output.value = url; output.hidden = false; }
-  const copy = el("copyEmployeeInviteButton");
-  if (copy) copy.hidden = false;
-  const status = el("employeeInviteStatus");
-
   let emailResult = null;
+  const status = el("employeeInviteStatus");
   if (email) {
     if (status) status.textContent = "Invitation créée. Envoi de l'e-mail à " + email + "…";
     emailResult = await sendEmployeeInviteEmail(inviteId);
-  } else if (status) {
-    status.textContent = "Lien court créé et enregistré dans le cloud. Copiez-le pour l'envoyer vous-même.";
   }
-
-  if (email && status) {
-    status.textContent = emailResult?.sent
-      ? "Invitation envoyée à " + email + ". Le lien reste disponible ci-dessous si tu souhaites aussi le copier."
-      : "Lien créé et copiable, mais e-mail non envoyé : " + (emailResult?.error || "erreur inconnue") + ". Tu peux réessayer depuis la liste des invitations.";
-  }
-
+  if (status) status.textContent = email
+    ? (emailResult?.sent ? "Invitation envoyée à " + email + "." : "Lien créé. L'e-mail n'a pas été envoyé : " + (emailResult?.error || "erreur inconnue") + ".")
+    : "Invitation créée et enregistrée dans le cloud.";
   renderEmployees();
+  showEmployeeInviteModal(url, firstName + " " + lastName, emailResult);
   if (el("employeeFirstName")) el("employeeFirstName").value = "";
   if (el("employeeLastName")) el("employeeLastName").value = "";
   if (el("employeeRole")) el("employeeRole").value = "";
@@ -4700,6 +4690,60 @@ async function copySavedEmployeePadLink(inviteId) {
   } catch (error) {
     window.prompt("Copie ce lien :", link.href);
   }
+}
+
+async function copyEmployeeInviteUrl(url, button, status) {
+  try {
+    await navigator.clipboard.writeText(url);
+    if (button) { button.textContent = "Copié !"; button.classList.add("is-copied"); }
+    if (status) status.textContent = "Le lien est copié dans le presse-papiers.";
+    window.setTimeout(() => { if (button) { button.textContent = "Copier le lien"; button.classList.remove("is-copied"); } }, 1800);
+  } catch (error) {
+    const field = document.createElement("textarea");
+    field.value = url; field.setAttribute("readonly", ""); field.style.position = "fixed"; field.style.opacity = "0";
+    document.body.appendChild(field); field.select();
+    const copied = document.execCommand("copy"); field.remove();
+    if (button) button.textContent = copied ? "Copié !" : "Copie impossible";
+    if (status) status.textContent = copied ? "Le lien est copié dans le presse-papiers." : "Sélectionne le lien pour le copier manuellement.";
+  }
+}
+
+function showEmployeeInviteModal(url, employeeName, emailResult) {
+  const previous = document.getElementById("employeeInviteModal");
+  if (previous) previous.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "employeeInviteModal"; overlay.className = "employee-invite-modal-overlay";
+  overlay.setAttribute("role", "dialog"); overlay.setAttribute("aria-modal", "true"); overlay.setAttribute("aria-labelledby", "employeeInviteModalTitle");
+  const modal = document.createElement("section"); modal.className = "employee-invite-modal";
+  const close = document.createElement("button"); close.type = "button"; close.className = "employee-invite-modal-close"; close.textContent = "×"; close.setAttribute("aria-label", "Fermer");
+  const eyebrow = document.createElement("span"); eyebrow.className = "employee-invite-modal-eyebrow"; eyebrow.textContent = "INVITATION CRÉÉE";
+  const title = document.createElement("h2"); title.id = "employeeInviteModalTitle"; title.textContent = "Inviter " + employeeName;
+  const intro = document.createElement("p"); intro.className = "employee-invite-modal-intro"; intro.textContent = "Scanne ce QR code avec le téléphone de ton employé, ou partage-lui le lien.";
+  const qrFrame = document.createElement("div"); qrFrame.className = "employee-invite-qr-frame";
+  const qr = document.createElement("div"); qr.className = "employee-invite-qr"; qrFrame.appendChild(qr);
+  const qrFallback = document.createElement("p"); qrFallback.className = "employee-invite-qr-fallback"; qrFallback.textContent = "Chargement du QR code…"; qrFrame.appendChild(qrFallback);
+  const linkLabel = document.createElement("label"); linkLabel.className = "employee-invite-link-label"; linkLabel.textContent = "Lien d’invitation";
+  const linkRow = document.createElement("div"); linkRow.className = "employee-invite-modal-link-row";
+  const link = document.createElement("input"); link.type = "text"; link.readOnly = true; link.value = url; link.setAttribute("aria-label", "Lien d’invitation");
+  const copy = document.createElement("button"); copy.type = "button"; copy.className = "primary employee-invite-modal-copy"; copy.textContent = "Copier le lien";
+  const status = document.createElement("p"); status.className = "employee-invite-modal-status"; status.textContent = emailResult ? (emailResult.sent ? "E-mail envoyé à " + emailResult.recipient + "." : "Le lien est prêt. L’e-mail n’a pas pu être envoyé.") : "Lien enregistré dans le cloud.";
+  const done = document.createElement("button"); done.type = "button"; done.className = "secondary-button employee-invite-modal-done"; done.textContent = "Terminer";
+  const dismiss = () => { overlay.remove(); };
+  close.addEventListener("click", dismiss); done.addEventListener("click", dismiss);
+  overlay.addEventListener("click", event => { if (event.target === overlay) dismiss(); });
+  copy.addEventListener("click", () => copyEmployeeInviteUrl(url, copy, status));
+  linkRow.append(link, copy);
+  modal.append(close, eyebrow, title, intro, qrFrame, linkLabel, linkRow, status, done);
+  overlay.appendChild(modal); document.body.appendChild(overlay);
+  if (typeof QRCode === "function") {
+    try {
+      new QRCode(qr, { text: url, width: 224, height: 224, colorDark: "#111827", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
+      qrFallback.remove();
+    } catch (error) { qrFallback.textContent = "QR code indisponible. Utilise le lien ci-dessous."; }
+  } else {
+    qrFallback.textContent = "QR code indisponible. Recharge la page et réessaie ; le lien reste utilisable ci-dessous.";
+  }
+  close.focus();
 }
 
 async function copyEmployeeInviteLink() {
