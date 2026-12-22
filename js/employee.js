@@ -1748,11 +1748,21 @@ function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
   const tableName=String(session.tableName||"").toLocaleLowerCase("fr-FR");
   const sessionOrders=Array.isArray(session.sentOrders)?session.sentOrders:[];
   const merged=new Map();
-  [...sharedOrders,...sessionOrders].forEach(order=>{
+  sessionOrders.forEach(order=>{
     if(!order||order.source!=="employee-pad")return;
     const matchesSession=order.employeeSessionId===session.id;
     const matchesLegacy=!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName;
     if(matchesSession||matchesLegacy)merged.set(String(order.id),order);
+  });
+  // Le statut du poste est la source de vérité dans serviceOrders (écrans bar/cuisine).
+  // On garde les articles de la copie de session, mais on ne laisse pas son ancien statut écraser le statut cloud.
+  sharedOrders.forEach(order=>{
+    if(!order||order.source!=="employee-pad")return;
+    const matchesSession=order.employeeSessionId===session.id;
+    const matchesLegacy=!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName;
+    if(!matchesSession&&!matchesLegacy)return;
+    const previous=merged.get(String(order.id))||{};
+    merged.set(String(order.id),{...previous,...order,items:previous.items||order.items,stationStatus:order.stationStatus||previous.stationStatus||{},stationReceivedAt:order.stationReceivedAt||previous.stationReceivedAt||{},stationCompletedAt:order.stationCompletedAt||previous.stationCompletedAt||{},stationAcknowledgedAt:order.stationAcknowledgedAt||previous.stationAcknowledgedAt||{}});
   });
   return [...merged.values()]
     .sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
