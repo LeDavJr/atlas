@@ -1890,8 +1890,8 @@ function updatePadOrderTimers(){
     if(stationCard){
       stationCard.classList.toggle("pad-overdue",overdue);
       const label=stationCard.querySelector(".pad-ready-label");
-      if(label&&overdue)label.textContent=(timer.dataset.station==="bar"?"Bar":"Cuisine")+" · À RÉCUPÉRER";
-      else if(label&&timer.dataset.readyUnacknowledged==="true")label.textContent=(timer.dataset.station==="bar"?"Bar":"Cuisine")+" prêt · en attente d’envoi";
+      if(label&&overdue)label.textContent=getPadStationName(timer.dataset.station)+" · À RÉCUPÉRER";
+      else if(label&&timer.dataset.readyUnacknowledged==="true")label.textContent=getPadStationName(timer.dataset.station)+" prêt · en attente d’envoi";
     }
   });
 
@@ -1919,8 +1919,8 @@ function updatePadOrderTimers(){
       const statusLabel=element.querySelector("[data-pad-table-alert-label]");
       if(statusLabel){
         statusLabel.textContent=overdueStations.length
-          ?"À RÉCUPÉRER · "+overdueStations.map(station=>station==="bar"?"BAR":"CUISINE").join(" · ")
-          :readyStations.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · ");
+          ?"À RÉCUPÉRER · "+overdueStations.map(station=>getPadStationName(station).toLocaleUpperCase("fr-FR")).join(" · ")
+          :readyStations.map(station=>getPadStationName(station).toLocaleUpperCase("fr-FR")+" PRÊT").join(" · ");
       }
     });
     document.querySelectorAll("[data-pad-session-heading]").forEach(element=>{
@@ -1986,16 +1986,16 @@ function renderPadSentOrders(host,session){
 
   // Les délais et actions ne restent visibles que tant que le poste n'a pas remis la commande.
   const pendingOrders=orders.filter(order=>
-    ["bar","cuisine"].some(station=>
+    getPadOrderStationKeys(order).some(station=>
       (order.stationStatus?.[station]||"none")!=="none"&&!order.stationAcknowledgedAt?.[station]
     )
   );
   pendingOrders.forEach(order=>{
     const stationWrap=makeNode("div","pad-order-stations");
-    ["bar","cuisine"].forEach(station=>{
+    getPadOrderStationKeys(order).forEach(station=>{
       const status=order.stationStatus?.[station]||"none";
       if(status==="none"||order.stationAcknowledgedAt?.[station])return;
-      const stationLabel=station==="bar"?"Bar":"Cuisine";
+      const stationLabel=getPadStationName(station);
       const stationOverdue=status==="done"&&getPadOverdueStations(order).includes(station);
       const row=makeNode("div","pad-order-station-card pad-station-card-"+station+(status==="done"?" pad-ready-"+station:"")+(stationOverdue?" pad-overdue":""));
       const stateLabel=status==="done"
@@ -2134,13 +2134,13 @@ function renderHome(host){
     }
     if(readyStations.length){
       const statusLabel=makeNode("span","pad-table-ready-label",overdueStations.length
-        ?"À RÉCUPÉRER · "+overdueStations.map(station=>station==="bar"?"BAR":"CUISINE").join(" · ")
-        :readyStations.map(station=>station==="bar"?"BAR PRÊT":"CUISINE PRÊTE").join(" · "));
+        ?"À RÉCUPÉRER · "+overdueStations.map(station=>getPadStationName(station).toLocaleUpperCase("fr-FR")).join(" · ")
+        :readyStations.map(station=>getPadStationName(station).toLocaleUpperCase("fr-FR")+" PRÊT").join(" · "));
       statusLabel.dataset.padTableAlertLabel="true";button.appendChild(statusLabel);
     }
     {
       const timers=makeNode("div","pad-home-order-timers");
-      ["bar","cuisine"].forEach(station=>{
+      [...new Set(homeOrders.flatMap(getPadOrderStationKeys))].forEach(station=>{
         const stationOrder=[...homeOrders].reverse().find(order=>
           (order.stationStatus?.[station]||"none")!=="none"&&!order.stationAcknowledgedAt?.[station]
         );
@@ -4330,7 +4330,7 @@ function getEmployeeOrderStations(product){
   const categoryId=String(product?.categoryId||"");
   const screens=Array.isArray(employeeState?.productionScreens)?employeeState.productionScreens:[];
   const assigned=screens.filter(screen=>(screen.categoryIds||[]).map(String).includes(categoryId)).map(screen=>String(screen.id));
-  if(assigned.length)return assigned;
+  if(Array.isArray(employeeState.productionScreens))return assigned;
   const category=employeeState.stockCategories.find(item=>String(item.id)===categoryId);
   const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
   const areaId=String(area?.id||category?.area||"").toLocaleLowerCase("fr-FR");
