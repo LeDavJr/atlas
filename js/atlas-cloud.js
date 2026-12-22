@@ -485,7 +485,7 @@
     clearTimeout(saveTimer);
     saveTimer=null;
     let saved=false;
-    const basePayload=clone(lastSyncedPayload||{});
+    let basePayload=clone(lastSyncedPayload||{});
     try{
       for(let attempt=0;attempt<6;attempt++){
         const {data,error}=await client.rpc("save_restaurant_app_state",{
@@ -506,6 +506,7 @@
           revision=Number(data.revision)||revision;
           const remotePayload=clone(data.payload||{});
           payload=mergeConcurrentPayload(basePayload,payload,remotePayload);
+          basePayload=clone(remotePayload);
           lastSyncedPayload=clone(remotePayload);
           persistPayload(payload);
           if(attempt===5){
