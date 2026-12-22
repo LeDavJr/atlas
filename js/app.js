@@ -5433,8 +5433,9 @@ function downloadPointagePdf(employeeId=null,periodId="current"){
 }
 
 async function copyKdsLink(station){
-  if(station!=="bar"&&station!=="cuisine")return;
-  const link=new URL("kds.html?station="+station,window.location.href).href;
+  if(!productionScreensData.some(screen=>String(screen.id)===String(station)))return;
+  const screen=productionScreensData.find(item=>String(item.id)===String(station));
+  const link=new URL("kds.html?station="+encodeURIComponent(station),window.location.href).href;
   try{
     if(navigator.clipboard&&window.isSecureContext) await navigator.clipboard.writeText(link);
     else {
@@ -5442,8 +5443,8 @@ async function copyKdsLink(station){
       document.body.appendChild(field);field.select();const copied=document.execCommand("copy");field.remove();
       if(!copied)throw new Error("copy unavailable");
     }
-    alert("Lien de l'écran "+(station==="bar"?"Bar":"Cuisine")+" copié.");
-  }catch(error){window.prompt("Copie ce lien pour l'écran "+(station==="bar"?"Bar":"Cuisine")+" :",link);}
+    alert("Lien de l’écran "+screen.name+" copié.");
+  }catch(error){window.prompt("Copie ce lien pour l’écran "+screen.name+" :",link);}
 }
 
 async function copyPointageKioskLink(){
