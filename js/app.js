@@ -907,7 +907,7 @@ function renderOrders() {
       const product = stockProductsData.find(item => item.id === line.productId);
       if (!product) return;
       const category = stockCategoriesData.find(item => item.id === product.categoryId);
-      const station = getOrderStationForProduct(product);
+      const stations = getOrderStationsForProduct(product);
       const row = document.createElement("div");
       row.className = "service-order-draft-line";
       const info = document.createElement("div");
@@ -916,7 +916,7 @@ function renderOrders() {
       name.textContent = line.quantity + " × " + product.name;
       const detail = document.createElement("small");
       detail.textContent = (category?.name || "Sans catégorie") + " · " +
-        (station === "bar" ? "Envoyé au bar" : "Envoyé en cuisine");
+        (stations.length ? "Écrans : "+stations.map(getAdminStationName).join(", ") : "Aucun écran affecté");
       info.append(name, detail);
       const remove = document.createElement("button");
       remove.type = "button";
@@ -959,10 +959,7 @@ function renderOrders() {
       });
       const statuses = document.createElement("div");
       statuses.className = "service-order-statuses";
-      statuses.append(
-        makeOrderStatusBadge("Bar", order.stationStatus.bar),
-        makeOrderStatusBadge("Cuisine", order.stationStatus.cuisine)
-      );
+      getAdminOrderStationKeys([order]).forEach(station=>statuses.appendChild(makeOrderStatusBadge(getAdminStationName(station),order.stationStatus?.[station]||"none")));
       const close = document.createElement("button");
       close.type = "button";
       close.className = "danger-button service-order-close";
