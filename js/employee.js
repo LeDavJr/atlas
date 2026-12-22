@@ -526,6 +526,7 @@ function importInvitation(payload){
     stockAreas:Array.isArray(snap.stockAreas)?clone(snap.stockAreas):[],
     stockCategories:Array.isArray(snap.stockCategories)?clone(snap.stockCategories):[],
     stockProducts:Array.isArray(snap.stockProducts)?clone(snap.stockProducts):[],
+    productionScreens:Array.isArray(snap.productionScreens)?clone(snap.productionScreens):[],
     stockMenus:Array.isArray(snap.stockMenus)?clone(snap.stockMenus):[],
     floorPlans:snap.floorPlans&&typeof snap.floorPlans==="object"?clone(snap.floorPlans):{},
     floorPlanRooms:Array.isArray(snap.floorPlanRooms)?clone(snap.floorPlanRooms):[],
@@ -1737,8 +1738,8 @@ function readPadSharedOrders(){
 }
 function isPadOrderFullyAcknowledged(order){
   const stations=[...new Set((order?.items||[])
-    .map(item=>item?.station)
-    .filter(station=>station==="bar"||station==="cuisine"))];
+    .flatMap(item=>Array.isArray(item?.stationIds)&&item.stationIds.length?item.stationIds:(item?.station&&item.station!=="none"?[item.station]:[]))
+    .map(String))];
   return stations.length>0&&stations.every(station=>
     order.stationStatus?.[station]==="done"&&Boolean(order.stationAcknowledgedAt?.[station])
   );
@@ -1768,12 +1769,12 @@ function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
     .sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
 function getPadReadyStations(order){
-  return ["bar","cuisine"].filter(station=>
+  return getPadOrderStationKeys(order).filter(station=>
     order?.stationStatus?.[station]==="done"&&!order?.stationAcknowledgedAt?.[station]
   );
 }
 function getPadOverdueStations(order,now=Date.now()){
-  return ["bar","cuisine"].filter(station=>{
+  return getPadOrderStationKeys(order).filter(station=>{
     if(order?.stationStatus?.[station]!=="done"||order?.stationAcknowledgedAt?.[station])return false;
     const completedValue=order.stationCompletedAt?.[station]||order.updatedAt||order.createdAt;
     const completedAt=Date.parse(completedValue);
@@ -1824,7 +1825,7 @@ function getPadStationTimerData(order,station){
 function createPadStationTimer(order,station,compact=false){
   const data=getPadStationTimerData(order,station);
   const row=makeNode(compact?"span":"div","pad-station-timer-row pad-station-timer-"+station+(compact?" compact":""));
-  const label=station==="bar"?"Bar":"Cuisine";
+  const label=getPadStationName(station);
   row.appendChild(makeNode("span","pad-station-timer-label",label+" · "+data.label));
   const timer=makeNode("strong","pad-order-elapsed pad-order-elapsed-"+station,formatPadElapsed(data.stop-data.start));
   timer.dataset.padOrderTimer="true";
@@ -4325,13 +4326,20 @@ function removeEmployeeOrderLine(sessionId,index){
   session.items.splice(index,1);
   saveEmployeeState({flush:true});showEmployeeView("service");
 }
-function getEmployeeOrderStation(product){
-  const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
+function getEmployeeOrderStations(product){
+  const categoryId=String(product?.categoryId||"");
+  const screens=Array.isArray(employeeState?.productionScreens)?employeeState.productionScreens:[];
+  const assigned=screens.filter(screen=>(screen.categoryIds||[]).map(String).includes(categoryId)).map(screen=>String(screen.id));
+  if(assigned.length)return assigned;
+  const category=employeeState.stockCategories.find(item=>String(item.id)===categoryId);
   const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
   const areaId=String(area?.id||category?.area||"").toLocaleLowerCase("fr-FR");
   const areaName=String(area?.name||"").toLocaleLowerCase("fr-FR");
-  return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
+  return [areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine"];
 }
+function getEmployeeOrderStation(product){return getEmployeeOrderStations(product)[0]||"none";}
+function getPadStationName(station){return (employeeState?.productionScreens||[]).find(screen=>String(screen.id)===String(station))?.name||({bar:"Bar",cuisine:"Cuisine"}[station]||String(station));}
+function getPadOrderStationKeys(order){return [...new Set((order?.items||[]).flatMap(item=>Array.isArray(item?.stationIds)&&item.stationIds.length?item.stationIds:(item?.station&&item.station!=="none"?[item.station]:[])).map(String))];}
 function openEmployeeWaitingQuantity(sessionId,index){
  const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line||line.type==="menu")return;
  const total=Math.max(0,Number(line.quantity)||0),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");
@@ -4428,7 +4436,7 @@ async function sendEmployeeOrder(sessionId){
       categoryName:category?.name||"",
       areaId:area?.id||category?.area||"",
       areaName:area?.name||"",
-      station:getEmployeeOrderStation(product),personId:line.personId||"",sharePersonIds:Array.isArray(line.sharePersonIds)?line.sharePersonIds.slice():[]
+      station:getEmployeeOrderStation(product),stationIds:getEmployeeOrderStations(product),personId:line.personId||"",sharePersonIds:Array.isArray(line.sharePersonIds)?line.sharePersonIds.slice():[]
     });
   }
 
@@ -4440,7 +4448,7 @@ async function sendEmployeeOrder(sessionId){
       if(!product)return;
       const category=employeeState.stockCategories.find(item=>String(item.id)===String(product.categoryId));
       const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
-      menuOrderItems.push({productId:product.id,name:product.name,quantity:1,price:0,menuChild:true,menuName:line.name,menuStep:selection.stepName||"",menuStepIndex:Number(selection.stepIndex)||0,menuSupplement:Number(selection.supplement)||0,categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getEmployeeOrderStation(product),options:clone(selection.options||[]),cuisson:selection.cuisson||"",note:["Menu : "+line.name,selection.note||""].filter(Boolean).join(" · ")});
+      menuOrderItems.push({productId:product.id,name:product.name,quantity:1,price:0,menuChild:true,menuName:line.name,menuStep:selection.stepName||"",menuStepIndex:Number(selection.stepIndex)||0,menuSupplement:Number(selection.supplement)||0,categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getEmployeeOrderStation(product),stationIds:getEmployeeOrderStations(product),options:clone(selection.options||[]),cuisson:selection.cuisson||"",note:["Menu : "+line.name,selection.note||""].filter(Boolean).join(" · ")});
     });
   });
   orderItems.push(...menuOrderItems);
@@ -4454,14 +4462,8 @@ async function sendEmployeeOrder(sessionId){
     serverSentAt:now,
     employeeSessionId:session.id,
     items:orderItems,
-    stationStatus:{
-      bar:orderItems.some(item=>item.station==="bar")?"pending":"none",
-      cuisine:orderItems.some(item=>item.station==="cuisine")?"pending":"none"
-    },
-    stationReceivedAt:{
-      bar:orderItems.some(item=>item.station==="bar")?now:null,
-      cuisine:orderItems.some(item=>item.station==="cuisine")?now:null
-    },
+    stationStatus:Object.fromEntries((employeeState.productionScreens||[{id:"bar"},{id:"cuisine"}]).map(screen=>[screen.id,orderItems.some(item=>(item.stationIds||[item.station]).includes(screen.id))?"pending":"none"])),
+    stationReceivedAt:Object.fromEntries((employeeState.productionScreens||[{id:"bar"},{id:"cuisine"}]).map(screen=>[screen.id,orderItems.some(item=>(item.stationIds||[item.station]).includes(screen.id))?now:null])),
     stationCompletedAt:{},
     closed:false,
     source:"employee-pad",
