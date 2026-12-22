@@ -109,19 +109,21 @@ function persist(s,mutate){
 }
 
 const ADMIN_READY_ALERT_DELAY_MS=60*1000;
+function adminScreenName(station,p){return (p?.productionScreens||[]).find(screen=>String(screen.id)===String(station))?.name||({bar:"Bar",cuisine:"Cuisine"}[station]||String(station));}
+function adminOrderStationKeys(order){return [...new Set((order?.items||[]).flatMap(item=>Array.isArray(item.stationIds)&&item.stationIds.length?item.stationIds:(item.station&&item.station!=="none"?[item.station]:[])).map(String))];}
 function adminElapsed(ms){const total=Math.max(0,Math.floor(ms/1000)),pad=n=>String(n).padStart(2,"0"),hours=Math.floor(total/3600),minutes=Math.floor(total/60)%60,seconds=total%60;return hours>0?hours+":"+pad(minutes)+":"+pad(seconds):pad(Math.floor(total/60))+":"+pad(seconds);}
 function adminStationTimerData(order,station){
  const status=order.stationStatus?.[station]||"none",sentValue=order.stationReceivedAt?.[station]||order.serverSentAt||order.createdAt,sentAt=Date.parse(sentValue),completedValue=order.stationCompletedAt?.[station]||order.updatedAt||sentValue,completedAt=Date.parse(completedValue),ackAt=Date.parse(order.stationAcknowledgedAt?.[station]||""),start=status==="done"&&Number.isFinite(completedAt)?completedAt:(Number.isFinite(sentAt)?sentAt:Date.now());
  return {status,start,stop:Number.isFinite(ackAt)?ackAt:Date.now(),finished:Number.isFinite(ackAt),ready:status==="done"&&!Number.isFinite(ackAt)};
 }
 function createAdminStationTimer(order,station,compact=false){
- const data=adminStationTimerData(order,station),label=station==="bar"?"Bar":"Cuisine";
+ const data=adminStationTimerData(order,station),label=adminScreenName(station,read());
  const row=document.createElement(compact?"span":"div");row.className="pad-station-timer-row pad-station-timer-"+station+(compact?" compact":"");
  const name=document.createElement("span");name.className="pad-station-timer-label";name.textContent=label+" · "+(data.status==="done"?"Prête depuis":"Temps de préparation");
  const timer=document.createElement("strong");timer.className="pad-order-elapsed pad-order-elapsed-"+station;timer.dataset.adminOrderTimer="true";timer.dataset.startTime=String(data.start);timer.dataset.stopTime=String(data.stop);timer.dataset.finished=String(data.finished);timer.dataset.readyUnacknowledged=String(data.ready);timer.dataset.station=station;timer.dataset.orderId=String(order.id||"");timer.textContent=adminElapsed(data.stop-data.start);
  row.append(name,timer);return row;
 }
-function getAdminOrderStations(orders){return ["bar","cuisine"].filter(station=>orders.some(order=>(order.stationStatus?.[station]||"none")!=="none"&&!order.stationAcknowledgedAt?.[station]));}
+function getAdminOrderStations(orders){return [...new Set((orders||[]).flatMap(adminOrderStationKeys))].filter(station=>(orders||[]).some(order=>(order.stationStatus?.[station]||"none")!=="none"&&!order.stationAcknowledgedAt?.[station]));}
 function adminOrderOverdue(order,station,now=Date.now()){if(order.stationStatus?.[station]!=="done"||order.stationAcknowledgedAt?.[station])return false;const value=order.stationCompletedAt?.[station]||order.updatedAt||order.createdAt,at=Date.parse(value);return Number.isFinite(at)&&now-at>=ADMIN_READY_ALERT_DELAY_MS;}
 function acknowledgeAdminOrderStation(orderId,station){
  const p=read(),shared=Array.isArray(p.serviceOrders)?p.serviceOrders:[],order=shared.find(x=>String(x.id)===String(orderId));
@@ -133,9 +135,9 @@ function acknowledgeAdminOrderStation(orderId,station){
 }
 function renderAdminOrderStationStatus(host,order){
  const wrap=document.createElement("div");wrap.className="pad-order-stations admin-order-stations";
- ["bar","cuisine"].forEach(station=>{
+ adminOrderStationKeys(order).forEach(station=>{
   const status=order.stationStatus?.[station]||"none";if(status==="none"||order.stationAcknowledgedAt?.[station])return;
-  const label=station==="bar"?"Bar":"Cuisine",overdue=adminOrderOverdue(order,station);
+  const label=adminScreenName(station,read()),overdue=adminOrderOverdue(order,station);
   const card=document.createElement("div");card.className="pad-order-station-card pad-station-card-"+station+(status==="done"?" pad-ready-"+station:"")+(overdue?" pad-overdue":"");
   const state=document.createElement("strong");state.className="pad-ready-label";state.textContent=status==="done"?(overdue?label+" · À RÉCUPÉRER":label+" prêt · en attente d’envoi"):label+" · en préparation";
   card.append(state,createAdminStationTimer(order,station));
