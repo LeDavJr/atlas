@@ -157,6 +157,7 @@ function saveData() {
   }
 }
 function loadData() {
+  let shouldPersistDefaultProductionScreens=false;
   try {
     const saved = JSON.parse(
       localStorage.getItem(STORAGE_KEY) || "{}"
@@ -242,8 +243,9 @@ function loadData() {
           item && item.id && item.categoryId && item.name
         )
       : [];
+    shouldPersistDefaultProductionScreens=!Array.isArray(saved.productionScreens);
     productionScreensData = Array.isArray(saved.productionScreens) ? saved.productionScreens.filter(screen => screen && screen.id && screen.name).map(screen => ({id:String(screen.id),name:String(screen.name),categoryIds:Array.isArray(screen.categoryIds)?screen.categoryIds.map(String):[]})) : [];
-    if (!productionScreensData.length) {
+    if (shouldPersistDefaultProductionScreens) {
       productionScreensData = [{id:"bar",name:"Bar",categoryIds:stockCategoriesData.filter(category=>["salle","bar"].includes(String(category.area).toLowerCase())).map(category=>String(category.id))},{id:"cuisine",name:"Cuisine",categoryIds:stockCategoriesData.filter(category=>!["salle","bar"].includes(String(category.area).toLowerCase())).map(category=>String(category.id))}];
     }
     stockMenusData = Array.isArray(saved.stockMenus) ? saved.stockMenus.filter(menu => menu && menu.id && menu.name).map(menu => ({...menu, steps:Array.isArray(menu.steps)?menu.steps:[]})) : [];
@@ -296,6 +298,7 @@ function loadData() {
     console.error("Erreur de chargement Atlas :", error);
     weeklyData = defaultWeek();
   }
+  if(shouldPersistDefaultProductionScreens)saveData();
 }
 
 // ==========================================
