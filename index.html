@@ -227,18 +227,9 @@
             </div>
             <div class="panel-card service-order-screens">
               <span class="eyebrow">ÉCRANS DE PRÉPARATION</span>
-              <h2>Ouvrir les écrans</h2>
-              <div class="service-order-screen-actions">
-                <div class="service-order-screen-action">
-                  <a class="service-order-screen-link bar" href="kds.html?station=bar" target="_blank" rel="noopener">Écran Bar <span>↗</span></a>
-                  <button type="button" class="secondary-button service-order-copy-link" onclick="copyKdsLink('bar')">Copier le lien</button>
-                </div>
-                <div class="service-order-screen-action">
-                  <a class="service-order-screen-link kitchen" href="kds.html?station=cuisine" target="_blank" rel="noopener">Écran Cuisine <span>↗</span></a>
-                  <button type="button" class="secondary-button service-order-copy-link" onclick="copyKdsLink('cuisine')">Copier le lien</button>
-                </div>
-              </div>
-              <p>Les écrans se synchronisent avec le cloud Atlas. Sur un autre navigateur ou appareil, connecte-toi au même compte du restaurant pour retrouver les tickets en temps réel.</p>
+              <h2>Configurer et ouvrir les écrans</h2>
+              <p>Crée autant de postes que nécessaire et coche les catégories qui doivent apparaître sur chacun. Une catégorie peut être affectée à plusieurs écrans.</p>
+              <div id="productionScreensManager"></div>
             </div>
           </div>
           <div class="panel-card service-order-history-panel">
@@ -725,7 +716,7 @@
   <script src="js/atlas-cloud.js?v=25" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="js/app.js?v=139" defer></script>
+  <script src="js/app.js?v=140" defer></script>
   <script src="js/admin-tables.js?v=72" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
 </body>
