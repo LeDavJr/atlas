@@ -5817,6 +5817,8 @@ async function resetService() {
   shared.employeePadSessions=employeePadSessionsData;
   shared.tables=tablesData;
   shared.floorPlanTableStates=floorPlanTableStatesData;
+  // Invalide les instantanés PAD antérieurs : ils ne doivent jamais ressusciter des tables/tickets après une remise à zéro.
+  shared.serviceResetAt=now;
   shared.updatedAt=now;
   try{localStorage.setItem(STORAGE_KEY,JSON.stringify(shared));}
   catch(error){alert("Impossible de préparer la remise à zéro : "+(error?.message||"stockage indisponible"));return;}
