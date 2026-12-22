@@ -204,6 +204,7 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     stockAreas: Array.isArray(source.stockAreas) ? source.stockAreas : [],
     stockCategories: Array.isArray(source.stockCategories) ? source.stockCategories : [],
     stockProducts: Array.isArray(source.stockProducts) ? source.stockProducts : [],
+    productionScreens: Array.isArray(source.productionScreens) ? source.productionScreens : [],
     optionGroups: Array.isArray(source.optionGroups) ? source.optionGroups : [],
     floorPlans: isObject(source.floorPlans) ? source.floorPlans : {},
     floorPlanRooms: Array.isArray(source.floorPlanRooms) ? source.floorPlanRooms : [],
@@ -504,7 +505,6 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   const current = Array.isArray(existing) ? existing : [];
   const output = current.slice();
   const seen = new Set(current.map((order: any) => String(order?.id || "")));
-  const stations = ["bar", "cuisine"];
   const statusRank: Record<string, number> = { none: 0, pending: 1, preparing: 2, done: 3 };
   const validTimestamp = (value: unknown): string => {
     const timestamp = String(value || "");
@@ -535,7 +535,8 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
         const stationCompletedAt = { ...(isObject(existingOrder.stationCompletedAt) ? existingOrder.stationCompletedAt : {}) };
         const stationAcknowledgedAt = { ...(isObject(existingOrder.stationAcknowledgedAt) ? existingOrder.stationAcknowledgedAt : {}) };
 
-        for (const station of stations) {
+        const stations = [...new Set([...Object.keys(stationStatus), ...Object.keys(isObject(raw.stationStatus) ? raw.stationStatus : {})])];
+        for (const station of Object.keys(isObject(raw.stationStatus) ? raw.stationStatus : {})) {
           stationStatus[station] = mergedStatus(stationStatus[station], raw.stationStatus?.[station]);
           const receivedAt = validTimestamp(raw.stationReceivedAt?.[station]);
           if (!validTimestamp(stationReceivedAt[station]) && receivedAt) {
@@ -612,7 +613,8 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
         categoryName: String(item.categoryName || "").slice(0, 100),
         areaId: String(item.areaId || "").slice(0, 100),
         areaName: String(item.areaName || "").slice(0, 100),
-        station: item.station === "bar" ? "bar" : "cuisine"
+        station: String(item.station || "none").slice(0, 100),
+        stationIds: Array.isArray(item.stationIds) ? [...new Set(item.stationIds.map((id: any) => String(id || "").slice(0, 100)).filter(Boolean))].slice(0, 30) : []
       })),
       stationStatus,
       stationReceivedAt,
