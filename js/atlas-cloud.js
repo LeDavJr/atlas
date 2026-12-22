@@ -342,13 +342,14 @@
           pendingPayload=null;
         }
         revision=Number(row.revision)||revision;
+        const previousBase=clone(lastSyncedPayload||{});
         const remotePayload=clone(row.payload||{});
         lastSyncedPayload=clone(remotePayload);
         let payload=persistPayload(remotePayload);
         if(pendingLocal){
           // Fusion à trois voies : garder les champs réellement modifiés localement,
           // récupérer les changements distants et fusionner les collections par identifiant.
-          payload=mergeConcurrentPayload(lastSyncedPayload,pendingLocal,remotePayload);
+          payload=mergeConcurrentPayload(previousBase,pendingLocal,remotePayload);
           payload=persistPayload(payload);
           queueSave(payload);
         }
@@ -509,7 +510,8 @@
           persistPayload(payload);
           if(attempt===5){
             pendingPayload=clone(payload);
-            emit(persistPayload(remotePayload),{revision,source:"remote"});
+            persistPayload(payload);
+            emit(payload,{revision,source:"local-retry"});
             emitConflict({message:"Atlas n'a pas réussi à finaliser la synchronisation après plusieurs tentatives. Tes modifications sont conservées et seront réessayées automatiquement.",revision});
           }
           continue;
