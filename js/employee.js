@@ -232,6 +232,21 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   const foreignView=viewingForeignTable?employeeView:null;
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
+  // Une remise à zéro du service change la génération cloud. Les tables encore
+  // présentes dans sessionStorage appartiennent alors à l'ancien service et ne
+  // doivent surtout pas être republiées quand l'entrée PAD est absente du cloud.
+  const cloudServiceResetAt=String(shared?.serviceResetAt||"");
+  if(cloudServiceResetAt&&employeeState.serviceResetAt!==cloudServiceResetAt){
+    employeeState.serviceResetAt=cloudServiceResetAt;
+    employeeState.activeTables=[];
+    employeeState.completedOrders=[];
+    employeeState.padSessionUpdatedAt="";
+    sharedActiveTables=[];
+    activeSessionId=null;
+    activeSessionOwnerId=null;
+    activeSharedTable=null;
+    if(foreignView)employeeView="home";
+  }
   const fields=["stockAreas","stockCategories","stockProducts","productionScreens","stockMenus","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
   sharedActiveTables=[];
   const sharedSessionMap=shared?.employeePadSessionsByEmployee;
