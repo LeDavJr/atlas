@@ -2985,7 +2985,20 @@ function removeEmployeeMenuLine(sessionId,lineIndex){
   session.items.splice(lineIndex,1);saveEmployeeState({flush:true});showEmployeeView("service");
 }
 
-function openPaymentAssignmentPicker(session,line,onSave){const people=tablePeople(session),initial=Array.isArray(line.sharePersonIds)&&line.sharePersonIds.length?line.sharePersonIds.map(String):line.personId?[String(line.personId)]:[],selected=new Set(initial),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.append(makeNode("p","kicker","RÉPARTITION DE L’ARTICLE"),makeNode("h2","","« "+line.name+" »"),makeNode("p","product-help","Une personne = article attribué. Plusieurs personnes = prix partagé à parts égales. Tu peux aussi choisir tout le monde."));const list=makeNode("div","product-option-choices-list");people.forEach(person=>{const label=makeNode("label","product-option-choice"),input=document.createElement("input");input.type="checkbox";input.checked=selected.has(String(person.id));input.onchange=()=>input.checked?selected.add(String(person.id)):selected.delete(String(person.id));label.append(input,makeNode("span","",person.name));list.appendChild(label);});modal.appendChild(list);const actions=makeNode("div","product-options-actions"),all=makeButton("Tout le monde",()=>{people.forEach(person=>selected.add(String(person.id)));list.querySelectorAll("input").forEach(input=>input.checked=true);},"small-button"),unassign=makeButton("Retirer l’attribution",()=>{selected.clear();list.querySelectorAll("input").forEach(input=>input.checked=false);},"small-button"),cancel=makeButton("Annuler",()=>overlay.remove(),"small-button"),ok=makeButton("Valider",()=>{if(!selected.size){alert("Sélectionne une personne ou plusieurs personnes.");return;}onSave([...selected]);overlay.remove();},"button button-primary");actions.append(all,unassign,cancel,ok);modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};overlay.style.zIndex="20000";overlay.addEventListener("click",event=>event.stopPropagation());document.body.appendChild(overlay);}
+function openPaymentAssignmentPicker(session,line,onSave){
+ const people=tablePeople(session),overlay=makeNode("div","atlas-share-overlay"),modal=makeNode("section","atlas-share-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+ let selected=new Set((line.sharePersonIds||[]).map(String)),maxQty=Math.max(1,Number(line.quantity)||1);
+ modal.append(makeNode("p","atlas-share-eyebrow","RÉPARTITION PERSONNALISÉE"),makeNode("h2","",line.name),makeNode("p","atlas-share-subtitle","La commande et son montant restent inchangés. Seule la note de chaque personne est répartie."));
+ const qtyPanel=makeNode("div","atlas-share-quantity"),qtyLabel=makeNode("label","","Quantité à répartir"),qtyInput=document.createElement("input");qtyInput.type="number";qtyInput.min="1";qtyInput.max=String(maxQty);qtyInput.step="1";qtyInput.value=String(Math.min(maxQty,Number(line.assignedQuantity)||maxQty));qtyLabel.appendChild(qtyInput);qtyPanel.append(qtyLabel,makeNode("small","","sur "+maxQty+" article(s) disponibles"));modal.appendChild(qtyPanel);
+ const summary=makeNode("div","atlas-share-summary","Sélectionne les personnes qui partageront le montant.");modal.appendChild(summary);
+ const list=makeNode("div","atlas-share-people");
+ const update=()=>{const q=Math.max(1,Math.min(maxQty,Math.floor(Number(qtyInput.value)||1)));qtyInput.value=String(q);summary.textContent=selected.size>1?q+" article(s) partagé(s) entre "+selected.size+" personnes.":selected.size===1?q+" article(s) attribué(s) à une personne.":"Sélectionne les personnes qui partageront le montant.";};
+ people.forEach(person=>{const label=makeNode("label","atlas-share-person"),input=document.createElement("input");input.type="checkbox";input.checked=selected.has(String(person.id));input.onchange=()=>{input.checked?selected.add(String(person.id)):selected.delete(String(person.id));update();};label.append(input,makeNode("span","",person.name));list.appendChild(label);});
+ qtyInput.addEventListener("change",update);modal.appendChild(list);
+ const quick=makeNode("div","atlas-share-quick");quick.append(makeButton("Tout le monde",()=>{people.forEach(p=>selected.add(String(p.id)));list.querySelectorAll("input").forEach(x=>x.checked=true);update();},"small-button"),makeButton("Retirer le partage",()=>{selected.clear();list.querySelectorAll("input").forEach(x=>x.checked=false);update();},"small-button"));modal.appendChild(quick);
+ const actions=makeNode("div","atlas-share-actions");actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Enregistrer",()=>{if(!selected.size){alert("Sélectionne au moins une personne.");return;}const q=Math.max(1,Math.min(maxQty,Math.floor(Number(qtyInput.value)||1)));onSave(q,[...selected]);overlay.remove();},"button button-primary"));modal.appendChild(actions);
+ overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};document.body.appendChild(overlay);update();
+}
 function openEmployeeSharePicker(session,line,onSave){const people=tablePeople(session),selected=new Set((line.sharePersonIds||[]).map(String)),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.append(makeNode("p","kicker","PARTAGE DE L’ARTICLE"),makeNode("h2","","Partager « "+line.name+" »"),makeNode("p","product-help","Sélectionne les personnes entre lesquelles répartir le prix. Chaque part sera ajoutée à leur note personnelle."));const list=makeNode("div","product-option-choices-list");people.forEach(person=>{const label=makeNode("label","product-option-choice"),input=document.createElement("input");input.type="checkbox";input.checked=selected.has(String(person.id));input.onchange=()=>input.checked?selected.add(String(person.id)):selected.delete(String(person.id));label.append(input,makeNode("span","",person.name));list.appendChild(label);});modal.appendChild(list);const actions=makeNode("div","product-options-actions"),all=makeButton("Tout le monde",()=>{people.forEach(person=>selected.add(String(person.id)));list.querySelectorAll("input").forEach(input=>input.checked=true);},"small-button"),cancel=makeButton("Annuler",()=>overlay.remove(),"small-button"),ok=makeButton("Valider le partage",()=>{if(selected.size<2){alert("Sélectionne au moins deux personnes pour partager cet article.");return;}onSave([...selected]);overlay.remove();},"button button-primary");actions.append(all,cancel,ok);modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};document.body.appendChild(overlay);}
 function renderEmployeeOrderCart(session){
   const cart=makeNode("section","card employee-order-card");
@@ -3056,33 +3069,19 @@ function getTablePaymentData(session){
 }
 function tablePeople(session){const count=Math.max(1,Math.min(50,Math.floor(Number(session.guests)||1)));if(!Array.isArray(session.people))session.people=[];for(let i=0;i<count;i++)if(!session.people[i])session.people[i]={id:"person-"+(i+1),name:"Personne "+(i+1)};return session.people;}
 function getTablePaymentLines(session){
-  const orders=getPadOrdersForSession(session).filter(order=>!order.closed&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt);
-  const groups=new Map();
-  orders.forEach(order=>(order.items||[]).forEach((item,index)=>{
-    if(item.menuChild)return;
-    const optionKey=(item.options||[]).map(option=>[String(option.groupId||""),String(option.id||option.name||"")].join(":")).sort().join(",");
-    const optionPrice=(item.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
-    const unitCents=paymentCents((Number(item.price)||0)+optionPrice);
-    const baseUnitCents=item.menuParent?paymentCents(item.menuBasePrice!=null?Number(item.menuBasePrice):Math.max(0,(Number(item.price)||0)-(Number(item.menuSupplementTotal)||0))):unitCents;
-    const sharedPeople=Array.isArray(item.sharePersonIds)?item.sharePersonIds.map(String).filter(Boolean):[],shares=sharedPeople.length>1?sharedPeople:[""];
-    shares.forEach((sharePersonId,shareIndex)=>{const shareUnitCents=sharePersonId?Math.floor(unitCents/shares.length)+(shareIndex<unitCents%shares.length?1:0):unitCents,personId=sharePersonId||String(item.personId||""),key=[item.productId||item.name,item.name,item.cuisson||"",optionKey,shareUnitCents,personId,sharePersonId].join("|");
-    const group=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents:shareUnitCents,baseUnitCents,quantity:0,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId};
-    if(item.menuParent)group.baseUnitCents=baseUnitCents;
-    group.quantity+=Math.max(0,Math.floor(Number(item.quantity)||0));if(item.menuParent)group.menuSelections=item.menuSelections||group.menuSelections||[];
-    group.sources.push({orderId:String(order.id),lineIndex:index,quantity:Math.max(0,Math.floor(Number(item.quantity)||0)),unitCents:shareUnitCents,personId,sharePersonId});groups.set(key,group);});
-  }));
-  const data=getTablePaymentData(session);
-  const allocations=data.transactions.filter(tx=>!tx.voidedAt).flatMap(tx=>Array.isArray(tx.allocations)?tx.allocations:[]);
-  groups.forEach(group=>{
-    group.sources.forEach(source=>{
-      source.paidQuantity=allocations.filter(a=>String(a.orderId)===source.orderId&&Number(a.lineIndex)===source.lineIndex&&String(a.sharePersonId||"")===String(source.sharePersonId||"")).reduce((sum,a)=>sum+(Number(a.quantity)||0),0);
-      group.paidQuantity+=source.paidQuantity;
-    });
-    group.remainingQuantity=Math.max(0,group.quantity-group.paidQuantity);
-    group.grossCents=group.quantity*group.unitCents;
-    group.remainingCents=group.remainingQuantity*group.unitCents;
-  });
-  return [...groups.values()];
+ const orders=getPadOrdersForSession(session).filter(order=>!order.closed&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt),groups=new Map();
+ orders.forEach(order=>(order.items||[]).forEach((item,index)=>{
+  if(item.menuChild)return;
+  const optionKey=(item.options||[]).map(option=>[String(option.groupId||""),String(option.id||option.name||"")].join(":")).sort().join(","),optionPrice=(item.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0),unitCents=paymentCents((Number(item.price)||0)+optionPrice),baseUnitCents=item.menuParent?paymentCents(item.menuBasePrice!=null?Number(item.menuBasePrice):Math.max(0,(Number(item.price)||0)-(Number(item.menuSupplementTotal)||0))):unitCents,quantity=Math.max(0,Math.floor(Number(item.quantity)||0));
+  let assignments=Array.isArray(item.shareAllocations)?item.shareAllocations.filter(x=>x&&Number(x.quantity)>0&&Array.isArray(x.personIds)&&x.personIds.length):[];
+  if(!assignments.length&&Array.isArray(item.sharePersonIds)&&item.sharePersonIds.length>1)assignments=[{id:"legacy-share",quantity,personIds:item.sharePersonIds.map(String)}];
+  const assignedQty=Math.min(quantity,assignments.reduce((n,x)=>n+Math.max(0,Math.floor(Number(x.quantity)||0)),0));
+  assignments.forEach((assignment,ai)=>{const qty=Math.min(Math.max(0,Math.floor(Number(assignment.quantity)||0)),quantity),people=assignment.personIds.map(String).filter(Boolean);if(qty<=0||!people.length)return;people.forEach((personId,pi)=>{const shareUnitCents=people.length===1?unitCents:Math.floor(unitCents/people.length)+(pi<unitCents%people.length?1:0),allocationId=String(assignment.id||ai),key=[order.id,index,allocationId,personId].join("|"),group=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents:shareUnitCents,baseUnitCents,quantity:qty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:personId};group.sources.push({orderId:String(order.id),lineIndex:index,quantity:qty,unitCents:shareUnitCents,personId,sharePersonId:personId,allocationId,physicalQuantity:quantity,physicalUnitCents:unitCents});groups.set(key,group);});});
+  const freeQty=Math.max(0,quantity-assignedQty);if(freeQty){const personId=String(item.personId||""),key=[order.id,index,"unassigned",personId].join("|"),group={key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents,baseUnitCents,quantity:freeQty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:""};group.sources.push({orderId:String(order.id),lineIndex:index,quantity:freeQty,unitCents,personId,sharePersonId:"",allocationId:"",physicalQuantity:quantity,physicalUnitCents:unitCents});groups.set(key,group);}
+ }));
+ const allocations=getTablePaymentData(session).transactions.filter(tx=>!tx.voidedAt).flatMap(tx=>Array.isArray(tx.allocations)?tx.allocations:[]);
+ groups.forEach(group=>{group.sources.forEach(source=>{source.paidQuantity=allocations.filter(a=>String(a.orderId)===source.orderId&&Number(a.lineIndex)===source.lineIndex&&String(a.sharePersonId||"")===String(source.sharePersonId||"")&&String(a.allocationId||"")===String(source.allocationId||"")).reduce((sum,a)=>sum+(Number(a.quantity)||0),0);group.paidQuantity+=source.paidQuantity;});group.remainingQuantity=Math.max(0,group.quantity-group.paidQuantity);group.grossCents=group.quantity*group.unitCents;group.remainingCents=group.remainingQuantity*group.unitCents;});
+ return [...groups.values()];
 }
 function getTablePaymentTotals(session){
   const data=getTablePaymentData(session),lines=getTablePaymentLines(session);
@@ -3454,28 +3453,9 @@ function renderTablePaymentModal(session,state={}){
   if(!lines.length)left.appendChild(makeNode("p","empty-state","Aucun article envoyé à la préparation."));
   else if(!lines.some(line=>line.remainingQuantity>0))left.appendChild(makeNode("p","empty-state","Tous les articles ont été réglés."));
   const physicalLines=new Map();
-  lines.forEach(line=>line.sources.forEach(source=>{
-    const key=String(source.orderId)+"|"+source.lineIndex;
-    const item=physicalLines.get(key)||{line,quantity:0,paidQuantity:0,remainingQuantity:0,remainingCents:0,sources:[],sharePersonIds:[]};
-    item.quantity=Math.max(item.quantity,source.quantity);item.paidQuantity=item.sources.length?Math.min(item.paidQuantity,source.paidQuantity||0):(source.paidQuantity||0);item.remainingQuantity=Math.max(0,item.quantity-item.paidQuantity);item.remainingCents+=Math.max(0,source.quantity-(source.paidQuantity||0))*source.unitCents;item.sources.push(source);
-    if(source.sharePersonId&&!item.sharePersonIds.includes(source.sharePersonId))item.sharePersonIds.push(source.sharePersonId);
-    physicalLines.set(key,item);
-  }));
-  physicalLines.forEach(item=>{
-    const line=item.line,row=makeNode("div","atlas-payment-order-line"),details=makeNode("div","atlas-payment-line-info");
-    details.append(makeNode("strong","",item.remainingQuantity+" × "+line.name),makeNode("small","",paymentEuro(line.menuParent?line.baseUnitCents:line.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));
-    if(line.options?.length)details.appendChild(makeNode("small","",line.options.map(option=>option.name).join(" · ")));
-    
-    row.append(details,makeNode("strong","",paymentEuro(item.remainingCents)));
-    const assignment=makeButton("À partager / attribuer",(event)=>{event.preventDefault();event.stopPropagation();if(item.paidQuantity>0){alert("Cet article a déjà été partiellement encaissé. Pour préserver l’historique des paiements, sa répartition ne peut plus être modifiée.");return;}const saveAssignment=ids=>{
-      const refs=new Map(getPadOrdersForSession(session).map(order=>[String(order.id),order]));
-      item.sources.forEach(source=>{const order=refs.get(String(source.orderId)),original=order?.items?.[source.lineIndex];if(!original)return;original.personId=ids.length===1?ids[0]:"";original.sharePersonIds=ids.length>1?ids.slice():[];});
-      session.sentOrders=(session.sentOrders||[]).map(order=>refs.get(String(order.id))||order);
-      const saved=isForeignEmployeeSession(session)?queueSharedEmployeeTableSave("save",session):saveEmployeeState({flush:true});Promise.resolve(saved).then(()=>renderTablePaymentModal(getEmployeeSessionById(session.id)||session,{...state}));
-    };openPaymentAssignmentPicker(session,{...line,sources:item.sources,paidQuantity:item.paidQuantity,sharePersonIds:item.sharePersonIds},saveAssignment);},"small-button");
-    assignment.disabled=item.paidQuantity>0;row.appendChild(assignment);left.appendChild(row);
-  });
-const totalsBox=makeNode("div","atlas-payment-totals");
+  lines.forEach(line=>line.sources.forEach(source=>{const key=String(source.orderId)+"|"+source.lineIndex;const item=physicalLines.get(key)||{line,quantity:source.physicalQuantity||source.quantity,unitCents:source.physicalUnitCents||source.unitCents,sources:[],paidQuantity:0,sharePersonIds:[],assignedQuantity:0};item.sources.push(source);item.paidQuantity=Math.max(item.paidQuantity,source.paidQuantity||0);if(source.sharePersonId&&!item.sharePersonIds.includes(source.sharePersonId))item.sharePersonIds.push(source.sharePersonId);if(source.sharePersonId)item.assignedQuantity=Math.max(item.assignedQuantity,source.quantity);physicalLines.set(key,item);}));
+  physicalLines.forEach(item=>{const line=item.line,row=makeNode("div","atlas-payment-order-line atlas-payment-physical-line"),details=makeNode("div","atlas-payment-line-info");details.append(makeNode("strong","",item.quantity+" × "+line.name),makeNode("small","",paymentEuro(item.unitCents)+" / unité"+(line.cuisson?" · "+line.cuisson:"")));if(line.options?.length)details.appendChild(makeNode("small","",line.options.map(option=>option.name).join(" · ")));row.append(details,makeNode("strong","",paymentEuro(item.quantity*item.unitCents)));const assignment=makeButton(item.assignedQuantity?"Modifier la répartition":"Partager / attribuer",event=>{event.preventDefault();event.stopPropagation();if(item.paidQuantity>0){alert("La répartition ne peut plus être modifiée après un encaissement partiel.");return;}const saveAssignment=(qty,ids)=>{const refs=new Map(getPadOrdersForSession(session).map(order=>[String(order.id),order]));const source=item.sources[0],order=refs.get(String(source.orderId)),original=order?.items?.[source.lineIndex];if(!original)return;original.shareAllocations=[{id:"share-"+Date.now().toString(36),quantity:qty,personIds:ids.slice()}];original.sharePersonIds=[];original.personId="";session.sentOrders=(session.sentOrders||[]).map(o=>refs.get(String(o.id))||o);const saved=isForeignEmployeeSession(session)?queueSharedEmployeeTableSave("save",session):saveEmployeeState({flush:true});Promise.resolve(saved).then(()=>renderTablePaymentModal(getEmployeeSessionById(session.id)||session,{...state}));};openPaymentAssignmentPicker(session,{...line,quantity:item.quantity,assignedQuantity:item.assignedQuantity,sharePersonIds:item.sharePersonIds},saveAssignment);},"small-button");assignment.disabled=item.paidQuantity>0;row.appendChild(assignment);left.appendChild(row);});
+ const totalsBox=makeNode("div","atlas-payment-totals");
   [["Sous-total",totals.subtotalCents],["Remise",-totals.discountCents],["Total de la table",totals.totalCents],["Déjà encaissé",totals.paidCents],["Reste à payer",totals.dueCents]].forEach(([label,value],index)=>{
     const row=makeNode("div",index===4?"atlas-payment-due":"atlas-payment-total-row");
     row.append(makeNode("span","",label),makeNode("strong","",paymentEuro(value)));totalsBox.appendChild(row);
