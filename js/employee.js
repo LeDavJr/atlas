@@ -3034,6 +3034,15 @@ function openPaymentAssignmentPicker(session,line,onSave){
  overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};document.body.appendChild(overlay);update();
 }
 function openEmployeeSharePicker(session,line,onSave){const people=tablePeople(session),selected=new Set((line.sharePersonIds||[]).map(String)),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.append(makeNode("p","kicker","PARTAGE DE L’ARTICLE"),makeNode("h2","","Partager « "+line.name+" »"),makeNode("p","product-help","Sélectionne les personnes entre lesquelles répartir le prix. Chaque part sera ajoutée à leur note personnelle."));const list=makeNode("div","product-option-choices-list");people.forEach(person=>{const label=makeNode("label","product-option-choice"),input=document.createElement("input");input.type="checkbox";input.checked=selected.has(String(person.id));input.onchange=()=>input.checked?selected.add(String(person.id)):selected.delete(String(person.id));label.append(input,makeNode("span","",person.name));list.appendChild(label);});modal.appendChild(list);const actions=makeNode("div","product-options-actions"),all=makeButton("Tout le monde",()=>{people.forEach(person=>selected.add(String(person.id)));list.querySelectorAll("input").forEach(input=>input.checked=true);},"small-button"),cancel=makeButton("Annuler",()=>overlay.remove(),"small-button"),ok=makeButton("Valider le partage",()=>{if(selected.size<2){alert("Sélectionne au moins deux personnes pour partager cet article.");return;}onSave([...selected]);overlay.remove();},"button button-primary");actions.append(all,cancel,ok);modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};document.body.appendChild(overlay);}
+function openEmployeeDispatchPicker(session){
+ const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+ modal.append(makeNode("p","kicker","ENVOYER LA SUITE"),makeNode("h2","","Choisir les éléments à préparer"),makeNode("p","product-help","Coche les articles à transmettre. Les éléments non cochés restent dans la commande en cours. Les étapes des menus peuvent être envoyées séparément."));
+ const choices=makeNode("div","product-option-choices-list"),selection={lines:[],menuSteps:{}};
+ const add=(label,fn)=>{const row=makeNode("label","product-option-choice"),input=document.createElement("input");input.type="checkbox";input.onchange=()=>fn(input.checked);row.append(input,makeNode("span","",label));choices.appendChild(row);};
+ (session.items||[]).forEach((line,index)=>{if(line.dispatchStatus==="waiting")return;if(line.type==="menu"&&(line.menuSelections||[]).length){choices.appendChild(makeNode("strong","",line.name+" × "+(line.quantity||1)));(line.menuSelections||[]).forEach((step,i)=>add((step.stepName||"Étape")+" : "+(step.name||"Article"),checked=>{const set=new Set(selection.menuSteps[index]||[]);checked?set.add(i):set.delete(i);selection.menuSteps[index]=[...set];}));}else add((Number(line.quantity)||1)+" × "+(line.name||"Article"),checked=>{const set=new Set(selection.lines);checked?set.add(index):set.delete(index);selection.lines=[...set];});});
+ const actions=makeNode("div","product-options-actions");actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Envoyer la sélection",()=>{if(!selection.lines.length&&!Object.values(selection.menuSteps).some(x=>x.length)){alert("Sélectionne au moins un article ou une étape de menu.");return;}overlay.remove();sendEmployeeOrder(session.id,selection);},"button button-primary"));
+ modal.append(choices,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
+}
 function renderEmployeeOrderCart(session){
   const cart=makeNode("section","card employee-order-card");
   cart.dataset.padOrderCart=session.id;
@@ -3083,7 +3092,7 @@ function renderEmployeeOrderCart(session){
   session.items.forEach(line=>{if(!Number.isFinite(Number(line.quantity))||Number(line.quantity)<=0)line.quantity=1;});
   const readyCount=session.items.filter(line=>line.dispatchStatus!=="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0),waitingCount=session.items.filter(line=>line.dispatchStatus==="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0);
   if(waitingCount)cart.appendChild(makeNode("p","product-help",waitingCount+" article(s) visible(s) en attente sur les écrans concernés."));
-  const sendButton=makeButton("Envoyer "+readyCount+" article(s) à la préparation",()=>sendEmployeeOrder(session.id),"button button-primary");
+  const sendButton=makeButton("Envoyer la suite · choisir les articles",()=>openEmployeeDispatchPicker(session),"button button-primary");
   sendButton.disabled=readyCount===0;
   sendButton.style.width="100%";
   sendButton.style.marginTop="12px";
@@ -4385,7 +4394,7 @@ function setEmployeeDraftWaiting(sessionId,index,waiting){
  if(waiting){openEmployeeWaitingQuantity(sessionId,index);return;}
  line.dispatchStatus="ready";line.dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");
 }
-async function sendEmployeeOrder(sessionId){
+async function sendEmployeeOrder(sessionId,selection=null){
   // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
   // On attend leur enregistrement, sans recharger un ancien panier depuis le cloud.
   if(window.AtlasCloud?.isReady()){
@@ -4395,12 +4404,13 @@ async function sendEmployeeOrder(sessionId){
   const session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
   if(!Array.isArray(session.items)||!session.items.length){showToast("Ajoute au moins un article avant d’envoyer.");return;}
-  const previousDraft=clone(session.items),waitingItems=session.items.filter(line=>line.dispatchStatus==="waiting");session.items=session.items.filter(line=>line.dispatchStatus!=="waiting");
-  if(!session.items.length){session.items=previousDraft;showToast("Tous les articles sont en attente. Envoie-en au moins un pour lancer la préparation.");return;}
+  const previousDraft=clone(session.items),selected=new Set(selection?(selection.lines||[]):session.items.map((x,i)=>x.dispatchStatus==="waiting"?-1:i).filter(i=>i>=0)),steps=selection?.menuSteps||{},remainingDraft=[],dispatchItems=[];
+  session.items.forEach((line,index)=>{if(line.type==="menu"&&(line.menuSelections||[]).length){const chosen=new Set((steps[index]||[]).map(Number)),all=line.menuSelections||[];if(!chosen.size){if(!selection&&line.dispatchStatus!=="waiting")dispatchItems.push(clone(line));else remainingDraft.push(clone(line));return;}const picked=all.filter((x,i)=>chosen.has(i)),left=all.filter((x,i)=>!chosen.has(i));if(picked.length){const part=clone(line);part._dispatchSelections=clone(picked);dispatchItems.push(part);if(left.length){const rest=clone(line);rest.menuSelections=clone(left);rest.menuParentSent=true;remainingDraft.push(rest);}}else remainingDraft.push(clone(line));}else if(selected.has(index)&&line.dispatchStatus!=="waiting")dispatchItems.push(clone(line));else remainingDraft.push(clone(line));});
+  if(!dispatchItems.length){showToast("Sélectionne au moins un article prêt à envoyer.");return;}
 
   const orderLines=new Map();
   const pendingDeductions=new Map();
-  session.items.forEach(line=>{
+  dispatchItems.forEach(line=>{
     if(line.type==="menu")return;
     const id=String(line.productId||"");
     const quantity=Number(line.quantity)||0;
@@ -4464,9 +4474,9 @@ async function sendEmployeeOrder(sessionId){
   }
 
   const menuOrderItems=[];
-  session.items.filter(line=>line.type==="menu").forEach(line=>{
-    menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||session.activePersonId||"",sharePersonIds:Array.isArray(line.sharePersonIds)?line.sharePersonIds.slice():[]});
-    (line.menuSelections||[]).forEach(selection=>{
+  dispatchItems.filter(line=>line.type==="menu").forEach(line=>{
+    if(!line.menuParentSent)menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||session.activePersonId||"",sharePersonIds:Array.isArray(line.sharePersonIds)?line.sharePersonIds.slice():[]});
+    (line._dispatchSelections||line.menuSelections||[]).forEach(selection=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
       if(!product)return;
       const category=employeeState.stockCategories.find(item=>String(item.id)===String(product.categoryId));
@@ -4500,7 +4510,7 @@ async function sendEmployeeOrder(sessionId){
   const previousSentOrders=Array.isArray(session.sentOrders)?clone(session.sentOrders):[];
   if(!Array.isArray(session.sentOrders))session.sentOrders=[];
   session.sentOrders.push(clone(order));
-  session.items=waitingItems;
+  session.items=remainingDraft;
   const foreignTable=isForeignEmployeeSession(session);
   const saved=saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:!foreignTable});
   if(!saved){
