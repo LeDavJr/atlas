@@ -169,7 +169,7 @@ button{cursor:pointer}
 .employee-order-heading h2{margin:0}
 .employee-order-count{padding:5px 8px;border-radius:20px;background:#2c4161;color:#dce7ff;font-size:10px;font-weight:750}
 .employee-order-empty{margin:8px 0 0;color:var(--muted);font-size:12px}
-.employee-order-line{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:9px;align-items:center}
+.employee-order-line-waiting{border-color:#a9793e;background:rgba(169,121,62,.09)}.employee-order-line{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:9px;align-items:center}
 .employee-order-info{min-width:0}
 .employee-order-info strong{display:block;overflow-wrap:anywhere}
 .employee-order-subtotal{white-space:nowrap}
