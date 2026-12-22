@@ -54,6 +54,14 @@ function kdsFormatDuration(milliseconds){
   const two=value=>String(value).padStart(2,"0");
   return hours>0?hours+":"+two(minutes)+":"+two(seconds):two(Math.floor(total/60))+":"+two(seconds);
 }
+function kdsDraftStation(item,state){
+  if(item.station==="bar"||item.station==="cuisine")return item.station;
+  const product=(state.stockProducts||[]).find(product=>String(product.id)===String(item.productId));
+  const category=(state.stockCategories||[]).find(category=>String(category.id)===String(product?.categoryId));
+  const area=(state.stockAreas||[]).find(area=>String(area.id)===String(category?.area));
+  const areaId=String(area?.id||category?.area||"").toLocaleLowerCase("fr-FR"),areaName=String(area?.name||"").toLocaleLowerCase("fr-FR");
+  return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
+}
 function kdsRender(){
   const state=kdsReadState();
   const orderMap=new Map();
@@ -95,7 +103,7 @@ function kdsRender(){
   });
   const waitingByTable=[];
   employeeSessions.forEach(entry=>(Array.isArray(entry?.activeTables)?entry.activeTables:[]).forEach(session=>{
-    const items=(session.items||[]).filter(item=>item.dispatchStatus==="waiting"&&item.type!=="menu"&&item.station===kdsStation);
+    const items=(session.items||[]).filter(item=>item.dispatchStatus==="waiting"&&item.type!=="menu"&&kdsDraftStation(item,state)===kdsStation);
     if(items.length)waitingByTable.push({session,items});
   }));
   const waitingHost=kdsElement("kdsWaiting");waitingHost.innerHTML="";
