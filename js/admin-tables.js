@@ -19,9 +19,13 @@ function sessions(p){
 function current(){const p=read(),all=sessions(p);return {p,all,session:all.find(s=>String(s.id)===String(selectedId))||null};}
 function ordersFor(s,p,includeClosed=false){
  const map=new Map(),table=String(s.tableName||"").toLocaleLowerCase("fr-FR");
- [...(Array.isArray(p.serviceOrders)?p.serviceOrders:[]),...(Array.isArray(s.sentOrders)?s.sentOrders:[])].forEach(o=>{
-  if(!o||o.source!=="employee-pad")return;
-  if(o.employeeSessionId===s.id||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR")===table))map.set(String(o.id),o);
+ const sessionOrders=Array.isArray(s.sentOrders)?s.sentOrders:[];
+ const sharedOrders=Array.isArray(p.serviceOrders)?p.serviceOrders:[];
+ sessionOrders.forEach(o=>{if(o&&o.source==="employee-pad"&&(o.employeeSessionId===s.id||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR")===table)))map.set(String(o.id),o);});
+ sharedOrders.forEach(o=>{
+  if(!o||o.source!=="employee-pad"||!(o.employeeSessionId===s.id||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR")===table)))return;
+  const previous=map.get(String(o.id))||{};
+  map.set(String(o.id),{...previous,...o,items:previous.items||o.items,stationStatus:o.stationStatus||previous.stationStatus||{},stationReceivedAt:o.stationReceivedAt||previous.stationReceivedAt||{},stationCompletedAt:o.stationCompletedAt||previous.stationCompletedAt||{},stationAcknowledgedAt:o.stationAcknowledgedAt||previous.stationAcknowledgedAt||{}});
  });
  return [...map.values()].filter(o=>!o.cancelled&&!o.cancelledAt&&!o.voidedAt&&(includeClosed||!o.closed)).sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
