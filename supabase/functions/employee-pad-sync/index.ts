@@ -189,6 +189,7 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
       employees: teamEmployees,
       employeeSchedules,
       employeeTimeEntries,
+      serviceResetAt: String(source.serviceResetAt || ""),
       reservations: Array.isArray(source.reservations) ? source.reservations : [],
       restaurantPhone: typeof source.restaurantPhone === "string" ? source.restaurantPhone : "",
       employeeAvatars: avatars
@@ -199,6 +200,7 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     employees: teamEmployees,
     employeeSchedules,
     employeeTimeEntries,
+    serviceResetAt: String(source.serviceResetAt || ""),
     stockAreas: Array.isArray(source.stockAreas) ? source.stockAreas : [],
     stockCategories: Array.isArray(source.stockCategories) ? source.stockCategories : [],
     stockProducts: Array.isArray(source.stockProducts) ? source.stockProducts : [],
