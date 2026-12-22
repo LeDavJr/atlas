@@ -683,7 +683,9 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
   if (Array.isArray(incoming.requests) && incoming.requests.length <= 5000) {
     next.requests = clone(incoming.requests);
   }
-  next.serviceOrders = mergeServiceOrders(next.serviceOrders, incoming.serviceOrders);
+  // Une remise à zéro du service incrémente serviceResetAt. Les PAD qui n'ont pas encore reçu ce marqueur peuvent encore envoyer un ancien instantané : on ignore alors leurs commandes et sessions pour éviter toute résurrection.
+  const sameServiceGeneration = String(incoming.serviceResetAt || "") === String(currentPayload.serviceResetAt || "");
+  if (sameServiceGeneration) next.serviceOrders = mergeServiceOrders(next.serviceOrders, incoming.serviceOrders);
 
   const avatarKey = getAvatarKey(invitation.employee || {});
   if (avatarKey && isObject(incoming.employeeAvatars) && Object.prototype.hasOwnProperty.call(incoming.employeeAvatars, avatarKey)) {
@@ -694,7 +696,7 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     next.employeeAvatars = avatars;
   }
 
-  const incomingSessions = isObject(incoming.employeePadSessionsByEmployee)
+  const incomingSessions = sameServiceGeneration && isObject(incoming.employeePadSessionsByEmployee)
     ? incoming.employeePadSessionsByEmployee[inviteId]
     : null;
   if (isObject(incomingSessions)) {
