@@ -3684,7 +3684,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       let qty=Number(selected[line.key])||0;
       line.sources.forEach(source=>{
         const already=source.paidQuantity||0,available=Math.max(0,source.quantity-already),take=Math.min(qty,available);
-        if(take>0){allocations.push({orderId:source.orderId,lineIndex:source.lineIndex,quantity:take,unitCents:source.unitCents,...(source.sharePersonId?{sharePersonId:source.sharePersonId}:{})});qty-=take;}
+        if(take>0){allocations.push({orderId:source.orderId,lineIndex:source.lineIndex,quantity:take,unitCents:source.unitCents,...(source.sharePersonId?{sharePersonId:source.sharePersonId}:{}),...(source.allocationId?{allocationId:source.allocationId}:{})});qty-=take;}
       });
     });
     amountCents=Math.max(0,selectedCents-covered);
@@ -3769,7 +3769,7 @@ async function recordTablePayment(session,method,methodLabel,state){
         let qty=line.remainingQuantity;
         line.sources.forEach(source=>{
           const available=Math.max(0,source.quantity-(source.paidQuantity||0)),take=Math.min(qty,available);
-          if(take>0){allocations.push({orderId:source.orderId,lineIndex:source.lineIndex,quantity:take,unitCents:source.unitCents});qty-=take;}
+          if(take>0){allocations.push({orderId:source.orderId,lineIndex:source.lineIndex,quantity:take,unitCents:source.unitCents,...(source.sharePersonId?{sharePersonId:source.sharePersonId}:{}),...(source.allocationId?{allocationId:source.allocationId}:{})});qty-=take;}
         });
       });
     }
