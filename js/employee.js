@@ -232,7 +232,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   const foreignView=viewingForeignTable?employeeView:null;
   let shared=null;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"null");}catch(error){shared=null;}
-  const fields=["stockAreas","stockCategories","stockProducts","stockMenus","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
+  const fields=["stockAreas","stockCategories","stockProducts","productionScreens","stockMenus","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
   sharedActiveTables=[];
   const sharedSessionMap=shared?.employeePadSessionsByEmployee;
   if(sharedSessionMap&&typeof sharedSessionMap==="object"&&!Array.isArray(sharedSessionMap)){
@@ -266,6 +266,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     employeeState.stockAreas=[];
     employeeState.stockCategories=[];
     employeeState.stockProducts=[];
+    employeeState.productionScreens=[];
     employeeState.stockMenus=[];
     employeeState.optionGroups=[];
     employeeState.floorPlans={};
@@ -290,6 +291,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   }
   if(Array.isArray(shared.stockAreas))employeeState.stockAreas=clone(shared.stockAreas);
   if(Array.isArray(shared.stockCategories))employeeState.stockCategories=clone(shared.stockCategories);
+  if(Array.isArray(shared.productionScreens))employeeState.productionScreens=clone(shared.productionScreens);
   if(Array.isArray(shared.stockMenus))employeeState.stockMenus=clone(shared.stockMenus);
   if(Array.isArray(shared.optionGroups))employeeState.optionGroups=clone(shared.optionGroups);
   else employeeState.optionGroups=[];
