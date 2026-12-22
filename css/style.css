@@ -3787,3 +3787,23 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .atlas-share-eyebrow{margin:0 0 8px;color:#91a7ff;font-size:11px;font-weight:800;letter-spacing:.14em}.atlas-share-modal h2{margin:0;font-size:25px;line-height:1.15;font-weight:800}.atlas-share-subtitle{margin:10px 0 22px;color:#aab5c7;font-size:14px;line-height:1.5}
 .atlas-share-quantity{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 16px;border:1px solid rgba(148,163,184,.2);border-radius:17px;background:rgba(255,255,255,.045)}.atlas-share-quantity label{display:flex;flex-direction:column;gap:5px;font-weight:700}.atlas-share-quantity input{width:104px;padding:10px 12px;border:1px solid #53627d;border-radius:12px;background:#0d1524;color:#fff;font-size:22px;font-weight:800;text-align:center}.atlas-share-quantity small{color:#9ba9bd;font-size:12px}
 .atlas-share-summary{margin:14px 0;padding:12px 14px;border-radius:13px;background:rgba(119,143,255,.12);color:#cbd5ff;font-size:13px;font-weight:650}.atlas-share-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.atlas-share-person{display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 12px;border:1px solid rgba(148,163,184,.2);border-radius:13px;background:rgba(255,255,255,.04);font-size:14px;font-weight:650}.atlas-share-person:has(input:checked){border-color:#8195ff;background:rgba(110,132,255,.16)}.atlas-share-person input{width:18px;height:18px;accent-color:#8195ff}.atlas-share-quick,.atlas-share-actions{display:flex;gap:10px;margin-top:18px}.atlas-share-quick>*{flex:1}.atlas-share-actions{justify-content:flex-end;padding-top:16px;border-top:1px solid rgba(148,163,184,.16)}.atlas-share-actions>*{min-width:112px}.atlas-payment-physical-line{align-items:center;gap:14px}.atlas-payment-physical-line .atlas-payment-line-info{flex:1;min-width:0}.atlas-payment-physical-line>strong{white-space:nowrap;font-variant-numeric:tabular-nums}.atlas-payment-physical-line .small-button{flex-shrink:0}@media(max-width:520px){.atlas-share-modal{padding:21px;border-radius:22px}.atlas-share-modal h2{font-size:22px}.atlas-share-actions>*{min-width:0;flex:1}}
+
+/* Employee invitation QR modal */
+.employee-invite-modal-overlay{position:fixed;inset:0;z-index:50000;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(7,12,24,.78);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.employee-invite-modal{position:relative;width:min(100%,480px);max-height:92dvh;overflow:auto;padding:30px;border:1px solid var(--border);border-radius:24px;background:var(--surface);color:var(--text);box-shadow:0 28px 90px rgba(0,0,0,.42)}
+.employee-invite-modal-close{position:absolute;top:14px;right:16px;width:38px;height:38px;border:0;border-radius:12px;background:var(--surface-2);color:var(--text);font-size:25px;line-height:1}
+.employee-invite-modal-eyebrow{display:block;margin-bottom:8px;color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.14em}
+.employee-invite-modal h2{margin:0;font-size:26px;font-weight:800}
+.employee-invite-modal-intro{margin:9px 0 20px;color:var(--muted);font-size:14px;line-height:1.5}
+.employee-invite-qr-frame{display:flex;justify-content:center;align-items:center;min-height:250px;margin:0 auto 22px;padding:14px;border:1px solid var(--border);border-radius:18px;background:#fff}
+.employee-invite-qr{display:flex;justify-content:center;align-items:center;min-height:224px;min-width:224px}
+.employee-invite-qr img,.employee-invite-qr canvas{display:block;max-width:100%;height:auto!important}
+.employee-invite-qr-fallback{max-width:230px;color:#475569;text-align:center;font-size:13px}
+.employee-invite-link-label{display:block;margin:0 0 7px;font-size:12px;font-weight:750}
+.employee-invite-modal-link-row{display:flex;gap:8px}
+.employee-invite-modal-link-row input{min-width:0;flex:1;margin:0;font-size:12px}
+.employee-invite-modal-copy{flex:0 0 auto;margin:0;white-space:nowrap}
+.employee-invite-modal-copy.is-copied{background:#16794b}
+.employee-invite-modal-status{min-height:18px;margin:10px 0;color:var(--muted);font-size:12px}
+.employee-invite-modal-done{width:100%;margin-top:8px}
+@media(max-width:520px){.employee-invite-modal{padding:24px 18px;border-radius:20px}.employee-invite-modal h2{font-size:23px}.employee-invite-modal-link-row{flex-direction:column}.employee-invite-modal-copy{width:100%}}
