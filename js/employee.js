@@ -3037,7 +3037,7 @@ function renderEmployeeOrderCart(session){
     quantityControls.append(minus,makeNode("strong","employee-order-quantity-value",String(line.quantity)),plus);
     }
     const linePersonSelect=document.createElement("select");linePersonSelect.className="atlas-payment-person-select employee-order-person-select";linePersonSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>linePersonSelect.appendChild(new Option(person.name,person.id)));linePersonSelect.value=line.personId||"";linePersonSelect.disabled=Array.isArray(line.sharePersonIds)&&line.sharePersonIds.length>1;linePersonSelect.setAttribute("aria-label","Attribuer "+line.name+" à une personne");linePersonSelect.addEventListener("change",event=>{event.stopPropagation();line.personId=linePersonSelect.value||"";line.sharePersonIds=[];saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});linePersonSelect.addEventListener("click",event=>event.stopPropagation());const shareButton=makeButton((line.sharePersonIds||[]).length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":"À partager entre…",()=>{openEmployeeSharePicker(session,line,ids=>{line.sharePersonIds=ids;line.personId="";saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});},"small-button");shareButton.addEventListener("click",event=>event.stopPropagation());
-    if(line.type!=="menu"){const waitButton=makeButton(line.dispatchStatus==="waiting"?"Envoyer maintenant":"Mettre en attente",()=>setEmployeeDraftWaiting(session.id,lineIndex,line.dispatchStatus!=="waiting"),"small-button");waitButton.addEventListener("click",event=>event.stopPropagation());quantityControls.appendChild(waitButton);}
+    if(line.type!=="menu"){const waitButton=makeButton(line.dispatchStatus==="waiting"?"Renvoyer":"Mettre en attente",()=>setEmployeeDraftWaiting(session.id,lineIndex,line.dispatchStatus!=="waiting"),"small-button");waitButton.addEventListener("click",event=>event.stopPropagation());quantityControls.appendChild(waitButton);}
     if(line.dispatchStatus==="waiting"){row.classList.add("employee-order-line-waiting");info.appendChild(makeNode("small","employee-order-note","EN ATTENTE · visible en cuisine/bar"));}
     row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),linePersonSelect,shareButton,quantityControls);
     cart.appendChild(row);
@@ -3046,7 +3046,8 @@ function renderEmployeeOrderCart(session){
   totalRow.append(makeNode("span","","Total simulé"),makeNode("strong","",total.toFixed(2)+" €"));
   cart.appendChild(totalRow);
   cart.appendChild(makeNode("p","product-help","Le stock est déduit dès l’ajout. Retire un article pour le remettre en stock avant l’envoi."));
-  const readyCount=session.items.filter(line=>line.dispatchStatus!=="waiting").length,waitingCount=session.items.filter(line=>line.dispatchStatus==="waiting").length;
+  session.items.forEach(line=>{if(!Number.isFinite(Number(line.quantity))||Number(line.quantity)<=0)line.quantity=1;});
+  const readyCount=session.items.filter(line=>line.dispatchStatus!=="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0),waitingCount=session.items.filter(line=>line.dispatchStatus==="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0);
   if(waitingCount)cart.appendChild(makeNode("p","product-help",waitingCount+" article(s) visible(s) en attente sur les écrans cuisine/bar."));
   const sendButton=makeButton("Envoyer "+readyCount+" article(s) à la préparation",()=>sendEmployeeOrder(session.id),"button button-primary");
   sendButton.disabled=readyCount===0;
@@ -4280,58 +4281,20 @@ function openProductNote(productId){
   textarea.focus();
 }
 function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
-  const session=getCurrentEmployeeSession();
-  const product=employeeState.stockProducts.find(p=>p.id===productId);
-  if(!session||!product)return null;
-  const available=Number(product.quantity)||0;
-  if(available<=0){showStockNotification(product,0);return null;}
-  const quantity=1;
-  const now=new Date().toISOString();
-  const stockDeltas=new Map([[String(productId),quantity]]);
-  (Array.isArray(options)?options:[]).forEach(option=>{
-    const stockId=String(option?.stockProductId||"");
-    const amount=(Number(option?.stockQuantity)||0)*quantity;
-    if(stockId&&amount>0)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+amount);
-  });
-  for(const [stockId,needed] of stockDeltas){
-    const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);
-    if(!stock||!Number.isFinite(needed)||Number(stock.quantity||0)<needed){
-      alert("Stock insuffisant pour "+(stock?.name||"un produit ou supplément lié")+". Disponible : "+(Number(stock?.quantity)||0)+" "+(stock?.unit||"unité")+".");
-      return null;
-    }
-  }
-  // Une ligne peut être regroupée même si elle possède des suppléments :
-  // il faut simplement que le produit, la cuisson et tous les choix soient identiques.
-  const getOptionKey=list=>JSON.stringify((Array.isArray(list)?list:[])
-    .map(option=>[String(option.groupId||""),String(option.id||"")])
-    .sort((a,b)=>(a[0]+"|"+a[1]).localeCompare(b[0]+"|"+b[1])));
-  const optionKey=getOptionKey(options);
-  const existingLine=session.items.find(item=>
-    String(item.productId)===String(productId)&&
-    String(item.cuisson||"")===String(cuisson||"")&&
-    getOptionKey(item.options)===optionKey&&String(item.note||"")===String(note||"")&&String(item.personId||"")===String(session.activePersonId||"")
-  );
-  for(const [stockId,needed] of stockDeltas){
-    const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);
-    stock.quantity=Number(((Number(stock.quantity)||0)-needed).toFixed(3));
-    stock.updatedAt=now;
-    if(stockId===String(productId)&&stock.quantity<=5)showStockNotification(product,stock.quantity);
-  }
-  if(existingLine){
-    existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));
-    existingLine.stockDeducted=true;
-    if(options.some(option=>option.stockProductId)){
-      existingLine.optionStockDeductedQuantity=(Number(existingLine.optionStockDeductedQuantity)||0)+quantity;
-    }
-  }else{
-    session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),personId:String(session.activePersonId||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true,optionStockDeductedQuantity:options.some(option=>option.stockProductId)?quantity:0});
-  }
-  saveEmployeeState({flush:true});
-  // Le catalogue reste monté pour préserver les appuis rapides, mais son indicateur
-  // de stock doit refléter immédiatement chaque déduction (produit et suppléments).
-  for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);
-  refreshEmployeeOrderCart(session);
-  return {line:existingLine||session.items[session.items.length-1],quantity};
+ const session=getCurrentEmployeeSession(),product=employeeState.stockProducts.find(p=>p.id===productId);if(!session||!product)return null;
+ const available=Number(product.quantity)||0;if(available<=0){showStockNotification(product,0);return null;}
+ const quantity=1,now=new Date().toISOString(),stockDeltas=new Map([[String(productId),quantity]]);
+ (Array.isArray(options)?options:[]).forEach(option=>{const stockId=String(option?.stockProductId||""),amount=(Number(option?.stockQuantity)||0)*quantity;if(stockId&&amount>0)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+amount);});
+ for(const [stockId,needed] of stockDeltas){const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);if(!stock||!Number.isFinite(needed)||Number(stock.quantity||0)<needed){alert("Stock insuffisant pour "+(stock?.name||"un produit ou supplément lié")+". Disponible : "+(Number(stock?.quantity)||0)+" "+(stock?.unit||"unité")+".");return null;}}
+ const getOptionKey=list=>JSON.stringify((Array.isArray(list)?list:[]).map(option=>[String(option.groupId||""),String(option.id||"")]).sort((x,y)=>(x[0]+"|"+x[1]).localeCompare(y[0]+"|"+y[1])));
+ const optionKey=getOptionKey(options);
+ // Ne jamais fusionner un nouvel ajout dans une ligne déjà en attente.
+ const existingLine=session.items.find(item=>item.dispatchStatus!=="waiting"&&String(item.productId)===String(productId)&&String(item.cuisson||"")===String(cuisson||"")&&getOptionKey(item.options)===optionKey&&String(item.note||"")===String(note||"")&&String(item.personId||"")===String(session.activePersonId||""));
+ for(const [stockId,needed] of stockDeltas){const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);stock.quantity=Number(((Number(stock.quantity)||0)-needed).toFixed(3));stock.updatedAt=now;if(stockId===String(productId)&&stock.quantity<=5)showStockNotification(product,stock.quantity);}
+ if(existingLine){existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));existingLine.stockDeducted=true;if(options.some(option=>option.stockProductId))existingLine.optionStockDeductedQuantity=(Number(existingLine.optionStockDeductedQuantity)||0)+quantity;}
+ else session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),personId:String(session.activePersonId||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true,optionStockDeductedQuantity:options.some(option=>option.stockProductId)?quantity:0});
+ saveEmployeeState({flush:true});for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);refreshEmployeeOrderCart(session);
+ return {line:existingLine||session.items[session.items.length-1],quantity};
 }
 function removeEmployeeOrderLine(sessionId,index){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
@@ -4359,7 +4322,28 @@ function getEmployeeOrderStation(product){
   const areaName=String(area?.name||"").toLocaleLowerCase("fr-FR");
   return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
 }
-function setEmployeeDraftWaiting(sessionId,index,waiting){const session=getEmployeeSessionById(sessionId);if(!session||!session.items?.[index])return;session.items[index].dispatchStatus=waiting?"waiting":"ready";session.items[index].dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");}
+function openEmployeeWaitingQuantity(sessionId,index){
+ const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line||line.type==="menu")return;
+ const total=Math.max(0,Number(line.quantity)||0),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");
+ modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+ modal.append(makeNode("p","kicker","MISE EN ATTENTE"),makeNode("h2","",line.name),makeNode("p","product-help","Quelle quantité veux-tu mettre en attente ?"));
+ const label=makeNode("label","product-option-group","Quantité à mettre en attente"),input=document.createElement("input");
+ input.type="number";input.inputMode="numeric";input.min="1";input.max=String(total);input.step="1";input.value=String(total);input.className="stock-search-input";label.appendChild(input);modal.append(label,makeNode("small","product-help","Sur "+total+" · le reste restera envoyable normalement."));
+ const actions=makeNode("div","product-options-actions");
+ actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",()=>{
+  const qty=Number(input.value);if(!Number.isInteger(qty)||qty<1||qty>total){alert("Choisis une quantité comprise entre 1 et "+total+".");return;}
+  const now=new Date().toISOString(),remaining=total-qty;
+  if(remaining>0){line.quantity=remaining;session.items.splice(index+1,0,{...clone(line),quantity:qty,dispatchStatus:"waiting",dispatchUpdatedAt:now});}
+  else{line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
+  saveEmployeeState({flush:true});showEmployeeView("service");overlay.remove();
+ },"button button-primary"));
+ modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);input.focus();input.select();
+}
+function setEmployeeDraftWaiting(sessionId,index,waiting){
+ const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line)return;
+ if(waiting){openEmployeeWaitingQuantity(sessionId,index);return;}
+ line.dispatchStatus="ready";line.dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");
+}
 async function sendEmployeeOrder(sessionId){
   // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
   // On attend leur enregistrement, sans recharger un ancien panier depuis le cloud.
