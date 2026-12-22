@@ -1866,7 +1866,7 @@ function acknowledgePadOrderStation(orderId,station){
       return;
     }
     showEmployeeView(employeeView);
-    showToast(station==="bar"?"Commande du bar envoyée à la table.":"Commande de cuisine envoyée à la table.");
+    showToast("Commande de "+getPadStationName(station)+" envoyée à la table.");
   }catch(error){showToast("Impossible d’enregistrer la confirmation d’envoi.");}
 }
 function updatePadOrderTimers(){
@@ -3051,7 +3051,7 @@ function renderEmployeeOrderCart(session){
     }
     const linePersonSelect=document.createElement("select");linePersonSelect.className="atlas-payment-person-select employee-order-person-select";linePersonSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>linePersonSelect.appendChild(new Option(person.name,person.id)));linePersonSelect.value=line.personId||"";linePersonSelect.disabled=Array.isArray(line.sharePersonIds)&&line.sharePersonIds.length>1;linePersonSelect.setAttribute("aria-label","Attribuer "+line.name+" à une personne");linePersonSelect.addEventListener("change",event=>{event.stopPropagation();line.personId=linePersonSelect.value||"";line.sharePersonIds=[];saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});linePersonSelect.addEventListener("click",event=>event.stopPropagation());const shareButton=makeButton((line.sharePersonIds||[]).length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":"À partager entre…",()=>{openEmployeeSharePicker(session,line,ids=>{line.sharePersonIds=ids;line.personId="";saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});},"small-button");shareButton.addEventListener("click",event=>event.stopPropagation());
     if(line.type!=="menu"){const waitButton=makeButton(line.dispatchStatus==="waiting"?"Renvoyer":"Mettre en attente",()=>setEmployeeDraftWaiting(session.id,lineIndex,line.dispatchStatus!=="waiting"),"small-button");waitButton.addEventListener("click",event=>event.stopPropagation());quantityControls.appendChild(waitButton);}
-    if(line.dispatchStatus==="waiting"){row.classList.add("employee-order-line-waiting");info.appendChild(makeNode("small","employee-order-note","EN ATTENTE · visible en cuisine/bar"));}
+    if(line.dispatchStatus==="waiting"){row.classList.add("employee-order-line-waiting");info.appendChild(makeNode("small","employee-order-note","EN ATTENTE · visible sur les écrans concernés"));}
     row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),linePersonSelect,shareButton,quantityControls);
     cart.appendChild(row);
   });
@@ -3061,7 +3061,7 @@ function renderEmployeeOrderCart(session){
   cart.appendChild(makeNode("p","product-help","Le stock est déduit dès l’ajout. Retire un article pour le remettre en stock avant l’envoi."));
   session.items.forEach(line=>{if(!Number.isFinite(Number(line.quantity))||Number(line.quantity)<=0)line.quantity=1;});
   const readyCount=session.items.filter(line=>line.dispatchStatus!=="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0),waitingCount=session.items.filter(line=>line.dispatchStatus==="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0);
-  if(waitingCount)cart.appendChild(makeNode("p","product-help",waitingCount+" article(s) visible(s) en attente sur les écrans cuisine/bar."));
+  if(waitingCount)cart.appendChild(makeNode("p","product-help",waitingCount+" article(s) visible(s) en attente sur les écrans concernés."));
   const sendButton=makeButton("Envoyer "+readyCount+" article(s) à la préparation",()=>sendEmployeeOrder(session.id),"button button-primary");
   sendButton.disabled=readyCount===0;
   sendButton.style.width="100%";
