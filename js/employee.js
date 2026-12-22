@@ -236,7 +236,9 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   // présentes dans sessionStorage appartiennent alors à l'ancien service et ne
   // doivent surtout pas être republiées quand l'entrée PAD est absente du cloud.
   const cloudServiceResetAt=String(shared?.serviceResetAt||"");
+  let serviceGenerationChanged=false;
   if(cloudServiceResetAt&&employeeState.serviceResetAt!==cloudServiceResetAt){
+    serviceGenerationChanged=true;
     employeeState.serviceResetAt=cloudServiceResetAt;
     employeeState.activeTables=[];
     employeeState.completedOrders=[];
@@ -376,6 +378,10 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     if(foreignView)employeeView=foreignView;
   }
   if(activeSessionId&&!employeeState.activeTables.some(session=>session.id===activeSessionId)&&!isForeignEmployeeSession())activeSessionId=null;
+  if(serviceGenerationChanged){
+    try{sessionStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));}
+    catch(error){console.warn("Impossible de mémoriser la remise à zéro du service sur ce PAD :",error);}
+  }
   return true;
 }
 function migrateLegacyDraftStockFlags(){
