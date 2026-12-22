@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111827">
   <title>Atlas — Écran de préparation</title>
-  <link rel="stylesheet" href="css/kds.css?v=8">
+  <link rel="stylesheet" href="css/kds.css?v=9">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1" defer></script>
   <script src="js/atlas-cloud.js?v=13" defer></script>
-  <script src="js/kds.js?v=14" defer></script>
+  <script src="js/kds.js?v=15" defer></script>
 </head>
 <body>
   <header class="kds-header">
@@ -21,8 +21,12 @@
       <div class="kds-count"><strong id="kdsCount">0</strong><span>tickets en attente</span></div>
     </div>
     <p class="kds-explainer">Six bons maximum sont affichés en même temps, sur trois colonnes. Les autres restent dans la file et prennent automatiquement une place dès qu’un bon est terminé.</p>
+    <section class="kds-section kds-waiting-section">
+      <h2>En attente · anticipation</h2>
+      <section id="kdsWaiting" class="kds-grid" aria-live="polite"></section>
+    </section>
     <section class="kds-section">
-      <h2>En préparation</h2>
+      <h2>À préparer / En préparation</h2>
       <section id="kdsTickets" class="kds-grid" aria-live="polite"></section>
     </section>
     <section class="kds-section kds-completed-section">
