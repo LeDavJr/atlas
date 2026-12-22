@@ -355,11 +355,14 @@ function renderDetail(host,s,p){
   const qty=Object.assign(document.createElement("strong"),{className:"employee-order-quantity-value",textContent:String(line.quantity)});
   const plus=document.createElement("button");plus.type="button";plus.className="employee-order-quantity-button";plus.textContent="+";plus.setAttribute("aria-label","Augmenter la quantité");plus.onclick=()=>adjustDraft(s.id,index,1);
   const remove=document.createElement("button");remove.type="button";remove.className="small-button";remove.textContent="Retirer";remove.onclick=()=>removeDraft(s.id,index);
-  if(line.type==="menu"){controls.append(remove);}else{controls.append(minus,qty,plus,remove);row.title="Appuie pour modifier les options";row.addEventListener("click",()=>openAdminProductOptions(s.id,line.productId,index));}[minus,plus,remove].forEach(b=>b.addEventListener("click",ev=>ev.stopPropagation()));cart.appendChild(row);
+  if(line.type==="menu"){controls.append(remove);}else{controls.append(minus,qty,plus,remove);row.title="Appuie pour modifier les options";row.addEventListener("click",()=>openAdminProductOptions(s.id,line.productId,index));}
+  const waitButton=document.createElement("button");waitButton.type="button";waitButton.className="small-button";waitButton.textContent=line.dispatchStatus==="waiting"?"Envoyer maintenant":"Mettre en attente";waitButton.onclick=event=>{event.stopPropagation();setAdminDraftWaiting(s.id,index,line.dispatchStatus!=="waiting");};waitButton.addEventListener("click",event=>event.stopPropagation());controls.appendChild(waitButton);[minus,plus,remove].forEach(b=>b.addEventListener("click",ev=>ev.stopPropagation()));cart.appendChild(row);
  });
  const total=document.createElement("div");total.className="cart-total";total.append(Object.assign(document.createElement("span"),{textContent:"Total panier"}),Object.assign(document.createElement("strong"),{textContent:money(cents(draftTotal))}));cart.appendChild(total);
  cart.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:"Le stock est déduit dès l’ajout. Retire un article pour le remettre en stock avant l’envoi."}));
- const send=document.createElement("button");send.type="button";send.className="button button-primary admin-table-send-button";send.textContent="Envoyer à la préparation";send.disabled=!(s.items||[]).length;send.style.width="100%";send.style.marginTop="12px";send.onclick=()=>sendDraft(s.id);cart.appendChild(send);host.appendChild(cart);
+ const readyCount=(s.items||[]).filter(line=>line.dispatchStatus!=="waiting").length,waitingCount=(s.items||[]).filter(line=>line.dispatchStatus==="waiting").length;
+ if(waitingCount)cart.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:waitingCount+" article(s) visible(s) en attente sur les écrans cuisine/bar."}));
+ const send=document.createElement("button");send.type="button";send.className="button button-primary admin-table-send-button";send.textContent="Envoyer "+readyCount+" article(s) à la préparation";send.disabled=readyCount===0;send.style.width="100%";send.style.marginTop="12px";send.onclick=()=>sendDraft(s.id);cart.appendChild(send);host.appendChild(cart);
  const catalog=document.createElement("section");catalog.className="card service-catalogue";const selectedArea=catalogSelection[0];
  catalog.append(Object.assign(document.createElement("p"),{className:"kicker",textContent:"CATALOGUE"}),Object.assign(document.createElement("h2"),{textContent:selectedArea?(selectedArea==="__menus__"?"Menus":(p.stockAreas||[]).find(x=>String(x.id)===String(selectedArea))?.name||"Catalogue"):"Choisir un espace"}));
  catalog.appendChild(makeCatalog(s,p));host.appendChild(catalog);
@@ -523,10 +526,13 @@ function getAdminOrderStation(product,p){
  const areaId=String(area?.id||category?.area||"").toLocaleLowerCase("fr-FR"),areaName=String(area?.name||"").toLocaleLowerCase("fr-FR");
  return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
 }
+function setAdminDraftWaiting(sessionId,index,waiting){const {session}=current();if(!session||String(session.id)!==String(sessionId)||!session.items?.[index])return;session.items[index].dispatchStatus=waiting?"waiting":"ready";session.items[index].dispatchUpdatedAt=new Date().toISOString();if(persist(session))render();}
 function sendDraft(id){
  const {p,session}=current();
  if(!session||String(session.id)!==String(id)){alert("Cette table n'est plus disponible. Actualise les tables.");return;}
  if(!Array.isArray(session.items)||!session.items.length){alert("Ajoute au moins un article avant d'envoyer.");return;}
+ const beforeItems=JSON.parse(JSON.stringify(session.items)),waitingItems=session.items.filter(line=>line.dispatchStatus==="waiting");session.items=session.items.filter(line=>line.dispatchStatus!=="waiting");
+ if(!session.items.length){session.items=beforeItems;alert("Tous les articles sont en attente. Envoie-en au moins un pour lancer la préparation.");return;}
  const grouped=new Map(),pending=new Map();
  for(const line of session.items){
   if(line.type==="menu")continue;
@@ -562,8 +568,8 @@ function sendDraft(id){
   stationReceivedAt:{bar:orderItems.some(x=>x.station==="bar")?now:null,cuisine:orderItems.some(x=>x.station==="cuisine")?now:null},
   stationCompletedAt:{},closed:false,source:"employee-pad",employeeName:session.employeeName||"Administration"};
  deductions.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)-quantity).toFixed(3));product.updatedAt=now;});
- const beforeItems=JSON.parse(JSON.stringify(session.items)),beforeOrders=Array.isArray(session.sentOrders)?JSON.parse(JSON.stringify(session.sentOrders)):[];
- session.sentOrders=Array.isArray(session.sentOrders)?session.sentOrders:[];session.sentOrders.push(JSON.parse(JSON.stringify(order)));session.items=[];
+ const beforeOrders=Array.isArray(session.sentOrders)?JSON.parse(JSON.stringify(session.sentOrders)):[];
+ session.sentOrders=Array.isArray(session.sentOrders)?session.sentOrders:[];session.sentOrders.push(JSON.parse(JSON.stringify(order)));session.items=waitingItems;
  const ok=persist(session,payload=>{payload.stockProducts=p.stockProducts;if(!Array.isArray(payload.serviceOrders))payload.serviceOrders=[];if(!payload.serviceOrders.some(x=>String(x.id)===String(order.id)))payload.serviceOrders.unshift(JSON.parse(JSON.stringify(order)));});
  if(!ok){deductions.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});session.items=beforeItems;session.sentOrders=beforeOrders;return;}
  render();
