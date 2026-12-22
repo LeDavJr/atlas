@@ -1,7 +1,7 @@
 const ATLAS_KDS_STORAGE_KEY = "atlasDataV1";
 const kdsParams = new URLSearchParams(location.search);
-const kdsStation = kdsParams.get("station") === "bar" ? "bar" : "cuisine";
-const kdsTitle = kdsStation === "bar" ? "ÉCRAN BAR" : "ÉCRAN CUISINE";
+const kdsStation = String(kdsParams.get("station") || "cuisine").slice(0,100);
+let kdsTitle = kdsStation === "bar" ? "ÉCRAN BAR" : kdsStation === "cuisine" ? "ÉCRAN CUISINE" : "ÉCRAN DE PRÉPARATION";
 document.title = "Atlas — " + kdsTitle;
 
 function kdsElement(id){return document.getElementById(id);}
@@ -55,7 +55,8 @@ function kdsFormatDuration(milliseconds){
   return hours>0?hours+":"+two(minutes)+":"+two(seconds):two(Math.floor(total/60))+":"+two(seconds);
 }
 function kdsDraftStation(item,state){
-  if(item.station==="bar"||item.station==="cuisine")return item.station;
+  if(Array.isArray(item.stationIds)&&item.stationIds.length)return item.stationIds.includes(kdsStation)?kdsStation:"";
+  if(item.station==="bar"||item.station==="cuisine")return item.station===kdsStation?kdsStation:"";
   const product=(state.stockProducts||[]).find(product=>String(product.id)===String(item.productId));
   const category=(state.stockCategories||[]).find(category=>String(category.id)===String(product?.categoryId));
   const area=(state.stockAreas||[]).find(area=>String(area.id)===String(category?.area));
@@ -64,6 +65,9 @@ function kdsDraftStation(item,state){
 }
 function kdsRender(){
   const state=kdsReadState();
+  const configuredScreen=(state.productionScreens||[]).find(screen=>String(screen.id)===kdsStation);
+  kdsTitle="ÉCRAN "+String(configuredScreen?.name||(kdsStation==="bar"?"BAR":kdsStation==="cuisine"?"CUISINE":kdsStation||"PRODUCTION")).toLocaleUpperCase("fr-FR");
+  document.title="Atlas — "+kdsTitle;
   const orderMap=new Map();
   (Array.isArray(state.serviceOrders)?state.serviceOrders:[]).forEach(order=>{
     if(order?.id)orderMap.set(String(order.id),order);
@@ -110,7 +114,7 @@ function kdsRender(){
   if(!waitingByTable.length){const empty=document.createElement("div");empty.className="kds-empty kds-empty-compact";empty.textContent="Aucun article en attente.";waitingHost.appendChild(empty);}
   else waitingByTable.forEach(({session,items})=>{const card=document.createElement("article");card.className="kds-ticket kds-ticket-waiting";const head=document.createElement("div");head.className="kds-ticket-head";const title=document.createElement("div");title.className="kds-table-title";title.textContent="Table "+session.tableName+" — "+(session.guests||0)+" couverts";const meta=document.createElement("div");meta.className="kds-ticket-meta";meta.textContent="En attente · "+kdsTime(items[0].dispatchUpdatedAt||session.openedAt);head.append(title,meta);const lines=document.createElement("div");lines.className="kds-ticket-lines";items.forEach(item=>{const row=document.createElement("div");row.className="kds-ticket-line";const qty=document.createElement("strong");qty.textContent=String(item.quantity);const name=document.createElement("span");name.textContent=item.name;row.append(qty,name);if(item.cuisson){const cooking=document.createElement("small");cooking.className="kds-ticket-cooking";cooking.textContent="Cuisson : "+item.cuisson;row.appendChild(cooking);}if(item.options?.length){const options=document.createElement("small");options.className="kds-ticket-options";options.textContent=item.options.map(option=>option.name).join(" · ");row.appendChild(options);}if(item.note){const note=document.createElement("small");note.className="kds-ticket-note";note.textContent="NOTE : "+item.note;row.appendChild(note);}lines.appendChild(row);});card.append(head,lines);waitingHost.appendChild(card);});
   const orders=[...orderMap.values()];
-  const relevant=orders.filter(order=>!order.closed&&(order.items||[]).some(item=>item.station===kdsStation));
+  const relevant=orders.filter(order=>!order.closed&&(order.items||[]).some(item=>Array.isArray(item.stationIds)&&item.stationIds.length?item.stationIds.includes(kdsStation):item.station===kdsStation));
   const tickets=relevant.filter(order=>{
     const status=order.stationStatus?.[kdsStation]||"none";
     return status==="pending"||status==="preparing";
@@ -119,7 +123,7 @@ function kdsRender(){
     .sort((a,b)=>Date.parse(b.stationCompletedAt?.[kdsStation]||b.updatedAt||b.createdAt)-Date.parse(a.stationCompletedAt?.[kdsStation]||a.updatedAt||a.createdAt))
     .slice(0,6);
 
-  kdsElement("kdsEyebrow").textContent=kdsStation==="bar"?"POSTE BOISSONS":"POSTE CUISINE";
+  kdsElement("kdsEyebrow").textContent="POSTE · "+String(configuredScreen?.name||(kdsStation==="bar"?"Boissons":kdsStation==="cuisine"?"Cuisine":"Production")).toLocaleUpperCase("fr-FR");
   kdsElement("kdsTitle").textContent=kdsTitle;
   kdsElement("kdsCount").textContent=String(tickets.length);
 
@@ -153,7 +157,7 @@ function kdsRender(){
 
       const lines=document.createElement("div");
       lines.className="kds-ticket-lines";
-      (order.items||[]).filter(item=>item.station===kdsStation).forEach(item=>{
+      (order.items||[]).filter(item=>Array.isArray(item.stationIds)&&item.stationIds.length?item.stationIds.includes(kdsStation):item.station===kdsStation).forEach(item=>{
         const row=document.createElement("div");
         row.className="kds-ticket-line";
         const qty=document.createElement("strong");
@@ -221,7 +225,7 @@ function kdsRender(){
       kdsAppendServerName(head,order,state);
       const lines=document.createElement("div");
       lines.className="kds-ticket-lines";
-      (order.items||[]).filter(item=>item.station===kdsStation).forEach(item=>{
+      (order.items||[]).filter(item=>Array.isArray(item.stationIds)&&item.stationIds.length?item.stationIds.includes(kdsStation):item.station===kdsStation).forEach(item=>{
         const row=document.createElement("div");
         row.className="kds-ticket-line";
         const qty=document.createElement("strong");
