@@ -13,6 +13,7 @@
   let context=null;
   let user=null;
   let revision=0;
+  let lastSyncedPayload={};
   let ready=false;
   let pendingPayload=null;
   let saveTimer=null;
@@ -34,6 +35,55 @@
     try{return value?JSON.parse(value):fallback;}catch(error){return fallback;}
   }
   function clone(value){return JSON.parse(JSON.stringify(value));}
+  function sameValue(left,right){
+    if(left===undefined||right===undefined)return left===right;
+    try{return JSON.stringify(left)===JSON.stringify(right);}catch(error){return false;}
+  }
+  function mergeConcurrentValue(base,local,remote){
+    if(sameValue(local,base))return remote===undefined?undefined:clone(remote);
+    if(sameValue(remote,base))return local===undefined?undefined:clone(local);
+    if(Array.isArray(local)&&Array.isArray(remote)){
+      const all=[...local,...remote,...(Array.isArray(base)?base:[])];
+      if(all.every(item=>item&&typeof item==="object"&&!Array.isArray(item)&&item.id!=null)){
+        const baseMap=new Map((Array.isArray(base)?base:[]).map(item=>[String(item.id),item]));
+        const localMap=new Map(local.map(item=>[String(item.id),item]));
+        const remoteMap=new Map(remote.map(item=>[String(item.id),item]));
+        const ids=[...new Set([...remoteMap.keys(),...localMap.keys(),...baseMap.keys()])];
+        const merged=[];
+        ids.forEach(id=>{
+          const b=baseMap.get(id),l=localMap.get(id),r=remoteMap.get(id);
+          const lc=!sameValue(l,b),rc=!sameValue(r,b);
+          let value;
+          if(!lc)value=r;
+          else if(!rc)value=l;
+          else if(l===undefined)value=undefined;
+          else if(r===undefined)value=l;
+          else{
+            const lt=Date.parse(l.updatedAt||l.modifiedAt||l.createdAt||"");
+            const rt=Date.parse(r.updatedAt||r.modifiedAt||r.createdAt||"");
+            value=Number.isFinite(lt)&&Number.isFinite(rt)&&rt>lt?r:l;
+          }
+          if(value!==undefined)merged.push(clone(value));
+        });
+        return merged;
+      }
+      return clone(local);
+    }
+    if(local&&remote&&typeof local==="object"&&typeof remote==="object"&&!Array.isArray(local)&&!Array.isArray(remote)){
+      const baseObject=base&&typeof base==="object"&&!Array.isArray(base)?base:{};
+      const result={};
+      const keys=new Set([...Object.keys(baseObject),...Object.keys(local),...Object.keys(remote)]);
+      keys.forEach(key=>{
+        const value=mergeConcurrentValue(baseObject[key],local[key],remote[key]);
+        if(value!==undefined)result[key]=value;
+      });
+      return result;
+    }
+    return local===undefined?undefined:clone(local);
+  }
+  function mergeConcurrentPayload(base,local,remote){
+    return mergeConcurrentValue(base||{},local||{},remote||{})||{};
+  }
   function localState(){
     return parseJson(localStorage.getItem(APP_STATE_KEY)||"{}",{});
   }
@@ -269,7 +319,9 @@
       }
     }
     revision=Number(remote.revision)||0;
-    return persistPayload(remote.payload||{});
+    const payload=persistPayload(remote.payload||{});
+    lastSyncedPayload=clone(payload);
+    return payload;
   }
   function subscribeToState(){
     if(subscription)client.removeChannel(subscription);
@@ -284,24 +336,24 @@
         if(!row.payload||row.source_client_id===clientId())return;
         const hasPendingLocalSave=Boolean(saveTimer||pendingPayload||sending);
         const pendingLocal=hasPendingLocalSave&&pendingPayload?clone(pendingPayload):null;
-        if(hasPendingLocalSave){
+        if(pendingLocal){
           clearTimeout(saveTimer);
           saveTimer=null;
           pendingPayload=null;
         }
         revision=Number(row.revision)||revision;
-        let payload=persistPayload(row.payload);
+        const remotePayload=clone(row.payload||{});
+        lastSyncedPayload=clone(remotePayload);
+        let payload=persistPayload(remotePayload);
         if(pendingLocal){
-          // Preserve stock edits made locally while another screen writes unrelated state.
-          ["stockAreas","stockCategories","stockProducts","optionGroups"].forEach(key=>{
-            if(Array.isArray(pendingLocal[key]))payload[key]=pendingLocal[key];
-          });
+          // Fusion à trois voies : garder les champs réellement modifiés localement,
+          // récupérer les changements distants et fusionner les collections par identifiant.
+          payload=mergeConcurrentPayload(lastSyncedPayload,pendingLocal,remotePayload);
           payload=persistPayload(payload);
           queueSave(payload);
         }
-        if(hasPendingLocalSave&&!pendingLocal){
-          emitConflict({message:"Une autre session a modifié Atlas en même temps. Les dernières données du cloud ont été rechargées.",revision});
-        }
+        // Si une sauvegarde est déjà en vol, elle traitera elle-même le retour
+        // "revision conflict" et réessaiera après fusion. Pas de faux conflit utilisateur.
         emit(payload,{revision,source:pendingLocal?"remote-merged":"remote"});
       })
       .subscribe(status=>{
@@ -432,23 +484,37 @@
     clearTimeout(saveTimer);
     saveTimer=null;
     let saved=false;
+    const basePayload=clone(lastSyncedPayload||{});
     try{
-      const {data,error}=await client.rpc("save_restaurant_app_state",{
-        p_restaurant_id:context.restaurantId,
-        p_payload:sanitizePayload(payload),
-        p_expected_revision:revision,
-        p_source_client_id:clientId()
-      });
-      if(error)throw error;
-      if(data?.saved){
-        revision=Number(data.revision)||revision+1;
-        saved=true;
-        global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision}}));
-      }else if(data?.conflict){
-        revision=Number(data.revision)||revision;
-        const remote=persistPayload(data.payload||{});
-        emit(remote,{revision,source:"conflict"});
-        emitConflict({message:"Conflit de synchronisation : les données du cloud ont été conservées. Recharge la page avant de continuer.",revision});
+      for(let attempt=0;attempt<6;attempt++){
+        const {data,error}=await client.rpc("save_restaurant_app_state",{
+          p_restaurant_id:context.restaurantId,
+          p_payload:sanitizePayload(payload),
+          p_expected_revision:revision,
+          p_source_client_id:clientId()
+        });
+        if(error)throw error;
+        if(data?.saved){
+          revision=Number(data.revision)||revision+1;
+          lastSyncedPayload=clone(data.payload||payload);
+          saved=true;
+          global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:attempt>0}}));
+          break;
+        }
+        if(data?.conflict){
+          revision=Number(data.revision)||revision;
+          const remotePayload=clone(data.payload||{});
+          payload=mergeConcurrentPayload(basePayload,payload,remotePayload);
+          lastSyncedPayload=clone(remotePayload);
+          persistPayload(payload);
+          if(attempt===5){
+            pendingPayload=clone(payload);
+            emit(persistPayload(remotePayload),{revision,source:"remote"});
+            emitConflict({message:"Atlas n'a pas réussi à finaliser la synchronisation après plusieurs tentatives. Tes modifications sont conservées et seront réessayées automatiquement.",revision});
+          }
+          continue;
+        }
+        throw new Error("Supabase n'a pas confirmé la sauvegarde d'Atlas.");
       }
     }catch(error){
       console.error("Erreur de synchronisation Atlas:",error);
