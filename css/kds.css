@@ -17,7 +17,7 @@ body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-famil
 .kds-count strong{color:var(--text);font-size:24px}
 .kds-explainer{margin:13px 0 24px;color:var(--muted);font-size:12px}
 .kds-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
-.kds-ticket{overflow:hidden;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:0 12px 30px #0003}
+.kds-ticket-waiting{border-color:#9b713e}.kds-ticket-waiting .kds-ticket-head{background:#49351f}.kds-waiting-section>h2{color:var(--orange)}.kds-ticket{overflow:hidden;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:0 12px 30px #0003}
 .kds-ticket-head{padding:17px 18px;border-bottom:1px solid var(--border);background:var(--surface2)}
 .kds-table-title{font-size:clamp(19px,2.4vw,24px);font-weight:850;letter-spacing:-.4px}
  .kds-ticket-meta{margin-top:5px;color:var(--muted);font-size:11px}
