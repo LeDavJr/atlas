@@ -3036,15 +3036,20 @@ function renderEmployeeOrderCart(session){
     [minus,plus].forEach(button=>button.addEventListener("click",event=>event.stopPropagation()));
     quantityControls.append(minus,makeNode("strong","employee-order-quantity-value",String(line.quantity)),plus);
     }
-    const linePersonSelect=document.createElement("select");linePersonSelect.className="atlas-payment-person-select employee-order-person-select";linePersonSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>linePersonSelect.appendChild(new Option(person.name,person.id)));linePersonSelect.value=line.personId||"";linePersonSelect.disabled=Array.isArray(line.sharePersonIds)&&line.sharePersonIds.length>1;linePersonSelect.setAttribute("aria-label","Attribuer "+line.name+" à une personne");linePersonSelect.addEventListener("change",event=>{event.stopPropagation();line.personId=linePersonSelect.value||"";line.sharePersonIds=[];saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});linePersonSelect.addEventListener("click",event=>event.stopPropagation());const shareButton=makeButton((line.sharePersonIds||[]).length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":"À partager entre…",()=>{openEmployeeSharePicker(session,line,ids=>{line.sharePersonIds=ids;line.personId="";saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});},"small-button");shareButton.addEventListener("click",event=>event.stopPropagation());row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),linePersonSelect,shareButton,quantityControls);
+    const linePersonSelect=document.createElement("select");linePersonSelect.className="atlas-payment-person-select employee-order-person-select";linePersonSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>linePersonSelect.appendChild(new Option(person.name,person.id)));linePersonSelect.value=line.personId||"";linePersonSelect.disabled=Array.isArray(line.sharePersonIds)&&line.sharePersonIds.length>1;linePersonSelect.setAttribute("aria-label","Attribuer "+line.name+" à une personne");linePersonSelect.addEventListener("change",event=>{event.stopPropagation();line.personId=linePersonSelect.value||"";line.sharePersonIds=[];saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});linePersonSelect.addEventListener("click",event=>event.stopPropagation());const shareButton=makeButton((line.sharePersonIds||[]).length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":"À partager entre…",()=>{openEmployeeSharePicker(session,line,ids=>{line.sharePersonIds=ids;line.personId="";saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});},"small-button");shareButton.addEventListener("click",event=>event.stopPropagation());
+    const waitButton=makeButton(line.dispatchStatus==="waiting"?"Envoyer maintenant":"Mettre en attente",()=>setEmployeeDraftWaiting(session.id,lineIndex,line.dispatchStatus!=="waiting"),"small-button");waitButton.addEventListener("click",event=>event.stopPropagation());quantityControls.appendChild(waitButton);
+    if(line.dispatchStatus==="waiting"){row.classList.add("employee-order-line-waiting");info.appendChild(makeNode("small","employee-order-note","EN ATTENTE · visible en cuisine/bar"));}
+    row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),linePersonSelect,shareButton,quantityControls);
     cart.appendChild(row);
   });
   const totalRow=makeNode("div","cart-total");
   totalRow.append(makeNode("span","","Total simulé"),makeNode("strong","",total.toFixed(2)+" €"));
   cart.appendChild(totalRow);
   cart.appendChild(makeNode("p","product-help","Le stock est déduit dès l’ajout. Retire un article pour le remettre en stock avant l’envoi."));
-  const sendButton=makeButton("Envoyer à la préparation",()=>sendEmployeeOrder(session.id),"button button-primary");
-  sendButton.disabled=!session.items.length;
+  const readyCount=session.items.filter(line=>line.dispatchStatus!=="waiting").length,waitingCount=session.items.filter(line=>line.dispatchStatus==="waiting").length;
+  if(waitingCount)cart.appendChild(makeNode("p","product-help",waitingCount+" article(s) visible(s) en attente sur les écrans cuisine/bar."));
+  const sendButton=makeButton("Envoyer "+readyCount+" article(s) à la préparation",()=>sendEmployeeOrder(session.id),"button button-primary");
+  sendButton.disabled=readyCount===0;
   sendButton.style.width="100%";
   sendButton.style.marginTop="12px";
   cart.appendChild(sendButton);
@@ -4354,6 +4359,7 @@ function getEmployeeOrderStation(product){
   const areaName=String(area?.name||"").toLocaleLowerCase("fr-FR");
   return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
 }
+function setEmployeeDraftWaiting(sessionId,index,waiting){const session=getEmployeeSessionById(sessionId);if(!session||!session.items?.[index])return;session.items[index].dispatchStatus=waiting?"waiting":"ready";session.items[index].dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");}
 async function sendEmployeeOrder(sessionId){
   // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
   // On attend leur enregistrement, sans recharger un ancien panier depuis le cloud.
@@ -4364,6 +4370,8 @@ async function sendEmployeeOrder(sessionId){
   const session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
   if(!Array.isArray(session.items)||!session.items.length){showToast("Ajoute au moins un article avant d’envoyer.");return;}
+  const previousDraft=clone(session.items),waitingItems=session.items.filter(line=>line.dispatchStatus==="waiting");session.items=session.items.filter(line=>line.dispatchStatus!=="waiting");
+  if(!session.items.length){session.items=previousDraft;showToast("Tous les articles sont en attente. Envoie-en au moins un pour lancer la préparation.");return;}
 
   const orderLines=new Map();
   const pendingDeductions=new Map();
@@ -4470,11 +4478,10 @@ async function sendEmployeeOrder(sessionId){
     product.quantity=Number(((Number(product.quantity)||0)-quantity).toFixed(3));
     product.updatedAt=now;
   });
-  const previousDraft=clone(session.items);
   const previousSentOrders=Array.isArray(session.sentOrders)?clone(session.sentOrders):[];
   if(!Array.isArray(session.sentOrders))session.sentOrders=[];
   session.sentOrders.push(clone(order));
-  session.items=[];
+  session.items=waitingItems;
   const foreignTable=isForeignEmployeeSession(session);
   const saved=saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:!foreignTable});
   if(!saved){
