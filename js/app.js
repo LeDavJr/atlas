@@ -30,6 +30,7 @@ let managerPinHashData = "";
 let stockAreasData = defaultStockAreas();
 let stockCategoriesData = [];
 let stockProductsData = [];
+let productionScreensData = [];
 let stockMenusData = [];
 let optionGroupsData = [];
 let optionGroupsMenuOpen = false;
@@ -140,6 +141,7 @@ function saveData() {
       stockAreas: stockAreasData,
       stockCategories: stockCategoriesData,
       stockProducts: stockProductsData,
+      productionScreens: productionScreensData,
       stockMenus: stockMenusData,
       optionGroups: optionGroupsData,
       floorPlans: floorPlansData,
@@ -240,6 +242,10 @@ function loadData() {
           item && item.id && item.categoryId && item.name
         )
       : [];
+    productionScreensData = Array.isArray(saved.productionScreens) ? saved.productionScreens.filter(screen => screen && screen.id && screen.name).map(screen => ({id:String(screen.id),name:String(screen.name),categoryIds:Array.isArray(screen.categoryIds)?screen.categoryIds.map(String):[]})) : [];
+    if (!productionScreensData.length) {
+      productionScreensData = [{id:"bar",name:"Bar",categoryIds:stockCategoriesData.filter(category=>["salle","bar"].includes(String(category.area).toLowerCase())).map(category=>String(category.id))},{id:"cuisine",name:"Cuisine",categoryIds:stockCategoriesData.filter(category=>!["salle","bar"].includes(String(category.area).toLowerCase())).map(category=>String(category.id))}];
+    }
     stockMenusData = Array.isArray(saved.stockMenus) ? saved.stockMenus.filter(menu => menu && menu.id && menu.name).map(menu => ({...menu, steps:Array.isArray(menu.steps)?menu.steps:[]})) : [];
     optionGroupsData = Array.isArray(saved.optionGroups) ? saved.optionGroups.filter(group => group && group.id && group.name).map(group => ({...group, options:Array.isArray(group.options)?group.options.filter(option=>option&&option.id&&option.name):[], required:Boolean(group.required), min:Number.isFinite(Number(group.min))?Math.max(0,Number(group.min)):0, max:group.max===null?null:Math.max(1,Number(group.max)||1)})) : [];
     const savedFloorPlans = saved.floorPlans && typeof saved.floorPlans === "object"
@@ -980,13 +986,34 @@ function toggleManualOrderTable() {
   const manual = el("serviceOrderManual");
   if (manual) manual.hidden = select?.value !== "manual";
 }
-function getOrderStationForProduct(product) {
-  const category = stockCategoriesData.find(item => item.id === product.categoryId);
-  const area = category ? stockAreasData.find(item => item.id === category.area) : null;
-  const areaName = String(area?.name || "").toLocaleLowerCase("fr-FR");
-  const areaId = String(area?.id || category?.area || "").toLocaleLowerCase("fr-FR");
-  return areaId === "salle" || areaId === "bar" || areaName.includes("bar") ? "bar" : "cuisine";
+function getOrderStationsForProduct(product) {
+  const categoryId=String(product?.categoryId||"");
+  const assigned=productionScreensData.filter(screen=>(screen.categoryIds||[]).map(String).includes(categoryId)).map(screen=>String(screen.id));
+  return assigned;
 }
+function renderProductionScreens() {
+  const host=el("productionScreensManager");if(!host)return;
+  host.innerHTML="";
+  const add=document.createElement("button");add.type="button";add.className="primary";add.textContent="＋ Créer un écran";
+  add.addEventListener("click",()=>{const name=prompt("Nom du nouvel écran (ex. Chaud, Froid, Desserts) :");if(!name||!name.trim())return;const clean=name.trim().slice(0,50);if(productionScreensData.some(screen=>screen.name.toLocaleLowerCase("fr-FR")===clean.toLocaleLowerCase("fr-FR"))){alert("Un écran porte déjà ce nom.");return;}productionScreensData.push({id:"screen-"+makeId(),name:clean,categoryIds:[]});saveData();renderProductionScreens();});
+  host.appendChild(add);
+  productionScreensData.forEach(screen=>{
+    const card=document.createElement("div");card.className="service-order-screen-action";card.style.display="block";card.style.marginTop="12px";
+    const heading=document.createElement("div");heading.style.display="flex";heading.style.justifyContent="space-between";heading.style.alignItems="center";
+    const title=document.createElement("strong");title.textContent=screen.name;
+    const actions=document.createElement("div");
+    const link=document.createElement("a");link.className="service-order-screen-link";link.href="kds.html?station="+encodeURIComponent(screen.id);link.target="_blank";link.rel="noopener";link.textContent="Ouvrir ↗";
+    const copy=document.createElement("button");copy.type="button";copy.className="secondary-button";copy.textContent="Copier le lien";copy.addEventListener("click",()=>copyKdsLink(screen.id));
+    const rename=document.createElement("button");rename.type="button";rename.className="secondary-button";rename.textContent="Renommer";rename.addEventListener("click",()=>{const value=prompt("Nouveau nom de l’écran :",screen.name);if(!value||!value.trim())return;screen.name=value.trim().slice(0,50);saveData();renderProductionScreens();});
+    const remove=document.createElement("button");remove.type="button";remove.className="danger-button";remove.textContent="Supprimer";remove.addEventListener("click",()=>{if(!confirm("Supprimer l’écran « "+screen.name+" » ? Les catégories concernées ne seront plus envoyées sur cet écran."))return;productionScreensData=productionScreensData.filter(item=>item.id!==screen.id);saveData();renderProductionScreens();});
+    actions.append(link,copy,rename,remove);heading.append(title,actions);card.appendChild(heading);
+    const hint=document.createElement("p");hint.textContent="Catégories envoyées vers cet écran :";card.appendChild(hint);
+    stockCategoriesData.forEach(category=>{const label=document.createElement("label");label.style.display="inline-flex";label.style.alignItems="center";label.style.gap="6px";label.style.margin="5px 12px 5px 0";const check=document.createElement("input");check.type="checkbox";check.checked=(screen.categoryIds||[]).map(String).includes(String(category.id));check.addEventListener("change",()=>{const ids=new Set((screen.categoryIds||[]).map(String));if(check.checked)ids.add(String(category.id));else ids.delete(String(category.id));screen.categoryIds=[...ids];saveData();});label.append(check,document.createTextNode(category.name));card.appendChild(label);});
+    host.appendChild(card);
+  });
+  if(!productionScreensData.length){const empty=document.createElement("p");empty.textContent="Aucun écran configuré. Crée ton premier écran.";host.appendChild(empty);}
+}
+function getOrderStationForProduct(product) { return getOrderStationsForProduct(product)[0] || "none"; }
 function addServiceOrderLine() {
   const productId = el("serviceOrderProduct")?.value;
   const quantityRaw = el("serviceOrderQuantity")?.value.trim();
@@ -1037,7 +1064,8 @@ function sendServiceOrder() {
       categoryName: category?.name || "",
       areaId: area?.id || category?.area || "",
       areaName: area?.name || "",
-      station: getOrderStationForProduct(product)
+      station: getOrderStationForProduct(product),
+      stationIds: getOrderStationsForProduct(product)
     };
   }).filter(Boolean);
   if (!items.length) { alert("Les produits de cette commande ne sont plus disponibles."); return; }
@@ -1049,14 +1077,8 @@ function sendServiceOrder() {
     roomName: table?.roomName || "",
     createdAt: now,
     items,
-    stationStatus: {
-      bar: items.some(item => item.station === "bar") ? "pending" : "none",
-      cuisine: items.some(item => item.station === "cuisine") ? "pending" : "none"
-    },
-    stationReceivedAt: {
-      bar: items.some(item => item.station === "bar") ? now : null,
-      cuisine: items.some(item => item.station === "cuisine") ? now : null
-    },
+    stationStatus: Object.fromEntries(productionScreensData.map(screen=>[screen.id,items.some(item=>(item.stationIds||[item.station]).includes(screen.id))?"pending":"none"])),
+    stationReceivedAt: Object.fromEntries(productionScreensData.map(screen=>[screen.id,items.some(item=>(item.stationIds||[item.station]).includes(screen.id))?now:null])),
     stationCompletedAt: {},
     closed: false
   };
@@ -5970,6 +5992,7 @@ document.addEventListener("DOMContentLoaded", function() {
     if (event.key !== STORAGE_KEY) return;
     loadData();
     renderOrders();
+    renderProductionScreens();
     renderEmployeePadSessions();
     if(el("tablesSection")?.classList.contains("active")){
       renderAdminLiveTables();
@@ -6010,6 +6033,7 @@ document.addEventListener("DOMContentLoaded", function() {
         }
         renderTableCapacities();
         renderOrders();
+        renderProductionScreens();
         renderEmployeePadSessions();
         renderReservations();
         renderRequests();
