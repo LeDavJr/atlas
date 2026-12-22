@@ -59,6 +59,7 @@ function kdsDraftStation(item,state){
   if(item.station==="bar"||item.station==="cuisine")return item.station===kdsStation?kdsStation:"";
   const product=(state.stockProducts||[]).find(product=>String(product.id)===String(item.productId));
   const category=(state.stockCategories||[]).find(category=>String(category.id)===String(product?.categoryId));
+  if(Array.isArray(state.productionScreens))return (state.productionScreens||[]).some(screen=>String(screen.id)===kdsStation&&(screen.categoryIds||[]).map(String).includes(String(category?.id)))?kdsStation:"";
   const area=(state.stockAreas||[]).find(area=>String(area.id)===String(category?.area));
   const areaId=String(area?.id||category?.area||"").toLocaleLowerCase("fr-FR"),areaName=String(area?.name||"").toLocaleLowerCase("fr-FR");
   return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
