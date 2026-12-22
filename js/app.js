@@ -852,6 +852,7 @@ function showSection(id, button) {
 // ==========================================
 
 function renderOrders() {
+  renderProductionScreens();
   const tableSelect = el("serviceOrderTable");
   const productSelect = el("serviceOrderProduct");
   const draftList = el("serviceOrderDraft");
@@ -1307,22 +1308,24 @@ function getAdminOrdersForTable(session){
   });
   return [...merged.values()];
 }
+function getAdminOrderStationKeys(orders){
+  return [...new Set((orders||[]).flatMap(order=>(order.items||[]).flatMap(item=>Array.isArray(item.stationIds)&&item.stationIds.length?item.stationIds:(item.station&&item.station!=="none"?[item.station]:[]))).map(String))];
+}
+function getAdminStationName(station){
+  return (productionScreensData||[]).find(screen=>String(screen.id)===String(station))?.name||({bar:"Bar",cuisine:"Cuisine"}[station]||String(station));
+}
 function getAdminStationStates(session){
-  const orders=getAdminOrdersForTable(session);
-  const states={bar:"none",cuisine:"none"};
+  const orders=getAdminOrdersForTable(session),states=Object.fromEntries(getAdminOrderStationKeys(orders).map(station=>[station,"none"]));
   const rank={none:0,pending:1,preparing:2,done:3};
-  orders.forEach(order=>{
-    ["bar","cuisine"].forEach(station=>{
-      const status=String(order.stationStatus?.[station]||"none");
-      if(rank[status]>rank[states[station]])states[station]=status;
-    });
-  });
+  orders.forEach(order=>getAdminOrderStationKeys([order]).forEach(station=>{
+    const status=String(order.stationStatus?.[station]||"none");
+    if(rank[status]>rank[states[station]])states[station]=status;
+  }));
   return states;
 }
 function getAdminReadyStations(session){
-  const states=getAdminStationStates(session);
-  return ["bar","cuisine"].filter(station=>states[station]==="done"&&
-    getAdminOrdersForTable(session).some(order=>order.stationStatus?.[station]==="done"&&!order.stationAcknowledgedAt?.[station]));
+  const orders=getAdminOrdersForTable(session),states=getAdminStationStates(session);
+  return Object.keys(states).filter(station=>states[station]==="done"&&orders.some(order=>order.stationStatus?.[station]==="done"&&!order.stationAcknowledgedAt?.[station]));
 }
 function getAdminTableOrderPreview(session){
   const drafts=Array.isArray(session?.items)?session.items:[];
@@ -1337,14 +1340,11 @@ function getAdminTableOrderPreview(session){
 function getAdminTablePreparationLabels(session){
   const orders=getAdminOrdersForTable(session);
   const labels=[];
-  ["bar","cuisine"].forEach(station=>{
-    const active=orders.filter(order=>{
-      const status=String(order.stationStatus?.[station]||"none");
-      return status==="pending"||status==="preparing";
-    });
+  getAdminOrderStationKeys(orders).forEach(station=>{
+    const active=orders.filter(order=>["pending","preparing"].includes(String(order.stationStatus?.[station]||"none")));
     const ready=orders.filter(order=>order.stationStatus?.[station]==="done"&&!order.stationAcknowledgedAt?.[station]);
-    if(active.length)labels.push((station==="bar"?"BAR":"CUISINE")+" · EN PRÉPARATION");
-    else if(ready.length)labels.push((station==="bar"?"BAR":"CUISINE")+" · PRÊT");
+    if(active.length)labels.push(getAdminStationName(station).toLocaleUpperCase("fr-FR")+" · EN PRÉPARATION");
+    else if(ready.length)labels.push(getAdminStationName(station).toLocaleUpperCase("fr-FR")+" · PRÊT");
   });
   return labels;
 }
