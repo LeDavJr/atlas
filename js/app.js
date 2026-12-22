@@ -4670,26 +4670,7 @@ async function copySavedEmployeePadLink(inviteId) {
   } else {
     link.hash = "i=" + encodeURIComponent(inviteId);
   }
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(link.href);
-    } else {
-      const field = document.createElement("textarea");
-      field.value = link.href;
-      field.style.position = "fixed";
-      field.style.opacity = "0";
-      document.body.appendChild(field);
-      field.select();
-      const copied = document.execCommand("copy");
-      field.remove();
-      if (!copied) throw new Error("copy unavailable");
-    }
-    alert(employeePinHashesData?.[inviteId]
-      ? "Lien commun des PAD copié. Toute l'équipe utilise désormais cette même adresse."
-      : "Lien de création du PIN de " + [employee.firstName, employee.lastName].filter(Boolean).join(" ") + " copié.");
-  } catch (error) {
-    window.prompt("Copie ce lien :", link.href);
-  }
+  showEmployeeInviteModal(link.href, [employee.firstName, employee.lastName].filter(Boolean).join(" "), null);
 }
 
 async function copyEmployeeInviteUrl(url, button, status) {
