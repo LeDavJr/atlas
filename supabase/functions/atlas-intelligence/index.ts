@@ -44,21 +44,17 @@ function compactRelevantContext(payload: Record<string, any>, query: string) {
 }
 
 function parseSimpleStockCommand(query: string) {
-  let text = query.trim().replace(/[.!?]+$/g, "").trim();
-  text = text.replace(/^(?:bonjour\s+)?(?:(?:stp|svp)\s+)?/i, "");
-  text = text.replace(/^(?:peux[- ]tu|pourrais[- ]tu|tu peux|je veux|je voudrais|il faut)\s+/i, "");
-  const match = text.match(/^(ajoute(?:r)?|rajoute(?:r)?|mets?|mettre|retire(?:r)?|enleve(?:r)?|supprime(?:r)?)\s+(\d+(?:[.,]\d+)?)\s+(.+)$/i);
+  const text = String(query || "").trim().replace(/[.!?]+$/g, "");
+  const match = text.match(/(?:^|\b)(ajoute|rajoute|mets?|retire|enleve|supprime)\s+(\d+(?:[.,]\d+)?)\s+(.+)$/i);
   if (!match) return null;
   let productName = match[3].trim();
-  productName = productName.replace(/\s+(?:dans le stock|dans les stocks|au stock|en stock)$/i, "").trim();
+  productName = productName.replace(/\s+(?:dans\s+les?\s+stocks?|au\s+stock|en\s+stock)$/i, "").trim();
   productName = productName.replace(/^(?:de|du|de la|des|le|la|les)\s+/i, "").trim();
   productName = productName.replace(/^\d+(?:[.,]\d+)?\s+(?:unites?|bouteilles?|canettes?|cartons?|kg|g|litres?|l)\s+(?:de\s+)?/i, "").trim();
-  productName = productName.replace(/^(?:de|du|de la|des|le|la|les)\s+/i, "").trim();
   if (!productName || productName.length > 100 || /\b(et|puis|ainsi que|avec)\b/i.test(productName)) return null;
   const quantity = Number(match[2].replace(",", "."));
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100000) return null;
-  const operation = /^(retire|retirer|enleve|enlever|supprime|supprimer)$/i.test(match[1]) ? "remove" : "add";
-  return { productName, quantity, operation };
+  return { productName, quantity, operation: /^(retire|enleve|supprime)$/i.test(match[1]) ? "remove" : "add" };
 }
 function normalizeProductName(value: string) {
   return value.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
@@ -175,7 +171,7 @@ Deno.serve(async (req: Request) => {
     if (!conversation.length || conversation[conversation.length - 1].role !== "user") {
       return json({ ok: false, error: "Message utilisateur manquant." }, 400);
     }
-    const latestUserMessage = [...conversation].reverse().find((item:any)=>item.role==="user")?.content || "";
+    const latestUserMessage = typeof body?.command === "string" && body.command.trim() ? body.command.trim() : ([...conversation].reverse().find((item:any)=>item.role==="user")?.content || "");
     const simpleStock = parseSimpleStockCommand(latestUserMessage);
     if (simpleStock) {
       const rawProducts = Array.isArray(state.payload?.stockProducts) ? state.payload.stockProducts : [];
