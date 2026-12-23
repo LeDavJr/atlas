@@ -329,7 +329,8 @@
       $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;$("intelligenceMic").disabled=true;voiceStatus("Alia est réservé au propriétaire du restaurant.",false);return;
     }
     $("intelligenceUsageToggle")?.addEventListener("click",toggleUsage);
-    $("intelligenceUsageRefresh")?.addEventListener("click",refreshUsage);\n    $("intelligenceSaveKey")?.addEventListener("click",saveRestaurantKey);
+    $("intelligenceUsageRefresh")?.addEventListener("click",refreshUsage);
+    $("intelligenceSaveKey")?.addEventListener("click",saveRestaurantKey);
     $("intelligenceRemoveKey")?.addEventListener("click",removeRestaurantKey);
     await refreshKeyStatus();
     await loadHistory();
