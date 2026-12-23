@@ -19,12 +19,15 @@ function safeRestaurantContext(payload: Record<string, any>) {
     active: item?.active !== false && item?.accessEnabled !== false
   })) : [];
   const products = Array.isArray(payload.stockProducts) ? payload.stockProducts.slice(0, 150).map((item: any) => ({
+    id: String(item?.id || ""),
     name: item?.name || item?.label || "",
     quantity: item?.quantity ?? item?.stock ?? null,
     unit: item?.unit || "",
+    categoryId: String(item?.categoryId || ""),
     category: item?.categoryName || item?.category || "",
     area: item?.area || ""
   })) : [];
+  const categories = Array.isArray(payload.stockCategories) ? payload.stockCategories.slice(0, 100).map((item: any) => ({ id: String(item?.id || ""), name: item?.name || "", area: item?.area || "" })) : [];
   const reservations = Array.isArray(payload.reservations) ? payload.reservations.slice(0, 100).map((item: any) => ({
     date: item?.date || item?.reservationDate || "",
     time: item?.time || item?.reservationTime || "",
@@ -40,7 +43,7 @@ function safeRestaurantContext(payload: Record<string, any>) {
     available: item?.available !== false
   })) : [];
   return {
-    employees, products, reservations, employeeSchedules: schedules, menus,
+    employees, products, categories, reservations, employeeSchedules: schedules, menus,
     stockAreas: Array.isArray(payload.stockAreas) ? payload.stockAreas : [],
     stockCategories: Array.isArray(payload.stockCategories) ? payload.stockCategories : [],
     floorPlanRooms: Array.isArray(payload.floorPlanRooms) ? payload.floorPlanRooms : [],
@@ -94,7 +97,10 @@ Deno.serve(async (req: Request) => {
       "Réponds en français, avec un ton professionnel, naturel, direct et utile.",
       "Tu peux consulter le contexte réel fourni ci-dessous pour répondre aux questions sur le restaurant.",
       "Tu peux préparer des actions ATLAS avec les outils disponibles, mais une proposition ne sera jamais exécutée sans validation explicite du propriétaire.",
-      "Pour un planning employé, prépare une proposition structurée avec propose_employee_schedule. Les 7 éléments de days doivent toujours être dans cet ordre : lundi, mardi, mercredi, jeudi, vendredi, samedi, dimanche. Utilise des heures 24 h au format HH:MM et des créneaux vides pour les repos. Ne prétends jamais que le planning est enregistré avant confirmation et sauvegarde cloud réussie. Si l’employé est ambigu, demande une précision.",
+      "Pour les stocks, utilise propose_stock_adjustment pour préparer un ajout ou un retrait d’un produit existant. Ne fais aucune écriture directe et attends la validation explicite.",
+      "Pour créer un menu ou une formule, utilise propose_menu_creation. Compose les choix à partir des produits ou sous-catégories existants. Un menu comporte un nom, un prix et une ou plusieurs catégories de choix avec min/max et choix inclus ou en supplément. Attends toujours la validation explicite.",
+      "Pour un planning employé, utilise propose_employee_schedule. Les 7 éléments de days sont dans l’ordre lundi à dimanche. Utilise HH:MM. Ne prétends jamais que le planning est enregistré avant confirmation cloud.",
+      "Toute modification proposée doit être présentée avec un récapitulatif clair et attendre la validation explicite de l’utilisateur.",
       "N'invente jamais de stock, réservation, employé, horaire, chiffre ou résultat. Si une donnée manque, dis-le.",
       "Ne révèle jamais les PIN, hash, tokens, clés, données d'authentification, coordonnées personnelles des clients ni informations internes non nécessaires.",
       "Pour les demandes météo, actualités ou informations externes, utilise la recherche web intégrée si elle est disponible. Distingue clairement les informations externes des données du restaurant.",
