@@ -328,14 +328,15 @@
       $("intelligenceMessages").textContent="Alia est actuellement réservé au propriétaire du restaurant.";
       $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;$("intelligenceMic").disabled=true;voiceStatus("Alia est réservé au propriétaire du restaurant.",false);return;
     }
-    $("intelligenceUsageToggle")?.addEventListener("click",toggleUsage);
-    $("intelligenceUsageRefresh")?.addEventListener("click",refreshUsage);
     $("intelligenceSaveKey")?.addEventListener("click",saveRestaurantKey);
     $("intelligenceRemoveKey")?.addEventListener("click",removeRestaurantKey);
     await refreshKeyStatus();
     await loadHistory();
   }
   document.addEventListener("DOMContentLoaded",()=>{
+    // Le panneau doit pouvoir s’ouvrir indépendamment du chargement asynchrone du profil propriétaire.
+    $("intelligenceUsageToggle")?.addEventListener("click",toggleUsage);
+    $("intelligenceUsageRefresh")?.addEventListener("click",refreshUsage);
     $("intelligenceComposer")?.addEventListener("submit",event=>{event.preventDefault();sendMessage($("intelligenceInput").value);});
     $("intelligenceInput")?.addEventListener("keydown",event=>{
       if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendMessage($("intelligenceInput").value);}
