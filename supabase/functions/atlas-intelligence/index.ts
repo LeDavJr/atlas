@@ -10,6 +10,38 @@ const corsHeaders = {
 function json(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
 }
+function compactRelevantContext(payload: Record<string, any>, query: string) {
+  const full = safeRestaurantContext(payload);
+  const normalize = (value: string) => value.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/s\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const stop = new Set(["ajoute","ajouter","retire","retirer","enleve","enlever","met","mets","mettre","stock","stocks","dans","sur","pour","avec","une","des","les","la","le","du","de","un","et","moi","stp","svp","quantite","quantites","produit","produits","article","articles"]);
+  const terms = normalize(query).split(/\s+/).filter(word => word.length > 2 && !stop.has(word) && !/^\d+$/.test(word));
+  const score = (value: string) => {
+    const hay = normalize(value);
+    return terms.reduce((n, term) => n + (hay.split(" ").includes(term) ? 4 : hay.includes(term) ? 2 : 0), 0);
+  };
+  const lower = normalize(query);
+  const stock = /\b(stock|stocks|orange|oranges|produit|produits|article|articles|quantite|inventaire|livraison|ajoute|ajouter|retire|retirer)\b/.test(lower);
+  const planning = /\b(planning|horaire|horaires|employe|employes|equipe|travail|service)\b/.test(lower);
+  const reservations = /\b(reservation|reservations|couverts|clients|table|tables)\b/.test(lower);
+  if (stock) {
+    const ranked = full.products.map((item:any) => ({item, score:score(item.name+" "+item.category+" "+item.area)})).filter((x:any)=>x.score>0).sort((a:any,b:any)=>b.score-a.score).slice(0,12);
+    const products = ranked.map((x:any)=>x.item);
+    const ids = new Set(products.map((p:any)=>p.categoryId));
+    const categories = full.categories.filter((c:any)=>ids.has(c.id) || score(c.name)>0).slice(0,12);
+    return {products,categories,stockAreas:full.stockAreas};
+  }
+  if (planning) {
+    const employees = full.employees.map((item:any)=>({item,score:score(item.firstName+" "+item.lastName+" "+item.position)})).filter((x:any)=>!terms.length||x.score>0).slice(0,20).map((x:any)=>x.item);
+    const ids = new Set(employees.map((e:any)=>e.id));
+    const schedules:any = {};
+    for (const [key,value] of Object.entries(full.employeeSchedules||{})) if (ids.has(key)) schedules[key]=value;
+    return {employees,employeeSchedules:schedules};
+  }
+  if (reservations) return {reservations:full.reservations.slice(0,30),floorPlanRooms:full.floorPlanRooms};
+  if (/\b(menu|menus|formule|formules|carte|catalogue)\b/.test(lower)) return {products:full.products.slice(0,100),categories:full.categories.slice(0,60),menus:full.menus.slice(0,40)};
+  if (/\b(vente|ventes|chiffre|activite|activite|rapport|resume|bilan)\b/.test(lower)) return {menus:full.menus.slice(0,30)};
+  return {};
+}
 function safeRestaurantContext(payload: Record<string, any>) {
   const employees = Array.isArray(payload.employees) ? payload.employees.slice(0, 100).map((item: any) => ({
     id: String(item?.id || ""),
@@ -117,19 +149,21 @@ Deno.serve(async (req: Request) => {
     if (restaurantApiKeyError) throw restaurantApiKeyError;
     const apiKey = restaurantApiKey || Deno.env.get("OPENAI_API_KEY") || "";
     if (!apiKey) return json({ ok: false, error: "Aucune clé IA n’est configurée pour ce restaurant ni pour ATLAS." }, 503);
-    const incoming = Array.isArray(body?.messages) ? body.messages.slice(-20) : [];
+    const incoming = Array.isArray(body?.messages) ? body.messages.slice(-6) : [];
     const conversation = incoming.filter((item: any) =>
       item && (item.role === "user" || item.role === "assistant") &&
       typeof item.content === "string" && item.content.trim().length > 0
-    ).map((item: any) => ({ role: item.role, content: item.content.slice(0, 4000) }));
+    ).map((item: any) => ({ role: item.role, content: item.content.slice(0, 1200) }));
     if (!conversation.length || conversation[conversation.length - 1].role !== "user") {
       return json({ ok: false, error: "Message utilisateur manquant." }, 400);
     }
     const restaurant = await admin.from("restaurants").select("name,timezone").eq("id", restaurantId).maybeSingle();
+    const latestUserMessage = [...conversation].reverse().find((item:any)=>item.role==="user")?.content || "";
+    const relevantContext = compactRelevantContext(state.payload || {}, latestUserMessage);
     const system = [
       "Tu es Alia, l’assistante intelligente intégrée au logiciel de gestion de restaurant ATLAS.",
       "Réponds en français, avec un ton professionnel, naturel, direct et utile.",
-      "Tu peux consulter le contexte réel fourni ci-dessous pour répondre aux questions sur le restaurant.",
+      "Réponds de façon concise. Le contexte fourni est volontairement limité aux données utiles à la demande ; si une donnée nécessaire manque, demande une précision au lieu de deviner.",
       "Tu peux préparer des actions ATLAS avec les outils disponibles, mais une proposition ne sera jamais exécutée sans validation explicite du propriétaire.",
       "Pour les stocks, utilise propose_stock_adjustment pour préparer un ajout ou un retrait d’un produit existant. Ne fais aucune écriture directe et attends la validation explicite.",
       "Pour créer des fiches produit, utilise propose_stock_product_creation uniquement si la catégorie demandée existe dans le contexte et correspond sans ambiguïté. Tu peux proposer plusieurs produits en une seule fois. Utilise le stock initial demandé ; si aucun stock n’est précisé, demande-le. Prix à 0 si non précisé et unité « bouteille » pour les boissons conditionnées si cela est évident, sinon « unité ». Ne crée jamais de doublons ; demande confirmation avant toute création.",
@@ -140,7 +174,7 @@ Deno.serve(async (req: Request) => {
       "Ne révèle jamais les PIN, hash, tokens, clés, données d'authentification, coordonnées personnelles des clients ni informations internes non nécessaires.",
       "Pour les demandes météo, actualités ou informations externes, utilise la recherche web intégrée si elle est disponible. Distingue clairement les informations externes des données du restaurant.",
       "Restaurant : " + String(restaurant.data?.name || "Établissement ATLAS") + " (fuseau : " + String(restaurant.data?.timezone || "Europe/Paris") + ").",
-      "Contexte opérationnel autorisé (données expurgées) : " + JSON.stringify(safeRestaurantContext(state.payload || {}))
+      "Contexte utile (données expurgées) : " + JSON.stringify(relevantContext)
     ].join("\n\n");
     const model = Deno.env.get("OPENAI_MODEL") || "gpt-6.2-sol";
     const response = await fetch("https://api.openai.com/v1/responses", {
@@ -150,8 +184,8 @@ Deno.serve(async (req: Request) => {
         model,
         store: false,
         tools: [
-          { type: "web_search" },
-          {
+...(/\b(meteo|temperature|actualite|actualites|internet|web|recherche|prix actuel|cours actuel)\b/i.test(latestUserMessage) ? [{ type: "web_search" }] : []),
+          ...(/\b(planning|horaire|horaires|employe|employes|equipe)\b/i.test(latestUserMessage) ? [{
             type: "function",
             name: "propose_employee_schedule",
             strict: true,
@@ -181,13 +215,13 @@ Deno.serve(async (req: Request) => {
               },
               required: ["employeeId", "days"]
             }
-          },
-          {
+          }] : []),
+          ...(/\b(stock|orange|oranges|ajoute|ajouter|retire|retirer|quantite|inventaire)\b/i.test(latestUserMessage) ? [{
             type: "function", name: "propose_stock_adjustment", strict: true,
             description: "Prépare une proposition d’ajout ou de retrait d’une quantité sur un produit de stock existant. N’exécute aucune écriture.",
             parameters: { type: "object", additionalProperties: false, properties: { productId: { type: "string" }, operation: { type: "string", enum: ["add", "remove"] }, quantity: { type: "number" }, reason: { type: "string" } }, required: ["productId", "operation", "quantity", "reason"] }
-          },
-          {
+          }] : []),
+          ...(/\b(creer|créer|nouveau|nouvelle|produit|fiche|ajouter des produits)\b/i.test(latestUserMessage) ? [{
             type: "function", name: "propose_stock_product_creation", strict: true,
             description: "Prépare la création de plusieurs fiches produit dans une sous-catégorie existante du stock. Ne fait aucune écriture.",
             parameters: {
@@ -202,8 +236,8 @@ Deno.serve(async (req: Request) => {
               },
               required: ["categoryId","products"]
             }
-          },
-          {
+          }] : []),
+          ...(/\b(menu|menus|formule|formules|carte)\b/i.test(latestUserMessage) ? [{
             type: "function",
             name: "propose_menu_creation",
             strict: true,
@@ -248,13 +282,13 @@ Deno.serve(async (req: Request) => {
               },
               required: ["name", "price", "description", "availability", "steps"]
             }
-          }
+          }] : [])
         ],
         input: [
           { role: "developer", content: system },
           ...conversation.map((item: any) => ({ role: item.role, content: item.content }))
         ],
-        max_output_tokens: 1200
+        max_output_tokens: /\b(stock|stocks|orange|oranges|ajoute|ajouter|retire|retirer|quantite)\b/i.test(latestUserMessage) ? 350 : 800
       })
     });
     const result = await response.json();
