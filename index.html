@@ -582,7 +582,7 @@
                 </label>
                 <label for="employeeContractStart">2. Date de début<input id="employeeContractStart" type="date"></label>
                 <label for="employeeContractStartTime">Heure de prise de poste<input id="employeeContractStartTime" type="time"></label>
-                <label for="employeeContractEnd">Date de fin <span class="muted">(CDD uniquement)</span><input id="employeeContractEnd" type="date"></label>
+                <label for="employeeContractEnd" hidden>Date de fin <span class="muted">(CDD uniquement)</span><input id="employeeContractEnd" type="date"></label>
                 <label for="employeeContractHours">Heures par semaine<input id="employeeContractHours" type="number" min="1" max="48" step="0.5" value="35"></label>
                 <label for="employeeContractHourlyRate">Salaire brut par heure (€)<input id="employeeContractHourlyRate" type="number" min="0" step="0.01" placeholder="Ex. 12,50"></label>
                 <label for="employeeContractStatus">Statut
@@ -608,15 +608,15 @@
                 <label for="employeeContractProvidence" class="employee-form-wide">Prévoyance <span class="muted">(si applicable)</span><input id="employeeContractProvidence" placeholder="Nom de l'organisme, si vous en avez un"></label>
                 <label for="employeeContractPaidLeave">Congés payés<input id="employeeContractPaidLeave" value="2,5 jours ouvrables par mois de travail effectif"></label>
 
-                <details id="employeeContractAdvanced" class="employee-contract-details employee-form-wide">
+                <details id="employeeContractAdvanced" class="employee-contract-details employee-form-wide" hidden>
                   <summary>Afficher les précisions selon le type de contrat</summary>
                   <p class="employee-contract-help">Tu n'as pas à tout remplir. Utilise uniquement les champs correspondant au contrat sélectionné. Si tu ne sais pas quoi indiquer, laisse le champ vide et demande à ton gestionnaire de paie.</p>
                   <div class="employee-contract-advanced-grid">
                     <label for="employeeContractReason">Motif du CDD<input id="employeeContractReason" placeholder="Ex. remplacement, accroissement temporaire, saison"></label>
                     <label for="employeeContractReplacement">Salarié remplacé<input id="employeeContractReplacement" placeholder="Nom et qualification (remplacement uniquement)"></label>
-                    <label for="employeeContractTermMode">Fin du CDD<select id="employeeContractTermMode"><option value="fixed">Date de fin connue</option><option value="event">Fin liée à un événement / retour</option></select></label>
+                    <label for="employeeContractTermMode">Fin du CDD<select id="employeeContractTermMode" onchange="toggleEmployeeContractAdvanced()"><option value="fixed">Date de fin connue</option><option value="event">Fin liée à un événement / retour</option></select></label>
                     <label for="employeeContractMinimumDuration">Durée minimale si fin imprécise<input id="employeeContractMinimumDuration" placeholder="Ex. minimum 1 mois"></label>
-                    <label for="employeeContractRenewal">Renouvellement prévu ?<select id="employeeContractRenewal"><option value="no">Non</option><option value="yes">Oui</option></select></label>
+                    <label for="employeeContractRenewal">Renouvellement prévu ?<select id="employeeContractRenewal" onchange="toggleEmployeeContractAdvanced()"><option value="no">Non</option><option value="yes">Oui</option></select></label>
                     <label for="employeeContractRenewalDetails">Détails du renouvellement<input id="employeeContractRenewalDetails" placeholder="À compléter si oui"></label>
                     <label for="employeeContractExtraMission">Mission de l'extra<input id="employeeContractExtraMission" placeholder="Ex. mariage, réception, service ponctuel"></label>
                     <label for="employeeContractPartTimeDistribution">Répartition des heures<textarea id="employeeContractPartTimeDistribution" rows="2" placeholder="Ex. lundi 10h–15h, mardi 18h–22h"></textarea></label>
@@ -850,7 +850,7 @@
   <script src="js/atlas-cloud.js?v=26" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="js/app.js?v=153" defer></script>
+  <script src="js/app.js?v=154" defer></script>
   <script src="js/admin-tables.js?v=76" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
   <script src="js/atlas-intelligence.js?v=10" defer></script>
