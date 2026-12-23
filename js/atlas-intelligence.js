@@ -33,6 +33,7 @@
       const heading=document.createElement("strong");heading.textContent="Nouveau menu · "+p.name;panel.appendChild(heading);
       const price=document.createElement("div");price.textContent="Prix : "+Number(p.price).toFixed(2).replace(".",",")+" €";panel.appendChild(price);
       if(p.description){const desc=document.createElement("small");desc.textContent=p.description;panel.appendChild(desc);}
+      const availability=document.createElement("small");availability.textContent=p.availability?.enabled?"Disponibilités : "+(p.availability.days||[]).filter(day=>(day.ranges||[]).length).map(day=>["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"][day.day]+" "+day.ranges.map(range=>range.start+"–"+range.end).join(" / ")).join(" · "):"Disponibilité : toute la semaine, sans restriction horaire";panel.appendChild(availability);
       (p.steps||[]).forEach(step=>{const line=document.createElement("div");line.className="intelligence-proposal-day";const label=document.createElement("b");label.textContent=step.name+" ("+step.min+" à "+step.max+")";const value=document.createElement("span");value.textContent=(step.products||[]).map(x=>x.productName||x.categoryName||"Choix").join(", ");line.append(label,value);panel.appendChild(line);});
       const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Créer ce menu dans ATLAS";button.addEventListener("click",()=>confirmMenuProposal(p,button));panel.appendChild(button);body.appendChild(panel);
     }
