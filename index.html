@@ -586,6 +586,31 @@
                 <label for="employeeContractReplacement" class="employee-form-wide">Salarié remplacé (si applicable)<input id="employeeContractReplacement" placeholder="Nom et qualification du salarié remplacé"></label>
                 <label for="employeeContractWorkplace" class="employee-form-wide">Lieu de travail<input id="employeeContractWorkplace" placeholder="Adresse de l’établissement"></label>
                 <label for="employeeContractSchedule" class="employee-form-wide">Répartition indicative des horaires / temps partiel<textarea id="employeeContractSchedule" rows="2" placeholder="Ex. Lundi 10h–15h, mardi…"></textarea></label>
+                <label for="employeeEmployerLegal">Raison sociale exacte de l’employeur<input id="employeeEmployerLegal" placeholder="Société / entreprise individuelle"></label>
+                <label for="employeeEmployerSiret">SIRET de l’établissement<input id="employeeEmployerSiret" inputmode="numeric" maxlength="14" placeholder="14 chiffres"></label>
+                <label for="employeeEmployerAddress" class="employee-form-wide">Adresse du siège / employeur<input id="employeeEmployerAddress" placeholder="Adresse complète"></label>
+                <label for="employeeEmployerRepresentative">Représentant signataire<input id="employeeEmployerRepresentative" placeholder="Nom, prénom et fonction"></label>
+                <label for="employeeEmployeeAddress" class="employee-form-wide">Adresse du salarié<input id="employeeEmployeeAddress" placeholder="Adresse complète"></label>
+                <label for="employeeEmployeeBirth">Date et lieu de naissance du salarié<input id="employeeEmployeeBirth" placeholder="Date et commune de naissance"></label>
+                <label for="employeeContractStartTime">Heure de prise de poste<input id="employeeContractStartTime" type="time"></label>
+                <label for="employeeContractTermMode">Terme du CDD<select id="employeeContractTermMode"><option value="fixed">Terme précis</option><option value="event">Terme imprécis (événement / retour salarié)</option></select></label>
+                <label for="employeeContractMinimumDuration">Durée minimale si terme imprécis<input id="employeeContractMinimumDuration" placeholder="Ex. jusqu'au retour du salarié, minimum 1 mois"></label>
+                <label for="employeeContractRenewal">Renouvellement prévu<select id="employeeContractRenewal"><option value="no">Non</option><option value="yes">Oui — clause à détailler</option></select></label>
+                <label for="employeeContractRenewalDetails" class="employee-form-wide">Conditions / nombre de renouvellements<input id="employeeContractRenewalDetails" placeholder="À compléter selon le motif et les limites légales"></label>
+                <label for="employeeContractPayComponents" class="employee-form-wide">Composition de la rémunération<input id="employeeContractPayComponents" placeholder="Salaire, primes, avantages en nature, repas, majorations…"></label>
+                <label for="employeeContractPension" class="employee-form-wide">Caisse de retraite complémentaire (nom et adresse)<input id="employeeContractPension"></label>
+                <label for="employeeContractProvidence" class="employee-form-wide">Organisme de prévoyance (nom et adresse, si applicable)<input id="employeeContractProvidence"></label>
+                <label for="employeeContractPaidLeave">Durée des congés payés<input id="employeeContractPaidLeave" value="2,5 jours ouvrables par mois de travail effectif"></label>
+                <label for="employeeContractPartTimeDistribution" class="employee-form-wide">Répartition contractuelle du temps partiel<textarea id="employeeContractPartTimeDistribution" rows="2" placeholder="Lundi : … ; mardi : … ; etc."></textarea></label>
+                <label for="employeeContractScheduleNotice" class="employee-form-wide">Modalités de communication des horaires<input id="employeeContractScheduleNotice" placeholder="Ex. planning communiqué par écrit chaque semaine"></label>
+                <label for="employeeContractScheduleChanges" class="employee-form-wide">Cas et modalités de modification des horaires<input id="employeeContractScheduleChanges" placeholder="Cas de modification, délai de prévenance applicable"></label>
+                <label for="employeeContractAdditionalHours">Limite des heures complémentaires<input id="employeeContractAdditionalHours" placeholder="Ex. 1/10 de la durée contractuelle (à vérifier)"></label>
+                <label for="employeeContractExtraMission">Mission précise (extra / usage)<input id="employeeContractExtraMission" placeholder="Événement, réception, service ponctuel…"></label>
+                <label for="employeeContractApprenticeDiploma">Diplôme / titre préparé<input id="employeeContractApprenticeDiploma"></label>
+                <label for="employeeContractCFA">CFA / organisme de formation<input id="employeeContractCFA"></label>
+                <label for="employeeContractMaster">Maître d’apprentissage / tuteur<input id="employeeContractMaster"></label>
+                <label for="employeeContractTrainingDates">Dates de formation en entreprise et en CFA<input id="employeeContractTrainingDates"></label>
+                <label for="employeeContractApprenticePay" class="employee-form-wide">Rémunération par année / période de formation<input id="employeeContractApprenticePay" placeholder="Montants bruts et taux applicables à chaque année"></label>
                 <label for="employeeContractNotes" class="employee-form-wide">Clauses et informations complémentaires<textarea id="employeeContractNotes" rows="2" placeholder="Primes, avantages en nature, repas, particularités…"></textarea></label>
               </div>
             </div>
@@ -805,7 +830,7 @@
   <script src="js/atlas-cloud.js?v=26" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="js/app.js?v=150" defer></script>
+  <script src="js/app.js?v=151" defer></script>
   <script src="js/admin-tables.js?v=76" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
   <script src="js/atlas-intelligence.js?v=10" defer></script>
