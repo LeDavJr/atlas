@@ -273,6 +273,29 @@
     startVoice();
   }
 
+  async function callKeyAction(action,apiKey){
+    const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{restaurantId:context.restaurantId,action,apiKey}});
+    if(error){let detail="";try{detail=(await error.context.clone().json()).error||"";}catch(e){}throw new Error(detail||error.message||"Impossible de modifier la configuration IA.");}
+    if(!data?.ok)throw new Error(data?.error||"Réponse invalide du service IA.");return data;
+  }
+  async function refreshKeyStatus(){
+    const status=$("intelligenceKeyStatus");if(!status)return;
+    try{const data=await callKeyAction("key_status");status.textContent=data.configured?"Clé propre à cet établissement activée.":"Clé ATLAS utilisée par défaut.";}
+    catch(error){status.textContent="Configuration indisponible : "+error.message;}
+  }
+  async function saveRestaurantKey(){
+    const input=$("intelligenceApiKey"),button=$("intelligenceSaveKey"),value=input.value.trim();
+    if(!value){$("intelligenceKeyStatus").textContent="Saisis une clé OpenAI avant de l’enregistrer.";return;}
+    button.disabled=true;button.textContent="Vérification…";
+    try{await callKeyAction("save_key",value);input.value="";$("intelligenceKeyStatus").textContent="Clé du restaurant vérifiée et enregistrée. Alia l’utilisera pour cet établissement.";}
+    catch(error){$("intelligenceKeyStatus").textContent="Échec : "+error.message;}
+    finally{button.disabled=false;button.textContent="Enregistrer ma clé";}
+  }
+  async function removeRestaurantKey(){
+    const button=$("intelligenceRemoveKey");if(!window.confirm("Supprimer la clé propre à ce restaurant et revenir à la clé ATLAS ?"))return;
+    button.disabled=true;try{await callKeyAction("delete_key");$("intelligenceKeyStatus").textContent="Clé ATLAS utilisée par défaut.";}
+    catch(error){$("intelligenceKeyStatus").textContent="Échec : "+error.message;}finally{button.disabled=false;}
+  }
   async function initialize(){
     const start=Date.now();
     while(!window.AtlasCloud?.isReady?.()&&Date.now()-start<25000)await new Promise(resolve=>setTimeout(resolve,250));
@@ -289,7 +312,7 @@
       $("intelligenceMessages").textContent="ATLAS Intelligence est actuellement réservé au propriétaire du restaurant.";
       $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;$("intelligenceMic").disabled=true;voiceStatus("ATLAS Intelligence est réservé au propriétaire du restaurant.",false);return;
     }
-    await loadHistory();
+    $("intelligenceSaveKey")?.addEventListener("click",saveRestaurantKey);\n    $("intelligenceRemoveKey")?.addEventListener("click",removeRestaurantKey);\n    await refreshKeyStatus();\n    await loadHistory();
   }
   document.addEventListener("DOMContentLoaded",()=>{
     $("intelligenceComposer")?.addEventListener("submit",event=>{event.preventDefault();sendMessage($("intelligenceInput").value);});
