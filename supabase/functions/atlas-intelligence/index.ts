@@ -111,14 +111,35 @@ Deno.serve(async (req: Request) => {
         tools: [
           { type: "web_search" },
           {
-            type: "function", name: "propose_employee_schedule", strict: true,
-            description: "Prépare une proposition de planning hebdomadaire pour un employé ATLAS. Ne lance aucune modification. Utilise uniquement un id employé du contexte. Chaque jour contient exactement deux créneaux, vides pour un repos ou un créneau inutilisé.",
-            parameters: { type: "object", additionalProperties: false, properties: {
-              employeeId: { type: "string" },
-              days: { type: "array", minItems: 7, maxItems: 7, items: { type: "object", additionalProperties: false, properties: {
-                slots: { type: "array", minItems: 2, maxItems: 2, items: { type: "object", additionalProperties: false, properties: { start: { type: "string" }, end: { type: "string" } }, required: ["start","end"] }
-              }, required: ["slots"] } }
-            }, required: ["employeeId","days"] }
+            type: "function",
+            name: "propose_employee_schedule",
+            strict: true,
+            description: "Prépare une proposition de planning hebdomadaire pour un employé ATLAS. Ne lance aucune modification. Utilise uniquement un id employé du contexte. Chaque jour contient deux créneaux, vides pour un repos ou un créneau inutilisé.",
+            parameters: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                employeeId: { type: "string" },
+                days: {
+                  type: "array", minItems: 7, maxItems: 7,
+                  items: {
+                    type: "object", additionalProperties: false,
+                    properties: {
+                      slots: {
+                        type: "array", minItems: 2, maxItems: 2,
+                        items: {
+                          type: "object", additionalProperties: false,
+                          properties: { start: { type: "string" }, end: { type: "string" } },
+                          required: ["start", "end"]
+                        }
+                      }
+                    },
+                    required: ["slots"]
+                  }
+                }
+              },
+              required: ["employeeId", "days"]
+            }
           }
         ],
         input: [
