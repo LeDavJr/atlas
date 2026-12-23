@@ -269,7 +269,7 @@ function openTableWindow(session,p){
  catch(error){
   console.error("Atlas Admin: impossible de rendre le contenu de la table",session?.id,error);
   const fallback=document.createElement("section");fallback.className="card";fallback.appendChild(Object.assign(document.createElement("h2"),{textContent:"Table "+String(session?.tableName||"—")}));
-  fallback.appendChild(Object.assign(document.createElement("p"),{textContent:"La table est bien ouverte, mais un élément de son contenu n'a pas pu être affiché. Tu peux revenir aux tables et réessayer."}));
+  fallback.appendChild(Object.assign(document.createElement("p"),{textContent:"La table est bien ouverte, mais son affichage a rencontré une erreur technique."}));const diagnostic=Object.assign(document.createElement("pre"),{className:"admin-table-render-diagnostic",textContent:(error?.name||"Erreur")+(error?.message?": "+error.message:"")+(error?.stack?"\n"+String(error.stack).split("\n").slice(1,3).join("\n"):"")});diagnostic.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#ffb4b4;background:#111827;padding:10px;border-radius:8px;";fallback.appendChild(diagnostic);
   const back=document.createElement("button");back.type="button";back.className="small-button";back.textContent="← Retour aux tables";back.onclick=closeTableWindow;fallback.appendChild(back);body.appendChild(fallback);
  }
  overlay.addEventListener("click",event=>{if(event.target===overlay)closeTableWindow();});
