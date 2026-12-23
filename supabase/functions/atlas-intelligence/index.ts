@@ -141,6 +141,23 @@ Deno.serve(async (req: Request) => {
               required: ["employeeId", "days"]
             }
           }
+          {
+            type: "function", name: "propose_stock_adjustment", strict: true,
+            description: "Prépare une proposition d’ajout ou de retrait d’une quantité sur un produit de stock existant. N’exécute aucune écriture.",
+            parameters: { type: "object", additionalProperties: false, properties: { productId: { type: "string" }, operation: { type: "string", enum: ["add", "remove"] }, quantity: { type: "number" }, reason: { type: "string" } }, required: ["productId", "operation", "quantity", "reason"] }
+          },
+          {
+            type: "function", name: "propose_menu_creation", strict: true,
+            description: "Prépare la création d’un menu ATLAS à partir des produits ou sous-catégories de stock existants. Ne l’enregistre pas.",
+            parameters: { type: "object", additionalProperties: false, properties: {
+              name: { type: "string" }, price: { type: "number" }, description: { type: "string" },
+              steps: { type: "array", minItems: 1, items: { type: "object", additionalProperties: false, properties: {
+                name: { type: "string" }, min: { type: "integer" }, max: { type: "integer" },
+                products: { type: "array", minItems: 1, items: { type: "object", additionalProperties: false, properties: { productId: { type: "string" }, categoryId: { type: "string" }, included: { type: "boolean" }, supplement: { type: "number" } }, required: ["productId", "categoryId", "included", "supplement"] }
+              }, required: ["name", "min", "max", "products"] } }
+            }, required: ["name", "price", "description", "steps"] }
+          }
+        ],
         ],
         input: [
           { role: "developer", content: system },
@@ -166,6 +183,35 @@ Deno.serve(async (req: Request) => {
       const days = args.days.map((day: any) => ({ slots: Array.isArray(day?.slots) ? day.slots.slice(0, 2).map((slot: any) => ({ start: validTime(slot?.start) ? slot.start : "__invalid__", end: validTime(slot?.end) ? slot.end : "__invalid__" })) : [] }));
       if (days.some((day: any) => day.slots.length !== 2 || day.slots.some((slot: any) => slot.start === "__invalid__" || slot.end === "__invalid__"))) return json({ ok: false, error: "Certains horaires ne sont pas valides." }, 422);
       return json({ ok: true, reply: "Voici le planning proposé pour " + [target.firstName, target.lastName].filter(Boolean).join(" ") + ". Vérifie les horaires puis valide pour l\'enregistrer dans ATLAS.", proposal: { type: "employee_schedule", employeeId: target.id, employeeName: [target.firstName, target.lastName].filter(Boolean).join(" "), days }, model: result.model || model });
+    }
+    const actionCall = Array.isArray(result.output) ? result.output.find((item: any) => item.type === "function_call" && ["propose_stock_adjustment","propose_menu_creation"].includes(item.name)) : null;
+    if (actionCall) {
+      let args: any; try { args = JSON.parse(actionCall.arguments || "{}"); } catch { return json({ ok: false, error: "Proposition illisible." }, 502); }
+      const context = safeRestaurantContext(state.payload || {});
+      if (actionCall.name === "propose_stock_adjustment") {
+        const product = context.products.find((item: any) => item.id === String(args.productId || ""));
+        const quantity = Number(args.quantity); const current = Number(product?.quantity);
+        if (!product || !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(current) || !["add","remove"].includes(args.operation)) return json({ ok: false, error: "Produit ou quantité invalide. Vérifie le produit et la quantité demandée." }, 422);
+        const next = args.operation === "add" ? current + quantity : current - quantity;
+        if (next < 0) return json({ ok: false, error: "Le retrait demandé dépasse le stock disponible (" + current + " " + (product.unit || "unité") + ")." }, 422);
+        return json({ ok: true, reply: "Voici la modification de stock proposée. Vérifie les quantités avant validation.", proposal: { type: "stock_adjustment", productId: product.id, productName: product.name, operation: args.operation, quantity, unit: product.unit || "unité", currentQuantity: current, nextQuantity: Number(next.toFixed(3)), reason: String(args.reason || "") }, model: result.model || model });
+      }
+      if (actionCall.name === "propose_menu_creation") {
+        const name = String(args.name || "").trim(); const price = Number(args.price);
+        if (!name || name.length > 100 || !Number.isFinite(price) || price < 0 || !Array.isArray(args.steps) || !args.steps.length) return json({ ok: false, error: "Informations du menu incomplètes ou invalides." }, 422);
+        const steps = args.steps.map((step: any) => ({ name: String(step.name || "").trim(), min: Number(step.min), max: Number(step.max), products: Array.isArray(step.products) ? step.products.map((entry: any) => ({ productId: String(entry.productId || ""), categoryId: String(entry.categoryId || ""), included: Boolean(entry.included), supplement: Number(entry.supplement) })) : [] }));
+        for (const step of steps) {
+          if (!step.name || step.name.length > 80 || !Number.isInteger(step.min) || !Number.isInteger(step.max) || step.min < 0 || step.max < 1 || step.min > step.max || !step.products.length) return json({ ok: false, error: "Une catégorie de choix du menu est invalide." }, 422);
+          for (const entry of step.products) {
+            const hasProduct = !!entry.productId && context.products.some((p: any) => p.id === entry.productId);
+            const hasCategory = !!entry.categoryId && context.categories.some((cat: any) => cat.id === entry.categoryId);
+            if (hasProduct === hasCategory || !Number.isFinite(entry.supplement) || entry.supplement < 0) return json({ ok: false, error: "Un choix du menu ne correspond pas à un produit ou une sous-catégorie existante." }, 422);
+            if (entry.included) entry.supplement = 0;
+          }
+        }
+        const enrichedSteps = steps.map(step => ({ ...step, products: step.products.map(entry => ({ ...entry, productName: context.products.find((p: any) => p.id === entry.productId)?.name || "", categoryName: context.categories.find((cat: any) => cat.id === entry.categoryId)?.name || "" })) }));
+        return json({ ok: true, reply: "Voici le menu proposé. Vérifie son prix, ses catégories et les choix avant de l’ajouter au catalogue ATLAS.", proposal: { type: "menu_creation", name, price, description: String(args.description || ""), steps: enrichedSteps }, model: result.model || model });
+      }
     }
     const reply = typeof result.output_text === "string" ? result.output_text.trim() :
       (Array.isArray(result.output) ? result.output.flatMap((item: any) => Array.isArray(item.content) ? item.content : [])
