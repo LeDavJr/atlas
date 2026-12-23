@@ -353,8 +353,11 @@ function renderDetail(host,s,p){
  actions.append(back,addition,payment,close);heading.appendChild(actions);host.appendChild(heading);
  renderAdminSentOrders(host,s,p);
  const cart=document.createElement("section");cart.className="card employee-order-card";cart.dataset.padOrderCart=String(s.id);
- const cartHeading=document.createElement("div");cartHeading.className="employee-order-heading";
- cartHeading.append(Object.assign(document.createElement("h2"),{textContent:"Commande en cours"}),Object.assign(document.createElement("span"),{className:"employee-order-count",textContent:(s.items||[]).length+" article(s)"}));cart.appendChild(cartHeading);
+ const cartHeading=document.createElement("button");cartHeading.type="button";cartHeading.className="employee-order-heading atlas-order-toggle";cartHeading.setAttribute("aria-expanded","false");
+ const itemCount=(s.items||[]).reduce((n,line)=>n+(Number(line.quantity)||0),0);
+ const headingLabel=Object.assign(document.createElement("h2"),{textContent:"⌃  Commande ("+itemCount+")"});
+ const headingTotal=Object.assign(document.createElement("strong"),{className:"atlas-order-total",textContent:"0,00 €"});
+ cartHeading.append(headingLabel,headingTotal);cartHeading.onclick=()=>{const expanded=cart.classList.toggle("is-expanded");cartHeading.setAttribute("aria-expanded",String(expanded));headingLabel.textContent=(expanded?"⌄":"⌃")+"  Commande ("+itemCount+")";};cart.appendChild(cartHeading);
  if(!(s.items||[]).length)cart.appendChild(Object.assign(document.createElement("p"),{className:"employee-order-empty",textContent:"Aucun article sélectionné. Les produits ajoutés apparaîtront ici."}));
  let draftTotal=0;(s.items||[]).forEach((line,index)=>{
   const row=document.createElement("div");row.className="cart-line employee-order-line";const info=document.createElement("div");info.className="employee-order-info";
@@ -369,13 +372,14 @@ function renderDetail(host,s,p){
   const plus=document.createElement("button");plus.type="button";plus.className="employee-order-quantity-button";plus.textContent="+";plus.setAttribute("aria-label","Augmenter la quantité");plus.onclick=()=>adjustDraft(s.id,index,1);
   const remove=document.createElement("button");remove.type="button";remove.className="small-button";remove.textContent="Retirer";remove.onclick=()=>removeDraft(s.id,index);
   if(line.type==="menu"){controls.append(remove);}else{controls.append(minus,qty,plus,remove);row.title="Appuie pour modifier les options";row.addEventListener("click",()=>openAdminProductOptions(s.id,line.productId,index));}
-  const waitButton=document.createElement("button");waitButton.type="button";waitButton.className="small-button";waitButton.textContent=line.type==="menu"?"Attente indisponible":line.dispatchStatus==="waiting"?"Renvoyer":"Mettre en attente";waitButton.disabled=line.type==="menu";waitButton.onclick=event=>{event.stopPropagation();setAdminDraftWaiting(s.id,index,line.dispatchStatus!=="waiting");};waitButton.addEventListener("click",event=>event.stopPropagation());controls.appendChild(waitButton);[minus,plus,remove].forEach(b=>b.addEventListener("click",ev=>ev.stopPropagation()));cart.appendChild(row);
+  const waitButton=document.createElement("button");waitButton.type="button";waitButton.className="small-button";waitButton.textContent=line.type==="menu"?"Attente indisponible":line.dispatchStatus==="waiting"?"Renvoyer":"Mettre en attente";waitButton.disabled=line.type==="menu";waitButton.onclick=event=>{event.stopPropagation();setAdminDraftWaiting(s.id,index,line.dispatchStatus!=="waiting");};waitButton.addEventListener("click",event=>event.stopPropagation());controls.appendChild(waitButton);[minus,plus,remove].forEach(b=>b.addEventListener("click",ev=>ev.stopPropagation()));row.append(info,sub,controls);cart.appendChild(row);
  });
- const total=document.createElement("div");total.className="cart-total";total.append(Object.assign(document.createElement("span"),{textContent:"Total panier"}),Object.assign(document.createElement("strong"),{textContent:money(cents(draftTotal))}));cart.appendChild(total);
+ headingTotal.textContent=money(cents(draftTotal));
+ const total=document.createElement("div");total.className="cart-total atlas-order-expanded-total";total.append(Object.assign(document.createElement("span"),{textContent:"Total panier"}),Object.assign(document.createElement("strong"),{textContent:money(cents(draftTotal))}));cart.appendChild(total);
  cart.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:"Le stock est déduit dès l’ajout. Retire un article pour le remettre en stock avant l’envoi."}));
  const readyCount=(s.items||[]).filter(line=>line.dispatchStatus!=="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0),waitingCount=(s.items||[]).filter(line=>line.dispatchStatus==="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0);
  if(waitingCount)cart.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:waitingCount+" article(s) visible(s) en attente sur les écrans cuisine/bar."}));
- const send=document.createElement("button");send.type="button";send.className="button button-primary admin-table-send-button";send.textContent="Envoyer "+readyCount+" article(s) à la préparation";send.disabled=readyCount===0;send.style.width="100%";send.style.marginTop="12px";send.onclick=()=>openAdminDispatchPicker(s);cart.appendChild(send);
+ const send=document.createElement("button");send.type="button";send.className="button button-primary admin-table-send-button";send.textContent="➤  Envoyer en cuisine / bar";send.classList.add("atlas-order-send");send.disabled=readyCount===0;send.style.width="100%";send.style.marginTop="12px";send.onclick=()=>openAdminDispatchPicker(s);cart.appendChild(send);
  const catalog=document.createElement("section");catalog.className="card service-catalogue";const selectedArea=catalogSelection[0];
  catalog.append(Object.assign(document.createElement("p"),{className:"kicker",textContent:"CATALOGUE"}),Object.assign(document.createElement("h2"),{textContent:selectedArea?(selectedArea==="__menus__"?"Menus":(p.stockAreas||[]).find(x=>String(x.id)===String(selectedArea))?.name||"Catalogue"):"Choisir un espace"}));
  catalog.appendChild(makeCatalog(s,p));host.appendChild(catalog);host.appendChild(cart);
