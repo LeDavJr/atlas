@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
       "Tu peux consulter le contexte réel fourni ci-dessous pour répondre aux questions sur le restaurant.",
       "Tu peux préparer des actions ATLAS avec les outils disponibles, mais une proposition ne sera jamais exécutée sans validation explicite du propriétaire.",
       "Pour les stocks, utilise propose_stock_adjustment pour préparer un ajout ou un retrait d’un produit existant. Ne fais aucune écriture directe et attends la validation explicite.",
-      "Pour créer un menu ou une formule, utilise propose_menu_creation. Compose les choix à partir des produits ou sous-catégories existants. Un menu comporte un nom, un prix et une ou plusieurs catégories de choix avec min/max et choix inclus ou en supplément. Attends toujours la validation explicite.",
+      "Pour créer un menu ou une formule, utilise propose_menu_creation. Compose les choix à partir des produits ou sous-catégories existants. Un menu comporte un nom, un prix et une ou plusieurs catégories de choix avec min/max et choix inclus ou en supplément. Attends toujours la validation explicite. Les disponibilités sont facultatives : si l’utilisateur précise des jours et heures, renseigne les sept jours (0=lundi à 6=dimanche) et toutes les plages ; sinon enabled=false.",
       "Pour un planning employé, utilise propose_employee_schedule. Les 7 éléments de days sont dans l’ordre lundi à dimanche. Utilise HH:MM. Ne prétends jamais que le planning est enregistré avant confirmation cloud.",
       "Toute modification proposée doit être présentée avec un récapitulatif clair et attendre la validation explicite de l’utilisateur.",
       "N'invente jamais de stock, réservation, employé, horaire, chiffre ou résultat. Si une donnée manque, dis-le.",
@@ -164,6 +164,7 @@ Deno.serve(async (req: Request) => {
                 name: { type: "string" },
                 price: { type: "number" },
                 description: { type: "string" },
+                availability: { type: "object", additionalProperties: false, properties: { enabled: { type: "boolean" }, days: { type: "array", minItems: 7, maxItems: 7, items: { type: "object", additionalProperties: false, properties: { day: { type: "integer" }, ranges: { type: "array", items: { type: "object", additionalProperties: false, properties: { start: { type: "string" }, end: { type: "string" } }, required: ["start","end"] } } }, required: ["day","ranges"] } } }, required: ["enabled","days"] },
                 steps: {
                   type: "array",
                   minItems: 1,
@@ -194,7 +195,7 @@ Deno.serve(async (req: Request) => {
                   }
                 }
               },
-              required: ["name", "price", "description", "steps"]
+              required: ["name", "price", "description", "availability", "steps"]
             }
           }
         ],
@@ -248,8 +249,12 @@ Deno.serve(async (req: Request) => {
             if (entry.included) entry.supplement = 0;
           }
         }
-        const enrichedSteps = steps.map(step => ({ ...step, products: step.products.map(entry => ({ ...entry, productName: context.products.find((p: any) => p.id === entry.productId)?.name || "", categoryName: context.categories.find((cat: any) => cat.id === entry.categoryId)?.name || "" })) }));
-        return json({ ok: true, reply: "Voici le menu proposé. Vérifie son prix, ses catégories et les choix avant de l’ajouter au catalogue ATLAS.", proposal: { type: "menu_creation", name, price, description: String(args.description || ""), steps: enrichedSteps }, model: result.model || model });
+        const availability = args.availability && typeof args.availability === "object" ? args.availability : { enabled: false, days: [] };
+        if (availability.enabled && (!Array.isArray(availability.days) || availability.days.length !== 7)) return json({ ok: false, error: "Les disponibilités doivent contenir les sept jours." }, 422);
+        const normalizedAvailability = { enabled: Boolean(availability.enabled), days: Array.from({length:7},(_,day)=>{const source=(availability.days||[]).find((item:any)=>Number(item.day)===day);return {day,ranges:(source?.ranges||[]).map((range:any)=>({start:String(range.start||""),end:String(range.end||"")}))};}) };
+        for (const day of normalizedAvailability.days) for (const range of day.ranges) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(range.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(range.end)||range.start===range.end) return json({ok:false,error:"Une plage horaire du menu est invalide."},422);
+                const enrichedSteps = steps.map(step => ({ ...step, products: step.products.map(entry => ({ ...entry, productName: context.products.find((p: any) => p.id === entry.productId)?.name || "", categoryName: context.categories.find((cat: any) => cat.id === entry.categoryId)?.name || "" })) }));
+        return json({ ok: true, reply: "Voici le menu proposé. Vérifie son prix, ses catégories et les choix avant de l’ajouter au catalogue ATLAS.", proposal: { type: "menu_creation", name, price, description: String(args.description || ""), availability: normalizedAvailability, steps: enrichedSteps }, model: result.model || model });
       }
     }
     const reply = typeof result.output_text === "string" ? result.output_text.trim() :
