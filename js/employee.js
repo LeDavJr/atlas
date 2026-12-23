@@ -3914,51 +3914,25 @@ function renderActiveService(host,session){
   host.appendChild(section);
   renderPadSentOrders(host,session);
 
-  // Le panier est rendu indépendamment du catalogue pour ne pas recréer les boutons produits.
-  host.appendChild(renderEmployeeOrderCart(session));
+  // Le panier reste indépendant du catalogue pour préserver les interactions produits.
 
   const cats=(employeeState.stockCategories||[]).filter(category=>category.catalogVisible!==false);
   const areas=(employeeState.stockAreas||[]).filter(area=>area.catalogVisible!==false);
-  if(selectedStockArea&&selectedStockArea!=="__menus__"&&!areas.some(area=>area.id===selectedStockArea)){selectedStockArea=null;selectedCategoryId=null;}
-  if(selectedCategoryId&&!cats.some(category=>category.id===selectedCategoryId)){selectedCategoryId=null;}
-  const selectedArea=areas.find(item=>item.id===selectedStockArea);
-  const areaSection=makeNode("section","card service-catalogue");
-  areaSection.append(makeNode("p","kicker","CATALOGUE"),
-    makeNode("h2","",selectedArea?selectedArea.name:"Choisir un espace"));
-  if(!selectedStockArea){
-    const choices=makeNode("div","service-choice-grid");
-    areas.forEach(area=>{
-      const categoryCount=cats.filter(category=>category.area===area.id).length;
-      const button=makeButton("",()=>{selectedStockArea=area.id;selectedCategoryId=null;showEmployeeView("service");saveEmployeeState();},"service-choice-button");
-      button.append(makeNode("strong","",area.name),makeNode("span","",categoryCount+" sous-catégorie(s)"));
-      choices.appendChild(button);
-    });
-    const menuButton=makeButton("",()=>{selectedStockArea="__menus__";selectedCategoryId=null;showEmployeeView("service");},"service-choice-button");
-    menuButton.append(makeNode("strong","","Menus"),makeNode("span","",(employeeState.stockMenus||[]).filter(menu=>menu.active!==false&&isEmployeeMenuAvailableNow(menu)).length+" menu(s)"));choices.appendChild(menuButton);
-    if(!areas.length)areaSection.appendChild(makeNode("div","empty-state","Aucun espace de catalogue."));
-    areaSection.appendChild(choices);
-  }else if(selectedStockArea==="__menus__"){
-    areaSection.appendChild(makeButton("← Catalogue",()=>{selectedStockArea=null;showEmployeeView("service");},"small-button"));
-    const grid=makeNode("div","service-subcategory-grid");
-    (employeeState.stockMenus||[]).filter(menu=>menu.active!==false&&isEmployeeMenuAvailableNow(menu)).forEach(menu=>{const button=makeButton("",()=>openEmployeeMenuSelection(menu.id),"service-subcategory-button");button.append(makeNode("strong","",menu.name),makeNode("small","",Number(menu.price||0).toFixed(2)+" €"));grid.appendChild(button);});
-    if(!grid.childElementCount)grid.appendChild(makeNode("div","empty-state","Aucun menu disponible."));areaSection.appendChild(grid);
-  }else if(!selectedCategoryId){
-    areaSection.appendChild(makeButton("← Catalogue",()=>{selectedStockArea=null;showEmployeeView("service");},"small-button"));
-    const categories=cats.filter(category=>category.area===selectedStockArea);
-    areaSection.appendChild(makeNode("h3","","Sous-catégories"));
-    const grid=makeNode("div","service-subcategory-grid");
-    if(!categories.length)grid.appendChild(makeNode("div","empty-state","Aucune sous-catégorie dans cet espace."));
-    categories.forEach(category=>{
-      const count=employeeState.stockProducts.filter(product=>product.categoryId===category.id).length;
-      const button=makeButton("",()=>{selectedCategoryId=category.id;showEmployeeView("service");saveEmployeeState();},"service-subcategory-button");
-      button.append(makeNode("strong","",category.name),makeNode("small","",count+" produit(s)"));
-      grid.appendChild(button);
-    });
-    areaSection.appendChild(grid);
-  }else{
-    const category=cats.find(item=>item.id===selectedCategoryId);
-    areaSection.appendChild(makeButton("← Sous-catégories",()=>{selectedCategoryId=null;showEmployeeView("service");},"small-button"));
-    if(category)areaSection.appendChild(makeNode("h3","",category.name));
+  if(selectedStockArea&&selectedStockArea!=="__menus__"&&!areas.some(area=>String(area.id)===String(selectedStockArea))){selectedStockArea=null;selectedCategoryId=null;}
+  if(!selectedStockArea&&areas.length)selectedStockArea=areas[0].id;
+  if(selectedStockArea!=="__menus__"){const available=cats.filter(category=>String(category.area)===String(selectedStockArea));if(!available.some(category=>String(category.id)===String(selectedCategoryId)))selectedCategoryId=available[0]?.id||null;}
+  const areaSection=makeNode("section","card service-catalogue atlas-pos-catalogue");
+  const areaBar=makeNode("nav","atlas-pos-main-categories");areaBar.setAttribute("aria-label","Catégories principales");
+  areas.forEach(area=>{const b=makeButton(area.name,()=>{selectedStockArea=area.id;selectedCategoryId=(cats.find(c=>String(c.area)===String(area.id))||{}).id||null;showEmployeeView("service");saveEmployeeState();},"atlas-pos-main-category"+(String(selectedStockArea)===String(area.id)?" is-active":""));areaBar.appendChild(b);});
+  areaBar.appendChild(makeButton("Menus",()=>{selectedStockArea="__menus__";selectedCategoryId=null;showEmployeeView("service");},"atlas-pos-main-category"+(selectedStockArea==="__menus__"?" is-active":"")));
+  areaSection.appendChild(areaBar);
+  const subBar=makeNode("nav","atlas-pos-subcategories");subBar.setAttribute("aria-label","Sous-catégories");
+  if(selectedStockArea==="__menus__"){const menus=(employeeState.stockMenus||[]).filter(menu=>menu.active!==false&&isEmployeeMenuAvailableNow(menu));menus.forEach(menu=>subBar.appendChild(makeButton(menu.name+" · "+Number(menu.price||0).toFixed(2)+" €",()=>openEmployeeMenuSelection(menu.id),"atlas-pos-subcategory")));if(!menus.length)subBar.appendChild(makeNode("span","empty-state","Aucun menu disponible."));}
+  else{const available=cats.filter(category=>String(category.area)===String(selectedStockArea));available.forEach(category=>{const count=(employeeState.stockProducts||[]).filter(product=>String(product.categoryId)===String(category.id)).length;subBar.appendChild(makeButton(category.name+" · "+count,()=>{selectedCategoryId=category.id;showEmployeeView("service");saveEmployeeState();},"atlas-pos-subcategory"+(String(selectedCategoryId)===String(category.id)?" is-active":"")));});if(!available.length)subBar.appendChild(makeNode("span","empty-state","Aucune sous-catégorie."));}
+  areaSection.appendChild(subBar);
+  const productsPane=makeNode("div","atlas-pos-products");
+  if(selectedStockArea==="__menus__")productsPane.appendChild(makeNode("p","product-help","Sélectionne un menu dans la rangée ci-dessus."));
+  else if(selectedCategoryId){const category=cats.find(item=>String(item.id)===String(selectedCategoryId));productsPane.appendChild(makeNode("h3","atlas-pos-category-title",category?.name||"Articles"));
     const products=employeeState.stockProducts.filter(product=>product.categoryId===selectedCategoryId);
     const grid=makeNode("div","product-grid");
     if(!products.length)grid.appendChild(makeNode("div","empty-state","Aucun produit dans cette catégorie."));
@@ -4025,9 +3999,11 @@ function renderActiveService(host,session){
       button.append(makeNode("strong","",product.name),stockLabel,makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
       grid.appendChild(button);
     });
-    areaSection.appendChild(grid);
+    productsPane.appendChild(grid);
   }
+  areaSection.appendChild(productsPane);
   host.appendChild(areaSection);
+  host.appendChild(renderEmployeeOrderCart(session));
 
 }
 function appendEditableTableField(host,session,field,value){
