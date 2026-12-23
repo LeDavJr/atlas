@@ -148,7 +148,7 @@
     try{
       await persistConversation();
       const {data,error}=await client.functions.invoke("atlas-intelligence",{
-        body:{restaurantId:context.restaurantId,messages:messages.slice(-6).map(item=>({role:item.role,content:item.content.slice(0,1200)}))}
+        body:{restaurantId:context.restaurantId,command:content,messages:messages.slice(-6).map(item=>({role:item.role,content:item.content.slice(0,1200)}))}
       });
       if(error){
         let detail="";try{detail=(await error.context.clone().json()).error||"";}catch(e){}
