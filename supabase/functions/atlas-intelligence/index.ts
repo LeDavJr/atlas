@@ -44,14 +44,20 @@ function compactRelevantContext(payload: Record<string, any>, query: string) {
 }
 
 function parseSimpleStockCommand(query: string) {
-  const match = query.trim().match(/^(?:s'il te plait\s+|stp\s+)?(ajoute|ajouter|rajoute|rajouter|mets|met|retire|retirer|enleve|enlever)\s+(\d+(?:[.,]\d+)?)\s+(.+?)\s*[.!]?$/i);
+  let text = query.trim().replace(/[.!?]+$/g, "").trim();
+  text = text.replace(/^(?:bonjour\s+)?(?:(?:stp|svp)\s+)?/i, "");
+  text = text.replace(/^(?:peux[- ]tu|pourrais[- ]tu|tu peux|je veux|je voudrais|il faut)\s+/i, "");
+  const match = text.match(/^(ajoute(?:r)?|rajoute(?:r)?|mets?|mettre|retire(?:r)?|enleve(?:r)?|supprime(?:r)?)\s+(\d+(?:[.,]\d+)?)\s+(.+)$/i);
   if (!match) return null;
-  let productName = match[3].trim().replace(/\s+(?:au|dans le|dans les)\s+stocks?$/i, "").trim();
-  productName = productName.replace(/^(?:le|la|les|du|de la|des)\s+/i, "").trim();
-  if (!productName || productName.length > 80 || /\b(et|puis|ainsi que|avec)\b/i.test(productName)) return null;
+  let productName = match[3].trim();
+  productName = productName.replace(/\s+(?:dans le stock|dans les stocks|au stock|en stock)$/i, "").trim();
+  productName = productName.replace(/^(?:de|du|de la|des|le|la|les)\s+/i, "").trim();
+  productName = productName.replace(/^\d+(?:[.,]\d+)?\s+(?:unites?|bouteilles?|canettes?|cartons?|kg|g|litres?|l)\s+(?:de\s+)?/i, "").trim();
+  productName = productName.replace(/^(?:de|du|de la|des|le|la|les)\s+/i, "").trim();
+  if (!productName || productName.length > 100 || /\b(et|puis|ainsi que|avec)\b/i.test(productName)) return null;
   const quantity = Number(match[2].replace(",", "."));
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100000) return null;
-  const operation = /^(retire|retirer|enleve|enlever)$/i.test(match[1]) ? "remove" : "add";
+  const operation = /^(retire|retirer|enleve|enlever|supprime|supprimer)$/i.test(match[1]) ? "remove" : "add";
   return { productName, quantity, operation };
 }
 function normalizeProductName(value: string) {
@@ -172,7 +178,8 @@ Deno.serve(async (req: Request) => {
     const latestUserMessage = [...conversation].reverse().find((item:any)=>item.role==="user")?.content || "";
     const simpleStock = parseSimpleStockCommand(latestUserMessage);
     if (simpleStock) {
-      const products = safeRestaurantContext(state.payload || {}).products;
+      const rawProducts = Array.isArray(state.payload?.stockProducts) ? state.payload.stockProducts : [];
+      const products = rawProducts.map((item:any)=>({id:String(item?.id||""),name:String(item?.name||item?.label||""),quantity:item?.quantity??item?.stock??null,unit:String(item?.unit||"")}));
       const wanted = normalizeProductName(simpleStock.productName);
       const matches = products.filter((item:any)=>normalizeProductName(item.name) === wanted);
       if (matches.length === 1) {
@@ -186,6 +193,16 @@ Deno.serve(async (req: Request) => {
         return json({ok:true,reply:"J’ai identifié le produit sans appel à l’IA. Vérifie la proposition avant confirmation.",proposal:{type:"stock_adjustment",productId:product.id,productName:product.name,operation:simpleStock.operation,quantity:simpleStock.quantity,unit:product.unit||"unité",currentQuantity:current,nextQuantity:Number(next.toFixed(3)),reason:""},model:"local-rule-engine",usage:{input_tokens:0,output_tokens:0,total_tokens:0}});
       }
       if (matches.length > 1) return json({ok:false,error:"Plusieurs produits portent exactement ce nom. Précise leur catégorie pour éviter de modifier le mauvais stock."},409);
+      const candidates = products.filter((item:any)=>normalizeProductName(item.name).includes(wanted) || wanted.includes(normalizeProductName(item.name))).slice(0,5);
+      if (candidates.length === 1) {
+        const product = candidates[0];
+        const current = Number(product.quantity);
+        if (!Number.isFinite(current)) return json({ok:false,error:"Le stock actuel est indisponible pour « "+product.name+" »."},422);
+        const next = simpleStock.operation === "add" ? current + simpleStock.quantity : current - simpleStock.quantity;
+        if (next < 0) return json({ok:false,error:"Le retrait demandé dépasse le stock disponible ("+current+" "+(product.unit||"unité")+")."},422);
+        return json({ok:true,reply:"J’ai retrouvé « "+product.name+" ». Vérifie la proposition avant confirmation.",proposal:{type:"stock_adjustment",productId:product.id,productName:product.name,operation:simpleStock.operation,quantity:simpleStock.quantity,unit:product.unit||"unité",currentQuantity:current,nextQuantity:Number(next.toFixed(3)),reason:""},model:"local-rule-engine",usage:{input_tokens:0,output_tokens:0,total_tokens:0}});
+      }
+      return json({ok:false,error:candidates.length ? "Plusieurs produits correspondent. Précise le nom exact pour éviter toute erreur." : "Je n’ai pas trouvé « "+simpleStock.productName+" » dans le stock. Vérifie le nom du produit ou précise sa catégorie. Aucun appel IA n’a été effectué."},404);
     }
     const { data: restaurantApiKey, error: restaurantApiKeyError } = await admin.rpc("atlas_get_restaurant_ai_key", { p_restaurant_id: restaurantId });
     if (restaurantApiKeyError) throw restaurantApiKeyError;
