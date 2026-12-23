@@ -98,6 +98,7 @@ Deno.serve(async (req: Request) => {
       "Tu peux consulter le contexte réel fourni ci-dessous pour répondre aux questions sur le restaurant.",
       "Tu peux préparer des actions ATLAS avec les outils disponibles, mais une proposition ne sera jamais exécutée sans validation explicite du propriétaire.",
       "Pour les stocks, utilise propose_stock_adjustment pour préparer un ajout ou un retrait d’un produit existant. Ne fais aucune écriture directe et attends la validation explicite.",
+      "Pour créer des fiches produit, utilise propose_stock_product_creation uniquement si la catégorie demandée existe dans le contexte et correspond sans ambiguïté. Tu peux proposer plusieurs produits en une seule fois. Utilise le stock initial demandé ; si aucun stock n’est précisé, demande-le. Prix à 0 si non précisé et unité « bouteille » pour les boissons conditionnées si cela est évident, sinon « unité ». Ne crée jamais de doublons ; demande confirmation avant toute création.",
       "Pour créer un menu ou une formule, utilise propose_menu_creation. Compose les choix à partir des produits ou sous-catégories existants. Un menu comporte un nom, un prix et une ou plusieurs catégories de choix avec min/max et choix inclus ou en supplément. Attends toujours la validation explicite. Les disponibilités sont facultatives : si l’utilisateur précise des jours et heures, renseigne les sept jours (0=lundi à 6=dimanche) et toutes les plages ; sinon enabled=false.",
       "Pour un planning employé, utilise propose_employee_schedule. Les 7 éléments de days sont dans l’ordre lundi à dimanche. Utilise HH:MM. Ne prétends jamais que le planning est enregistré avant confirmation cloud.",
       "Toute modification proposée doit être présentée avec un récapitulatif clair et attendre la validation explicite de l’utilisateur.",
@@ -151,6 +152,22 @@ Deno.serve(async (req: Request) => {
             type: "function", name: "propose_stock_adjustment", strict: true,
             description: "Prépare une proposition d’ajout ou de retrait d’une quantité sur un produit de stock existant. N’exécute aucune écriture.",
             parameters: { type: "object", additionalProperties: false, properties: { productId: { type: "string" }, operation: { type: "string", enum: ["add", "remove"] }, quantity: { type: "number" }, reason: { type: "string" } }, required: ["productId", "operation", "quantity", "reason"] }
+          },
+          {
+            type: "function", name: "propose_stock_product_creation", strict: true,
+            description: "Prépare la création de plusieurs fiches produit dans une sous-catégorie existante du stock. Ne fait aucune écriture.",
+            parameters: {
+              type: "object", additionalProperties: false,
+              properties: {
+                categoryId: { type: "string" },
+                products: { type: "array", minItems: 1, maxItems: 30, items: {
+                  type: "object", additionalProperties: false,
+                  properties: { name: { type: "string" }, quantity: { type: "number" }, unit: { type: "string" }, price: { type: "number" } },
+                  required: ["name","quantity","unit","price"]
+                }}
+              },
+              required: ["categoryId","products"]
+            }
           },
           {
             type: "function",
@@ -224,10 +241,20 @@ Deno.serve(async (req: Request) => {
       if (days.some((day: any) => day.slots.length !== 2 || day.slots.some((slot: any) => slot.start === "__invalid__" || slot.end === "__invalid__"))) return json({ ok: false, error: "Certains horaires ne sont pas valides." }, 422);
       return json({ ok: true, reply: "Voici le planning proposé pour " + [target.firstName, target.lastName].filter(Boolean).join(" ") + ". Vérifie les horaires puis valide pour l\'enregistrer dans ATLAS.", proposal: { type: "employee_schedule", employeeId: target.id, employeeName: [target.firstName, target.lastName].filter(Boolean).join(" "), days }, model: result.model || model });
     }
-    const actionCall = Array.isArray(result.output) ? result.output.find((item: any) => item.type === "function_call" && ["propose_stock_adjustment","propose_menu_creation"].includes(item.name)) : null;
+    const actionCall = Array.isArray(result.output) ? result.output.find((item: any) => item.type === "function_call" && ["propose_stock_adjustment","propose_stock_product_creation","propose_menu_creation"].includes(item.name)) : null;
     if (actionCall) {
       let args: any; try { args = JSON.parse(actionCall.arguments || "{}"); } catch { return json({ ok: false, error: "Proposition illisible." }, 502); }
       const context = safeRestaurantContext(state.payload || {});
+      if (actionCall.name === "propose_stock_product_creation") {
+        const category = context.categories.find((item: any) => item.id === String(args.categoryId || ""));
+        if (!category || !Array.isArray(args.products) || !args.products.length || args.products.length > 30) return json({ok:false,error:"Catégorie ou liste de produits invalide. Vérifie le nom de la sous-catégorie."},422);
+        const existing = new Set(context.products.filter((item:any)=>item.categoryId===category.id).map((item:any)=>String(item.name||"").trim().toLocaleLowerCase("fr-FR")));
+        const products = args.products.map((item:any)=>({name:String(item.name||"").trim(),quantity:Number(item.quantity),unit:String(item.unit||"unité").trim(),price:Number(item.price??0)}));
+        if(products.some((item:any)=>!item.name||item.name.length>100||!Number.isFinite(item.quantity)||item.quantity<0||!item.unit||item.unit.length>30||!Number.isFinite(item.price)||item.price<0))return json({ok:false,error:"Un produit contient des informations invalides."},422);
+        const names=products.map((item:any)=>item.name.toLocaleLowerCase("fr-FR"));
+        if(names.some((name:string,index:number)=>existing.has(name)||names.indexOf(name)!==index))return json({ok:false,error:"Un ou plusieurs produits existent déjà dans cette catégorie. Aucun produit ne sera créé en double."},409);
+        return json({ok:true,reply:"Voici les fiches produit à créer. Vérifie la catégorie, les stocks initiaux et les unités avant confirmation.",proposal:{type:"stock_product_creation",categoryId:category.id,categoryName:category.name,products},model:result.model||model});
+      }
       if (actionCall.name === "propose_stock_adjustment") {
         const product = context.products.find((item: any) => item.id === String(args.productId || ""));
         const quantity = Number(args.quantity); const current = Number(product?.quantity);
