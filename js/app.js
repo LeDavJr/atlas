@@ -5724,7 +5724,7 @@ function readEmployeeContractForm() {
     termMode:value("employeeContractTermMode")||"fixed", minimumDuration:value("employeeContractMinimumDuration"),
     renewal:value("employeeContractRenewal")||"no", renewalDetails:value("employeeContractRenewalDetails"),
     weeklyHours:value("employeeContractHours"), grossHourlyRate:value("employeeContractHourlyRate"),
-    payComponents:value("employeeContractPayComponents"), level:value("employeeContractLevel"), step:value("employeeContractStep"),
+    payComponents:value("employeeContractPayComponents"), level:value("employeeContractLevel"), step:value("employeeContractStep"), status:value("employeeContractStatus"),
     trialPeriod:value("employeeContractTrial"), reason:value("employeeContractReason"), replacedEmployee:value("employeeContractReplacement"),
     workplace:value("employeeContractWorkplace"), schedule:value("employeeContractSchedule"), notes:value("employeeContractNotes"),
     employerLegal:value("employeeEmployerLegal"), employerSiret:value("employeeEmployerSiret"), employerAddress:value("employeeEmployerAddress"),
@@ -5746,7 +5746,7 @@ function validateEmployeeContract(c) {
   if(!c.employerLegal||!/^\d{14}$/.test(c.employerSiret)||!c.employerAddress||!c.employerRepresentative) errors.push("Identité légale de l’employeur, SIRET (14 chiffres), adresse et signataire obligatoires.");
   if(!c.employeeAddress||!c.employeeBirth) errors.push("Adresse et date/lieu de naissance du salarié à renseigner.");
   if(!c.workplace) errors.push("Lieu de travail obligatoire.");
-  if(!c.level||!c.step) errors.push("Classification HCR : niveau et échelon obligatoires.");
+  if(!c.level||!c.step||!c.status) errors.push("Classification HCR : statut, niveau et échelon obligatoires.");
   if(!c.weeklyHours||Number(c.weeklyHours)<=0||Number(c.weeklyHours)>48) errors.push("Durée hebdomadaire invalide.");
   if(!c.grossHourlyRate||Number(c.grossHourlyRate)<=0||!c.payComponents) errors.push("Rémunération brute et composition de la rémunération obligatoires.");
   if(!c.pension) errors.push("Nom et adresse de la caisse de retraite complémentaire à renseigner.");
@@ -5793,7 +5793,7 @@ function downloadEmployeeContract(employeeId) {
     "Fin / terme : "+(c.endDate||c.minimumDuration||"Sans terme"),"Motif légal : "+(c.reason||"Sans objet"),
     "Mission extra : "+(c.extraMission||"Sans objet"),"Salarié remplacé : "+(c.replacedEmployee||"Sans objet"),
     "Lieu de travail : "+c.workplace,"Durée : "+c.weeklyHours+" h/semaine",
-    "Classification : niveau "+c.level+", échelon "+c.step,"Rémunération : "+c.grossHourlyRate+" € brut/heure",
+    "Classification : "+c.status+", niveau "+c.level+", échelon "+c.step,"Rémunération : "+c.grossHourlyRate+" € brut/heure",
     "Composition : "+c.payComponents,"Période d’essai : "+c.trialPeriod,"Congés payés : "+c.paidLeave,
     "Caisse retraite : "+c.pension,"Prévoyance : "+(c.providence||"À vérifier / sans objet"),"",
     "CLAUSES SPÉCIFIQUES", "Terme : "+c.termMode,"Renouvellement : "+c.renewal+" — "+c.renewalDetails,
@@ -5811,7 +5811,7 @@ function downloadEmployeeContract(employeeId) {
     "Pour un extra : un contrat par vacation ; suivre le seuil conventionnel de 60 jours par trimestre civil et les congés payés de 10 %.",
     "Pour un saisonnier : vérifier le caractère réellement saisonnier et les bornes conventionnelles HCR (1 à 9 mois).",
     "Pour l’alternance : compléter le CERFA officiel et transmettre à l’OPCO dans les délais applicables.",
-    "Le présent document est un projet prérempli, pas une garantie de conformité ni un substitut aux formalités obligatoires.","",
+    "Le présent document est un projet prérempli, pas une garantie de conformité ni un substitut aux formalités obligatoires.",\n    "Convention HCR : remettre le contrat ou les informations écrites au plus tard dans les 48 heures suivant l’embauche.","",
     "Fait à : __________________ Date : ______________","Signature employeur : __________________ Signature salarié : __________________"
   ];
   let y=16;
