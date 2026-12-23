@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
   <link rel="stylesheet" href="css/style.css?v=75">
-  <link rel="stylesheet" href="css/intelligence.css?v=4">
+  <link rel="stylesheet" href="css/intelligence.css?v=5">
 </head>
 <body>
   <div class="app-shell">
@@ -88,6 +88,15 @@
               <p>Discute avec ton restaurant. Pose tes questions, analyse ton activité et prépare tes prochaines décisions.</p>
             </div>
             <span class="intelligence-status"><i></i> Assistant connecté à ATLAS</span>
+          </div>
+          <div class="intelligence-key-settings">
+            <div class="intelligence-key-copy"><strong>Fournisseur d’intelligence artificielle</strong><p id="intelligenceKeyStatus">Vérification de la configuration…</p></div>
+            <div class="intelligence-key-controls">
+              <input id="intelligenceApiKey" type="password" autocomplete="new-password" maxlength="500" placeholder="Clé API OpenAI du restaurant" aria-label="Clé API OpenAI du restaurant">
+              <button type="button" class="secondary-button" id="intelligenceSaveKey">Enregistrer ma clé</button>
+              <button type="button" class="secondary-button" id="intelligenceRemoveKey">Utiliser la clé ATLAS</button>
+            </div>
+            <small>La clé est stockée chiffrée côté serveur. Elle n’est jamais affichée après enregistrement.</small>
           </div>
           <div class="intelligence-workspace">
             <aside class="intelligence-history-panel">
@@ -776,6 +785,6 @@
   <script src="js/app.js?v=149" defer></script>
   <script src="js/admin-tables.js?v=76" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
-  <script src="js/atlas-intelligence.js?v=7" defer></script>
+  <script src="js/atlas-intelligence.js?v=8" defer></script>
 </body>
 </html>
