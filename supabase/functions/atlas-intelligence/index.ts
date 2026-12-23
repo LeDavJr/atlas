@@ -12,37 +12,88 @@ function json(body: Record<string, unknown>, status = 200) {
 }
 function compactRelevantContext(payload: Record<string, any>, query: string) {
   const full = safeRestaurantContext(payload);
-  const normalize = (value: string) => value.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/s\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  const stop = new Set(["ajoute","ajouter","retire","retirer","enleve","enlever","met","mets","mettre","stock","stocks","dans","sur","pour","avec","une","des","les","la","le","du","de","un","et","moi","stp","svp","quantite","quantites","produit","produits","article","articles"]);
-  const terms = normalize(query).split(/\s+/).filter(word => word.length > 2 && !stop.has(word) && !/^\d+$/.test(word));
-  const score = (value: string) => {
-    const hay = normalize(value);
-    return terms.reduce((n, term) => n + (hay.split(" ").includes(term) ? 4 : hay.includes(term) ? 2 : 0), 0);
+  const normalize = (value: string) => String(value || "").toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const q = normalize(query);
+  const terms = q.split(/\s+/).filter((word:string)=>word.length>2 && !/^\d+$/.test(word));
+  const score = (value:string) => {
+    const hay=normalize(value);
+    return terms.reduce((n:number,t:string)=>n+(hay.split(" ").includes(t)?4:hay.includes(t)?1:0),0);
   };
-  const lower = normalize(query);
-  const stock = /\b(stock|stocks|orange|oranges|produit|produits|article|articles|quantite|inventaire|livraison|ajoute|ajouter|retire|retirer)\b/.test(lower);
-  const planning = /\b(planning|horaire|horaires|employe|employes|equipe|travail|service)\b/.test(lower);
-  const reservations = /\b(reservation|reservations|couverts|clients|table|tables)\b/.test(lower);
-  if (stock) {
-    const ranked = full.products.map((item:any) => ({item, score:score(item.name+" "+item.category+" "+item.area)})).filter((x:any)=>x.score>0).sort((a:any,b:any)=>b.score-a.score).slice(0,12);
-    const products = ranked.map((x:any)=>x.item);
-    const ids = new Set(products.map((p:any)=>p.categoryId));
-    const categories = full.categories.filter((c:any)=>ids.has(c.id) || score(c.name)>0).slice(0,12);
-    return {products,categories,stockAreas:full.stockAreas};
-  }
-  if (planning) {
-    const employees = full.employees.map((item:any)=>({item,score:score(item.firstName+" "+item.lastName+" "+item.position)})).filter((x:any)=>!terms.length||x.score>0).slice(0,20).map((x:any)=>x.item);
-    const ids = new Set(employees.map((e:any)=>e.id));
-    const schedules:any = {};
-    for (const [key,value] of Object.entries(full.employeeSchedules||{})) if (ids.has(key)) schedules[key]=value;
-    return {employees,employeeSchedules:schedules};
-  }
-  if (reservations) return {reservations:full.reservations.slice(0,30),floorPlanRooms:full.floorPlanRooms};
-  if (/\b(menu|menus|formule|formules|carte|catalogue)\b/.test(lower)) return {products:full.products.slice(0,100),categories:full.categories.slice(0,60),menus:full.menus.slice(0,40)};
-  if (/\b(vente|ventes|chiffre|activite|activite|rapport|resume|bilan)\b/.test(lower)) return {menus:full.menus.slice(0,30)};
-  return {};
-}
+  const has = (pattern:RegExp) => pattern.test(q);
+  const pick = (items:any[], fields:string[], limit=20) => (Array.isArray(items)?items:[])
+    .map((item:any)=>Object.fromEntries(fields.filter(k=>item?.[k]!==undefined && item?.[k]!==null).map(k=>[k,item[k]])))
+    .map((item:any)=>({item,rank:score(Object.values(item).join(" "))}))
+    .sort((a:any,b:any)=>b.rank-a.rank).slice(0,limit).map((x:any)=>x.item);
+  const result:any = {};
+  const stockIntent=has(/\b(stock|stocks|produit|produits|article|articles|quantite|inventaire|livraison|fournisseur|rupture)\b/);
+  const planningIntent=has(/\b(planning|horaire|horaires|employe|employes|equipe|travail|heures|pointage|presence|repos|conge)\b/);
+  const reservationIntent=has(/\b(reservation|reservations|couverts|clients|table|tables|salle|plan de salle)\b/);
+  const menuIntent=has(/\b(menu|menus|formule|formules|carte|catalogue|supplement|option|options|tva)\b/);
+  const orderIntent=has(/\b(commande|commandes|ticket|tickets|cuisine|bar|preparation|attente|envoyer|service)\b/);
+  const cashIntent=has(/\b(caisse|encaissement|encaissements|paiement|paiements|reglement|reglements|cloture|clotures|fond de caisse|pourboire|pourboires|chiffre|vente|ventes|recette|recettes|ca)\b/);
+  const settingsIntent=has(/\b(parametre|parametres|horaire ouverture|ouverture|fermeture|capacite|capacites|telephone|restaurant)\b/);
+  const timeIntent=has(/\b(pointage|heures|temps de travail|presence|heures travaillees)\b/);
 
+  if(stockIntent) {
+    const ranked=full.products.map((item:any)=>({item,rank:score(item.name+" "+item.category+" "+item.area)})).filter((x:any)=>x.rank>0).sort((a:any,b:any)=>b.rank-a.rank).slice(0,20);
+    result.products=ranked.map((x:any)=>x.item);
+    const ids=new Set(result.products.map((p:any)=>p.categoryId));
+    result.categories=full.categories.filter((c:any)=>ids.has(c.id)||score(c.name)>0).slice(0,20);
+    result.stockAreas=full.stockAreas;
+  }
+  if(planningIntent) {
+    const employees=full.employees.map((e:any)=>({item:e,rank:score(e.firstName+" "+e.lastName+" "+e.position)})).filter((x:any)=>!terms.length||x.rank>0).sort((a:any,b:any)=>b.rank-a.rank).slice(0,30).map((x:any)=>x.item);
+    result.employees=employees;
+    const ids=new Set(employees.map((e:any)=>e.id));
+    result.employeeSchedules=Object.fromEntries(Object.entries(full.employeeSchedules||{}).filter(([id])=>ids.has(id)));
+    if(timeIntent) result.employeeTimeEntries=pick(payload.employeeTimeEntries,["employeeId","startedAt","endedAt","createdAt"],100);
+    if(timeIntent) result.employeeTimePeriods=payload.employeeTimePeriods||[];
+  }
+  if(reservationIntent) {
+    result.reservations=full.reservations.slice(0,60);
+    result.floorPlanRooms=full.floorPlanRooms;
+    result.floorPlanTableStates=payload.floorPlanTableStates||{};
+    result.capacities=payload.capacities||{};
+  }
+  if(menuIntent) {
+    result.menus=full.menus.slice(0,60);
+    result.products=result.products||full.products.slice(0,100);
+    result.categories=result.categories||full.categories.slice(0,60);
+    result.optionGroups=pick(payload.optionGroups,["id","name","options","required","min","max","price"],40);
+  }
+  if(orderIntent) {
+    result.orders=pick(payload.orders,["id","tableId","tableName","status","items","total","createdAt","updatedAt","sentAt","course","type"],40);
+    result.serviceOrders=pick(payload.serviceOrders,["id","tableId","tableName","status","items","total","createdAt","updatedAt","sentAt","course","type"],40);
+    result.tables=pick(payload.tables,["id","name","number","status","covers","openedAt","employeeId","ownerId"],50);
+    result.productionScreens=payload.productionScreens||{};
+  }
+  if(cashIntent) {
+    result.cashRegister=payload.cashRegister?{
+      settings:payload.cashRegister.settings||{},
+      currentCycle:payload.cashRegister.currentCycle||null,
+      closings:Array.isArray(payload.cashRegister.closings)?payload.cashRegister.closings.slice(-20):[]
+    }:null;
+    result.orders=result.orders||pick(payload.orders,["id","status","total","createdAt","paidAt","payments","paymentMethod"],50);
+    result.serviceOrders=result.serviceOrders||pick(payload.serviceOrders,["id","status","total","createdAt","payments","paymentMethod"],50);
+  }
+  if(settingsIntent) {
+    result.weekly=payload.weekly||{};
+    result.exceptions=Array.isArray(payload.exceptions)?payload.exceptions.slice(0,60):[];
+    result.capacities=payload.capacities||{};
+    result.restaurantPhone=payload.restaurantPhone||null;
+    result.floorPlanRooms=full.floorPlanRooms;
+  }
+  // General questions receive only a compact index, never the entire restaurant database.
+  if(!Object.keys(result).length) {
+    result.availableData={
+      employees:full.employees.length, products:full.products.length, categories:full.categories.length,
+      menus:full.menus.length, reservations:full.reservations.length,
+      openOrders:Array.isArray(payload.orders)?payload.orders.length:0,
+      serviceOrders:Array.isArray(payload.serviceOrders)?payload.serviceOrders.length:0
+    };
+  }
+  return result;
+}
 function parseSimpleStockCommand(query: string) {
   const text = String(query || "").trim().replace(/[.!?]+$/g, "");
   const match = text.match(/(?:^|\b)(ajoute|rajoute|mets?|retire|enleve|supprime)\s+(\d+(?:[.,]\d+)?)\s+(.+)$/i);
@@ -196,6 +247,8 @@ Deno.serve(async (req: Request) => {
         if (!Number.isFinite(current)) return json({ok:false,error:"Le stock actuel est indisponible pour « "+product.name+" »."},422);
         const next = simpleStock.operation === "add" ? current + simpleStock.quantity : current - simpleStock.quantity;
         if (next < 0) return json({ok:false,error:"Le retrait demandé dépasse le stock disponible ("+current+" "+(product.unit||"unité")+")."},422);
+        const {error:logError}=await admin.from("atlas_intelligence_usage").insert({restaurant_id:restaurantId,user_id:userData.user.id,provider:"atlas",model:"local-rule-engine",input_tokens:0,output_tokens:0,total_tokens:0});
+        if(logError) console.error("Alia local usage tracking failed:",logError.message);
         return json({ok:true,reply:"J’ai retrouvé « "+product.name+" ». Vérifie la proposition avant confirmation.",proposal:{type:"stock_adjustment",productId:product.id,productName:product.name,operation:simpleStock.operation,quantity:simpleStock.quantity,unit:product.unit||"unité",currentQuantity:current,nextQuantity:Number(next.toFixed(3)),reason:""},model:"local-rule-engine",usage:{input_tokens:0,output_tokens:0,total_tokens:0}});
       }
       return json({ok:false,error:candidates.length ? "Plusieurs produits correspondent. Précise le nom exact pour éviter toute erreur." : "Je n’ai pas trouvé « "+simpleStock.productName+" » dans le stock. Vérifie le nom du produit ou précise sa catégorie. Aucun appel IA n’a été effectué."},404);
@@ -218,7 +271,7 @@ Deno.serve(async (req: Request) => {
       "Toute modification proposée doit être présentée avec un récapitulatif clair et attendre la validation explicite de l’utilisateur.",
       "N'invente jamais de stock, réservation, employé, horaire, chiffre ou résultat. Si une donnée manque, dis-le.",
       "Ne révèle jamais les PIN, hash, tokens, clés, données d'authentification, coordonnées personnelles des clients ni informations internes non nécessaires.",
-      "Pour les demandes météo, actualités ou informations externes, utilise la recherche web intégrée si elle est disponible. Distingue clairement les informations externes des données du restaurant.",
+      "Pour toute question nécessitant une information publique actuelle ou externe (météo, actualités, réglementation, taux de TVA en vigueur, prix du marché, fournisseurs, comparatifs, horaires ou coordonnées publiques), utilise la recherche web si disponible lorsque les données locales ATLAS ne peuvent pas répondre. Ne lance jamais une recherche web pour retrouver une donnée privée du restaurant (stock, ventes, commandes, employés, réservations) : si elle manque localement, explique-le et demande une précision. Distingue les faits publics des données du restaurant.",
       "Restaurant : " + String(restaurant.data?.name || "Établissement ATLAS") + " (fuseau : " + String(restaurant.data?.timezone || "Europe/Paris") + ").",
       "Contexte utile (données expurgées) : " + JSON.stringify(relevantContext)
     ].join("\n\n");
@@ -230,7 +283,7 @@ Deno.serve(async (req: Request) => {
         model,
         store: false,
         tools: [
-...(/\b(meteo|temperature|actualite|actualites|internet|web|recherche|prix actuel|cours actuel)\b/i.test(latestUserMessage) ? [{ type: "web_search" }] : []),
+...(/\b(meteo|temperature|actualite|actualites|internet|sur internet|sur le web|recherche web|reglementation|legislation|loi|decret|taux de tva|prix actuel|cours actuel|fournisseur|fournisseurs|comparatif|comparaison|horaires publics|adresse publique|avis clients|tendance du marche)\b/i.test(latestUserMessage) ? [{ type: "web_search" }] : []),
           ...(/\b(planning|horaire|horaires|employe|employes|equipe)\b/i.test(latestUserMessage) ? [{
             type: "function",
             name: "propose_employee_schedule",
