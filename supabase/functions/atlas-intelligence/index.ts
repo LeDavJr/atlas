@@ -12,6 +12,7 @@ function json(body: Record<string, unknown>, status = 200) {
 }
 function safeRestaurantContext(payload: Record<string, any>) {
   const employees = Array.isArray(payload.employees) ? payload.employees.slice(0, 100).map((item: any) => ({
+    id: String(item?.id || ""),
     firstName: item?.firstName || item?.name || "",
     lastName: item?.lastName || "",
     position: item?.position || item?.role || item?.jobTitle || "",
@@ -107,7 +108,19 @@ Deno.serve(async (req: Request) => {
       body: JSON.stringify({
         model,
         store: false,
-        tools: [{ type: "web_search" }],
+        tools: [
+          { type: "web_search" },
+          {
+            type: "function", name: "propose_employee_schedule", strict: true,
+            description: "Prépare une proposition de planning hebdomadaire pour un employé ATLAS. Ne lance aucune modification. Utilise uniquement un id employé du contexte. Chaque jour contient exactement deux créneaux, vides pour un repos ou un créneau inutilisé.",
+            parameters: { type: "object", additionalProperties: false, properties: {
+              employeeId: { type: "string" },
+              days: { type: "array", minItems: 7, maxItems: 7, items: { type: "object", additionalProperties: false, properties: {
+                slots: { type: "array", minItems: 2, maxItems: 2, items: { type: "object", additionalProperties: false, properties: { start: { type: "string" }, end: { type: "string" } }, required: ["start","end"] }
+              }, required: ["slots"] } }
+            }, required: ["employeeId","days"] }
+          }
+        ],
         input: [
           { role: "developer", content: system },
           ...conversation.map((item: any) => ({ role: item.role, content: item.content }))
@@ -121,6 +134,17 @@ Deno.serve(async (req: Request) => {
       if (response.status === 429) return json({ ok: false, error: "Le quota ou le crédit API OpenAI est insuffisant. Vérifie la facturation et les limites de dépenses de ton compte." }, 429);
       if (response.status === 401) return json({ ok: false, error: "La clé API OpenAI est invalide ou n'a pas accès au projet." }, 502);
       return json({ ok: false, error: "Le service OpenAI a rencontré une erreur (" + response.status + "). Vérifie la configuration de l'API." }, 502);
+    }
+    const scheduleCall = Array.isArray(result.output) ? result.output.find((item: any) => item.type === "function_call" && item.name === "propose_employee_schedule") : null;
+    if (scheduleCall) {
+      let args: any;
+      try { args = JSON.parse(scheduleCall.arguments || "{}"); } catch { return json({ ok: false, error: "La proposition de planning est illisible. Reformule la demande." }, 502); }
+      const target = safeRestaurantContext(state.payload || {}).employees.find((employee: any) => employee.id === String(args.employeeId || ""));
+      if (!target || !Array.isArray(args.days) || args.days.length !== 7) return json({ ok: false, error: "Employé ou planning non reconnu." }, 422);
+      const validTime = (value: any) => value === "" || (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value));
+      const days = args.days.map((day: any) => ({ slots: Array.isArray(day?.slots) ? day.slots.slice(0, 2).map((slot: any) => ({ start: validTime(slot?.start) ? slot.start : "__invalid__", end: validTime(slot?.end) ? slot.end : "__invalid__" })) : [] }));
+      if (days.some((day: any) => day.slots.length !== 2 || day.slots.some((slot: any) => slot.start === "__invalid__" || slot.end === "__invalid__"))) return json({ ok: false, error: "Certains horaires ne sont pas valides." }, 422);
+      return json({ ok: true, reply: "Voici le planning proposé pour " + [target.firstName, target.lastName].filter(Boolean).join(" ") + ". Vérifie les horaires puis valide pour l\'enregistrer dans ATLAS.", proposal: { type: "employee_schedule", employeeId: target.id, employeeName: [target.firstName, target.lastName].filter(Boolean).join(" "), days }, model: result.model || model });
     }
     const reply = typeof result.output_text === "string" ? result.output_text.trim() :
       (Array.isArray(result.output) ? result.output.flatMap((item: any) => Array.isArray(item.content) ? item.content : [])

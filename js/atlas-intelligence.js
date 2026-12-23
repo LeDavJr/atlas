@@ -16,10 +16,29 @@
     const body=document.createElement("div");
     body.className="intelligence-message-body";
     body.textContent=escapeText(message.content);
+    if(message.proposal?.type==="employee_schedule"){
+      const proposal=message.proposal; const names=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+      const panel=document.createElement("div");panel.className="intelligence-action-proposal";
+      const heading=document.createElement("strong");heading.textContent="Planning proposé · "+proposal.employeeName;panel.appendChild(heading);
+      proposal.days.forEach((day,index)=>{const line=document.createElement("div");line.className="intelligence-proposal-day";const label=document.createElement("b");label.textContent=names[index];const value=document.createElement("span");const slots=(day.slots||[]).filter(slot=>slot.start&&slot.end);value.textContent=slots.length?slots.map(slot=>slot.start+"–"+slot.end).join(" / "):"Repos";line.append(label,value);panel.appendChild(line);});
+      const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Valider et enregistrer dans ATLAS";button.addEventListener("click",()=>confirmScheduleProposal(proposal,button));panel.appendChild(button);body.appendChild(panel);
+    }
     const meta=document.createElement("span");
     meta.className="intelligence-message-meta";
     meta.textContent=message.role==="user"?"Vous":"ATLAS Intelligence";
     body.appendChild(meta);row.append(avatar,body);return row;
+  }
+  async function confirmScheduleProposal(proposal,button){
+    if(busy)return;
+    if(!window.confirm("Enregistrer le planning proposé pour "+proposal.employeeName+" dans ATLAS ?"))return;
+    button.disabled=true;button.textContent="Enregistrement…";
+    try{
+      const result=await window.AtlasIntelligenceActions?.applyEmployeeSchedule?.(proposal.employeeId,proposal.days);
+      if(!result)throw new Error("Le module de planning ATLAS n’est pas disponible. Recharge Admin.");
+      const message=messages.find(item=>item.proposal===proposal);if(message)message.proposal=null;
+      messages.push({role:"assistant",content:"Planning enregistré dans ATLAS pour "+result.employeeName+". Total hebdomadaire : "+Math.floor(result.totalMinutes/60)+" h"+(result.totalMinutes%60?" "+String(result.totalMinutes%60).padStart(2,"0"):"")+".",created_at:new Date().toISOString()});
+      messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();
+    }catch(error){button.disabled=false;button.textContent="Réessayer l’enregistrement";messages.push({role:"assistant",content:"Échec de l’enregistrement : "+(error.message||"erreur inconnue")+". Le planning n’est pas considéré comme enregistré.",created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();}
   }
   function renderMessages(){
     const root=$("intelligenceMessages");if(!root)return;
@@ -106,7 +125,7 @@
         throw new Error(detail||error.message||"Impossible de contacter ATLAS Intelligence.");
       }
       if(!data||data.ok!==true||typeof data.reply!=="string")throw new Error(data?.error||"Réponse invalide du service IA.");
-      messages.push({role:"assistant",content:data.reply,created_at:new Date().toISOString()});
+      messages.push({role:"assistant",content:data.reply,proposal:data.proposal||null,created_at:new Date().toISOString()});
       messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();
     }catch(error){
       messages.push({role:"assistant",content:"Je n'ai pas pu traiter ta demande : "+(error.message||"erreur inconnue")+". Vérifie la configuration du service IA et réessaie.",created_at:new Date().toISOString()});

@@ -5147,7 +5147,7 @@ async function saveEmployeeWeeklySchedule(inviteId, draft, button) {
   const validationError = validateEmployeeSchedule(draft);
   if (validationError) {
     alert(validationError);
-    return;
+    return false;
   }
   const normalized = normalizeEmployeeSchedule(draft);
   normalized.updatedAt = new Date().toISOString();
@@ -5167,7 +5167,7 @@ async function saveEmployeeWeeklySchedule(inviteId, draft, button) {
     saveData();
     renderEmployees();
     alert("Le planning n’a pas été confirmé dans le cloud. Les horaires précédents ont été conservés.");
-    return;
+    return false;
   }
   employeeScheduleExpandedId = inviteId;
   renderEmployees();
@@ -5175,8 +5175,23 @@ async function saveEmployeeWeeklySchedule(inviteId, draft, button) {
   const name = employee ? [employee.firstName, employee.lastName].filter(Boolean).join(" ") : "l’employé";
   const status = el("employeeInviteStatus");
   if (status) status.textContent = "Planning enregistré pour " + name + " · " + formatEmployeeScheduleDuration(employeeScheduleWeekMinutes(normalized)) + " par semaine.";
+  return true;
 }
 
+// Pont d’actions limité pour ATLAS Intelligence : réutilise validation et synchronisation cloud.
+window.AtlasIntelligenceActions = window.AtlasIntelligenceActions || {};
+window.AtlasIntelligenceActions.applyEmployeeSchedule = async function(employeeId, days) {
+  const employee = employeesData.find(item => String(item.id) === String(employeeId));
+  if (!employee) throw new Error("Cet employé n’existe plus dans l’établissement.");
+  if (!Array.isArray(days) || days.length !== 7) throw new Error("Le planning doit contenir les sept jours.");
+  const draft = { days: days.map(day => ({ slots: (Array.isArray(day?.slots) ? day.slots : []).map(slot => ({ start: String(slot?.start || ""), end: String(slot?.end || "") })) })) };
+  const validationError = validateEmployeeSchedule(draft);
+  if (validationError) throw new Error(validationError);
+  const didSave = await saveEmployeeWeeklySchedule(employeeId, draft, null);
+  if (didSave !== true) throw new Error("ATLAS n’a pas confirmé la synchronisation cloud. Aucun succès ne peut être annoncé.");
+  const saved = normalizeEmployeeSchedule(employeeSchedulesData[employeeId]);
+  return { employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "), totalMinutes: employeeScheduleWeekMinutes(saved) };
+};
 function createEmployeeScheduleEditor(employee) {
   const normalized = normalizeEmployeeSchedule(employeeSchedulesData[employee.id]);
   const draft = JSON.parse(JSON.stringify(normalized));
