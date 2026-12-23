@@ -3054,8 +3054,12 @@ function openEmployeeDispatchPicker(session){
 function renderEmployeeOrderCart(session){
   const cart=makeNode("section","card employee-order-card");
   cart.dataset.padOrderCart=session.id;
-  const cartHeading=makeNode("div","employee-order-heading");
-  cartHeading.append(makeNode("h2","","Commande en cours"),makeNode("span","employee-order-count",session.items.length+" article(s)"));
+  const cartHeading=makeNode("button","employee-order-heading atlas-order-toggle");
+  cartHeading.type="button";cartHeading.setAttribute("aria-expanded","false");
+  const headingLabel=makeNode("h2","","⌃  Commande ("+session.items.reduce((n,line)=>n+(Number(line.quantity)||0),0)+")");
+  const headingTotal=makeNode("strong","atlas-order-total","0,00 €");
+  cartHeading.append(headingLabel,headingTotal);
+  cartHeading.addEventListener("click",()=>{const expanded=cart.classList.toggle("is-expanded");cartHeading.setAttribute("aria-expanded",String(expanded));headingLabel.textContent=(expanded?"⌄":"⌃")+"  Commande ("+session.items.reduce((n,line)=>n+(Number(line.quantity)||0),0)+")";});
   cart.appendChild(cartHeading);
   const people=tablePeople(session),personSelect=document.createElement("select");personSelect.className="atlas-payment-person-select";personSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>personSelect.appendChild(new Option(person.name,person.id)));personSelect.value=session.activePersonId||"";personSelect.addEventListener("change",()=>{session.activePersonId=personSelect.value||"";saveEmployeeState({flush:true});});cart.append(makeNode("label","product-help","Attribuer les prochains articles à :"),personSelect);
   let total=0;
@@ -3093,14 +3097,15 @@ function renderEmployeeOrderCart(session){
     row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),linePersonSelect,shareButton,quantityControls);
     cart.appendChild(row);
   });
-  const totalRow=makeNode("div","cart-total");
-  totalRow.append(makeNode("span","","Total simulé"),makeNode("strong","",total.toFixed(2)+" €"));
+  headingTotal.textContent=total.toFixed(2).replace(".",",")+" €";
+  const totalRow=makeNode("div","cart-total atlas-order-expanded-total");
+  totalRow.append(makeNode("span","","Total panier"),makeNode("strong","",total.toFixed(2)+" €"));
   cart.appendChild(totalRow);
   cart.appendChild(makeNode("p","product-help","Le stock est déduit dès l’ajout. Retire un article pour le remettre en stock avant l’envoi."));
   session.items.forEach(line=>{if(!Number.isFinite(Number(line.quantity))||Number(line.quantity)<=0)line.quantity=1;});
   const readyCount=session.items.filter(line=>line.dispatchStatus!=="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0),waitingCount=session.items.filter(line=>line.dispatchStatus==="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0);
   if(waitingCount)cart.appendChild(makeNode("p","product-help",waitingCount+" article(s) visible(s) en attente sur les écrans concernés."));
-  const sendButton=makeButton("Envoyer la suite · choisir les articles",()=>openEmployeeDispatchPicker(session),"button button-primary");
+  const sendButton=makeButton("➤  Envoyer en cuisine / bar",()=>openEmployeeDispatchPicker(session),"button button-primary atlas-order-send");
   sendButton.disabled=readyCount===0;
   sendButton.style.width="100%";
   sendButton.style.marginTop="12px";
