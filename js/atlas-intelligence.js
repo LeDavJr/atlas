@@ -157,6 +157,8 @@
       if(!data||data.ok!==true||typeof data.reply!=="string")throw new Error(data?.error||"Réponse invalide du service IA.");
       messages.push({role:"assistant",content:data.reply,proposal:data.proposal||null,created_at:new Date().toISOString()});
       messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();
+      if(speakReply)speakVoice(data.reply);
+      return data.reply;
     }catch(error){
       messages.push({role:"assistant",content:"Je n'ai pas pu traiter ta demande : "+(error.message||"erreur inconnue")+". Vérifie la configuration du service IA et réessaie.",created_at:new Date().toISOString()});
       messages=messages.slice(-MAX_MESSAGES);renderMessages();
