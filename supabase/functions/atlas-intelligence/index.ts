@@ -135,6 +135,17 @@ Deno.serve(async (req: Request) => {
       if (response.status === 401) return json({ ok: false, error: "La clé API OpenAI est invalide ou n'a pas accès au projet." }, 502);
       return json({ ok: false, error: "Le service OpenAI a rencontré une erreur (" + response.status + "). Vérifie la configuration de l'API." }, 502);
     }
+    const scheduleCall = Array.isArray(result.output) ? result.output.find((item: any) => item.type === "function_call" && item.name === "propose_employee_schedule") : null;
+    if (scheduleCall) {
+      let args: any;
+      try { args = JSON.parse(scheduleCall.arguments || "{}"); } catch { return json({ ok: false, error: "La proposition de planning est illisible. Reformule la demande." }, 502); }
+      const target = safeRestaurantContext(state.payload || {}).employees.find((employee: any) => employee.id === String(args.employeeId || ""));
+      if (!target || !Array.isArray(args.days) || args.days.length !== 7) return json({ ok: false, error: "Employé ou planning non reconnu." }, 422);
+      const validTime = (value: any) => value === "" || (typeof value === "string" && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value));
+      const days = args.days.map((day: any) => ({ slots: Array.isArray(day?.slots) ? day.slots.slice(0, 2).map((slot: any) => ({ start: validTime(slot?.start) ? slot.start : "__invalid__", end: validTime(slot?.end) ? slot.end : "__invalid__" })) : [] }));
+      if (days.some((day: any) => day.slots.length !== 2 || day.slots.some((slot: any) => slot.start === "__invalid__" || slot.end === "__invalid__"))) return json({ ok: false, error: "Certains horaires ne sont pas valides." }, 422);
+      return json({ ok: true, reply: "Voici le planning proposé pour " + [target.firstName, target.lastName].filter(Boolean).join(" ") + ". Vérifie les horaires puis valide pour l\'enregistrer dans ATLAS.", proposal: { type: "employee_schedule", employeeId: target.id, employeeName: [target.firstName, target.lastName].filter(Boolean).join(" "), days }, model: result.model || model });
+    }
     const reply = typeof result.output_text === "string" ? result.output_text.trim() :
       (Array.isArray(result.output) ? result.output.flatMap((item: any) => Array.isArray(item.content) ? item.content : [])
         .filter((item: any) => item.type === "output_text").map((item: any) => item.text || "").join("\\n").trim() : "");
