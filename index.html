@@ -89,6 +89,15 @@
             </div>
             <span class="intelligence-status"><i></i> Assistant connecté à ATLAS</span>
           </div>
+          <div class="intelligence-key-settings">
+            <div class="intelligence-key-copy"><strong>Fournisseur d’intelligence artificielle</strong><p id="intelligenceKeyStatus">Vérification de la configuration…</p></div>
+            <div class="intelligence-key-controls">
+              <input id="intelligenceApiKey" type="password" autocomplete="off" placeholder="Clé API OpenAI du restaurant" aria-label="Clé API OpenAI du restaurant">
+              <button type="button" class="secondary-button" id="intelligenceSaveKey">Enregistrer ma clé</button>
+              <button type="button" class="secondary-button" id="intelligenceRemoveKey">Utiliser la clé ATLAS</button>
+            </div>
+            <small>La clé est stockée chiffrée côté serveur. Elle n’est jamais affichée après enregistrement.</small>
+          </div>
           <div class="intelligence-workspace">
             <aside class="intelligence-history-panel">
               <button type="button" class="primary intelligence-new-chat" id="intelligenceNewChat">＋ Nouvelle conversation</button>
