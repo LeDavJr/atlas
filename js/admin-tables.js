@@ -262,11 +262,19 @@ function openTableWindow(session,p){
  document.querySelector(".admin-table-window-overlay")?.remove();
  const overlay=document.createElement("div");overlay.className="admin-table-window-overlay admin-table-pad-overlay";
  const modal=document.createElement("section");modal.className="admin-table-window admin-table-pad-window";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
- const body=document.createElement("div");body.className="admin-table-window-body";renderDetail(body,session,p);modal.appendChild(body);
- overlay.appendChild(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)closeTableWindow();});document.body.appendChild(overlay);
+ const body=document.createElement("div");body.className="admin-table-window-body";modal.appendChild(body);overlay.appendChild(modal);
+ // Afficher immédiatement la fenêtre : une erreur dans une donnée secondaire ne doit jamais rendre la table inouvrable.
+ document.body.appendChild(overlay);
+ try{renderDetail(body,session,p);}
+ catch(error){
+  console.error("Atlas Admin: impossible de rendre le contenu de la table",session?.id,error);
+  const fallback=document.createElement("section");fallback.className="card";fallback.appendChild(Object.assign(document.createElement("h2"),{textContent:"Table "+String(session?.tableName||"—")}));
+  fallback.appendChild(Object.assign(document.createElement("p"),{textContent:"La table est bien ouverte, mais un élément de son contenu n'a pas pu être affiché. Tu peux revenir aux tables et réessayer."}));
+  const back=document.createElement("button");back.type="button";back.className="small-button";back.textContent="← Retour aux tables";back.onclick=closeTableWindow;fallback.appendChild(back);body.appendChild(fallback);
+ }
+ overlay.addEventListener("click",event=>{if(event.target===overlay)closeTableWindow();});
  const onKey=event=>{if(event.key==="Escape"){closeTableWindow();document.removeEventListener("keydown",onKey);}};document.addEventListener("keydown",onKey);
-}
-function renderAdminSentOrders(host,s,p){
+}function renderAdminSentOrders(host,s,p){
  const orders=ordersFor(s,p);if(!orders.length)return [];
  const section=document.createElement("section");section.className="card pad-sent-orders";section.appendChild(Object.assign(document.createElement("p"),{className:"kicker",textContent:"SUIVI DES COMMANDES"}));
  const heading=document.createElement("div");heading.className="pad-sent-orders-heading";heading.appendChild(Object.assign(document.createElement("h2"),{textContent:"Articles sur la table"}));
