@@ -22,6 +22,19 @@
       const heading=document.createElement("strong");heading.textContent="Planning proposé · "+proposal.employeeName;panel.appendChild(heading);
       proposal.days.forEach((day,index)=>{const line=document.createElement("div");line.className="intelligence-proposal-day";const label=document.createElement("b");label.textContent=names[index];const value=document.createElement("span");const slots=(day.slots||[]).filter(slot=>slot.start&&slot.end);value.textContent=slots.length?slots.map(slot=>slot.start+"–"+slot.end).join(" / "):"Repos";line.append(label,value);panel.appendChild(line);});
       const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Valider et enregistrer dans ATLAS";button.addEventListener("click",()=>confirmScheduleProposal(proposal,button));panel.appendChild(button);body.appendChild(panel);
+    } else if(message.proposal?.type==="stock_adjustment"){
+      const p=message.proposal;const panel=document.createElement("div");panel.className="intelligence-action-proposal";
+      const heading=document.createElement("strong");heading.textContent=(p.operation==="add"?"Ajout de stock":"Retrait de stock")+" · "+p.productName;panel.appendChild(heading);
+      const details=document.createElement("div");details.className="intelligence-proposal-day";details.textContent="Stock : "+p.currentQuantity+" → "+p.nextQuantity+" "+p.unit+" ( "+(p.operation==="add"?"+":"−")+p.quantity+" )";panel.appendChild(details);
+      if(p.reason){const reason=document.createElement("small");reason.textContent="Motif : "+p.reason;panel.appendChild(reason);}
+      const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Confirmer la modification du stock";button.addEventListener("click",()=>confirmStockProposal(p,button));panel.appendChild(button);body.appendChild(panel);
+    } else if(message.proposal?.type==="menu_creation"){
+      const p=message.proposal;const panel=document.createElement("div");panel.className="intelligence-action-proposal";
+      const heading=document.createElement("strong");heading.textContent="Nouveau menu · "+p.name;panel.appendChild(heading);
+      const price=document.createElement("div");price.textContent="Prix : "+Number(p.price).toFixed(2).replace(".",",")+" €";panel.appendChild(price);
+      if(p.description){const desc=document.createElement("small");desc.textContent=p.description;panel.appendChild(desc);}
+      (p.steps||[]).forEach(step=>{const line=document.createElement("div");line.className="intelligence-proposal-day";const label=document.createElement("b");label.textContent=step.name+" ("+step.min+" à "+step.max+")";const value=document.createElement("span");value.textContent=(step.products||[]).map(x=>x.productName||x.categoryName||"Choix").join(", ");line.append(label,value);panel.appendChild(line);});
+      const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Créer ce menu dans ATLAS";button.addEventListener("click",()=>confirmMenuProposal(p,button));panel.appendChild(button);body.appendChild(panel);
     }
     const meta=document.createElement("span");
     meta.className="intelligence-message-meta";
@@ -40,6 +53,13 @@
       messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();
     }catch(error){button.disabled=false;button.textContent="Réessayer l’enregistrement";messages.push({role:"assistant",content:"Échec de l’enregistrement : "+(error.message||"erreur inconnue")+". Le planning n’est pas considéré comme enregistré.",created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();}
   }
+  async function finishActionProposal(proposal,button,action,successText,confirmText){
+    if(busy)return;if(!window.confirm(confirmText))return;button.disabled=true;button.textContent="Enregistrement…";
+    try{const result=await action();if(!result)throw new Error("ATLAS n’a pas confirmé la sauvegarde cloud.");const message=messages.find(item=>item.proposal===proposal);if(message)message.proposal=null;messages.push({role:"assistant",content:successText(result),created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();}
+    catch(error){button.disabled=false;button.textContent="Réessayer";messages.push({role:"assistant",content:"Échec de l’opération : "+(error.message||"erreur inconnue")+". La modification n’est pas considérée comme enregistrée.",created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();}
+  }
+  async function confirmStockProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.applyStockAdjustment?.(p.productId,p.nextQuantity),r=>"Stock mis à jour pour "+r.productName+" : "+r.quantity+" "+r.unit+".","Confirmer le stock de "+p.productName+" à "+p.nextQuantity+" "+p.unit+" ?");}
+  async function confirmMenuProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.createStockMenu?.(p),r=>"Menu « "+r.name+" » créé dans le catalogue ATLAS à "+Number(r.price).toFixed(2).replace(".",",")+" € avec "+r.steps+" catégorie(s) de choix.","Créer le menu « "+p.name+" » à "+Number(p.price).toFixed(2).replace(".",",")+" € dans ATLAS ?");}
   function renderMessages(){
     const root=$("intelligenceMessages");if(!root)return;
     root.replaceChildren();

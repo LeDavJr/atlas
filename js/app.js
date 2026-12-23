@@ -5192,6 +5192,27 @@ window.AtlasIntelligenceActions.applyEmployeeSchedule = async function(employeeI
   const saved = normalizeEmployeeSchedule(employeeSchedulesData[employeeId]);
   return { employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "), totalMinutes: employeeScheduleWeekMinutes(saved) };
 };
+window.AtlasIntelligenceActions = window.AtlasIntelligenceActions || {};
+window.AtlasIntelligenceActions.applyStockAdjustment = async function(productId, nextQuantity) {
+  const product = stockProductsData.find(item => String(item.id) === String(productId));
+  if (!product) throw new Error("Ce produit n’existe plus dans les stocks.");
+  const quantity = Number(nextQuantity); if (!Number.isFinite(quantity) || quantity < 0) throw new Error("Quantité finale invalide.");
+  const previous = Number(product.quantity) || 0; product.quantity = Number(quantity.toFixed(3)); saveData();
+  if (!window.AtlasCloud?.isReady() || !(await window.AtlasCloud.flush())) { product.quantity = previous; saveData(); if(window.AtlasCloud?.isReady()) await window.AtlasCloud.flush(); throw new Error("La synchronisation cloud a échoué. L’ancienne quantité a été restaurée."); }
+  renderStock(); return { productName: product.name, quantity: product.quantity, unit: product.unit || "unité" };
+};
+window.AtlasIntelligenceActions.createStockMenu = async function(proposal) {
+  if (!proposal || !Array.isArray(proposal.steps) || !proposal.steps.length) throw new Error("Menu incomplet.");
+  for (const step of proposal.steps) {
+    if (step.productId && !stockProductsData.some(p => String(p.id) === String(step.productId))) throw new Error("Un article du menu n’existe plus.");
+    if (step.categoryId && !stockCategoriesData.some(c => String(c.id) === String(step.categoryId))) throw new Error("Une sous-catégorie du menu n’existe plus.");
+  }
+  const menu = { id: "menu-" + makeId(), name: String(proposal.name).trim(), price: Number(proposal.price), description: String(proposal.description || ""), active: true, updatedAt: new Date().toISOString(), steps: proposal.steps.map(step => ({ id: "step-" + makeId(), name: step.name, min: Number(step.min), max: Number(step.max), products: step.products.map(entry => ({ ...(entry.productId ? { productId: entry.productId } : { categoryId: entry.categoryId }), included: entry.included !== false, supplement: entry.included !== false ? 0 : Number(entry.supplement) || 0 })) })) };
+  if (!menu.name || !Number.isFinite(menu.price) || menu.price < 0) throw new Error("Nom ou prix du menu invalide.");
+  stockMenusData.push(menu); saveData();
+  if (!window.AtlasCloud?.isReady() || !(await window.AtlasCloud.flush())) { stockMenusData = stockMenusData.filter(item => item.id !== menu.id); saveData(); if(window.AtlasCloud?.isReady()) await window.AtlasCloud.flush(); throw new Error("La synchronisation cloud a échoué. Le menu n’a pas été conservé."); }
+  return { name: menu.name, price: menu.price, steps: menu.steps.length };
+};
 function createEmployeeScheduleEditor(employee) {
   const normalized = normalizeEmployeeSchedule(employeeSchedulesData[employee.id]);
   const draft = JSON.parse(JSON.stringify(normalized));
