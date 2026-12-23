@@ -12,6 +12,7 @@ function json(body: Record<string, unknown>, status = 200) {
 }
 function safeRestaurantContext(payload: Record<string, any>) {
   const employees = Array.isArray(payload.employees) ? payload.employees.slice(0, 100).map((item: any) => ({
+    id: String(item?.id || ""),
     firstName: item?.firstName || item?.name || "",
     lastName: item?.lastName || "",
     position: item?.position || item?.role || item?.jobTitle || "",
