@@ -1054,3 +1054,75 @@ body.admin-embedded-pad .toast{bottom:18px}
 @media(min-width:760px){
  #employeeContent>.employee-order-card,.admin-table-pad-window .admin-table-window-body>.employee-order-card{left:24px!important;right:24px!important;max-width:none!important}
 }
+
+/* ATLAS POS — finition visuelle v2 : catalogue prioritaire + dock léger */
+#employeeContent:has(>.employee-order-card){padding-bottom:158px!important}
+#employeeContent>.employee-order-card,
+.admin-table-pad-window .admin-table-window-body>.employee-order-card{
+ left:10px!important;right:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 5px)!important;
+ max-height:154px!important;height:auto!important;min-height:0!important;
+ padding:7px 10px 9px!important;border-radius:17px!important;
+ background:rgba(17,19,31,.985)!important;border:1px solid #34394b!important;
+ box-shadow:0 -5px 22px rgba(0,0,0,.32)!important;
+}
+#employeeContent>.employee-order-card>.employee-order-empty,
+.admin-table-pad-window .employee-order-card>.employee-order-empty{display:none!important}
+#employeeContent>.employee-order-card>.atlas-order-toggle,
+.admin-table-pad-window .employee-order-card>.atlas-order-toggle{height:31px!important;min-height:31px!important;flex-basis:31px!important;padding:0 2px 5px!important;margin-bottom:1px!important}
+#employeeContent>.employee-order-card>.atlas-order-toggle h2,
+.admin-table-pad-window .employee-order-card>.atlas-order-toggle h2{font-size:14px!important}
+#employeeContent>.employee-order-card>.atlas-order-toggle .atlas-order-total,
+.admin-table-pad-window .employee-order-card>.atlas-order-toggle .atlas-order-total{font-size:14px!important}
+#employeeContent>.employee-order-card>.employee-order-line,
+.admin-table-pad-window .employee-order-card>.employee-order-line{min-height:27px!important;flex-basis:27px!important;padding:3px 2px!important}
+#employeeContent>.employee-order-card .employee-order-info>strong,
+.admin-table-pad-window .employee-order-card .employee-order-info>strong,
+#employeeContent>.employee-order-card .employee-order-subtotal,
+.admin-table-pad-window .employee-order-card .employee-order-subtotal{font-size:12px!important}
+#employeeContent>.employee-order-card>.atlas-order-send,
+.admin-table-pad-window .employee-order-card>.atlas-order-send{
+ height:38px!important;min-height:38px!important;flex-basis:38px!important;
+ margin:6px 0 0!important;border-radius:9px!important;font-size:12px!important;
+ background:linear-gradient(100deg,#8b35f5,#7029e8)!important;color:#fff!important
+}
+#employeeContent>.employee-order-card:not(.is-expanded):has(>.employee-order-empty),
+.admin-table-pad-window .employee-order-card:not(.is-expanded):has(>.employee-order-empty){max-height:86px!important}
+#employeeContent:has(>.employee-order-card:has(>.employee-order-empty)){padding-bottom:96px!important}
+#employeeContent>.service-session-heading{padding:12px 14px!important;margin-bottom:10px!important;border-radius:16px!important}
+#employeeContent>.service-session-heading .service-session-title h2{font-size:19px!important;margin:0 0 4px!important}
+#employeeContent>.service-session-heading .service-edit-hint{display:none!important}
+#employeeContent>.service-session-heading .button-row{display:flex!important;flex-wrap:nowrap!important;gap:6px!important;overflow-x:auto!important;margin-top:8px!important;padding-bottom:2px}
+#employeeContent>.service-session-heading .button-row>*{flex:0 0 auto!important;min-height:36px!important;padding:7px 10px!important;font-size:11px!important;white-space:nowrap!important}
+#employeeContent>.atlas-pos-catalogue{margin-top:8px!important;padding:10px!important;gap:8px!important;border-radius:16px!important}
+#employeeContent>.atlas-pos-catalogue>.kicker{display:none!important}
+#employeeContent>.atlas-pos-catalogue>h2{font-size:16px!important;margin:0!important}
+#employeeContent>.atlas-pos-catalogue .atlas-pos-main-category{min-width:68px!important;min-height:45px!important;padding:7px 10px!important;font-size:12px!important}
+#employeeContent>.atlas-pos-catalogue .atlas-pos-subcategory{min-height:34px!important;padding:7px 12px!important;font-size:11px!important}
+#employeeContent>.atlas-pos-catalogue .product-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important}
+#employeeContent>.atlas-pos-catalogue .product-button{min-height:88px!important;padding:8px 5px!important;border-radius:12px!important}
+#employeeContent>.atlas-pos-catalogue .product-button strong{font-size:11px!important}
+#employeeContent>.atlas-pos-catalogue .product-button small{font-size:9px!important}
+#employeeContent>.atlas-pos-catalogue .product-button small:last-child{font-size:11px!important}
+.admin-table-pad-window .admin-table-window-body>.service-session-heading{padding:12px 14px!important;border-radius:16px!important}
+.admin-table-pad-window .service-session-heading .service-session-title h2{font-size:20px!important;margin:0 0 4px!important}
+.admin-table-pad-window .service-session-heading .service-edit-hint{display:none!important}
+.admin-table-pad-window .service-session-heading .button-row{display:flex!important;flex-wrap:nowrap!important;gap:6px!important;overflow-x:auto!important;margin-top:8px!important}
+.admin-table-pad-window .service-session-heading .button-row>*{flex:0 0 auto!important;min-height:36px!important;padding:7px 10px!important;font-size:11px!important;white-space:nowrap!important}
+.admin-table-pad-window .service-catalogue{padding:10px!important;margin-top:8px!important;border-radius:16px!important}
+.admin-table-pad-window .service-catalogue>.kicker{display:none!important}
+.admin-table-pad-window .service-catalogue>h2{font-size:16px!important;margin:0!important}
+.admin-table-pad-window .atlas-pos-admin-catalog .atlas-pos-main-category{min-width:68px!important;min-height:45px!important;padding:7px 10px!important;font-size:12px!important}
+.admin-table-pad-window .atlas-pos-admin-catalog .atlas-pos-subcategory{min-height:34px!important;padding:7px 12px!important;font-size:11px!important}
+.admin-table-pad-window .atlas-pos-admin-catalog .product-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important}
+.admin-table-pad-window .atlas-pos-admin-catalog .product-button{min-height:88px!important;padding:8px 5px!important;border-radius:12px!important}
+.admin-table-pad-window .atlas-pos-admin-catalog .product-button strong{font-size:11px!important}
+.admin-table-pad-window .atlas-pos-admin-catalog .product-button small{font-size:9px!important}
+.admin-table-pad-window .atlas-pos-admin-catalog .product-button small:last-child{font-size:11px!important}
+@media(max-width:520px){
+ #employeeContent>.atlas-pos-catalogue .product-grid,
+ .admin-table-pad-window .atlas-pos-admin-catalog .product-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(min-width:900px){
+ #employeeContent>.atlas-pos-catalogue .product-grid,
+ .admin-table-pad-window .atlas-pos-admin-catalog .product-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+}
