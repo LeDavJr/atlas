@@ -5216,6 +5216,33 @@ window.AtlasIntelligenceActions.applyStockAdjustment = async function(productId,
   if (!window.AtlasCloud?.isReady() || !(await window.AtlasCloud.flush())) { product.quantity = previous; saveData(); if(window.AtlasCloud?.isReady()) await window.AtlasCloud.flush(); throw new Error("La synchronisation cloud a échoué. L’ancienne quantité a été restaurée."); }
   renderStock(); return { productName: product.name, quantity: product.quantity, unit: product.unit || "unité" };
 };
+window.AtlasIntelligenceActions.createStockProducts = async function(proposal) {
+  const category = stockCategoriesData.find(item => String(item.id) === String(proposal?.categoryId));
+  if (!category) throw new Error("La catégorie demandée n’existe plus dans les stocks.");
+  if (!Array.isArray(proposal.products) || !proposal.products.length) throw new Error("Aucun produit à créer.");
+  const seen = new Set(stockProductsData.filter(item => String(item.categoryId) === String(category.id)).map(item => String(item.name || "").trim().toLocaleLowerCase("fr-FR")));
+  const normalized = proposal.products.map(item => ({
+    name: String(item.name || "").trim(),
+    price: Number(item.price ?? 0),
+    quantity: Number(item.quantity),
+    unit: String(item.unit || "unité").trim() || "unité"
+  }));
+  if (normalized.some(item => !item.name || item.name.length > 100 || !Number.isFinite(item.price) || item.price < 0 || !Number.isFinite(item.quantity) || item.quantity < 0 || !item.unit || item.unit.length > 30)) throw new Error("Un des produits contient un nom, prix, stock ou unité invalide.");
+  const duplicates = normalized.filter((item,index) => seen.has(item.name.toLocaleLowerCase("fr-FR")) || normalized.findIndex(other => other.name.toLocaleLowerCase("fr-FR") === item.name.toLocaleLowerCase("fr-FR")) !== index);
+  if (duplicates.length) throw new Error("Produit déjà présent dans la catégorie : " + duplicates.map(item => item.name).join(", ") + ". Aucun produit n’a été créé.");
+  const created = normalized.map(item => ({
+    id: makeId(), categoryId: category.id, name: item.name, price: item.price, quantity: item.quantity, unit: item.unit,
+    categoryOptionGroupIds: [...(category.optionGroupIds || [])], updatedAt: new Date().toISOString()
+  }));
+  stockProductsData.push(...created); saveData();
+  if (!window.AtlasCloud?.isReady() || !(await window.AtlasCloud.flush())) {
+    const ids = new Set(created.map(item => item.id)); stockProductsData = stockProductsData.filter(item => !ids.has(item.id)); saveData();
+    if (window.AtlasCloud?.isReady()) await window.AtlasCloud.flush();
+    throw new Error("La synchronisation cloud a échoué. Les nouveaux produits ont été annulés.");
+  }
+  renderStock();
+  return { categoryName: category.name, products: created.map(item => ({name:item.name,quantity:item.quantity,unit:item.unit})) };
+};
 window.AtlasIntelligenceActions.createStockMenu = async function(proposal) {
   if (!proposal || !Array.isArray(proposal.steps) || !proposal.steps.length) throw new Error("Menu incomplet.");
   for (const step of proposal.steps) {
