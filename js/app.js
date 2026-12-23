@@ -5763,7 +5763,7 @@ function validateEmployeeContract(c) {
     if(!c.endDate) errors.push("Date de fin de la saison à renseigner.");
     if(c.startDate&&c.endDate) { const days=(Date.parse(c.endDate)-Date.parse(c.startDate))/86400000; if(days<29||days>274) errors.push("La convention HCR encadre le contrat saisonnier entre 1 et 9 mois : vérifie les dates et le fondement applicable."); }
   }
-  if(c.type==="cdd_usage"&&!c.extraMission) errors.push("Mission ponctuelle précise obligatoire pour justifier le recours à l’extra.");
+  if(c.type==="cdd_usage"&&(!c.extraMission||!c.endDate)) errors.push("Extra : mission ponctuelle et dates exactes de la vacation obligatoires. Un contrat doit être établi pour chaque vacation.");
   if(partTime) {
     if(Number(c.weeklyHours)>=35) errors.push("Un temps partiel doit être inférieur à la durée légale/conventionnelle applicable.");
     if(!c.partTimeDistribution||!c.scheduleNotice||!c.scheduleChanges||!c.additionalHours) errors.push("Temps partiel : répartition, communication des horaires, cas de modification et limite d’heures complémentaires obligatoires.");
