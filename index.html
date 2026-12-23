@@ -7,6 +7,8 @@
   <title>Atlas — Restaurant Management</title>
   <link rel="stylesheet" href="css/style.css?v=75">
   <link rel="stylesheet" href="css/intelligence.css?v=6">
+  <link rel="stylesheet" href="css/alia-procurement.css?v=1">
+  <link rel="stylesheet" href="css/alia-chrome-connect.css?v=1">
 </head>
 <body>
   <div class="app-shell">
@@ -98,6 +100,26 @@
             </div>
             <small>La clé est stockée chiffrée côté serveur. Elle n’est jamais affichée après enregistrement.</small>
           </div>
+          <section class="alia-chrome-connect" id="aliaChromeConnect">
+            <div class="alia-chrome-heading"><div><span class="eyebrow">CONNEXION NAVIGATEUR</span><h2>Alia Connect · Chrome</h2><p>Relie ton profil Chrome dédié et autorise uniquement les sites fournisseurs que tu choisis.</p></div><span class="alia-chrome-status" id="aliaChromeStatus">Non connecté</span></div>
+            <div class="alia-chrome-controls"><label for="aliaChromeExtensionId">Identifiant de l’extension Chrome<input id="aliaChromeExtensionId" type="text" autocomplete="off" spellcheck="false" placeholder="Colle ici l’identifiant copié depuis Alia Connect"></label><button type="button" class="secondary-button" id="aliaChromeSaveId">Enregistrer</button><button type="button" class="secondary-button" id="aliaChromeTest">Tester la connexion</button></div>
+            <div class="alia-chrome-actions"><button type="button" class="primary" id="aliaChromeReadTab">Analyser l’onglet Chrome actif</button><small>Alia ne lit une page que lorsque tu le demandes et uniquement sur un site que tu as autorisé dans l’extension. Les champs de connexion et mots de passe ne sont pas collectés.</small></div>
+          </section>
+          <section class="alia-procurement" id="aliaProcurement">
+            <div class="alia-procurement-heading">
+              <div><span class="eyebrow">MODULE EXPÉRIMENTAL</span><h2>Approvisionnement</h2><p>Prépare des commandes avec un fournisseur fictif, sans compte externe et sans achat réel.</p></div>
+              <span class="alia-demo-badge">FOURNISSEUR DÉMO</span>
+            </div>
+            <div class="alia-procurement-toolbar">
+              <input id="aliaSupplierSearch" type="search" placeholder="Rechercher un produit du catalogue…" aria-label="Rechercher un produit fournisseur">
+              <button type="button" class="secondary-button" id="aliaRefreshStock">Actualiser depuis mes stocks</button>
+            </div>
+            <div class="alia-procurement-layout">
+              <section class="alia-procurement-catalog"><div class="alia-procurement-section-title"><strong>Catalogue de démonstration</strong><small id="aliaCatalogCount">0 produits</small></div><div id="aliaSupplierCatalog" class="alia-supplier-catalog"></div></section>
+              <section class="alia-procurement-order"><div class="alia-procurement-section-title"><strong>Panier préparé par Alia</strong><small id="aliaOrderCount">0 article</small></div><div id="aliaProcurementCart" class="alia-procurement-cart"></div><div class="alia-procurement-total"><span>Total estimé</span><strong id="aliaProcurementTotal">0,00 €</strong></div><div class="alia-procurement-actions"><button type="button" class="secondary-button" id="aliaClearCart">Vider</button><button type="button" class="primary" id="aliaGenerateOrderPdf">Générer le bon PDF</button></div><p class="alia-procurement-safety">🔒 Simulation uniquement : aucun panier externe, aucune commande, aucun paiement. Le bouton PDF ne transmet rien au fournisseur.</p></section>
+            </div>
+            <div class="alia-procurement-history"><div class="alia-procurement-section-title"><strong>Bons de commande de démonstration</strong><small>Conservés sur cet appareil</small></div><div id="aliaProcurementDrafts"></div></div>
+          </section>
           <div class="intelligence-workspace">
             <aside class="intelligence-history-panel">
               <button type="button" class="primary intelligence-new-chat" id="intelligenceNewChat">＋ Nouvelle conversation</button>
@@ -786,5 +808,7 @@
   <script src="js/admin-tables.js?v=76" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
   <script src="js/atlas-intelligence.js?v=10" defer></script>
+  <script src="js/alia-procurement-demo.js?v=1" defer></script>
+  <script src="js/alia-chrome-connect.js?v=1" defer></script>
 </body>
 </html>

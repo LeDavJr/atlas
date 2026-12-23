@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Alia Connect</title><link rel="stylesheet" href="popup.css"></head>
+<body><main>
+  <header><span class="mark">✦</span><div><strong>Alia Connect</strong><small>Connexion Chrome · ATLAS</small></div></header>
+  <section class="identity"><small>IDENTIFIANT DE L’EXTENSION</small><code id="extensionId"></code><button id="copyId" class="quiet">Copier l’identifiant</button></section>
+  <section><strong id="siteTitle">Site actuel</strong><p id="siteOrigin">Détection de l’onglet…</p><button id="allowSite" class="primary">Autoriser ce site pour Alia</button><button id="revokeSite" class="quiet" hidden>Révoquer l’accès à ce site</button></section>
+  <p class="notice">Alia ne reçoit que le texte de la page active autorisée. Les mots de passe et les champs de saisie ne sont pas collectés. Aucun achat ni paiement n’est effectué.</p>
+  <p id="status" role="status"></p>
+</main><script src="popup.js"></script></body></html>
