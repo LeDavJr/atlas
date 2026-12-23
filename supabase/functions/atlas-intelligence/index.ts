@@ -42,6 +42,22 @@ function compactRelevantContext(payload: Record<string, any>, query: string) {
   if (/\b(vente|ventes|chiffre|activite|activite|rapport|resume|bilan)\b/.test(lower)) return {menus:full.menus.slice(0,30)};
   return {};
 }
+
+function parseSimpleStockCommand(query: string) {
+  const match = query.trim().match(/^(?:s'il te plait\\s+|stp\\s+)?(ajoute|ajouter|rajoute|rajouter|mets|met|retire|retirer|enleve|enlever)\\s+(\\d+(?:[.,]\\d+)?)\\s+(.+?)\\s*[.!]?$/i);
+  if (!match) return null;
+  let productName = match[3].trim().replace(/\\s+(?:au|dans le|dans les)\\s+stocks?$/i, "").trim();
+  productName = productName.replace(/^(?:le|la|les|du|de la|des)\\s+/i, "").trim();
+  if (!productName || productName.length > 80 || /\\b(et|puis|ainsi que|avec)\\b/i.test(productName)) return null;
+  const quantity = Number(match[2].replace(",", "."));
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100000) return null;
+  const operation = /^(retire|retirer|enleve|enlever)$/i.test(match[1]) ? "remove" : "add";
+  return { productName, quantity, operation };
+}
+function normalizeProductName(value: string) {
+  return value.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\\s+/g, " ");
+}
+
 function safeRestaurantContext(payload: Record<string, any>) {
   const employees = Array.isArray(payload.employees) ? payload.employees.slice(0, 100).map((item: any) => ({
     id: String(item?.id || ""),
@@ -145,10 +161,6 @@ Deno.serve(async (req: Request) => {
     if (stateError) throw stateError;
     if (!state?.payload) return json({ ok: false, error: "Les données du restaurant ne sont pas encore disponibles." }, 404);
 
-    const { data: restaurantApiKey, error: restaurantApiKeyError } = await admin.rpc("atlas_get_restaurant_ai_key", { p_restaurant_id: restaurantId });
-    if (restaurantApiKeyError) throw restaurantApiKeyError;
-    const apiKey = restaurantApiKey || Deno.env.get("OPENAI_API_KEY") || "";
-    if (!apiKey) return json({ ok: false, error: "Aucune clé IA n’est configurée pour ce restaurant ni pour ATLAS." }, 503);
     const incoming = Array.isArray(body?.messages) ? body.messages.slice(-6) : [];
     const conversation = incoming.filter((item: any) =>
       item && (item.role === "user" || item.role === "assistant") &&
@@ -157,8 +169,29 @@ Deno.serve(async (req: Request) => {
     if (!conversation.length || conversation[conversation.length - 1].role !== "user") {
       return json({ ok: false, error: "Message utilisateur manquant." }, 400);
     }
-    const restaurant = await admin.from("restaurants").select("name,timezone").eq("id", restaurantId).maybeSingle();
     const latestUserMessage = [...conversation].reverse().find((item:any)=>item.role==="user")?.content || "";
+    const simpleStock = parseSimpleStockCommand(latestUserMessage);
+    if (simpleStock) {
+      const products = safeRestaurantContext(state.payload || {}).products;
+      const wanted = normalizeProductName(simpleStock.productName);
+      const matches = products.filter((item:any)=>normalizeProductName(item.name) === wanted);
+      if (matches.length === 1) {
+        const product = matches[0];
+        const current = Number(product.quantity);
+        if (!Number.isFinite(current)) return json({ok:false,error:"Le stock actuel de ce produit est indisponible. Je préfère ne pas proposer une quantité incertaine."},422);
+        const next = simpleStock.operation === "add" ? current + simpleStock.quantity : current - simpleStock.quantity;
+        if (next < 0) return json({ok:false,error:"Le retrait demandé dépasse le stock disponible ("+current+" "+(product.unit||"unité")+")."},422);
+        const {error:logError}=await admin.from("atlas_intelligence_usage").insert({restaurant_id:restaurantId,user_id:userData.user.id,provider:"atlas",model:"local-rule-engine",input_tokens:0,output_tokens:0,total_tokens:0});
+        if(logError) console.error("Alia local usage tracking failed:",logError.message);
+        return json({ok:true,reply:"J’ai identifié le produit sans appel à l’IA. Vérifie la proposition avant confirmation.",proposal:{type:"stock_adjustment",productId:product.id,productName:product.name,operation:simpleStock.operation,quantity:simpleStock.quantity,unit:product.unit||"unité",currentQuantity:current,nextQuantity:Number(next.toFixed(3)),reason:""},model:"local-rule-engine",usage:{input_tokens:0,output_tokens:0,total_tokens:0}});
+      }
+      if (matches.length > 1) return json({ok:false,error:"Plusieurs produits portent exactement ce nom. Précise leur catégorie pour éviter de modifier le mauvais stock."},409);
+    }
+    const { data: restaurantApiKey, error: restaurantApiKeyError } = await admin.rpc("atlas_get_restaurant_ai_key", { p_restaurant_id: restaurantId });
+    if (restaurantApiKeyError) throw restaurantApiKeyError;
+    const apiKey = restaurantApiKey || Deno.env.get("OPENAI_API_KEY") || "";
+    if (!apiKey) return json({ ok: false, error: "Aucune clé IA n’est configurée pour ce restaurant ni pour ATLAS." }, 503);
+    const restaurant = await admin.from("restaurants").select("name,timezone").eq("id", restaurantId).maybeSingle();
     const relevantContext = compactRelevantContext(state.payload || {}, latestUserMessage);
     const system = [
       "Tu es Alia, l’assistante intelligente intégrée au logiciel de gestion de restaurant ATLAS.",
