@@ -950,3 +950,23 @@ body.admin-embedded-pad .toast{bottom:18px}
 }
 #employeeContent>.employee-order-card .employee-order-heading{position:sticky;top:-12px;z-index:2;padding:5px 0 9px;background:rgba(22,18,37,.98)}
 @media(min-width:760px){#employeeContent:has(.employee-order-card){padding-bottom:calc(30vh + 24px)}#employeeContent>.employee-order-card{left:24px!important;right:24px!important;max-height:30vh!important}}
+
+/* Panier compact calqué sur la maquette : en-tête, lignes, action */
+.employee-order-card.atlas-order-compact{display:flex;flex-direction:column;gap:0;padding:10px 12px 12px!important;border-radius:20px 20px 0 0!important}
+.atlas-order-toggle{display:flex!important;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:3px 4px 10px!important;border:0!important;border-bottom:1px solid rgba(255,255,255,.13)!important;background:transparent!important;color:#fff!important;text-align:left;cursor:pointer}
+.atlas-order-toggle h2{margin:0!important;font-size:16px!important;font-weight:800!important;line-height:1.2}
+.atlas-order-toggle .atlas-order-total{margin-left:auto;font-size:16px;font-weight:850;white-space:nowrap}
+.employee-order-card .employee-order-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 3px;border-bottom:1px solid rgba(255,255,255,.11);background:transparent}
+.employee-order-card .employee-order-info{min-width:0}
+.employee-order-card .employee-order-info>strong{font-size:14px;line-height:1.3;font-weight:650}
+.employee-order-card .employee-order-subtotal{font-size:14px;white-space:nowrap}
+.employee-order-card .employee-order-info>small,.employee-order-card .employee-menu-component-list,.employee-order-card .employee-order-person-select,.employee-order-card .employee-order-quantity-controls,.employee-order-card>.product-help,.employee-order-card>.cart-total{display:none!important}
+.employee-order-card .atlas-order-send{display:flex!important;align-items:center;justify-content:center;min-height:48px;margin:12px 0 0!important;padding:12px 16px!important;border:0!important;border-radius:12px!important;background:linear-gradient(100deg,#8b35f5,#6925df)!important;color:#fff!important;font-size:14px!important;font-weight:800!important;box-shadow:0 5px 16px rgba(111,39,230,.32)}
+.employee-order-card:not(.is-expanded) .employee-order-line{min-height:42px}
+.employee-order-card.is-expanded .employee-order-info>small,.employee-order-card.is-expanded .employee-menu-component-list,.employee-order-card.is-expanded .employee-order-person-select,.employee-order-card.is-expanded .employee-order-quantity-controls,.employee-order-card.is-expanded>.product-help,.employee-order-card.is-expanded>.cart-total{display:flex!important}
+.employee-order-card.is-expanded .employee-order-line{grid-template-columns:minmax(0,1fr) auto}
+.employee-order-card.is-expanded .employee-order-quantity-controls{grid-column:1/-1}
+.employee-order-card.is-expanded .employee-order-person-select{grid-column:1/-1}
+.employee-order-card.is-expanded .atlas-order-expanded-total{display:flex!important;justify-content:space-between;padding:8px 2px}
+.employee-order-card .employee-order-empty{margin:8px 0}
+.employee-order-card .atlas-order-send:disabled{opacity:.42}
