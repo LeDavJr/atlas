@@ -247,6 +247,8 @@ Deno.serve(async (req: Request) => {
         if (!Number.isFinite(current)) return json({ok:false,error:"Le stock actuel est indisponible pour « "+product.name+" »."},422);
         const next = simpleStock.operation === "add" ? current + simpleStock.quantity : current - simpleStock.quantity;
         if (next < 0) return json({ok:false,error:"Le retrait demandé dépasse le stock disponible ("+current+" "+(product.unit||"unité")+")."},422);
+        const {error:logError}=await admin.from("atlas_intelligence_usage").insert({restaurant_id:restaurantId,user_id:userData.user.id,provider:"atlas",model:"local-rule-engine",input_tokens:0,output_tokens:0,total_tokens:0});
+        if(logError) console.error("Alia local usage tracking failed:",logError.message);
         return json({ok:true,reply:"J’ai retrouvé « "+product.name+" ». Vérifie la proposition avant confirmation.",proposal:{type:"stock_adjustment",productId:product.id,productName:product.name,operation:simpleStock.operation,quantity:simpleStock.quantity,unit:product.unit||"unité",currentQuantity:current,nextQuantity:Number(next.toFixed(3)),reason:""},model:"local-rule-engine",usage:{input_tokens:0,output_tokens:0,total_tokens:0}});
       }
       return json({ok:false,error:candidates.length ? "Plusieurs produits correspondent. Précise le nom exact pour éviter toute erreur." : "Je n’ai pas trouvé « "+simpleStock.productName+" » dans le stock. Vérifie le nom du produit ou précise sa catégorie. Aucun appel IA n’a été effectué."},404);
@@ -269,7 +271,7 @@ Deno.serve(async (req: Request) => {
       "Toute modification proposée doit être présentée avec un récapitulatif clair et attendre la validation explicite de l’utilisateur.",
       "N'invente jamais de stock, réservation, employé, horaire, chiffre ou résultat. Si une donnée manque, dis-le.",
       "Ne révèle jamais les PIN, hash, tokens, clés, données d'authentification, coordonnées personnelles des clients ni informations internes non nécessaires.",
-      "Pour les demandes météo, actualités ou informations externes, utilise la recherche web intégrée si elle est disponible. Distingue clairement les informations externes des données du restaurant.",
+      "Pour toute question nécessitant une information publique actuelle ou externe (météo, actualités, réglementation, taux de TVA en vigueur, prix du marché, fournisseurs, comparatifs, horaires ou coordonnées publiques), utilise la recherche web si disponible lorsque les données locales ATLAS ne peuvent pas répondre. Ne lance jamais une recherche web pour retrouver une donnée privée du restaurant (stock, ventes, commandes, employés, réservations) : si elle manque localement, explique-le et demande une précision. Distingue les faits publics des données du restaurant.",
       "Restaurant : " + String(restaurant.data?.name || "Établissement ATLAS") + " (fuseau : " + String(restaurant.data?.timezone || "Europe/Paris") + ").",
       "Contexte utile (données expurgées) : " + JSON.stringify(relevantContext)
     ].join("\n\n");
@@ -281,7 +283,7 @@ Deno.serve(async (req: Request) => {
         model,
         store: false,
         tools: [
-...(/\b(meteo|temperature|actualite|actualites|internet|web|recherche|prix actuel|cours actuel)\b/i.test(latestUserMessage) ? [{ type: "web_search" }] : []),
+...(/\b(meteo|temperature|actualite|actualites|internet|sur internet|sur le web|recherche web|reglementation|legislation|loi|decret|taux de tva|prix actuel|cours actuel|fournisseur|fournisseurs|comparatif|comparaison|horaires publics|adresse publique|avis clients|tendance du marche)\b/i.test(latestUserMessage) ? [{ type: "web_search" }] : []),
           ...(/\b(planning|horaire|horaires|employe|employes|equipe)\b/i.test(latestUserMessage) ? [{
             type: "function",
             name: "propose_employee_schedule",
