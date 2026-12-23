@@ -4150,7 +4150,7 @@ function openProductOptions(productId,lineIndex=null){
   if(existing){
     const quantityBar=makeNode("div","atlas-modal-quantity");
     const quantityLabel=makeNode("strong","","Quantité : "+existing.quantity);
-    quantityBar.append(makeButton("−",()=>{adjustEmployeeOrderLine(session.id,lineIndex,-1);const current=getEmployeeSessionById(session.id)?.items?.[lineIndex];if(!current){overlay.remove();return;}quantityLabel.textContent="Quantité : "+current.quantity;},"atlas-modal-quantity-button"),quantityLabel,makeButton("+",()=>{adjustEmployeeOrderLine(session.id,lineIndex,1);const current=getEmployeeSessionById(session.id)?.items?.[lineIndex];if(!current){overlay.remove();return;}quantityLabel.textContent="Quantité : "+current.quantity;},"atlas-modal-quantity-button"));
+    quantityBar.append(makeButton("−",()=>{adjustEmployeeOrderLine(session.id,lineIndex,-1);const current=getEmployeeSessionById(session.id)?.items?.[lineIndex];if(!current||String(current.productId)!==String(productId)){overlay.remove();return;}quantityLabel.textContent="Quantité : "+current.quantity;},"atlas-modal-quantity-button"),quantityLabel,makeButton("+",()=>{adjustEmployeeOrderLine(session.id,lineIndex,1);const current=getEmployeeSessionById(session.id)?.items?.[lineIndex];if(!current||String(current.productId)!==String(productId)){overlay.remove();return;}quantityLabel.textContent="Quantité : "+current.quantity;},"atlas-modal-quantity-button"));
     modal.appendChild(quantityBar);
   }
   const selections=new Map();
