@@ -285,7 +285,7 @@
     if(error)throw error;
     if(!membership||!Array.isArray(membership.roles)||!membership.roles.includes("owner")){
       $("intelligenceMessages").textContent="ATLAS Intelligence est actuellement réservé au propriétaire du restaurant.";
-      $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;return;
+      $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;$("intelligenceMic").disabled=true;voiceStatus("ATLAS Intelligence est réservé au propriétaire du restaurant.",false);return;
     }
     await loadHistory();
   }
