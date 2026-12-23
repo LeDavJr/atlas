@@ -153,15 +153,49 @@ Deno.serve(async (req: Request) => {
             parameters: { type: "object", additionalProperties: false, properties: { productId: { type: "string" }, operation: { type: "string", enum: ["add", "remove"] }, quantity: { type: "number" }, reason: { type: "string" } }, required: ["productId", "operation", "quantity", "reason"] }
           },
           {
-            type: "function", name: "propose_menu_creation", strict: true,
+            type: "function",
+            name: "propose_menu_creation",
+            strict: true,
             description: "Prépare la création d’un menu ATLAS à partir des produits ou sous-catégories de stock existants. Ne l’enregistre pas.",
-            parameters: { type: "object", additionalProperties: false, properties: {
-              name: { type: "string" }, price: { type: "number" }, description: { type: "string" },
-              steps: { type: "array", minItems: 1, items: { type: "object", additionalProperties: false, properties: {
-                name: { type: "string" }, min: { type: "integer" }, max: { type: "integer" },
-                products: { type: "array", minItems: 1, items: { type: "object", additionalProperties: false, properties: { productId: { type: "string" }, categoryId: { type: "string" }, included: { type: "boolean" }, supplement: { type: "number" } }, required: ["productId", "categoryId", "included", "supplement"] }
-              }, required: ["name", "min", "max", "products"] } }
-            }, required: ["name", "price", "description", "steps"] }
+            parameters: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                name: { type: "string" },
+                price: { type: "number" },
+                description: { type: "string" },
+                steps: {
+                  type: "array",
+                  minItems: 1,
+                  items: {
+                    type: "object",
+                    additionalProperties: false,
+                    properties: {
+                      name: { type: "string" },
+                      min: { type: "integer" },
+                      max: { type: "integer" },
+                      products: {
+                        type: "array",
+                        minItems: 1,
+                        items: {
+                          type: "object",
+                          additionalProperties: false,
+                          properties: {
+                            productId: { type: "string" },
+                            categoryId: { type: "string" },
+                            included: { type: "boolean" },
+                            supplement: { type: "number" }
+                          },
+                          required: ["productId", "categoryId", "included", "supplement"]
+                        }
+                      }
+                    },
+                    required: ["name", "min", "max", "products"]
+                  }
+                }
+              },
+              required: ["name", "price", "description", "steps"]
+            }
           }
         ],
         input: [
