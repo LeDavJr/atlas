@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Alia Connect — ATLAS",
+  "version": "0.1.0",
+  "description": "Relie Alia à l’onglet Chrome que tu autorises, sans partager tes mots de passe.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://ledavjr.github.io/*"
+    ]
+  },
+  "action": {
+    "default_title": "Alia Connect",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "service-worker.js"
+  }
+}
