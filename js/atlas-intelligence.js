@@ -28,6 +28,11 @@
       const details=document.createElement("div");details.className="intelligence-proposal-day";details.textContent="Stock : "+p.currentQuantity+" → "+p.nextQuantity+" "+p.unit+" ( "+(p.operation==="add"?"+":"−")+p.quantity+" )";panel.appendChild(details);
       if(p.reason){const reason=document.createElement("small");reason.textContent="Motif : "+p.reason;panel.appendChild(reason);}
       const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Confirmer la modification du stock";button.addEventListener("click",()=>confirmStockProposal(p,button));panel.appendChild(button);body.appendChild(panel);
+    } else if(message.proposal?.type==="stock_product_creation"){
+      const p=message.proposal;const panel=document.createElement("div");panel.className="intelligence-action-proposal";
+      const heading=document.createElement("strong");heading.textContent="Nouveaux produits · "+p.categoryName;panel.appendChild(heading);
+      (p.products||[]).forEach(item=>{const line=document.createElement("div");line.className="intelligence-proposal-day";line.textContent=item.name+" · Stock initial : "+item.quantity+" "+item.unit;panel.appendChild(line);});
+      const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Créer ces produits dans ATLAS";button.addEventListener("click",()=>confirmProductProposal(p,button));panel.appendChild(button);body.appendChild(panel);
     } else if(message.proposal?.type==="menu_creation"){
       const p=message.proposal;const panel=document.createElement("div");panel.className="intelligence-action-proposal";
       const heading=document.createElement("strong");heading.textContent="Nouveau menu · "+p.name;panel.appendChild(heading);
@@ -60,6 +65,7 @@
     catch(error){button.disabled=false;button.textContent="Réessayer";messages.push({role:"assistant",content:"Échec de l’opération : "+(error.message||"erreur inconnue")+". La modification n’est pas considérée comme enregistrée.",created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();}
   }
   async function confirmStockProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.applyStockAdjustment?.(p.productId,p.nextQuantity,p.currentQuantity),r=>"Stock mis à jour pour "+r.productName+" : "+r.quantity+" "+r.unit+".","Confirmer le stock de "+p.productName+" à "+p.nextQuantity+" "+p.unit+" ?");}
+  async function confirmProductProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.createStockProducts?.(p),r=>r.products.length+" produit(s) créé(s) dans "+r.categoryName+" : "+r.products.map(item=>item.name+" ("+item.quantity+" "+item.unit+")").join(", ")+".","Créer "+p.products.length+" produit(s) dans « "+p.categoryName+" » ?");}
   async function confirmMenuProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.createStockMenu?.(p),r=>"Menu « "+r.name+" » créé dans le catalogue ATLAS à "+Number(r.price).toFixed(2).replace(".",",")+" € avec "+r.steps+" catégorie(s) de choix.","Créer le menu « "+p.name+" » à "+Number(p.price).toFixed(2).replace(".",",")+" € dans ATLAS ?");}
   function renderMessages(){
     const root=$("intelligenceMessages");if(!root)return;
