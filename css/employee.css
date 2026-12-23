@@ -1126,3 +1126,80 @@ body.admin-embedded-pad .toast{bottom:18px}
  #employeeContent>.atlas-pos-catalogue .product-grid,
  .admin-table-pad-window .atlas-pos-admin-catalog .product-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 }
+
+/* ATLAS POS — séparation réelle catalogue / commandes + scroll fluide iOS */
+#employeeContent:has(>.atlas-pos-catalogue){
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ height:calc(100dvh - 74px)!important;max-height:calc(100dvh - 74px)!important;
+ min-height:0!important;overflow:hidden!important;overscroll-behavior:none!important;
+ padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px))!important;gap:8px!important;
+}
+#employeeContent:has(>.atlas-pos-catalogue)>.service-session-heading{flex:0 0 auto!important;margin:0!important}
+#employeeContent:has(>.atlas-pos-catalogue)>.pad-sent-orders{flex:0 0 auto!important;max-height:14dvh!important;overflow:auto!important;margin:0!important}
+#employeeContent:has(>.atlas-pos-catalogue)>.atlas-pos-catalogue{
+ flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;
+ overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior-y:contain!important;
+ -webkit-overflow-scrolling:touch!important;touch-action:pan-y!important;
+ contain:layout paint style!important;will-change:scroll-position!important;
+ margin:0!important;
+}
+#employeeContent:has(>.atlas-pos-catalogue)>.employee-order-card{
+ position:relative!important;inset:auto!important;z-index:2!important;
+ flex:0 0 auto!important;width:100%!important;max-height:min(25dvh,190px)!important;
+ min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain!important;
+ margin:0!important;padding:7px 10px 8px!important;border-radius:16px!important;
+ background:#11131f!important;border:1px solid #34394b!important;
+ box-shadow:0 -3px 12px rgba(0,0,0,.2)!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+#employeeContent:has(>.atlas-pos-catalogue)>.employee-order-card:not(.is-expanded):has(>.employee-order-empty){max-height:76px!important}
+#employeeContent:has(>.atlas-pos-catalogue)>.employee-order-card>.employee-order-empty{display:none!important}
+#employeeContent:has(>.atlas-pos-catalogue)>.employee-order-card>.atlas-order-toggle{height:29px!important;min-height:29px!important;flex-basis:29px!important}
+#employeeContent:has(>.atlas-pos-catalogue)>.employee-order-card>.atlas-order-send{height:36px!important;min-height:36px!important;flex-basis:36px!important;margin-top:5px!important}
+#employeeContent:has(>.atlas-pos-catalogue)>.employee-order-card.is-expanded{max-height:38dvh!important}
+#employeeContent:has(>.atlas-pos-catalogue)>.atlas-pos-catalogue .atlas-pos-main-categories,
+#employeeContent:has(>.atlas-pos-catalogue)>.atlas-pos-catalogue .atlas-pos-subcategories{
+ -webkit-overflow-scrolling:touch!important;overscroll-behavior-x:contain!important;touch-action:pan-x!important;
+}
+#employeeContent:has(>.atlas-pos-catalogue) .product-button{transform:none!important;transition:background-color .12s ease,border-color .12s ease!important;box-shadow:none!important}
+#employeeContent:has(>.atlas-pos-catalogue) .product-button:active{transform:none!important}
+
+/* Admin : même séparation en deux zones, dans la fenêtre plein écran */
+.admin-table-pad-window{height:100dvh!important;max-height:100dvh!important;overflow:hidden!important}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue){
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ height:100%!important;min-height:0!important;overflow:hidden!important;
+ padding:10px 12px calc(8px + env(safe-area-inset-bottom,0px))!important;gap:8px!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.service-session-heading{flex:0 0 auto!important;margin:0!important}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.pad-sent-orders{flex:0 0 auto!important;max-height:14dvh!important;overflow:auto!important;margin:0!important}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.service-catalogue{
+ flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;
+ overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior-y:contain!important;
+ -webkit-overflow-scrolling:touch!important;touch-action:pan-y!important;
+ contain:layout paint style!important;will-change:scroll-position!important;margin:0!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card{
+ position:relative!important;inset:auto!important;z-index:2!important;flex:0 0 auto!important;
+ width:100%!important;max-height:min(25dvh,190px)!important;min-height:0!important;
+ overflow-y:auto!important;overscroll-behavior:contain!important;margin:0!important;
+ padding:7px 10px 8px!important;border-radius:16px!important;background:#11131f!important;
+ border:1px solid #34394b!important;box-shadow:0 -3px 12px rgba(0,0,0,.2)!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card:not(.is-expanded):has(>.employee-order-empty){max-height:76px!important}
+.admin-table-pad-window .employee-order-card>.employee-order-empty{display:none!important}
+.admin-table-pad-window .employee-order-card>.atlas-order-toggle{height:29px!important;min-height:29px!important;flex-basis:29px!important}
+.admin-table-pad-window .employee-order-card>.atlas-order-send{height:36px!important;min-height:36px!important;flex-basis:36px!important;margin-top:5px!important}
+.admin-table-pad-window .employee-order-card.is-expanded{max-height:38dvh!important}
+.admin-table-pad-window .atlas-pos-admin-catalog .atlas-pos-main-categories,
+.admin-table-pad-window .atlas-pos-admin-catalog .atlas-pos-subcategories{
+ -webkit-overflow-scrolling:touch!important;overscroll-behavior-x:contain!important;touch-action:pan-x!important;
+}
+.admin-table-pad-window .atlas-pos-admin-catalog .product-button{transform:none!important;transition:background-color .12s ease,border-color .12s ease!important;box-shadow:none!important}
+.admin-table-pad-window .atlas-pos-admin-catalog .product-button:active{transform:none!important}
+@media(min-width:900px){
+ .admin-table-pad-window .admin-table-window-body:has(>.service-catalogue){padding:14px 18px 12px!important}
+ .admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.service-catalogue{width:100%!important}
+ .admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card{max-height:190px!important}
+}
