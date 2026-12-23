@@ -12,17 +12,17 @@ function json(body: Record<string, unknown>, status = 200) {
 }
 function compactRelevantContext(payload: Record<string, any>, query: string) {
   const full = safeRestaurantContext(payload);
-  const normalize = (value: string) => value.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/s\\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const normalize = (value: string) => value.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/s\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   const stop = new Set(["ajoute","ajouter","retire","retirer","enleve","enlever","met","mets","mettre","stock","stocks","dans","sur","pour","avec","une","des","les","la","le","du","de","un","et","moi","stp","svp","quantite","quantites","produit","produits","article","articles"]);
-  const terms = normalize(query).split(/\\s+/).filter(word => word.length > 2 && !stop.has(word) && !/^\\d+$/.test(word));
+  const terms = normalize(query).split(/\s+/).filter(word => word.length > 2 && !stop.has(word) && !/^\d+$/.test(word));
   const score = (value: string) => {
     const hay = normalize(value);
     return terms.reduce((n, term) => n + (hay.split(" ").includes(term) ? 4 : hay.includes(term) ? 2 : 0), 0);
   };
   const lower = normalize(query);
-  const stock = /\\b(stock|stocks|orange|oranges|produit|produits|article|articles|quantite|inventaire|livraison|ajoute|ajouter|retire|retirer)\\b/.test(lower);
-  const planning = /\\b(planning|horaire|horaires|employe|employes|equipe|travail|service)\\b/.test(lower);
-  const reservations = /\\b(reservation|reservations|couverts|clients|table|tables)\\b/.test(lower);
+  const stock = /\b(stock|stocks|orange|oranges|produit|produits|article|articles|quantite|inventaire|livraison|ajoute|ajouter|retire|retirer)\b/.test(lower);
+  const planning = /\b(planning|horaire|horaires|employe|employes|equipe|travail|service)\b/.test(lower);
+  const reservations = /\b(reservation|reservations|couverts|clients|table|tables)\b/.test(lower);
   if (stock) {
     const ranked = full.products.map((item:any) => ({item, score:score(item.name+" "+item.category+" "+item.area)})).filter((x:any)=>x.score>0).sort((a:any,b:any)=>b.score-a.score).slice(0,12);
     const products = ranked.map((x:any)=>x.item);
@@ -38,8 +38,8 @@ function compactRelevantContext(payload: Record<string, any>, query: string) {
     return {employees,employeeSchedules:schedules};
   }
   if (reservations) return {reservations:full.reservations.slice(0,30),floorPlanRooms:full.floorPlanRooms};
-  if (/\\b(menu|menus|formule|formules|carte|catalogue)\\b/.test(lower)) return {products:full.products.slice(0,100),categories:full.categories.slice(0,60),menus:full.menus.slice(0,40)};
-  if (/\\b(vente|ventes|chiffre|activite|activite|rapport|resume|bilan)\\b/.test(lower)) return {menus:full.menus.slice(0,30)};
+  if (/\b(menu|menus|formule|formules|carte|catalogue)\b/.test(lower)) return {products:full.products.slice(0,100),categories:full.categories.slice(0,60),menus:full.menus.slice(0,40)};
+  if (/\b(vente|ventes|chiffre|activite|activite|rapport|resume|bilan)\b/.test(lower)) return {menus:full.menus.slice(0,30)};
   return {};
 }
 function safeRestaurantContext(payload: Record<string, any>) {
@@ -286,7 +286,7 @@ Deno.serve(async (req: Request) => {
           { role: "developer", content: system },
           ...conversation.map((item: any) => ({ role: item.role, content: item.content }))
         ],
-        max_output_tokens: /\\b(stock|stocks|orange|oranges|ajoute|ajouter|retire|retirer|quantite)\\b/i.test(latestUserMessage) ? 350 : 800
+        max_output_tokens: /\b(stock|stocks|orange|oranges|ajoute|ajouter|retire|retirer|quantite)\b/i.test(latestUserMessage) ? 350 : 800
       })
     });
     const result = await response.json();
