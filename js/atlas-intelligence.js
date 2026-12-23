@@ -1,4 +1,4 @@
-/* ATLAS Intelligence — conversation and cloud history */
+/* Alia — conversation and cloud history */
 (function(){
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -273,6 +273,22 @@
     startVoice();
   }
 
+  function tokenLabel(n){return new Intl.NumberFormat("fr-FR").format(Number(n)||0)+" tokens";}
+  async function refreshUsage(){
+    const btn=$("intelligenceUsageRefresh"),root=$("intelligenceUsageRecent");if(btn){btn.disabled=true;btn.textContent="Chargement…";}
+    try{
+      const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{restaurantId:context.restaurantId,action:"usage_summary"}});
+      if(error)throw new Error(error.message||"Suivi indisponible.");if(!data?.ok)throw new Error(data?.error||"Suivi indisponible.");
+      $("intelligenceUsageToday").textContent=tokenLabel(data.today.tokens);$("intelligenceRequestsToday").textContent=data.today.requests+" requêtes";
+      $("intelligenceUsageMonth").textContent=tokenLabel(data.month.tokens);$("intelligenceRequestsMonth").textContent=data.month.requests+" requêtes";
+      $("intelligenceUsage30Days").textContent=tokenLabel(data.last30Days.tokens);$("intelligenceRequests30Days").textContent=data.last30Days.requests+" requêtes";
+      $("intelligenceUsageNote").textContent="Entrée : "+tokenLabel(data.month.inputTokens)+" · Sortie : "+tokenLabel(data.month.outputTokens)+". Actualisé à la demande.";
+      root.replaceChildren();if(!data.recent.length){const p=document.createElement("p");p.textContent="Aucune requête enregistrée.";root.appendChild(p);}
+      data.recent.forEach(item=>{const line=document.createElement("div");line.className="intelligence-usage-line";line.textContent=new Date(item.created_at).toLocaleString("fr-FR")+" · "+tokenLabel(item.total_tokens)+" · "+(item.provider==="restaurant"?"Clé restaurant":"Clé ATLAS");root.appendChild(line);});
+    }catch(error){$("intelligenceUsageNote").textContent="Suivi indisponible : "+error.message;}
+    finally{if(btn){btn.disabled=false;btn.textContent="↻ Actualiser";}}
+  }
+  function toggleUsage(){const panel=$("intelligenceUsagePanel");if(panel){panel.hidden=!panel.hidden;if(!panel.hidden)refreshUsage();}}
   async function callKeyAction(action,apiKey){
     const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{restaurantId:context.restaurantId,action,apiKey}});
     if(error){let detail="";try{detail=(await error.context.clone().json()).error||"";}catch(e){}throw new Error(detail||error.message||"Impossible de modifier la configuration IA.");}
@@ -312,7 +328,7 @@
       $("intelligenceMessages").textContent="ATLAS Intelligence est actuellement réservé au propriétaire du restaurant.";
       $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;$("intelligenceMic").disabled=true;voiceStatus("ATLAS Intelligence est réservé au propriétaire du restaurant.",false);return;
     }
-    $("intelligenceSaveKey")?.addEventListener("click",saveRestaurantKey);
+    $("intelligenceUsageToggle")?.addEventListener("click",toggleUsage);\n    $("intelligenceUsageRefresh")?.addEventListener("click",refreshUsage);\n    $("intelligenceSaveKey")?.addEventListener("click",saveRestaurantKey);
     $("intelligenceRemoveKey")?.addEventListener("click",removeRestaurantKey);
     await refreshKeyStatus();
     await loadHistory();
