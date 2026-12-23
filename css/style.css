@@ -3903,3 +3903,15 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  .admin-table-pad-window .atlas-pos-admin-catalog>.atlas-pos-products{grid-column:2;grid-row:2;min-width:0}
  .admin-table-pad-window .atlas-pos-admin-catalog .product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* Commande en cours Admin : dock fixe devant la table, sans suivre le scroll */
+.admin-table-pad-window .admin-table-window-body:has(>.employee-order-card){padding-bottom:calc(34vh + env(safe-area-inset-bottom,0px) + 24px)}
+.admin-table-pad-window .admin-table-window-body>.employee-order-card{
+ position:fixed!important;left:12px!important;right:12px!important;bottom:env(safe-area-inset-bottom,0px)!important;
+ z-index:1200!important;width:auto!important;max-height:34vh!important;overflow-y:auto!important;overscroll-behavior:contain;
+ margin:0!important;padding:12px!important;border:1px solid #7651a7!important;border-radius:18px 18px 0 0!important;
+ background:rgba(22,18,37,.97)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+ box-shadow:0 -12px 34px rgba(0,0,0,.48)!important;
+}
+.admin-table-pad-window .employee-order-card .employee-order-heading{position:sticky;top:-12px;z-index:2;padding:5px 0 9px;background:rgba(22,18,37,.98)}
+@media(min-width:760px){.admin-table-pad-window .admin-table-window-body:has(>.employee-order-card){padding-bottom:calc(30vh + 24px)}.admin-table-pad-window .admin-table-window-body>.employee-order-card{left:24px!important;right:24px!important;max-height:30vh!important}}
