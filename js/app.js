@@ -5737,6 +5737,13 @@ function readEmployeeContractForm() {
     apprenticePay:value("employeeContractApprenticePay")
   };
 }
+function toggleEmployeeContractAdvanced() {
+  const type=el("employeeContractType")?.value||"cdi";
+  const advanced=el("employeeContractAdvanced");
+  if(!advanced) return;
+  const needsDetails=["cdd","cdd_part_time","cdd_seasonal","cdd_replacement","cdd_usage","cdi_part_time","apprenticeship","professionalization"].includes(type);
+  advanced.open=needsDetails;
+}
 function validateEmployeeContract(c) {
   const errors=[];
   const cdd=["cdd","cdd_part_time","cdd_seasonal","cdd_replacement","cdd_usage"].includes(c.type);
