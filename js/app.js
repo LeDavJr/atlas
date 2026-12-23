@@ -5712,7 +5712,7 @@ async function resetEmployeePin(inviteId) {
 }
 
 const EMPLOYEE_CONTRACT_TYPES = {
-  cdi:"CDI", cdi_part_time:"CDI à temps partiel", cdd:"CDD", cdd_seasonal:"CDD saisonnier",
+  cdi:"CDI", cdi_part_time:"CDI à temps partiel", cdd:"CDD", cdd_part_time:"CDD à temps partiel", cdd_seasonal:"CDD saisonnier",
   cdd_replacement:"CDD de remplacement", cdd_usage:"CDD d’usage (extra)",
   apprenticeship:"Contrat d’apprentissage", professionalization:"Contrat de professionnalisation"
 };
