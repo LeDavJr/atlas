@@ -257,7 +257,12 @@ Deno.serve(async (req: Request) => {
         max_output_tokens: 1200
       })
     });
-    const result = await response.json();\n    if (response.ok && result?.usage) {\n      const u = result.usage;\n      const { error: logError } = await admin.from("atlas_intelligence_usage").insert({ restaurant_id: restaurantId, user_id: userData.user.id, provider: restaurantApiKey ? "restaurant" : "atlas", model: result.model || model, input_tokens: Number(u.input_tokens || 0), output_tokens: Number(u.output_tokens || 0), total_tokens: Number(u.total_tokens || (Number(u.input_tokens || 0) + Number(u.output_tokens || 0))) });\n      if (logError) console.error("Alia usage tracking failed:", logError.message);\n    }
+    const result = await response.json();
+    if (response.ok && result?.usage) {
+      const u = result.usage;
+      const { error: logError } = await admin.from("atlas_intelligence_usage").insert({ restaurant_id: restaurantId, user_id: userData.user.id, provider: restaurantApiKey ? "restaurant" : "atlas", model: result.model || model, input_tokens: Number(u.input_tokens || 0), output_tokens: Number(u.output_tokens || 0), total_tokens: Number(u.total_tokens || (Number(u.input_tokens || 0) + Number(u.output_tokens || 0))) });
+      if (logError) console.error("Alia usage tracking failed:", logError.message);
+    }
     if (!response.ok) {
       console.error("OpenAI API error:", response.status, JSON.stringify(result).slice(0, 1500));
       if (response.status === 429) return json({ ok: false, error: "Le quota ou le crédit API OpenAI est insuffisant. Vérifie la facturation et les limites de dépenses de ton compte." }, 429);
