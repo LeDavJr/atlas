@@ -184,8 +184,8 @@ Deno.serve(async (req: Request) => {
         model,
         store: false,
         tools: [
-          ...(/\b(meteo|temperature|actualite|actualites|internet|web|recherche|prix actuel|cours actuel)\b/i.test(latestUserMessage) ? [{ type: "web_search" }] : []),
-          {
+...(/\b(meteo|temperature|actualite|actualites|internet|web|recherche|prix actuel|cours actuel)\b/i.test(latestUserMessage) ? [{ type: "web_search" }] : []),
+          ...(/\b(planning|horaire|horaires|employe|employes|equipe)\b/i.test(latestUserMessage) ? [{
             type: "function",
             name: "propose_employee_schedule",
             strict: true,
@@ -215,13 +215,13 @@ Deno.serve(async (req: Request) => {
               },
               required: ["employeeId", "days"]
             }
-          },
-          {
+          }] : []),
+          ...(/\b(stock|orange|oranges|ajoute|ajouter|retire|retirer|quantite|inventaire)\b/i.test(latestUserMessage) ? [{
             type: "function", name: "propose_stock_adjustment", strict: true,
             description: "Prépare une proposition d’ajout ou de retrait d’une quantité sur un produit de stock existant. N’exécute aucune écriture.",
             parameters: { type: "object", additionalProperties: false, properties: { productId: { type: "string" }, operation: { type: "string", enum: ["add", "remove"] }, quantity: { type: "number" }, reason: { type: "string" } }, required: ["productId", "operation", "quantity", "reason"] }
-          },
-          {
+          }] : []),
+          ...(/\b(creer|créer|nouveau|nouvelle|produit|fiche|ajouter des produits)\b/i.test(latestUserMessage) ? [{
             type: "function", name: "propose_stock_product_creation", strict: true,
             description: "Prépare la création de plusieurs fiches produit dans une sous-catégorie existante du stock. Ne fait aucune écriture.",
             parameters: {
@@ -236,8 +236,8 @@ Deno.serve(async (req: Request) => {
               },
               required: ["categoryId","products"]
             }
-          },
-          {
+          }] : []),
+          ...(/\b(menu|menus|formule|formules|carte)\b/i.test(latestUserMessage) ? [{
             type: "function",
             name: "propose_menu_creation",
             strict: true,
@@ -282,7 +282,7 @@ Deno.serve(async (req: Request) => {
               },
               required: ["name", "price", "description", "availability", "steps"]
             }
-          }
+          }] : [])
         ],
         input: [
           { role: "developer", content: system },
