@@ -4142,7 +4142,17 @@ function openProductOptions(productId,lineIndex=null){
   noteButton.addEventListener("click",()=>{noteArea.hidden=!noteArea.hidden;if(!noteArea.hidden)noteArea.focus();});
   noteButton.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();noteArea.hidden=!noteArea.hidden;if(!noteArea.hidden)noteArea.focus();}});
   productTitleRow.appendChild(noteButton);
+  if(existing){
+    const removeAll=makeButton("🗑",()=>{if(confirm("Retirer les "+(Number(existing.quantity)||1)+" "+product.name+" de la commande ?")){removeEmployeeOrderLine(session.id,lineIndex);overlay.remove();}},"atlas-line-delete");
+    removeAll.title="Retirer toute cette ligne de commande";removeAll.setAttribute("aria-label","Retirer tous les "+product.name);productTitleRow.appendChild(removeAll);
+  }
   modal.append(productTitleRow,noteArea);
+  if(existing){
+    const quantityBar=makeNode("div","atlas-modal-quantity");
+    const quantityLabel=makeNode("strong","","Quantité : "+existing.quantity);
+    quantityBar.append(makeButton("−",()=>{adjustEmployeeOrderLine(session.id,lineIndex,-1);const current=getEmployeeSessionById(session.id)?.items?.[lineIndex];if(!current){overlay.remove();return;}quantityLabel.textContent="Quantité : "+current.quantity;},"atlas-modal-quantity-button"),quantityLabel,makeButton("+",()=>{adjustEmployeeOrderLine(session.id,lineIndex,1);const current=getEmployeeSessionById(session.id)?.items?.[lineIndex];if(!current){overlay.remove();return;}quantityLabel.textContent="Quantité : "+current.quantity;},"atlas-modal-quantity-button"));
+    modal.appendChild(quantityBar);
+  }
   const selections=new Map();
   if(legacyMeatCooking){
     const cookingGroup=makeNode("fieldset","product-option-group");
