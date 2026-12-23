@@ -107,8 +107,8 @@ Deno.serve(async (req: Request) => {
         model: Deno.env.get("OPENAI_MODEL") || "gpt-6.2-sol",
         store: false,
         tools: [{ type: "web_search" }],
-        input: [{ role: "developer", content: [{ type: "input_text", text: system }] }, ...conversation.map((item: any) => ({
-          role: item.role, content: [{ type: "input_text", text: item.content }]
+        input: [{ role: "developer", content: system }, ...conversation.map((item: any) => ({
+          role: item.role, content: item.content
         }))],
         max_output_tokens: 1200
       })
