@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
     if (action === "save_key") {
       const apiKey = String(body?.apiKey || "").trim();
       if (!apiKey.startsWith("sk-") || apiKey.length < 20 || apiKey.length > 500) return json({ ok: false, error: "Cette clé OpenAI ne semble pas valide." }, 422);
-      const check = await fetch("https://api.openai.com/v1/models", { headers: { "Authorization": "Bearer " + apiKey } });
+      const check = await fetch("https://api.openai.com/v1/responses", { method: "POST", headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" }, body: JSON.stringify({ model: Deno.env.get("OPENAI_MODEL") || "gpt-6.2-sol", input: "Réponds uniquement par OK.", max_output_tokens: 8, store: false }) });
       if (!check.ok) return json({ ok: false, error: check.status === 401 ? "Clé OpenAI refusée. Vérifie la clé et son projet." : "OpenAI n’a pas pu vérifier cette clé (" + check.status + ")." }, 422);
       const { error: saveError } = await admin.rpc("atlas_set_restaurant_ai_key", { p_restaurant_id: restaurantId, p_api_key: apiKey });
       if (saveError) throw saveError;
