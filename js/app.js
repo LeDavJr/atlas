@@ -3554,7 +3554,7 @@ function openStockMenusManager(){
         step.products.forEach(x=>{x.included=x.included!==false;x.supplement=x.included?0:Math.max(0,Number(x.supplement)||0);});
       }
       draft.availability={enabled:availabilityEnabled.checked,days:availabilityDays.map(item=>({day:item.day,ranges:item.ranges.map(range=>({start:range.start,end:range.end}))}))};
-      if(draft.availability.enabled){for(const day of draft.availability.days){for(const range of day.ranges){if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(range.start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(range.end)||range.start===range.end){alert("Vérifie les horaires de disponibilité de chaque jour.");return;}}}}
+      if(draft.availability.enabled){for(const day of draft.availability.days){for(const range of day.ranges){if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(range.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(range.end)||range.start===range.end){alert("Vérifie les horaires de disponibilité de chaque jour.");return;}}}}
       draft.updatedAt=new Date().toISOString();const index=stockMenusData.findIndex(x=>x.id===draft.id);if(index>=0)stockMenusData[index]=draft;else stockMenusData.push(draft);
       saveData();stage="list";render();
     }));
