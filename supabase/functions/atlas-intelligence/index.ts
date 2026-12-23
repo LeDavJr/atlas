@@ -141,7 +141,7 @@ Deno.serve(async (req: Request) => {
       try { args = JSON.parse(scheduleCall.arguments || "{}"); } catch { return json({ ok: false, error: "La proposition de planning est illisible. Reformule la demande." }, 502); }
       const target = safeRestaurantContext(state.payload || {}).employees.find((employee: any) => employee.id === String(args.employeeId || ""));
       if (!target || !Array.isArray(args.days) || args.days.length !== 7) return json({ ok: false, error: "Employé ou planning non reconnu." }, 422);
-      const validTime = (value: any) => value === "" || (typeof value === "string" && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value));
+      const validTime = (value: any) => value === "" || (typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value));
       const days = args.days.map((day: any) => ({ slots: Array.isArray(day?.slots) ? day.slots.slice(0, 2).map((slot: any) => ({ start: validTime(slot?.start) ? slot.start : "__invalid__", end: validTime(slot?.end) ? slot.end : "__invalid__" })) : [] }));
       if (days.some((day: any) => day.slots.length !== 2 || day.slots.some((slot: any) => slot.start === "__invalid__" || slot.end === "__invalid__"))) return json({ ok: false, error: "Certains horaires ne sont pas valides." }, 422);
       return json({ ok: true, reply: "Voici le planning proposé pour " + [target.firstName, target.lastName].filter(Boolean).join(" ") + ". Vérifie les horaires puis valide pour l\'enregistrer dans ATLAS.", proposal: { type: "employee_schedule", employeeId: target.id, employeeName: [target.firstName, target.lastName].filter(Boolean).join(" "), days }, model: result.model || model });
