@@ -4,31 +4,31 @@
   const $=id=>document.getElementById(id);
   const STORE_KEY="atlasAliaProcurementDemoV1";
   const CATALOG=[
-    ["METRO Démo · Coca-Cola 33 cl","Boissons",0.79,"canette","Coca-Cola"],
-    ["METRO Démo · Orangina 25 cl","Boissons",0.82,"bouteille","Orangina"],
-    ["METRO Démo · Eau minérale 1 L","Boissons",0.48,"bouteille","Eau minérale"],
-    ["METRO Démo · Jus d'orange 1 L","Boissons",1.95,"brique","Jus d'orange"],
-    ["METRO Démo · Sirop grenadine 1 L","Boissons",4.25,"bouteille","Sirop grenadine"],
-    ["METRO Démo · Café grains 1 kg","Épicerie",12.90,"paquet","Café"],
-    ["METRO Démo · Sucre morceaux 1 kg","Épicerie",2.10,"paquet","Sucre"],
-    ["METRO Démo · Farine T55 1 kg","Épicerie",1.12,"sac","Farine"],
-    ["METRO Démo · Riz long 5 kg","Épicerie",8.90,"sac","Riz"],
-    ["METRO Démo · Pâtes penne 5 kg","Épicerie",7.80,"sac","Pâtes"],
-    ["METRO Démo · Huile de tournesol 5 L","Épicerie",9.75,"bidon","Huile"],
-    ["METRO Démo · Tomates concassées 2,5 kg","Épicerie",4.60,"boîte","Tomates"],
-    ["METRO Démo · Crème liquide 1 L","Frais",3.45,"brique","Crème"],
-    ["METRO Démo · Beurre doux 1 kg","Frais",8.20,"plaquette","Beurre"],
-    ["METRO Démo · Emmental râpé 1 kg","Frais",7.95,"sachet","Emmental"],
-    ["METRO Démo · Œufs plein air x30","Frais",7.50,"boîte","Œufs"],
-    ["METRO Démo · Filet de poulet 2 kg","Viandes",18.90,"colis","Poulet"],
-    ["METRO Démo · Steak haché x20","Viandes",29.90,"colis","Steak haché"],
-    ["METRO Démo · Frites surgelées 2,5 kg","Surgelés",5.40,"sachet","Frites"],
-    ["METRO Démo · Glace vanille 2,5 L","Surgelés",8.60,"bac","Glace vanille"],
-    ["METRO Démo · Salade sucrine x12","Fruits & légumes",5.20,"colis","Salade"],
-    ["METRO Démo · Tomates rondes 3 kg","Fruits & légumes",6.90,"colis","Tomates"],
-    ["METRO Démo · Pommes de terre 10 kg","Fruits & légumes",8.40,"filet","Pommes de terre"],
-    ["METRO Démo · Citrons x10","Fruits & légumes",3.80,"filet","Citron"],
-    ["METRO Démo · Pain burger x24","Boulangerie",7.20,"colis","Pain burger"]
+    ["Fournisseur Démo · Coca-Cola 33 cl","Boissons",0.79,"canette","Coca-Cola"],
+    ["Fournisseur Démo · Orangina 25 cl","Boissons",0.82,"bouteille","Orangina"],
+    ["Fournisseur Démo · Eau minérale 1 L","Boissons",0.48,"bouteille","Eau minérale"],
+    ["Fournisseur Démo · Jus d'orange 1 L","Boissons",1.95,"brique","Jus d'orange"],
+    ["Fournisseur Démo · Sirop grenadine 1 L","Boissons",4.25,"bouteille","Sirop grenadine"],
+    ["Fournisseur Démo · Café grains 1 kg","Épicerie",12.90,"paquet","Café"],
+    ["Fournisseur Démo · Sucre morceaux 1 kg","Épicerie",2.10,"paquet","Sucre"],
+    ["Fournisseur Démo · Farine T55 1 kg","Épicerie",1.12,"sac","Farine"],
+    ["Fournisseur Démo · Riz long 5 kg","Épicerie",8.90,"sac","Riz"],
+    ["Fournisseur Démo · Pâtes penne 5 kg","Épicerie",7.80,"sac","Pâtes"],
+    ["Fournisseur Démo · Huile de tournesol 5 L","Épicerie",9.75,"bidon","Huile"],
+    ["Fournisseur Démo · Tomates concassées 2,5 kg","Épicerie",4.60,"boîte","Tomates"],
+    ["Fournisseur Démo · Crème liquide 1 L","Frais",3.45,"brique","Crème"],
+    ["Fournisseur Démo · Beurre doux 1 kg","Frais",8.20,"plaquette","Beurre"],
+    ["Fournisseur Démo · Emmental râpé 1 kg","Frais",7.95,"sachet","Emmental"],
+    ["Fournisseur Démo · Œufs plein air x30","Frais",7.50,"boîte","Œufs"],
+    ["Fournisseur Démo · Filet de poulet 2 kg","Viandes",18.90,"colis","Poulet"],
+    ["Fournisseur Démo · Steak haché x20","Viandes",29.90,"colis","Steak haché"],
+    ["Fournisseur Démo · Frites surgelées 2,5 kg","Surgelés",5.40,"sachet","Frites"],
+    ["Fournisseur Démo · Glace vanille 2,5 L","Surgelés",8.60,"bac","Glace vanille"],
+    ["Fournisseur Démo · Salade sucrine x12","Fruits & légumes",5.20,"colis","Salade"],
+    ["Fournisseur Démo · Tomates rondes 3 kg","Fruits & légumes",6.90,"colis","Tomates"],
+    ["Fournisseur Démo · Pommes de terre 10 kg","Fruits & légumes",8.40,"filet","Pommes de terre"],
+    ["Fournisseur Démo · Citrons x10","Fruits & légumes",3.80,"filet","Citron"],
+    ["Fournisseur Démo · Pain burger x24","Boulangerie",7.20,"colis","Pain burger"]
   ].map((x,i)=>({id:"demo-"+(i+1),name:x[0],category:x[1],price:x[2],unit:x[3],match:x[4]}));
   let cart=[],drafts=[];
   const money=n=>new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR"}).format(Number(n)||0);
@@ -57,7 +57,7 @@
     let added=0,unmatched=0;
     products.forEach(p=>{
       const quantity=Number(p.quantity);if(!Number.isFinite(quantity)||quantity>5)return;
-      const name=String(p.name||"").toLocaleLowerCase("fr-FR");
+      const name=String(p.name||"").trim().toLocaleLowerCase("fr-FR");if(!name)return;
       const match=CATALOG.find(item=>name.includes(item.match.toLocaleLowerCase("fr-FR"))||item.match.toLocaleLowerCase("fr-FR").includes(name));
       if(!match){unmatched++;return;}
       if(!cart.some(x=>x.catalogId===match.id)){cart.push({...match,quantity:Math.max(1,10-Math.max(0,quantity)),atlasStockName:p.name,atlasStockQuantity:quantity});added++;}
@@ -71,7 +71,7 @@
     pdfDoc.setFontSize(18);pdfDoc.text("BON DE COMMANDE — FOURNISSEUR DÉMO",14,y);y+=10;
     pdfDoc.setFontSize(10);pdfDoc.text("Document de simulation · Non transmis · Sans valeur de commande",14,y);y+=8;
     pdfDoc.text("Référence : "+doc.id,14,y);y+=6;pdfDoc.text("Date : "+new Date(doc.createdAt).toLocaleString("fr-FR"),14,y);y+=12;
-    pdfDoc.setFont(undefined,"bold");pdfDoc.text("Produit",14,y);pdfDoc.text("Qté",125,y);pdfDoc.text("Prix unit.",145,y);pdfDoc.text("Total",175,y);y+=7;pdfDoc.setFont(undefined,"normal");
+    pdfDoc.setFont("helvetica","bold");pdfDoc.text("Produit",14,y);pdfDoc.text("Qté",125,y);pdfDoc.text("Prix unit.",145,y);pdfDoc.text("Total",175,y);y+=7;pdfDoc.setFont("helvetica","normal");
     doc.items.forEach(item=>{if(y>275){pdfDoc.addPage();y=20;}pdfDoc.text(String(item.name).slice(0,62),14,y);pdfDoc.text(String(item.quantity),125,y);pdfDoc.text(money(item.price),145,y);pdfDoc.text(money(item.price*item.quantity),175,y);y+=7;});
     y+=5;pdfDoc.setFont(undefined,"bold");pdfDoc.text("TOTAL ESTIMÉ : "+money(doc.total),14,y);y+=12;pdfDoc.setFont(undefined,"normal");pdfDoc.setFontSize(9);pdfDoc.text("Aucune commande réelle n'a été passée. Aucun fournisseur n'a été contacté.",14,y);
     pdfDoc.save("alia-bon-demo-"+doc.id+".pdf");
