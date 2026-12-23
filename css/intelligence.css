@@ -57,3 +57,9 @@
 .intelligence-mic-button{cursor:pointer;transition:background .18s ease,color .18s ease,box-shadow .18s ease}
 .intelligence-mic-button.is-listening{background:rgba(48,190,126,.18);color:#39c98a;box-shadow:0 0 0 3px rgba(48,190,126,.12)}
 .intelligence-voice-status{margin:8px 0 0;text-align:center;color:var(--muted);font-size:11px}
+
+.intelligence-key-settings{display:grid;grid-template-columns:minmax(180px,.8fr) minmax(280px,1.2fr);gap:12px;align-items:center;margin:0 0 16px;padding:15px 17px;border:1px solid var(--border);border-radius:15px;background:var(--surface)}
+.intelligence-key-copy strong{font-size:13px}.intelligence-key-copy p{margin:5px 0 0;color:var(--muted);font-size:11px}
+.intelligence-key-controls{display:flex;flex-wrap:wrap;gap:7px}.intelligence-key-controls input{flex:1 1 220px;min-width:0;padding:9px 11px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2);color:var(--text)}
+.intelligence-key-settings>small{grid-column:1/-1;color:var(--muted);font-size:10px}
+@media(max-width:650px){.intelligence-key-settings{grid-template-columns:1fr}.intelligence-key-settings>small{grid-column:auto}.intelligence-key-controls{display:grid;grid-template-columns:1fr 1fr}.intelligence-key-controls input{grid-column:1/-1}}
