@@ -76,13 +76,36 @@ Deno.serve(async (req: Request) => {
     if (!membership || membership.status !== "active" || !Array.isArray(membership.roles) || !membership.roles.includes("owner")) {
       return json({ ok: false, error: "ATLAS Intelligence est réservé au propriétaire de cet établissement." }, 403);
     }
+    const action = String(body?.action || "");
+    if (action === "key_status") {
+      const { data: savedKey, error: keyError } = await admin.rpc("atlas_get_restaurant_ai_key", { p_restaurant_id: restaurantId });
+      if (keyError) throw keyError;
+      return json({ ok: true, configured: Boolean(savedKey), provider: savedKey ? "restaurant" : "atlas" });
+    }
+    if (action === "save_key") {
+      const apiKey = String(body?.apiKey || "").trim();
+      if (!apiKey.startsWith("sk-") || apiKey.length < 20 || apiKey.length > 500) return json({ ok: false, error: "Cette clé OpenAI ne semble pas valide." }, 422);
+      const check = await fetch("https://api.openai.com/v1/models", { headers: { "Authorization": "Bearer " + apiKey } });
+      if (!check.ok) return json({ ok: false, error: check.status === 401 ? "Clé OpenAI refusée. Vérifie la clé et son projet." : "OpenAI n’a pas pu vérifier cette clé (" + check.status + ")." }, 422);
+      const { error: saveError } = await admin.rpc("atlas_set_restaurant_ai_key", { p_restaurant_id: restaurantId, p_api_key: apiKey });
+      if (saveError) throw saveError;
+      return json({ ok: true, configured: true, provider: "restaurant" });
+    }
+    if (action === "delete_key") {
+      const { error: deleteError } = await admin.rpc("atlas_delete_restaurant_ai_key", { p_restaurant_id: restaurantId });
+      if (deleteError) throw deleteError;
+      return json({ ok: true, configured: false, provider: "atlas" });
+    }
+
     const { data: state, error: stateError } = await admin.from("restaurant_app_state")
       .select("payload").eq("restaurant_id", restaurantId).maybeSingle();
     if (stateError) throw stateError;
     if (!state?.payload) return json({ ok: false, error: "Les données du restaurant ne sont pas encore disponibles." }, 404);
 
-    const apiKey = Deno.env.get("OPENAI_API_KEY") || "";
-    if (!apiKey) return json({ ok: false, error: "Le service IA n'est pas encore configuré. Ajoute OPENAI_API_KEY dans les secrets des Edge Functions Supabase." }, 503);
+    const { data: restaurantApiKey, error: restaurantApiKeyError } = await admin.rpc("atlas_get_restaurant_ai_key", { p_restaurant_id: restaurantId });
+    if (restaurantApiKeyError) throw restaurantApiKeyError;
+    const apiKey = restaurantApiKey || Deno.env.get("OPENAI_API_KEY") || "";
+    if (!apiKey) return json({ ok: false, error: "Aucune clé IA n’est configurée pour ce restaurant ni pour ATLAS." }, 503);
     const incoming = Array.isArray(body?.messages) ? body.messages.slice(-20) : [];
     const conversation = incoming.filter((item: any) =>
       item && (item.role === "user" || item.role === "assistant") &&
