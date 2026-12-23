@@ -328,7 +328,8 @@
       $("intelligenceMessages").textContent="ATLAS Intelligence est actuellement réservé au propriétaire du restaurant.";
       $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;$("intelligenceMic").disabled=true;voiceStatus("ATLAS Intelligence est réservé au propriétaire du restaurant.",false);return;
     }
-    $("intelligenceUsageToggle")?.addEventListener("click",toggleUsage);\n    $("intelligenceUsageRefresh")?.addEventListener("click",refreshUsage);\n    $("intelligenceSaveKey")?.addEventListener("click",saveRestaurantKey);
+    $("intelligenceUsageToggle")?.addEventListener("click",toggleUsage);
+    $("intelligenceUsageRefresh")?.addEventListener("click",refreshUsage);\n    $("intelligenceSaveKey")?.addEventListener("click",saveRestaurantKey);
     $("intelligenceRemoveKey")?.addEventListener("click",removeRestaurantKey);
     await refreshKeyStatus();
     await loadHistory();
