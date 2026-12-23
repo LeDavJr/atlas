@@ -158,7 +158,9 @@ Deno.serve(async (req: Request) => {
       return json({ ok: false, error: "Message utilisateur manquant." }, 400);
     }
     const restaurant = await admin.from("restaurants").select("name,timezone").eq("id", restaurantId).maybeSingle();
-    const latestUserMessage = [...conversation].reverse().find((item:any)=>item.role==="user")?.content || "";\n    const relevantContext = compactRelevantContext(state.payload || {}, latestUserMessage);\n    const system = [
+    const latestUserMessage = [...conversation].reverse().find((item:any)=>item.role==="user")?.content || "";
+    const relevantContext = compactRelevantContext(state.payload || {}, latestUserMessage);
+    const system = [
       "Tu es Alia, l’assistante intelligente intégrée au logiciel de gestion de restaurant ATLAS.",
       "Réponds en français, avec un ton professionnel, naturel, direct et utile.",
       "Réponds de façon concise. Le contexte fourni est volontairement limité aux données utiles à la demande ; si une donnée nécessaire manque, demande une précision au lieu de deviner.",
@@ -182,7 +184,7 @@ Deno.serve(async (req: Request) => {
         model,
         store: false,
         tools: [
-          { type: "web_search" },
+          ...(/\b(meteo|temperature|actualite|actualites|internet|web|recherche|prix actuel|cours actuel)\b/i.test(latestUserMessage) ? [{ type: "web_search" }] : []),
           {
             type: "function",
             name: "propose_employee_schedule",
