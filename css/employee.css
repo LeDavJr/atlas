@@ -970,3 +970,19 @@ body.admin-embedded-pad .toast{bottom:18px}
 .employee-order-card.is-expanded .atlas-order-expanded-total{display:flex!important;justify-content:space-between;padding:8px 2px}
 .employee-order-card .employee-order-empty{margin:8px 0}
 .employee-order-card .atlas-order-send:disabled{opacity:.42}
+
+/* Ajustement compact du dock commande — la priorité reste au catalogue */
+.employee-order-card.atlas-order-compact,
+.employee-order-card:not(.is-expanded){
+ max-height:19vh!important;min-height:0!important;padding:6px 10px 8px!important;gap:0!important;overflow-y:auto!important;
+}
+.employee-order-card:not(.is-expanded) .atlas-order-toggle{min-height:30px!important;padding:0 2px 5px!important}
+.employee-order-card:not(.is-expanded) .atlas-order-toggle h2,
+.employee-order-card:not(.is-expanded) .atlas-order-toggle .atlas-order-total{font-size:13px!important}
+.employee-order-card:not(.is-expanded) .employee-order-line{min-height:28px!important;padding:4px 2px!important;gap:5px!important}
+.employee-order-card:not(.is-expanded) .employee-order-info>strong,
+.employee-order-card:not(.is-expanded) .employee-order-subtotal{font-size:12px!important;line-height:1.2!important}
+.employee-order-card:not(.is-expanded) .atlas-order-send{min-height:36px!important;margin:6px 0 0!important;padding:7px 12px!important;font-size:12px!important;border-radius:9px!important}
+.employee-order-card:not(.is-expanded) .employee-order-empty{font-size:11px!important;margin:4px 0!important}
+.employee-order-card.is-expanded{max-height:48vh!important}
+.employee-order-card.is-expanded .atlas-order-send{position:sticky;bottom:0}
