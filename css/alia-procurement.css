@@ -1,0 +1,25 @@
+/* Alia procurement demo — isolated supplier sandbox */
+.alia-procurement{margin:18px 0 22px;padding:20px;border:1px solid var(--border);border-radius:18px;background:var(--surface)}
+.alia-procurement-heading,.alia-procurement-section-title,.alia-procurement-toolbar,.alia-procurement-actions,.alia-procurement-total{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.alia-procurement-heading{margin-bottom:16px}.alia-procurement-heading h2{margin:4px 0;font-size:20px}.alia-procurement-heading p,.alia-procurement-safety{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
+.alia-demo-badge{padding:6px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.7px;white-space:nowrap}
+.alia-procurement-toolbar{margin-bottom:14px}.alia-procurement-toolbar input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);color:var(--text)}
+.alia-procurement-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:14px}
+.alia-procurement-catalog,.alia-procurement-order{min-width:0;padding:14px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2)}
+.alia-procurement-section-title{margin-bottom:12px}.alia-procurement-section-title small{color:var(--muted);font-size:10px}
+.alia-supplier-catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:430px;overflow:auto}
+.alia-supplier-product{padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface);min-width:0}
+.alia-supplier-product strong{display:block;font-size:12px;line-height:1.4}.alia-supplier-product small{display:block;margin:4px 0;color:var(--muted);font-size:10px}
+.alia-supplier-product-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px}.alia-supplier-product-footer b{font-size:12px}
+.alia-supplier-product button,.alia-draft-actions button{padding:6px 9px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text);font-size:10px;cursor:pointer}
+.alia-procurement-cart{display:flex;flex-direction:column;gap:8px;min-height:80px}.alia-cart-empty{padding:20px 8px;color:var(--muted);font-size:12px;text-align:center}
+.alia-cart-line{display:grid;grid-template-columns:minmax(0,1fr) 64px 72px 24px;align-items:center;gap:7px;padding:8px 0;border-bottom:1px solid var(--border)}
+.alia-cart-line strong{display:block;font-size:11px}.alia-cart-line small{color:var(--muted);font-size:9px}.alia-cart-line input{width:100%;padding:6px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);text-align:center}
+.alia-cart-line .alia-cart-remove{border:0;background:transparent;color:var(--muted);font-size:17px;cursor:pointer}
+.alia-procurement-total{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}.alia-procurement-total span{color:var(--muted);font-size:12px}.alia-procurement-total strong{font-size:19px}
+.alia-procurement-actions{margin-top:12px}.alia-procurement-safety{margin-top:12px;font-size:10px}
+.alia-procurement-history{margin-top:16px;padding:14px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2)}
+.alia-draft-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--border)}.alia-draft-row strong{display:block;font-size:11px}.alia-draft-row small{color:var(--muted);font-size:10px}.alia-draft-actions{display:flex;gap:6px;flex-wrap:wrap}
+.alia-draft-status{display:inline-block;margin-top:4px;color:var(--muted);font-size:9px}
+@media(max-width:850px){.alia-procurement-layout{grid-template-columns:1fr}.alia-supplier-catalog{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.alia-procurement{padding:13px}.alia-procurement-heading{align-items:flex-start}.alia-procurement-toolbar{align-items:stretch;flex-direction:column}.alia-procurement-toolbar button{width:100%}.alia-supplier-catalog{grid-template-columns:1fr}.alia-cart-line{grid-template-columns:minmax(0,1fr) 56px 66px 20px}.alia-draft-row{align-items:flex-start;flex-direction:column}}
