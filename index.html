@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
   <link rel="stylesheet" href="css/style.css?v=75">
-  <link rel="stylesheet" href="css/intelligence.css?v=5">
+  <link rel="stylesheet" href="css/intelligence.css?v=6">
 </head>
 <body>
   <div class="app-shell">
@@ -34,7 +34,7 @@
         <button onclick="showSection('pointageSection',this)"><span>◷</span>Pointeuse</button>
         <button onclick="showSection('messagesSection',this)"><span>✉</span>Messages</button>
         <button onclick="showSection('teamSection',this)"><span>♙</span>Équipe</button>
-        <button class="intelligence-nav-button" onclick="showSection('intelligenceSection',this)"><span>✦</span>Intelligence</button>
+        <button class="intelligence-nav-button" onclick="showSection('intelligenceSection',this)"><span>✦</span>Alia</button>
       </nav>
 
       <div class="sidebar-bottom">
@@ -84,12 +84,12 @@
           <div class="page-heading intelligence-page-heading">
             <div>
               <span class="eyebrow">ASSISTANT DE GESTION</span>
-              <h1>ATLAS Intelligence</h1>
+              <h1>Alia</h1>
               <p>Discute avec ton restaurant. Pose tes questions, analyse ton activité et prépare tes prochaines décisions.</p>
             </div>
-            <span class="intelligence-status"><i></i> Assistant connecté à ATLAS</span>
+            <div class="intelligence-heading-actions"><button type="button" class="intelligence-usage-toggle" id="intelligenceUsageToggle">↗ Consommation</button><span class="intelligence-status"><i></i> Alia est connectée</span></div>
           </div>
-          <div class="intelligence-key-settings">
+          <section class="intelligence-usage-panel" id="intelligenceUsagePanel" hidden><div class="intelligence-usage-heading"><strong>Consommation d’Alia</strong><button type="button" id="intelligenceUsageRefresh">↻ Actualiser</button></div><div class="intelligence-usage-stats"><article><small>Aujourd’hui</small><strong id="intelligenceUsageToday">—</strong><span id="intelligenceRequestsToday">— requêtes</span></article><article><small>Ce mois-ci</small><strong id="intelligenceUsageMonth">—</strong><span id="intelligenceRequestsMonth">— requêtes</span></article><article><small>30 derniers jours</small><strong id="intelligenceUsage30Days">—</strong><span id="intelligenceRequests30Days">— requêtes</span></article></div><p class="intelligence-usage-note" id="intelligenceUsageNote">Tokens consommés sur ce restaurant.</p><div class="intelligence-credit-row"><div><strong>Crédit OpenAI restant</strong><small>Le solde réel n’est pas accessible via l’API ; aucun montant ne sera estimé.</small></div><a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer">Facturation OpenAI ↗</a></div><div class="intelligence-usage-recent"><strong>Dernières requêtes</strong><div id="intelligenceUsageRecent"></div></div></section><div class="intelligence-key-settings">
             <div class="intelligence-key-copy"><strong>Fournisseur d’intelligence artificielle</strong><p id="intelligenceKeyStatus">Vérification de la configuration…</p></div>
             <div class="intelligence-key-controls">
               <input id="intelligenceApiKey" type="password" autocomplete="new-password" maxlength="500" placeholder="Clé API OpenAI du restaurant" aria-label="Clé API OpenAI du restaurant">
@@ -110,7 +110,7 @@
             <div class="intelligence-chat-panel">
               <div class="intelligence-chat-topbar">
                 <div class="intelligence-avatar">✦</div>
-                <div><strong>ATLAS Intelligence</strong><small id="intelligenceChatSubtitle">Ton assistant de gestion</small></div>
+                <div><strong>Alia</strong><small id="intelligenceChatSubtitle">Ton assistante de gestion</small></div>
                 <span class="intelligence-model-tag">GPT-6.2 SOL</span>
               </div>
               <div id="intelligenceMessages" class="intelligence-messages" aria-live="polite">
@@ -128,7 +128,7 @@
               </div>
               <div class="intelligence-composer-wrap">
                 <form id="intelligenceComposer" class="intelligence-composer">
-                  <textarea id="intelligenceInput" rows="1" maxlength="4000" placeholder="Demande quelque chose à ATLAS Intelligence…" aria-label="Message à ATLAS Intelligence"></textarea>
+                  <textarea id="intelligenceInput" rows="1" maxlength="4000" placeholder="Demande quelque chose à Alia…" aria-label="Message à Alia"></textarea>
                   <div class="intelligence-composer-actions">
                     <span>Entrée pour envoyer · Maj + Entrée pour un retour à la ligne</span>
                     <div>
@@ -785,6 +785,6 @@
   <script src="js/app.js?v=149" defer></script>
   <script src="js/admin-tables.js?v=76" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
-  <script src="js/atlas-intelligence.js?v=8" defer></script>
+  <script src="js/atlas-intelligence.js?v=9" defer></script>
 </body>
 </html>
