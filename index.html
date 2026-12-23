@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#101522">
   <title>Atlas — Restaurant Management</title>
   <link rel="stylesheet" href="css/style.css?v=75">
-  <link rel="stylesheet" href="css/intelligence.css?v=6">
+  <link rel="stylesheet" href="css/intelligence.css?v=6">\n  <link rel="stylesheet" href="css/employee-contracts.css?v=1">
 </head>
 <body>
   <div class="app-shell">
@@ -562,11 +562,34 @@
               <label for="employeeEmail">E-mail du collaborateur (facultatif)
                 <input id="employeeEmail" type="email" placeholder="employe@exemple.fr">
               </label>
-              <label for="employeeRestaurantName" class="employee-form-wide">Nom du restaurant
+              <label for="employeeRestaurantName" class="employee-form-wide">Nom du restaurant / employeur
                 <input id="employeeRestaurantName" value="Le restaurant" placeholder="Nom de l'établissement">
               </label>
+              <div class="employee-contract-fields employee-form-wide">
+                <div class="employee-contract-heading"><span class="eyebrow">DOSSIER CONTRACTUEL · CONVENTION HCR</span><h3>Contrat de travail</h3><p>Ces informations seront enregistrées dans la fiche salarié et reprises dans un projet PDF à vérifier avant signature.</p></div>
+                <label for="employeeContractType">Type de contrat
+                  <select id="employeeContractType">
+                    <option value="cdi">CDI</option><option value="cdi_part_time">CDI à temps partiel</option>
+                    <option value="cdd">CDD classique</option><option value="cdd_seasonal">CDD saisonnier</option>
+                    <option value="cdd_replacement">CDD de remplacement</option><option value="cdd_usage">CDD d’usage (extra)</option>
+                    <option value="apprenticeship">Contrat d’apprentissage</option><option value="professionalization">Contrat de professionnalisation</option>
+                  </select>
+                </label>
+                <label for="employeeContractStart">Date de début<input id="employeeContractStart" type="date"></label>
+                <label for="employeeContractEnd">Date de fin (si applicable)<input id="employeeContractEnd" type="date"></label>
+                <label for="employeeContractHours">Heures hebdomadaires<input id="employeeContractHours" type="number" min="1" max="48" step="0.5" value="35"></label>
+                <label for="employeeContractHourlyRate">Taux horaire brut (€)<input id="employeeContractHourlyRate" type="number" min="0" step="0.01" placeholder="Ex. 12.50"></label>
+                <label for="employeeContractLevel">Niveau HCR<input id="employeeContractLevel" placeholder="Ex. II"></label>
+                <label for="employeeContractStep">Échelon HCR<input id="employeeContractStep" placeholder="Ex. 1"></label>
+                <label for="employeeContractTrial">Période d’essai<input id="employeeContractTrial" placeholder="Ex. 2 semaines / Sans période d’essai"></label>
+                <label for="employeeContractReason" class="employee-form-wide">Motif du CDD / motif de recours (si applicable)<input id="employeeContractReason" placeholder="Ex. Emploi à caractère saisonnier"></label>
+                <label for="employeeContractReplacement" class="employee-form-wide">Salarié remplacé (si applicable)<input id="employeeContractReplacement" placeholder="Nom et qualification du salarié remplacé"></label>
+                <label for="employeeContractWorkplace" class="employee-form-wide">Lieu de travail<input id="employeeContractWorkplace" placeholder="Adresse de l’établissement"></label>
+                <label for="employeeContractSchedule" class="employee-form-wide">Répartition indicative des horaires / temps partiel<textarea id="employeeContractSchedule" rows="2" placeholder="Ex. Lundi 10h–15h, mardi…"></textarea></label>
+                <label for="employeeContractNotes" class="employee-form-wide">Clauses et informations complémentaires<textarea id="employeeContractNotes" rows="2" placeholder="Primes, avantages en nature, repas, particularités…"></textarea></label>
+              </div>
             </div>
-            <button type="button" class="primary" onclick="createEmployeeInvite()">Créer un lien d’invitation</button>
+            <button type="button" class="primary" onclick="createEmployeeInvite()">Créer le salarié et son dossier contractuel</button>
           </div>
           <div class="notice employee-demo-warning">
             Synchronisation cloud : les pads connectés au compte de gestion du restaurant partagent en temps réel les stocks, le catalogue, le plan de salle, les états des tables, les réservations et les demandes. Le code PIN et les sessions de service restent propres à chaque employé.
