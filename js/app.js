@@ -5743,7 +5743,7 @@ function validateEmployeeContract(c) {
   const partTime=c.type==="cdi_part_time";
   if(!c.startDate) errors.push("Date de début obligatoire.");
   if(!c.startTime) errors.push("Heure de prise de poste à renseigner (convention HCR).");
-  if(!c.employerLegal||!/^\\d{14}$/.test(c.employerSiret)||!c.employerAddress||!c.employerRepresentative) errors.push("Identité légale de l’employeur, SIRET (14 chiffres), adresse et signataire obligatoires.");
+  if(!c.employerLegal||!/^\d{14}$/.test(c.employerSiret)||!c.employerAddress||!c.employerRepresentative) errors.push("Identité légale de l’employeur, SIRET (14 chiffres), adresse et signataire obligatoires.");
   if(!c.employeeAddress||!c.employeeBirth) errors.push("Adresse et date/lieu de naissance du salarié à renseigner.");
   if(!c.workplace) errors.push("Lieu de travail obligatoire.");
   if(!c.level||!c.step) errors.push("Classification HCR : niveau et échelon obligatoires.");
@@ -5821,7 +5821,7 @@ function downloadEmployeeContract(employeeId) {
     doc.setFont("helvetica",heading?"bold":"normal");doc.setFontSize(heading?11:9);
     const wrapped=doc.splitTextToSize(line,174);doc.text(wrapped,18,y);y+=wrapped.length*4.5+1;
   });
-  const safeName=fullName.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/gi,"_");
+  const safeName=fullName.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/gi,"_");
   doc.save("Projet_contrat_HCR_"+(safeName||"employe")+".pdf");
   employee.contractDocuments=Array.isArray(employee.contractDocuments)?employee.contractDocuments:[];
   employee.contractDocuments.unshift({type:"contract_draft",name:"Projet de contrat HCR",generatedAt:new Date().toISOString(),contractType:c.type});
