@@ -4121,7 +4121,9 @@ function openProductOptions(productId,lineIndex=null){
   const missingRequired=assignedGroups.find(group=>group.required&&(!Array.isArray(group.options)||!group.options.length));
   if(missingRequired){alert("Le groupe obligatoire « "+missingRequired.name+" » ne contient aucune option. Demande au responsable de le compléter.");return;}
   const groups=assignedGroups.filter(group=>Array.isArray(group.options)&&group.options.length);
-  const existing=lineIndex===null?null:session.items[lineIndex];
+  const resolvedLineIndex=lineIndex!==null&&session.items[lineIndex]?.productId===productId?lineIndex:session.items.findIndex(item=>String(item.productId)===String(productId)&&item.type!=="menu");
+  const existing=resolvedLineIndex<0?null:session.items[resolvedLineIndex];
+  lineIndex=resolvedLineIndex<0?null:resolvedLineIndex;
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
   const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
   const legacyMeatCooking=categoryName.includes("viande")&&!groups.some(group=>String(group.name||"").toLocaleLowerCase("fr-FR").includes("cuisson"));
