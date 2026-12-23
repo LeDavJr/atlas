@@ -1,0 +1,53 @@
+/* ATLAS INTELLIGENCE */
+.intelligence-nav-button span{color:#a9b8ff}
+.intelligence-status{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--border);border-radius:999px;color:var(--muted);font-size:12px}
+.intelligence-status i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 14%,transparent)}
+.intelligence-workspace{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;min-height:calc(100vh - 220px)}
+.intelligence-history-panel,.intelligence-chat-panel{background:var(--surface);border:1px solid var(--border);border-radius:18px;min-width:0}
+.intelligence-history-panel{display:flex;flex-direction:column;padding:14px;gap:14px}
+.intelligence-new-chat{width:100%;justify-content:center;min-height:42px}
+.intelligence-history-heading{font-size:10px;font-weight:800;letter-spacing:1.2px;color:var(--muted);padding:4px 3px 0}
+.intelligence-conversation-list{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:520px}
+.intelligence-conversation-item{display:flex;align-items:center;gap:8px;width:100%;padding:10px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.intelligence-conversation-item:hover,.intelligence-conversation-item.active{background:var(--surface-2);border-color:var(--border)}
+.intelligence-conversation-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-size:12px}
+.intelligence-conversation-item small{color:var(--muted);font-size:10px}
+.intelligence-privacy-note{margin-top:auto;display:flex;gap:9px;padding:11px;border-radius:11px;background:var(--surface-2);color:var(--muted);font-size:11px;line-height:1.45}
+.intelligence-chat-panel{display:flex;flex-direction:column;overflow:hidden;min-height:650px}
+.intelligence-chat-topbar{display:flex;align-items:center;gap:11px;padding:15px 19px;border-bottom:1px solid var(--border)}
+.intelligence-avatar,.intelligence-welcome-mark{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:13px;background:linear-gradient(145deg,#839aff,#536ee4);color:white;font-size:20px;box-shadow:0 7px 20px #536ee433}
+.intelligence-chat-topbar strong{display:block;font-size:13px}
+.intelligence-chat-topbar small{display:block;color:var(--muted);font-size:11px}
+.intelligence-model-tag{margin-left:auto;padding:5px 8px;border-radius:7px;background:var(--surface-2);color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.5px}
+.intelligence-messages{display:flex;flex:1;flex-direction:column;gap:15px;overflow:auto;padding:24px;min-height:420px;max-height:calc(100vh - 440px)}
+.intelligence-welcome{max-width:620px;margin:auto;text-align:center;padding:25px 10px}
+.intelligence-welcome-mark{width:54px;height:54px;margin:0 auto 18px;font-size:26px}
+.intelligence-welcome h2{font-size:23px;margin-bottom:8px}
+.intelligence-welcome>p{max-width:520px;margin:0 auto;color:var(--muted);font-size:13px}
+.intelligence-suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:24px}
+.intelligence-suggestions button{padding:12px;border:1px solid var(--border);border-radius:11px;background:var(--surface-2);color:var(--text);font-size:12px;text-align:left}
+.intelligence-suggestions button:hover{border-color:var(--accent);background:var(--surface-3)}
+.intelligence-message{display:flex;gap:10px;max-width:min(850px,92%);align-items:flex-start}
+.intelligence-message.user{align-self:flex-end;flex-direction:row-reverse}
+.intelligence-message-avatar{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border-radius:10px;background:var(--surface-3);color:var(--muted);font-size:13px}
+.intelligence-message.user .intelligence-message-avatar{background:var(--accent);color:white}
+.intelligence-message-body{padding:12px 15px;border:1px solid var(--border);border-radius:4px 14px 14px 14px;background:var(--surface-2);min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.65}
+.intelligence-message.user .intelligence-message-body{background:color-mix(in srgb,var(--accent) 15%,var(--surface));border-color:color-mix(in srgb,var(--accent) 35%,var(--border));border-radius:14px 4px 14px 14px}
+.intelligence-message-meta{display:block;margin-top:6px;color:var(--muted);font-size:9px}
+.intelligence-typing{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;padding:8px 0}
+.intelligence-typing i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:intelligencePulse 1s infinite alternate}
+@keyframes intelligencePulse{to{opacity:.25;transform:translateY(-3px)}}
+.intelligence-composer-wrap{padding:14px 18px 12px;border-top:1px solid var(--border);background:var(--surface)}
+.intelligence-composer{border:1px solid var(--border);border-radius:14px;background:var(--surface-2);padding:10px 11px 8px}
+.intelligence-composer:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent)}
+.intelligence-composer textarea{display:block;width:100%;resize:vertical;min-height:42px;max-height:150px;padding:5px 7px;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:13px}
+.intelligence-composer-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.intelligence-composer-actions>span{color:var(--muted);font-size:10px}
+.intelligence-composer-actions>div{display:flex;gap:7px}
+.intelligence-mic-button,.intelligence-send-button{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:10px;font-size:17px}
+.intelligence-mic-button{background:var(--surface-3);color:var(--muted)}
+.intelligence-send-button{background:var(--accent);color:white;font-weight:800}
+.intelligence-send-button:hover{background:var(--accent-hover)}
+.intelligence-disclaimer{margin-top:8px;text-align:center;color:var(--muted);font-size:9px}
+@media(max-width:900px){.intelligence-workspace{grid-template-columns:1fr}.intelligence-history-panel{order:2}.intelligence-chat-panel{min-height:620px}.intelligence-conversation-list{max-height:170px}.intelligence-privacy-note{margin-top:0}.intelligence-messages{max-height:calc(100vh - 420px)}}
+@media(max-width:560px){.intelligence-page-heading{align-items:flex-start;gap:12px;flex-direction:column}.intelligence-workspace{gap:10px}.intelligence-chat-panel{min-height:620px}.intelligence-chat-topbar{padding:12px}.intelligence-messages{padding:16px 12px}.intelligence-suggestions{grid-template-columns:1fr}.intelligence-composer-wrap{padding:10px}.intelligence-composer-actions>span{max-width:180px;line-height:1.3}}
