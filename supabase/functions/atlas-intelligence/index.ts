@@ -77,6 +77,17 @@ Deno.serve(async (req: Request) => {
       return json({ ok: false, error: "ATLAS Intelligence est réservé au propriétaire de cet établissement." }, 403);
     }
     const action = String(body?.action || "");
+    if (action === "usage_summary") {
+      const now = new Date();
+      const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+      const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
+      const start30 = new Date(now.getTime() - 30 * 86400000).toISOString();
+      const { data: rows, error: usageError } = await admin.from("atlas_intelligence_usage").select("input_tokens,output_tokens,total_tokens,created_at,provider").eq("restaurant_id", restaurantId).gte("created_at", start30).order("created_at", { ascending: false }).limit(5000);
+      if (usageError) throw usageError;
+      const summarize = (items: any[]) => items.reduce((a: any, r: any) => ({ requests: a.requests + 1, inputTokens: a.inputTokens + Number(r.input_tokens || 0), outputTokens: a.outputTokens + Number(r.output_tokens || 0), tokens: a.tokens + Number(r.total_tokens || 0) }), { requests: 0, inputTokens: 0, outputTokens: 0, tokens: 0 });
+      const usage = rows || [];
+      return json({ ok: true, today: summarize(usage.filter((r: any) => r.created_at >= todayStart)), month: summarize(usage.filter((r: any) => r.created_at >= monthStart)), last30Days: summarize(usage), recent: usage.slice(0, 12) });
+    }
     if (action === "key_status") {
       const { data: savedKey, error: keyError } = await admin.rpc("atlas_get_restaurant_ai_key", { p_restaurant_id: restaurantId });
       if (keyError) throw keyError;
@@ -246,7 +257,7 @@ Deno.serve(async (req: Request) => {
         max_output_tokens: 1200
       })
     });
-    const result = await response.json();
+    const result = await response.json();\n    if (response.ok && result?.usage) {\n      const u = result.usage;\n      const { error: logError } = await admin.from("atlas_intelligence_usage").insert({ restaurant_id: restaurantId, user_id: userData.user.id, provider: restaurantApiKey ? "restaurant" : "atlas", model: result.model || model, input_tokens: Number(u.input_tokens || 0), output_tokens: Number(u.output_tokens || 0), total_tokens: Number(u.total_tokens || (Number(u.input_tokens || 0) + Number(u.output_tokens || 0))) });\n      if (logError) console.error("Alia usage tracking failed:", logError.message);\n    }
     if (!response.ok) {
       console.error("OpenAI API error:", response.status, JSON.stringify(result).slice(0, 1500));
       if (response.status === 429) return json({ ok: false, error: "Le quota ou le crédit API OpenAI est insuffisant. Vérifie la facturation et les limites de dépenses de ton compte." }, 429);
