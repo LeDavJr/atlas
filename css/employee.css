@@ -986,3 +986,71 @@ body.admin-embedded-pad .toast{bottom:18px}
 .employee-order-card:not(.is-expanded) .employee-order-empty{font-size:11px!important;margin:4px 0!important}
 .employee-order-card.is-expanded{max-height:48vh!important}
 .employee-order-card.is-expanded .atlas-order-send{position:sticky;bottom:0}
+
+/* ATLAS — dock de commande fidèle à la maquette mobile */
+#employeeContent>.employee-order-card,
+.admin-table-pad-window .admin-table-window-body>.employee-order-card{
+ position:fixed!important;left:12px!important;right:12px!important;bottom:env(safe-area-inset-bottom,6px)!important;
+ z-index:1400!important;width:auto!important;height:auto!important;max-height:184px!important;min-height:0!important;
+ overflow-y:auto!important;overscroll-behavior:contain;
+ display:flex!important;flex-direction:column!important;gap:0!important;
+ margin:0!important;padding:8px 12px 10px!important;
+ border:1px solid #34394b!important;border-radius:18px 18px 12px 12px!important;
+ background:rgba(19,20,31,.985)!important;box-shadow:0 -7px 25px rgba(0,0,0,.42)!important;
+ backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)
+}
+#employeeContent:has(>.employee-order-card),
+.admin-table-pad-window .admin-table-window-body:has(>.employee-order-card){padding-bottom:202px!important}
+#employeeContent>.employee-order-card>.atlas-order-toggle,
+.admin-table-pad-window .employee-order-card>.atlas-order-toggle{
+ flex:0 0 34px!important;min-height:34px!important;height:34px!important;
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ padding:0 3px 7px!important;margin:0 0 2px!important;
+ border:0!important;border-bottom:1px solid rgba(255,255,255,.13)!important;
+ background:transparent!important;color:#fff!important
+}
+#employeeContent>.employee-order-card>.atlas-order-toggle h2,
+.admin-table-pad-window .employee-order-card>.atlas-order-toggle h2{font-size:15px!important;font-weight:750!important;margin:0!important}
+#employeeContent>.employee-order-card>.atlas-order-toggle .atlas-order-total,
+.admin-table-pad-window .employee-order-card>.atlas-order-toggle .atlas-order-total{font-size:15px!important;font-weight:850!important}
+#employeeContent>.employee-order-card>.employee-order-line,
+.admin-table-pad-window .employee-order-card>.employee-order-line{
+ flex:0 0 33px!important;min-height:33px!important;display:grid!important;
+ grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;
+ gap:8px!important;margin:0!important;padding:4px 2px!important;
+ border:0!important;border-bottom:1px solid rgba(255,255,255,.10)!important;background:transparent!important
+}
+#employeeContent>.employee-order-card .employee-order-info>strong,
+.admin-table-pad-window .employee-order-card .employee-order-info>strong{font-size:13px!important;font-weight:600!important;line-height:1.2!important}
+#employeeContent>.employee-order-card .employee-order-subtotal,
+.admin-table-pad-window .employee-order-card .employee-order-subtotal{font-size:13px!important;font-weight:650!important;white-space:nowrap}
+#employeeContent>.employee-order-card .employee-order-info>small,
+#employeeContent>.employee-order-card .employee-order-person-select,
+#employeeContent>.employee-order-card .employee-order-quantity-controls,
+#employeeContent>.employee-order-card>.product-help,
+#employeeContent>.employee-order-card>.cart-total,
+.admin-table-pad-window .employee-order-card .employee-order-info>small,
+.admin-table-pad-window .employee-order-card .employee-order-quantity-controls,
+.admin-table-pad-window .employee-order-card>.product-help,
+.admin-table-pad-window .employee-order-card>.cart-total{display:none!important}
+#employeeContent>.employee-order-card>.atlas-order-send,
+.admin-table-pad-window .employee-order-card>.atlas-order-send{
+ display:flex!important;flex:0 0 42px!important;min-height:42px!important;height:42px!important;
+ align-items:center!important;justify-content:center!important;margin:7px 0 0!important;padding:8px 12px!important;
+ border:0!important;border-radius:10px!important;background:linear-gradient(100deg,#8b35f5,#6925df)!important;
+ color:#fff!important;font-size:13px!important;font-weight:800!important;box-shadow:none!important
+}
+#employeeContent>.employee-order-card.is-expanded,
+.admin-table-pad-window .employee-order-card.is-expanded{max-height:55vh!important}
+#employeeContent>.employee-order-card.is-expanded .employee-order-info>small,
+#employeeContent>.employee-order-card.is-expanded .employee-order-person-select,
+#employeeContent>.employee-order-card.is-expanded .employee-order-quantity-controls,
+#employeeContent>.employee-order-card.is-expanded>.product-help,
+#employeeContent>.employee-order-card.is-expanded>.cart-total,
+.admin-table-pad-window .employee-order-card.is-expanded .employee-order-info>small,
+.admin-table-pad-window .employee-order-card.is-expanded .employee-order-quantity-controls,
+.admin-table-pad-window .employee-order-card.is-expanded>.product-help,
+.admin-table-pad-window .employee-order-card.is-expanded>.cart-total{display:flex!important}
+@media(min-width:760px){
+ #employeeContent>.employee-order-card,.admin-table-pad-window .admin-table-window-body>.employee-order-card{left:24px!important;right:24px!important;max-width:none!important}
+}
