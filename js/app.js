@@ -4580,6 +4580,7 @@ async function createEmployeeInvite() {
     inviteId,
     createdAt: new Date().toISOString(),
     employee: { firstName, lastName, role, email },
+    contract: readEmployeeContractForm(),
     restaurantName,
     accessEnabled: true,
     snapshot: employeeInviteSnapshot()
@@ -4592,6 +4593,8 @@ async function createEmployeeInvite() {
   employeeSchedulesData[inviteId] = createEmptyEmployeeSchedule();
   employeesData.unshift({
     id: inviteId, firstName, lastName, role, email,
+    contract: payload.contract,
+    contractDocuments: [],
     restaurantName, createdAt: payload.createdAt, mode: "cloud",
     accessEnabled: true,
     emailStatus: email ? "pending" : "not_requested",
@@ -4635,6 +4638,9 @@ async function createEmployeeInvite() {
   if (el("employeeLastName")) el("employeeLastName").value = "";
   if (el("employeeRole")) el("employeeRole").value = "";
   if (el("employeeEmail")) el("employeeEmail").value = "";
+  ["employeeContractStart","employeeContractEnd","employeeContractHourlyRate","employeeContractLevel","employeeContractStep","employeeContractTrial","employeeContractReason","employeeContractReplacement","employeeContractWorkplace","employeeContractSchedule","employeeContractNotes"].forEach(id=>{if(el(id))el(id).value="";});
+  if(el("employeeContractType"))el("employeeContractType").value="cdi";
+  if(el("employeeContractHours"))el("employeeContractHours").value="35";
 }
 
 async function sendEmployeeInviteEmail(inviteId) {
@@ -5705,6 +5711,98 @@ async function resetEmployeePin(inviteId) {
   }
 }
 
+const EMPLOYEE_CONTRACT_TYPES = {
+  cdi:"CDI", cdi_part_time:"CDI à temps partiel", cdd:"CDD", cdd_seasonal:"CDD saisonnier",
+  cdd_replacement:"CDD de remplacement", cdd_usage:"CDD d’usage (extra)",
+  apprenticeship:"Contrat d’apprentissage", professionalization:"Contrat de professionnalisation"
+};
+function readEmployeeContractForm() {
+  const value=id=>String(el(id)?.value||"").trim();
+  return {
+    convention:"HCR", idcc:"1979", type:value("employeeContractType")||"cdi",
+    startDate:value("employeeContractStart"), endDate:value("employeeContractEnd"),
+    weeklyHours:value("employeeContractHours"), grossHourlyRate:value("employeeContractHourlyRate"),
+    level:value("employeeContractLevel"), step:value("employeeContractStep"),
+    trialPeriod:value("employeeContractTrial"), reason:value("employeeContractReason"),
+    replacedEmployee:value("employeeContractReplacement"), workplace:value("employeeContractWorkplace"),
+    schedule:value("employeeContractSchedule"), notes:value("employeeContractNotes")
+  };
+}
+function validateEmployeeContract(contract) {
+  if(!contract.startDate) return "Renseigne la date de début du contrat.";
+  if(!contract.weeklyHours || Number(contract.weeklyHours)<=0 || Number(contract.weeklyHours)>48) return "Renseigne une durée hebdomadaire valide.";
+  if(!contract.grossHourlyRate || Number(contract.grossHourlyRate)<=0) return "Renseigne le taux horaire brut.";
+  if(["cdd","cdd_seasonal","cdd_replacement","cdd_usage","apprenticeship","professionalization"].includes(contract.type) && !contract.endDate && contract.type!=="cdd_usage") return "Renseigne la date de fin prévue pour ce contrat à durée déterminée.";
+  if(contract.endDate && contract.endDate<contract.startDate) return "La date de fin ne peut pas précéder la date de début.";
+  if(["cdd","cdd_seasonal","cdd_replacement","cdd_usage"].includes(contract.type) && !contract.reason) return "Précise le motif légal de recours au CDD.";
+  if(contract.type==="cdd_replacement" && !contract.replacedEmployee) return "Précise le salarié remplacé et sa qualification.";
+  return "";
+}
+function downloadEmployeeContract(employeeId) {
+  const employee=employeesData.find(item=>item.id===employeeId);
+  const contract=employee?.contract;
+  if(!employee||!contract){alert("Aucune donnée contractuelle disponible.");return;}
+  if(!window.jspdf?.jsPDF){alert("Le générateur PDF n’est pas chargé. Actualise Atlas puis réessaie.");return;}
+  const error=validateEmployeeContract(contract);
+  if(error){alert("Le dossier contractuel est incomplet : "+error);return;}
+  const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
+  const fullName=[employee.firstName,employee.lastName].filter(Boolean).join(" ");
+  const lines=[
+    "PROJET DE CONTRAT DE TRAVAIL",
+    EMPLOYEE_CONTRACT_TYPES[contract.type]||contract.type,
+    "Convention collective nationale HCR — IDCC 1979",
+    "",
+    "DOCUMENT DE TRAVAIL — À COMPLÉTER ET À FAIRE VÉRIFIER AVANT SIGNATURE",
+    "",
+    "EMPLOYEUR",
+    "Établissement : "+(employee.restaurantName||"À compléter"),
+    "Raison sociale, forme juridique, adresse et SIRET : À COMPLÉTER",
+    "Représentant légal : À COMPLÉTER",
+    "",
+    "SALARIÉ",
+    "Nom et prénom : "+fullName,
+    "Emploi : "+(employee.role||"À compléter"),
+    "Adresse, date et lieu de naissance : À COMPLÉTER",
+    "",
+    "CONDITIONS D’EMPLOI",
+    "Type de contrat : "+(EMPLOYEE_CONTRACT_TYPES[contract.type]||contract.type),
+    "Date de début : "+contract.startDate,
+    "Date de fin : "+(contract.endDate||"Sans terme prévu"),
+    "Durée du travail : "+contract.weeklyHours+" heures par semaine",
+    "Rémunération horaire brute : "+Number(contract.grossHourlyRate).toFixed(2)+" €",
+    "Classification HCR : niveau "+(contract.level||"À compléter")+", échelon "+(contract.step||"À compléter"),
+    "Période d’essai : "+(contract.trialPeriod||"À définir selon les règles applicables"),
+    "Motif de recours / CDD : "+(contract.reason||"Sans objet / à compléter"),
+    "Salarié remplacé : "+(contract.replacedEmployee||"Sans objet"),
+    "Lieu de travail : "+(contract.workplace||"À compléter"),
+    "Répartition des horaires : "+(contract.schedule||"À préciser si nécessaire"),
+    "Clauses complémentaires : "+(contract.notes||"Aucune"),
+    "",
+    "MENTIONS ET VÉRIFICATIONS AVANT SIGNATURE",
+    "Compléter les identités et coordonnées légales de l’employeur et du salarié.",
+    "Vérifier le motif, le terme, les renouvellements et les mentions propres au type de contrat.",
+    "Vérifier la classification et le minimum conventionnel HCR applicable à la date d’embauche.",
+    "Vérifier les règles de durée du travail, repos, heures supplémentaires et éventuelles spécificités.",
+    "Ajouter les clauses et informations obligatoires manquantes selon la situation.",
+    "",
+    "Fait en deux exemplaires. Lieu et date : À compléter.",
+    "Signature de l’employeur :                         Signature du salarié :"
+  ];
+  let y=18;
+  lines.forEach(line=>{
+    if(y>278){doc.addPage();y=18;}
+    if(line==="PROJET DE CONTRAT DE TRAVAIL"){doc.setFont("helvetica","bold");doc.setFontSize(16);}
+    else if(["EMPLOYEUR","SALARIÉ","CONDITIONS D’EMPLOI","MENTIONS ET VÉRIFICATIONS AVANT SIGNATURE"].includes(line)){doc.setFont("helvetica","bold");doc.setFontSize(11);}
+    else {doc.setFont("helvetica","normal");doc.setFontSize(line.startsWith("DOCUMENT DE TRAVAIL")?9:10);}
+    const wrapped=doc.splitTextToSize(line,174);
+    doc.text(wrapped,18,y); y+=wrapped.length*5+1;
+  });
+  const safeName=fullName.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/gi,"_");
+  doc.save("Projet_contrat_"+(safeName||"employe")+".pdf");
+  employee.contractDocuments=Array.isArray(employee.contractDocuments)?employee.contractDocuments:[];
+  employee.contractDocuments.unshift({type:"contract_draft",name:"Projet de contrat",generatedAt:new Date().toISOString(),contractType:contract.type});
+  saveData();renderEmployees();
+}
 function renderEmployees() {
   const host = el("employeeList");
   if (!host) return;
@@ -5791,6 +5889,14 @@ function renderEmployees() {
     weeklyTotalCell.textContent = formatEmployeeScheduleDuration(employeeScheduleWeekMinutes(employeeSchedulesData[employee.id]));
 
     const actionCell = document.createElement("td");
+    const contractButton = document.createElement("button");
+    contractButton.type = "button";
+    contractButton.className = "secondary-button employee-access-button";
+    contractButton.textContent = "PDF contrat";
+    contractButton.disabled = !employee.contract;
+    contractButton.title = employee.contract ? "Télécharger le projet de contrat HCR" : "Aucune donnée contractuelle enregistrée";
+    contractButton.addEventListener("click", () => downloadEmployeeContract(employee.id));
+    actionCell.appendChild(contractButton);
     const scheduleButton = document.createElement("button");
     scheduleButton.type = "button";
     scheduleButton.className = "secondary-button employee-schedule-toggle";
