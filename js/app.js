@@ -5811,7 +5811,8 @@ function downloadEmployeeContract(employeeId) {
     "Pour un extra : un contrat par vacation ; suivre le seuil conventionnel de 60 jours par trimestre civil et les congés payés de 10 %.",
     "Pour un saisonnier : vérifier le caractère réellement saisonnier et les bornes conventionnelles HCR (1 à 9 mois).",
     "Pour l’alternance : compléter le CERFA officiel et transmettre à l’OPCO dans les délais applicables.",
-    "Le présent document est un projet prérempli, pas une garantie de conformité ni un substitut aux formalités obligatoires.",\n    "Convention HCR : remettre le contrat ou les informations écrites au plus tard dans les 48 heures suivant l’embauche.","",
+    "Le présent document est un projet prérempli, pas une garantie de conformité ni un substitut aux formalités obligatoires.",
+    "Convention HCR : remettre le contrat ou les informations écrites au plus tard dans les 48 heures suivant l’embauche.","",
     "Fait à : __________________ Date : ______________","Signature employeur : __________________ Signature salarié : __________________"
   ];
   let y=16;
