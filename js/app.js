@@ -5193,11 +5193,13 @@ window.AtlasIntelligenceActions.applyEmployeeSchedule = async function(employeeI
   return { employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "), totalMinutes: employeeScheduleWeekMinutes(saved) };
 };
 window.AtlasIntelligenceActions = window.AtlasIntelligenceActions || {};
-window.AtlasIntelligenceActions.applyStockAdjustment = async function(productId, nextQuantity) {
+window.AtlasIntelligenceActions.applyStockAdjustment = async function(productId, nextQuantity, expectedCurrent) {
   const product = stockProductsData.find(item => String(item.id) === String(productId));
   if (!product) throw new Error("Ce produit n’existe plus dans les stocks.");
   const quantity = Number(nextQuantity); if (!Number.isFinite(quantity) || quantity < 0) throw new Error("Quantité finale invalide.");
-  const previous = Number(product.quantity) || 0; product.quantity = Number(quantity.toFixed(3)); saveData();
+  const previous = Number(product.quantity) || 0;
+  if (Number.isFinite(Number(expectedCurrent)) && previous !== Number(expectedCurrent)) throw new Error("Le stock a changé depuis la proposition. Demande à ATLAS de recalculer la quantité.");
+  product.quantity = Number(quantity.toFixed(3)); saveData();
   if (!window.AtlasCloud?.isReady() || !(await window.AtlasCloud.flush())) { product.quantity = previous; saveData(); if(window.AtlasCloud?.isReady()) await window.AtlasCloud.flush(); throw new Error("La synchronisation cloud a échoué. L’ancienne quantité a été restaurée."); }
   renderStock(); return { productName: product.name, quantity: product.quantity, unit: product.unit || "unité" };
 };
