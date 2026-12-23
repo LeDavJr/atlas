@@ -77,8 +77,8 @@ Deno.serve(async (req: Request) => {
     if (stateError) throw stateError;
     if (!state?.payload) return json({ ok: false, error: "Les données du restaurant ne sont pas encore disponibles." }, 404);
 
-    const apiKey = Deno.env.get("OPENAI_API_KEY") || "";
-    if (!apiKey) return json({ ok: false, error: "Le service IA n'est pas encore configuré. Il faut ajouter OPENAI_API_KEY dans les secrets des Edge Functions Supabase." }, 503);
+    const apiKey = Deno.env.get("GEMINI_API_KEY") || "";
+    if (!apiKey) return json({ ok: false, error: "Le service IA n'est pas encore configuré. Ajoute GEMINI_API_KEY dans les secrets des Edge Functions Supabase." }, 503);
     const incoming = Array.isArray(body?.messages) ? body.messages.slice(-20) : [];
     const conversation = incoming.filter((item: any) =>
       item && (item.role === "user" || item.role === "assistant") &&
@@ -100,29 +100,35 @@ Deno.serve(async (req: Request) => {
       "Restaurant : " + String(restaurant.data?.name || "Établissement ATLAS") + " (fuseau : " + String(restaurant.data?.timezone || "Europe/Paris") + ").",
       "Contexte opérationnel autorisé (données expurgées) : " + JSON.stringify(safeRestaurantContext(state.payload || {}))
     ].join("\n\n");
-    const response = await fetch("https://api.openai.com/v1/responses", {
+    const model = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
       method: "POST",
-      headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
+      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: Deno.env.get("OPENAI_MODEL") || "gpt-6.2-sol",
-        store: false,
-        tools: [{ type: "web_search" }],
-        input: [{ role: "developer", content: system }, ...conversation.map((item: any) => ({
-          role: item.role, content: item.content
-        }))],
-        max_output_tokens: 1200
+        systemInstruction: { parts: [{ text: system }] },
+        contents: conversation.map((item: any) => ({
+          role: item.role === "assistant" ? "model" : "user",
+          parts: [{ text: item.content }]
+        })),
+        tools: [{ google_search: {} }],
+        generationConfig: { maxOutputTokens: 1200, temperature: 0.4 }
       })
     });
     const result = await response.json();
     if (!response.ok) {
-      console.error("OpenAI API error:", response.status, JSON.stringify(result).slice(0, 1500));
-      return json({ ok: false, error: "Le service IA a rencontré une erreur (" + response.status + "). Vérifie la clé API et les accès du projet OpenAI." }, 502);
+      console.error("Gemini API error:", response.status, JSON.stringify(result).slice(0, 1500));
+      const apiMessage = String(result?.error?.message || "");
+      if (response.status === 429) return json({ ok: false, error: "Le quota gratuit Gemini est momentanément atteint. Réessaie plus tard ou vérifie les limites dans Google AI Studio." }, 429);
+      if (response.status === 403) return json({ ok: false, error: "Google refuse l'accès à l'API Gemini pour ce projet. Vérifie que le projet est bien éligible à l'offre gratuite dans AI Studio." }, 403);
+      if (response.status === 400) return json({ ok: false, error: "Gemini a refusé la requête. Vérifie le modèle et les paramètres de l'API." }, 502);
+      if (response.status === 503) return json({ ok: false, error: "Gemini est momentanément surchargé. Réessaie dans quelques instants." }, 503);
+      return json({ ok: false, error: "Le service Gemini a rencontré une erreur (" + response.status + "). " + apiMessage.slice(0, 180) }, 502);
     }
-    const reply = typeof result.output_text === "string" ? result.output_text.trim() :
-      (Array.isArray(result.output) ? result.output.flatMap((item: any) => Array.isArray(item.content) ? item.content : [])
-        .filter((item: any) => item.type === "output_text").map((item: any) => item.text || "").join("\n").trim() : "");
-    if (!reply) return json({ ok: false, error: "Le modèle IA n'a pas renvoyé de réponse exploitable." }, 502);
-    return json({ ok: true, reply, model: result.model || Deno.env.get("OPENAI_MODEL") || "gpt-6.2-sol" });
+    const reply = Array.isArray(result?.candidates?.[0]?.content?.parts)
+      ? result.candidates[0].content.parts.filter((part: any) => typeof part.text === "string").map((part: any) => part.text).join("\n").trim()
+      : "";
+    if (!reply) return json({ ok: false, error: "Gemini n'a pas renvoyé de réponse exploitable." }, 502);
+    return json({ ok: true, reply, model: model });
   } catch (error) {
     console.error("atlas-intelligence error:", error);
     return json({ ok: false, error: "Erreur interne du service ATLAS Intelligence." }, 500);
