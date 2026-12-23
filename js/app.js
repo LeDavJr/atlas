@@ -4638,7 +4638,7 @@ async function createEmployeeInvite() {
   if (el("employeeLastName")) el("employeeLastName").value = "";
   if (el("employeeRole")) el("employeeRole").value = "";
   if (el("employeeEmail")) el("employeeEmail").value = "";
-  ["employeeContractStart","employeeContractEnd","employeeContractHourlyRate","employeeContractLevel","employeeContractStep","employeeContractTrial","employeeContractReason","employeeContractReplacement","employeeContractWorkplace","employeeContractSchedule","employeeContractNotes"].forEach(id=>{if(el(id))el(id).value="";});
+  ["employeeContractStart","employeeContractEnd","employeeContractHourlyRate","employeeContractLevel","employeeContractStep","employeeContractTrial","employeeContractReason","employeeContractReplacement","employeeContractWorkplace","employeeContractSchedule","employeeContractNotes","employeeEmployerLegal","employeeEmployerSiret","employeeEmployerAddress","employeeEmployerRepresentative","employeeEmployeeAddress","employeeEmployeeBirth","employeeContractStartTime","employeeContractMinimumDuration","employeeContractRenewalDetails","employeeContractPayComponents","employeeContractPension","employeeContractProvidence","employeeContractPartTimeDistribution","employeeContractScheduleNotice","employeeContractScheduleChanges","employeeContractAdditionalHours","employeeContractExtraMission","employeeContractApprenticeDiploma","employeeContractCFA","employeeContractMaster","employeeContractTrainingDates","employeeContractApprenticePay"].forEach(id=>{if(el(id))el(id).value="";});
   if(el("employeeContractType"))el("employeeContractType").value="cdi";
   if(el("employeeContractHours"))el("employeeContractHours").value="35";
 }
@@ -5719,88 +5719,112 @@ const EMPLOYEE_CONTRACT_TYPES = {
 function readEmployeeContractForm() {
   const value=id=>String(el(id)?.value||"").trim();
   return {
-    convention:"HCR", idcc:"1979", type:value("employeeContractType")||"cdi",
-    startDate:value("employeeContractStart"), endDate:value("employeeContractEnd"),
+    convention:"Convention collective nationale HCR du 30 avril 1997", idcc:"1979", type:value("employeeContractType")||"cdi",
+    startDate:value("employeeContractStart"), startTime:value("employeeContractStartTime"), endDate:value("employeeContractEnd"),
+    termMode:value("employeeContractTermMode")||"fixed", minimumDuration:value("employeeContractMinimumDuration"),
+    renewal:value("employeeContractRenewal")||"no", renewalDetails:value("employeeContractRenewalDetails"),
     weeklyHours:value("employeeContractHours"), grossHourlyRate:value("employeeContractHourlyRate"),
-    level:value("employeeContractLevel"), step:value("employeeContractStep"),
-    trialPeriod:value("employeeContractTrial"), reason:value("employeeContractReason"),
-    replacedEmployee:value("employeeContractReplacement"), workplace:value("employeeContractWorkplace"),
-    schedule:value("employeeContractSchedule"), notes:value("employeeContractNotes")
+    payComponents:value("employeeContractPayComponents"), level:value("employeeContractLevel"), step:value("employeeContractStep"),
+    trialPeriod:value("employeeContractTrial"), reason:value("employeeContractReason"), replacedEmployee:value("employeeContractReplacement"),
+    workplace:value("employeeContractWorkplace"), schedule:value("employeeContractSchedule"), notes:value("employeeContractNotes"),
+    employerLegal:value("employeeEmployerLegal"), employerSiret:value("employeeEmployerSiret"), employerAddress:value("employeeEmployerAddress"),
+    employerRepresentative:value("employeeEmployerRepresentative"), employeeAddress:value("employeeEmployeeAddress"), employeeBirth:value("employeeEmployeeBirth"),
+    pension:value("employeeContractPension"), providence:value("employeeContractProvidence"), paidLeave:value("employeeContractPaidLeave"),
+    partTimeDistribution:value("employeeContractPartTimeDistribution"), scheduleNotice:value("employeeContractScheduleNotice"),
+    scheduleChanges:value("employeeContractScheduleChanges"), additionalHours:value("employeeContractAdditionalHours"),
+    extraMission:value("employeeContractExtraMission"), apprenticeDiploma:value("employeeContractApprenticeDiploma"),
+    cfa:value("employeeContractCFA"), master:value("employeeContractMaster"), trainingDates:value("employeeContractTrainingDates"),
+    apprenticePay:value("employeeContractApprenticePay")
   };
 }
-function validateEmployeeContract(contract) {
-  if(!contract.startDate) return "Renseigne la date de début du contrat.";
-  if(!contract.weeklyHours || Number(contract.weeklyHours)<=0 || Number(contract.weeklyHours)>48) return "Renseigne une durée hebdomadaire valide.";
-  if(!contract.grossHourlyRate || Number(contract.grossHourlyRate)<=0) return "Renseigne le taux horaire brut.";
-  if(["cdd","cdd_seasonal","cdd_replacement","cdd_usage","apprenticeship","professionalization"].includes(contract.type) && !contract.endDate && contract.type!=="cdd_usage") return "Renseigne la date de fin prévue pour ce contrat à durée déterminée.";
-  if(contract.endDate && contract.endDate<contract.startDate) return "La date de fin ne peut pas précéder la date de début.";
-  if(["cdd","cdd_seasonal","cdd_replacement","cdd_usage"].includes(contract.type) && !contract.reason) return "Précise le motif légal de recours au CDD.";
-  if(contract.type==="cdd_replacement" && !contract.replacedEmployee) return "Précise le salarié remplacé et sa qualification.";
-  return "";
+function validateEmployeeContract(c) {
+  const errors=[];
+  const cdd=["cdd","cdd_seasonal","cdd_replacement","cdd_usage"].includes(c.type);
+  const partTime=c.type==="cdi_part_time";
+  if(!c.startDate) errors.push("Date de début obligatoire.");
+  if(!c.startTime) errors.push("Heure de prise de poste à renseigner (convention HCR).");
+  if(!c.employerLegal||!/^\\d{14}$/.test(c.employerSiret)||!c.employerAddress||!c.employerRepresentative) errors.push("Identité légale de l’employeur, SIRET (14 chiffres), adresse et signataire obligatoires.");
+  if(!c.employeeAddress||!c.employeeBirth) errors.push("Adresse et date/lieu de naissance du salarié à renseigner.");
+  if(!c.workplace) errors.push("Lieu de travail obligatoire.");
+  if(!c.level||!c.step) errors.push("Classification HCR : niveau et échelon obligatoires.");
+  if(!c.weeklyHours||Number(c.weeklyHours)<=0||Number(c.weeklyHours)>48) errors.push("Durée hebdomadaire invalide.");
+  if(!c.grossHourlyRate||Number(c.grossHourlyRate)<=0||!c.payComponents) errors.push("Rémunération brute et composition de la rémunération obligatoires.");
+  if(!c.pension) errors.push("Nom et adresse de la caisse de retraite complémentaire à renseigner.");
+  if(!c.paidLeave) errors.push("Durée des congés payés à renseigner.");
+  if(c.endDate&&c.endDate<c.startDate) errors.push("La date de fin ne peut pas précéder la date de début.");
+  if(cdd) {
+    if(!c.reason) errors.push("Motif légal précis du CDD obligatoire.");
+    if(c.termMode==="fixed"&&!c.endDate&&c.type!=="cdd_usage") errors.push("Date de terme précise obligatoire.");
+    if(c.termMode==="event"&&!c.minimumDuration) errors.push("Durée minimale obligatoire pour un CDD à terme imprécis.");
+    if(c.renewal==="yes"&&!c.renewalDetails) errors.push("Détaille la clause de renouvellement.");
+  }
+  if(c.type==="cdd_replacement"&&!c.replacedEmployee) errors.push("Nom et qualification de la personne remplacée obligatoires.");
+  if(c.type==="cdd_seasonal") {
+    if(!c.endDate) errors.push("Date de fin de la saison à renseigner.");
+    if(c.startDate&&c.endDate) { const days=(Date.parse(c.endDate)-Date.parse(c.startDate))/86400000; if(days<29||days>274) errors.push("La convention HCR encadre le contrat saisonnier entre 1 et 9 mois : vérifie les dates et le fondement applicable."); }
+  }
+  if(c.type==="cdd_usage"&&!c.extraMission) errors.push("Mission ponctuelle précise obligatoire pour justifier le recours à l’extra.");
+  if(partTime) {
+    if(Number(c.weeklyHours)>=35) errors.push("Un temps partiel doit être inférieur à la durée légale/conventionnelle applicable.");
+    if(!c.partTimeDistribution||!c.scheduleNotice||!c.scheduleChanges||!c.additionalHours) errors.push("Temps partiel : répartition, communication des horaires, cas de modification et limite d’heures complémentaires obligatoires.");
+    if(Number(c.weeklyHours)<24) errors.push("Durée inférieure à 24 h : joindre et vérifier le fondement légal/conventionnel de dérogation avant émission.");
+  }
+  if(["apprenticeship","professionalization"].includes(c.type)) {
+    if(!c.apprenticeDiploma||!c.cfa||!c.master||!c.trainingDates||!c.apprenticePay) errors.push("Alternance : diplôme, organisme de formation, maître/tuteur, calendrier de formation et rémunération par période obligatoires.");
+    errors.push("Contrat d’alternance : utiliser et déposer le CERFA officiel correspondant auprès de l’OPCO. ATLAS prépare les données mais ne remplace pas le CERFA.");
+  }
+  if(!c.trialPeriod) errors.push("Période d’essai : indique la durée applicable ou explicitement « sans période d’essai ».");
+  return errors;
 }
 function downloadEmployeeContract(employeeId) {
-  const employee=employeesData.find(item=>item.id===employeeId);
-  const contract=employee?.contract;
-  if(!employee||!contract){alert("Aucune donnée contractuelle disponible.");return;}
+  const employee=employeesData.find(item=>item.id===employeeId), c=employee?.contract;
+  if(!employee||!c){alert("Aucune donnée contractuelle disponible.");return;}
   if(!window.jspdf?.jsPDF){alert("Le générateur PDF n’est pas chargé. Actualise Atlas puis réessaie.");return;}
-  const error=validateEmployeeContract(contract);
-  if(error){alert("Le dossier contractuel est incomplet : "+error);return;}
+  const errors=validateEmployeeContract(c);
+  if(errors.length){alert("Le dossier n’est pas prêt :\\n• "+errors.join("\\n• "));return;}
   const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
   const fullName=[employee.firstName,employee.lastName].filter(Boolean).join(" ");
   const lines=[
-    "PROJET DE CONTRAT DE TRAVAIL",
-    EMPLOYEE_CONTRACT_TYPES[contract.type]||contract.type,
-    "Convention collective nationale HCR — IDCC 1979",
-    "",
-    "DOCUMENT DE TRAVAIL — À COMPLÉTER ET À FAIRE VÉRIFIER AVANT SIGNATURE",
-    "",
-    "EMPLOYEUR",
-    "Établissement : "+(employee.restaurantName||"À compléter"),
-    "Raison sociale, forme juridique, adresse et SIRET : À COMPLÉTER",
-    "Représentant légal : À COMPLÉTER",
-    "",
-    "SALARIÉ",
-    "Nom et prénom : "+fullName,
-    "Emploi : "+(employee.role||"À compléter"),
-    "Adresse, date et lieu de naissance : À COMPLÉTER",
-    "",
-    "CONDITIONS D’EMPLOI",
-    "Type de contrat : "+(EMPLOYEE_CONTRACT_TYPES[contract.type]||contract.type),
-    "Date de début : "+contract.startDate,
-    "Date de fin : "+(contract.endDate||"Sans terme prévu"),
-    "Durée du travail : "+contract.weeklyHours+" heures par semaine",
-    "Rémunération horaire brute : "+Number(contract.grossHourlyRate).toFixed(2)+" €",
-    "Classification HCR : niveau "+(contract.level||"À compléter")+", échelon "+(contract.step||"À compléter"),
-    "Période d’essai : "+(contract.trialPeriod||"À définir selon les règles applicables"),
-    "Motif de recours / CDD : "+(contract.reason||"Sans objet / à compléter"),
-    "Salarié remplacé : "+(contract.replacedEmployee||"Sans objet"),
-    "Lieu de travail : "+(contract.workplace||"À compléter"),
-    "Répartition des horaires : "+(contract.schedule||"À préciser si nécessaire"),
-    "Clauses complémentaires : "+(contract.notes||"Aucune"),
-    "",
-    "MENTIONS ET VÉRIFICATIONS AVANT SIGNATURE",
-    "Compléter les identités et coordonnées légales de l’employeur et du salarié.",
-    "Vérifier le motif, le terme, les renouvellements et les mentions propres au type de contrat.",
-    "Vérifier la classification et le minimum conventionnel HCR applicable à la date d’embauche.",
-    "Vérifier les règles de durée du travail, repos, heures supplémentaires et éventuelles spécificités.",
-    "Ajouter les clauses et informations obligatoires manquantes selon la situation.",
-    "",
-    "Fait en deux exemplaires. Lieu et date : À compléter.",
-    "Signature de l’employeur :                         Signature du salarié :"
+    "PROJET DE CONTRAT DE TRAVAIL — HCR","Convention collective nationale HCR du 30 avril 1997 — IDCC 1979",
+    "DOCUMENT DE PRÉPARATION — VALIDATION RH/JURIDIQUE OBLIGATOIRE AVANT SIGNATURE","",
+    "EMPLOYEUR",c.employerLegal,"SIRET : "+c.employerSiret,"Adresse : "+c.employerAddress,"Représentant : "+c.employerRepresentative,
+    "SALARIÉ",fullName,"Adresse : "+c.employeeAddress,"Date et lieu de naissance : "+c.employeeBirth,"Emploi : "+(employee.role||"À compléter"),
+    "CONDITIONS D’EMPLOI","Type : "+(EMPLOYEE_CONTRACT_TYPES[c.type]||c.type),"Début : "+c.startDate+" à "+c.startTime,
+    "Fin / terme : "+(c.endDate||c.minimumDuration||"Sans terme"),"Motif légal : "+(c.reason||"Sans objet"),
+    "Mission extra : "+(c.extraMission||"Sans objet"),"Salarié remplacé : "+(c.replacedEmployee||"Sans objet"),
+    "Lieu de travail : "+c.workplace,"Durée : "+c.weeklyHours+" h/semaine",
+    "Classification : niveau "+c.level+", échelon "+c.step,"Rémunération : "+c.grossHourlyRate+" € brut/heure",
+    "Composition : "+c.payComponents,"Période d’essai : "+c.trialPeriod,"Congés payés : "+c.paidLeave,
+    "Caisse retraite : "+c.pension,"Prévoyance : "+(c.providence||"À vérifier / sans objet"),"",
+    "CLAUSES SPÉCIFIQUES", "Terme : "+c.termMode,"Renouvellement : "+c.renewal+" — "+c.renewalDetails,
+    "Répartition temps partiel : "+(c.partTimeDistribution||c.schedule||"Sans objet"),
+    "Communication des horaires : "+(c.scheduleNotice||"Sans objet"),"Modification des horaires : "+(c.scheduleChanges||"Sans objet"),
+    "Heures complémentaires : "+(c.additionalHours||"Sans objet"),"Notes : "+(c.notes||"Aucune"),
+    "ALTERNANCE (si applicable)","Diplôme : "+(c.apprenticeDiploma||"Sans objet"),"CFA : "+(c.cfa||"Sans objet"),
+    "Maître / tuteur : "+(c.master||"Sans objet"),"Calendrier formation : "+(c.trainingDates||"Sans objet"),
+    "Rémunération par année : "+(c.apprenticePay||"Sans objet"),"",
+    "CONTRÔLES À EFFECTUER AVANT SIGNATURE",
+    "Vérifier le motif et les conditions de recours au CDD, son terme, sa durée maximale et ses renouvellements.",
+    "Vérifier le minimum de rémunération légal et conventionnel HCR à la date d’embauche, selon âge, emploi, niveau et échelon.",
+    "Vérifier la durée du travail, repos, heures supplémentaires/complémentaires et avantages en nature repas.",
+    "Vérifier la période d’essai selon la catégorie et le type de contrat ; elle ne se présume pas.",
+    "Pour un extra : un contrat par vacation ; suivre le seuil conventionnel de 60 jours par trimestre civil et les congés payés de 10 %.",
+    "Pour un saisonnier : vérifier le caractère réellement saisonnier et les bornes conventionnelles HCR (1 à 9 mois).",
+    "Pour l’alternance : compléter le CERFA officiel et transmettre à l’OPCO dans les délais applicables.",
+    "Le présent document est un projet prérempli, pas une garantie de conformité ni un substitut aux formalités obligatoires.","",
+    "Fait à : __________________ Date : ______________","Signature employeur : __________________ Signature salarié : __________________"
   ];
-  let y=18;
+  let y=16;
   lines.forEach(line=>{
-    if(y>278){doc.addPage();y=18;}
-    if(line==="PROJET DE CONTRAT DE TRAVAIL"){doc.setFont("helvetica","bold");doc.setFontSize(16);}
-    else if(["EMPLOYEUR","SALARIÉ","CONDITIONS D’EMPLOI","MENTIONS ET VÉRIFICATIONS AVANT SIGNATURE"].includes(line)){doc.setFont("helvetica","bold");doc.setFontSize(11);}
-    else {doc.setFont("helvetica","normal");doc.setFontSize(line.startsWith("DOCUMENT DE TRAVAIL")?9:10);}
-    const wrapped=doc.splitTextToSize(line,174);
-    doc.text(wrapped,18,y); y+=wrapped.length*5+1;
+    if(y>278){doc.addPage();y=16;}
+    const heading=["PROJET DE CONTRAT DE TRAVAIL — HCR","EMPLOYEUR","SALARIÉ","CONDITIONS D’EMPLOI","CLAUSES SPÉCIFIQUES","ALTERNANCE (si applicable)","CONTRÔLES À EFFECTUER AVANT SIGNATURE"].includes(line);
+    doc.setFont("helvetica",heading?"bold":"normal");doc.setFontSize(heading?11:9);
+    const wrapped=doc.splitTextToSize(line,174);doc.text(wrapped,18,y);y+=wrapped.length*4.5+1;
   });
-  const safeName=fullName.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/gi,"_");
-  doc.save("Projet_contrat_"+(safeName||"employe")+".pdf");
+  const safeName=fullName.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/gi,"_");
+  doc.save("Projet_contrat_HCR_"+(safeName||"employe")+".pdf");
   employee.contractDocuments=Array.isArray(employee.contractDocuments)?employee.contractDocuments:[];
-  employee.contractDocuments.unshift({type:"contract_draft",name:"Projet de contrat",generatedAt:new Date().toISOString(),contractType:contract.type});
+  employee.contractDocuments.unshift({type:"contract_draft",name:"Projet de contrat HCR",generatedAt:new Date().toISOString(),contractType:c.type});
   saveData();renderEmployees();
 }
 function renderEmployees() {
