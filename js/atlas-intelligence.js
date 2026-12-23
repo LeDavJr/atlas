@@ -45,7 +45,7 @@
     }
     const meta=document.createElement("span");
     meta.className="intelligence-message-meta";
-    meta.textContent=message.role==="user"?"Vous":"ATLAS Intelligence";
+    meta.textContent=message.role==="user"?"Vous":"Alia";
     body.appendChild(meta);row.append(avatar,body);return row;
   }
   async function confirmScheduleProposal(proposal,button){
@@ -138,7 +138,7 @@
     $("intelligenceSend").textContent=value?"…":"↑";
     const root=$("intelligenceMessages");
     const existing=root.querySelector(".intelligence-typing");if(existing)existing.remove();
-    if(value){const typing=document.createElement("div");typing.className="intelligence-typing";typing.innerHTML="<i></i> ATLAS Intelligence réfléchit…";root.appendChild(typing);root.scrollTop=root.scrollHeight;}
+    if(value){const typing=document.createElement("div");typing.className="intelligence-typing";typing.innerHTML="<i></i> Alia réfléchit…";root.appendChild(typing);root.scrollTop=root.scrollHeight;}
   }
   async function sendMessage(raw,speakReply=false){
     const content=String(raw||"").trim();if(!content||busy)return;
@@ -152,7 +152,7 @@
       });
       if(error){
         let detail="";try{detail=(await error.context.clone().json()).error||"";}catch(e){}
-        throw new Error(detail||error.message||"Impossible de contacter ATLAS Intelligence.");
+        throw new Error(detail||error.message||"Impossible de contacter Alia.");
       }
       if(!data||data.ok!==true||typeof data.reply!=="string")throw new Error(data?.error||"Réponse invalide du service IA.");
       messages.push({role:"assistant",content:data.reply,proposal:data.proposal||null,created_at:new Date().toISOString()});
@@ -162,7 +162,7 @@
     }catch(error){
       messages.push({role:"assistant",content:"Je n'ai pas pu traiter ta demande : "+(error.message||"erreur inconnue")+". Vérifie la configuration du service IA et réessaie.",created_at:new Date().toISOString()});
       messages=messages.slice(-MAX_MESSAGES);renderMessages();
-      try{await persistConversation();}catch(saveError){console.error("Historique ATLAS Intelligence non sauvegardé :",saveError);}
+      try{await persistConversation();}catch(saveError){console.error("Historique Alia non sauvegardé :",saveError);}
       if(speakReply)speakVoice("Je n’ai pas réussi à traiter ta demande. Réessaie.");
       return null;
     }finally{setBusy(false);if(!voiceEnabled)$("intelligenceInput").focus();}
@@ -268,7 +268,7 @@
   function toggleVoice(){
     if(voiceEnabled){stopVoice();return;}
     if(!$("intelligenceSection")?.classList.contains("active")){
-      voiceStatus("Ouvre ATLAS Intelligence avant d’activer le microphone.",false);return;
+      voiceStatus("Ouvre Alia avant d’activer le microphone.",false);return;
     }
     startVoice();
   }
@@ -325,8 +325,8 @@
       .eq("restaurant_id",context.restaurantId).eq("user_id",userId).eq("status","active").maybeSingle();
     if(error)throw error;
     if(!membership||!Array.isArray(membership.roles)||!membership.roles.includes("owner")){
-      $("intelligenceMessages").textContent="ATLAS Intelligence est actuellement réservé au propriétaire du restaurant.";
-      $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;$("intelligenceMic").disabled=true;voiceStatus("ATLAS Intelligence est réservé au propriétaire du restaurant.",false);return;
+      $("intelligenceMessages").textContent="Alia est actuellement réservé au propriétaire du restaurant.";
+      $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;$("intelligenceMic").disabled=true;voiceStatus("Alia est réservé au propriétaire du restaurant.",false);return;
     }
     $("intelligenceUsageToggle")?.addEventListener("click",toggleUsage);
     $("intelligenceUsageRefresh")?.addEventListener("click",refreshUsage);\n    $("intelligenceSaveKey")?.addEventListener("click",saveRestaurantKey);
@@ -346,8 +346,8 @@
     document.addEventListener("click",event=>{if(event.target.closest("nav button")&&!event.target.closest(".intelligence-nav-button")&&voiceEnabled)stopVoice();},true);
     document.querySelectorAll("[data-intelligence-prompt]").forEach(button=>button.addEventListener("click",()=>sendMessage(button.dataset.intelligencePrompt)));
     initialize().catch(error=>{
-      console.error("Initialisation ATLAS Intelligence :",error);
-      const root=$("intelligenceMessages");if(root){root.replaceChildren();const p=document.createElement("p");p.className="muted";p.textContent=error.message||"Impossible de charger ATLAS Intelligence.";root.appendChild(p);}
+      console.error("Initialisation Alia :",error);
+      const root=$("intelligenceMessages");if(root){root.replaceChildren();const p=document.createElement("p");p.className="muted";p.textContent=error.message||"Impossible de charger Alia.";root.appendChild(p);}
     });
   });
 })();
