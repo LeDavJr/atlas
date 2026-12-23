@@ -5739,8 +5739,8 @@ function readEmployeeContractForm() {
 }
 function validateEmployeeContract(c) {
   const errors=[];
-  const cdd=["cdd","cdd_seasonal","cdd_replacement","cdd_usage"].includes(c.type);
-  const partTime=c.type==="cdi_part_time";
+  const cdd=["cdd","cdd_part_time","cdd_seasonal","cdd_replacement","cdd_usage"].includes(c.type);
+  const partTime=["cdi_part_time","cdd_part_time"].includes(c.type);
   if(!c.startDate) errors.push("Date de début obligatoire.");
   if(!c.startTime) errors.push("Heure de prise de poste à renseigner (convention HCR).");
   if(!c.employerLegal||!/^\d{14}$/.test(c.employerSiret)||!c.employerAddress||!c.employerRepresentative) errors.push("Identité légale de l’employeur, SIRET (14 chiffres), adresse et signataire obligatoires.");
