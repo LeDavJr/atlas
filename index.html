@@ -123,12 +123,12 @@
                   <div class="intelligence-composer-actions">
                     <span>Entrée pour envoyer · Maj + Entrée pour un retour à la ligne</span>
                     <div>
-                      <button type="button" class="intelligence-mic-button" id="intelligenceMic" disabled title="La conversation vocale sera intégrée dans une prochaine étape" aria-label="Microphone indisponible">♩</button>
+                      <button type="button" class="intelligence-mic-button" id="intelligenceMic" title="Activer Hey Atlas" aria-label="Activer Hey Atlas">🎙</button>
                       <button type="submit" class="intelligence-send-button" id="intelligenceSend" aria-label="Envoyer le message">↑</button>
                     </div>
                   </div>
                 </form>
-                <p class="intelligence-disclaimer">ATLAS Intelligence peut se tromper. Vérifie les informations importantes avant toute décision.</p>
+                <p id="intelligenceVoiceStatus" class="intelligence-voice-status" aria-live="polite">Commande vocale désactivée. Active « Hey Atlas » pour essayer.</p><p class="intelligence-disclaimer">ATLAS Intelligence peut se tromper. Vérifie les informations importantes avant toute décision.</p>
               </div>
             </div>
           </div>
@@ -776,6 +776,6 @@
   <script src="js/app.js?v=149" defer></script>
   <script src="js/admin-tables.js?v=76" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
-  <script src="js/atlas-intelligence.js?v=6" defer></script>
+  <script src="js/atlas-intelligence.js?v=7" defer></script>
 </body>
 </html>
