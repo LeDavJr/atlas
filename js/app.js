@@ -5213,6 +5213,7 @@ window.AtlasIntelligenceActions.createStockMenu = async function(proposal) {
   if (!menu.name || !Number.isFinite(menu.price) || menu.price < 0) throw new Error("Nom ou prix du menu invalide.");
   stockMenusData.push(menu); saveData();
   if (!window.AtlasCloud?.isReady() || !(await window.AtlasCloud.flush())) { stockMenusData = stockMenusData.filter(item => item.id !== menu.id); saveData(); if(window.AtlasCloud?.isReady()) await window.AtlasCloud.flush(); throw new Error("La synchronisation cloud a échoué. Le menu n’a pas été conservé."); }
+  renderStock();
   return { name: menu.name, price: menu.price, steps: menu.steps.length };
 };
 function createEmployeeScheduleEditor(employee) {
