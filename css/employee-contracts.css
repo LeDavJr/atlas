@@ -1,9 +1,6 @@
 .employee-contract-fields{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:18px;margin-top:8px;border:1px solid var(--border-color,rgba(148,163,184,.2));border-radius:14px;background:var(--panel-soft,rgba(148,163,184,.045))}
-.employee-contract-heading{grid-column:1/-1}
-.employee-contract-heading h3{margin:5px 0}
-.employee-contract-heading p{margin:0;color:var(--muted,#94a3b8);font-size:.9rem}
+.employee-contract-heading{grid-column:1/-1}.employee-contract-heading h3{margin:5px 0}.employee-contract-heading p{margin:0;color:var(--muted,#94a3b8);font-size:.9rem}
 .employee-contract-fields label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:.88rem}
 .employee-contract-fields input,.employee-contract-fields select,.employee-contract-fields textarea{width:100%;min-width:0}
-.employee-contract-fields .employee-form-wide{grid-column:1/-1}
-.employee-contract-fields textarea{resize:vertical}
+.employee-contract-fields .employee-form-wide{grid-column:1/-1}.employee-contract-fields textarea{resize:vertical}
 @media(max-width:700px){.employee-contract-fields{grid-template-columns:1fr;padding:14px}.employee-contract-fields>*{grid-column:1/-1}}
