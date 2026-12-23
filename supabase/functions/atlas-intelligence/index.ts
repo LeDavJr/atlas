@@ -44,18 +44,18 @@ function compactRelevantContext(payload: Record<string, any>, query: string) {
 }
 
 function parseSimpleStockCommand(query: string) {
-  const match = query.trim().match(/^(?:s'il te plait\\s+|stp\\s+)?(ajoute|ajouter|rajoute|rajouter|mets|met|retire|retirer|enleve|enlever)\\s+(\\d+(?:[.,]\\d+)?)\\s+(.+?)\\s*[.!]?$/i);
+  const match = query.trim().match(/^(?:s'il te plait\s+|stp\s+)?(ajoute|ajouter|rajoute|rajouter|mets|met|retire|retirer|enleve|enlever)\s+(\d+(?:[.,]\d+)?)\s+(.+?)\s*[.!]?$/i);
   if (!match) return null;
-  let productName = match[3].trim().replace(/\\s+(?:au|dans le|dans les)\\s+stocks?$/i, "").trim();
-  productName = productName.replace(/^(?:le|la|les|du|de la|des)\\s+/i, "").trim();
-  if (!productName || productName.length > 80 || /\\b(et|puis|ainsi que|avec)\\b/i.test(productName)) return null;
+  let productName = match[3].trim().replace(/\s+(?:au|dans le|dans les)\s+stocks?$/i, "").trim();
+  productName = productName.replace(/^(?:le|la|les|du|de la|des)\s+/i, "").trim();
+  if (!productName || productName.length > 80 || /\b(et|puis|ainsi que|avec)\b/i.test(productName)) return null;
   const quantity = Number(match[2].replace(",", "."));
   if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100000) return null;
   const operation = /^(retire|retirer|enleve|enlever)$/i.test(match[1]) ? "remove" : "add";
   return { productName, quantity, operation };
 }
 function normalizeProductName(value: string) {
-  return value.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\\s+/g, " ");
+  return value.toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 }
 
 function safeRestaurantContext(payload: Record<string, any>) {
