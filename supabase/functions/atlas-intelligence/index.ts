@@ -146,7 +146,7 @@ Deno.serve(async (req: Request) => {
               },
               required: ["employeeId", "days"]
             }
-          }
+          },
           {
             type: "function", name: "propose_stock_adjustment", strict: true,
             description: "Prépare une proposition d’ajout ou de retrait d’une quantité sur un produit de stock existant. N’exécute aucune écriture.",
@@ -163,7 +163,6 @@ Deno.serve(async (req: Request) => {
               }, required: ["name", "min", "max", "products"] } }
             }, required: ["name", "price", "description", "steps"] }
           }
-        ],
         ],
         input: [
           { role: "developer", content: system },
