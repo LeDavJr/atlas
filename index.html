@@ -570,10 +570,10 @@
                 <div class="employee-contract-heading">
                   <span class="eyebrow">CONTRAT DE TRAVAIL · HCR</span>
                   <h3>Préparer le contrat</h3>
-                  <p>Réponds aux champs affichés. ATLAS te demandera les précisions utiles selon le contrat choisi. Les rubriques complémentaires restent fermées tant qu'elles ne te servent pas.</p>
+                  <p>Réponds aux champs affichés. ATLAS te demandera les précisions utiles selon le contrat choisi. Les détails propres aux CDD, extras, temps partiels et contrats en alternance s’ouvrent seulement quand ils sont concernés.</p>
                 </div>
                 <label for="employeeContractType">1. Type de contrat
-                  <select id="employeeContractType">
+                  <select id="employeeContractType" onchange="toggleEmployeeContractAdvanced()">
                     <option value="cdi">CDI à temps plein</option><option value="cdi_part_time">CDI à temps partiel</option>
                     <option value="cdd">CDD classique</option><option value="cdd_part_time">CDD à temps partiel</option><option value="cdd_seasonal">CDD saisonnier</option>
                     <option value="cdd_replacement">CDD de remplacement</option><option value="cdd_usage">Extra (CDD d’usage)</option>
@@ -593,6 +593,7 @@
                 <label for="employeeContractTrial">Période d’essai<input id="employeeContractTrial" placeholder="Durée ou « Sans période d’essai »"></label>
                 <label for="employeeContractWorkplace" class="employee-form-wide">Adresse du lieu de travail<input id="employeeContractWorkplace" placeholder="Adresse du restaurant"></label>
 
+                <p class="employee-contract-help employee-form-wide">Tu peux retrouver le SIRET et le nom légal sur un bulletin de paie ou un extrait d’entreprise. Pour le niveau et l’échelon HCR ainsi que la caisse de retraite, demande ces informations à ton comptable ou gestionnaire de paie : ne les devine pas.</p>
                 <div class="employee-contract-subheading employee-form-wide">Informations de l'employeur</div>
                 <label for="employeeEmployerLegal">Nom légal de l'entreprise<input id="employeeEmployerLegal" placeholder="Nom indiqué sur les documents de l'entreprise"></label>
                 <label for="employeeEmployerSiret">SIRET<input id="employeeEmployerSiret" inputmode="numeric" maxlength="14" placeholder="14 chiffres"></label>
