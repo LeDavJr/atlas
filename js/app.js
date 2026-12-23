@@ -5177,6 +5177,19 @@ async function saveEmployeeWeeklySchedule(inviteId, draft, button) {
   if (status) status.textContent = "Planning enregistré pour " + name + " · " + formatEmployeeScheduleDuration(employeeScheduleWeekMinutes(normalized)) + " par semaine.";
 }
 
+// Pont d’actions limité pour ATLAS Intelligence : réutilise validation et synchronisation cloud.
+window.AtlasIntelligenceActions = window.AtlasIntelligenceActions || {};
+window.AtlasIntelligenceActions.applyEmployeeSchedule = async function(employeeId, days) {
+  const employee = employeesData.find(item => String(item.id) === String(employeeId));
+  if (!employee) throw new Error("Cet employé n’existe plus dans l’établissement.");
+  if (!Array.isArray(days) || days.length !== 7) throw new Error("Le planning doit contenir les sept jours.");
+  const draft = { days: days.map(day => ({ slots: (Array.isArray(day?.slots) ? day.slots : []).map(slot => ({ start: String(slot?.start || ""), end: String(slot?.end || "") })) })) };
+  const validationError = validateEmployeeSchedule(draft);
+  if (validationError) throw new Error(validationError);
+  await saveEmployeeWeeklySchedule(employeeId, draft, null);
+  const saved = normalizeEmployeeSchedule(employeeSchedulesData[employeeId]);
+  return { employeeName: [employee.firstName, employee.lastName].filter(Boolean).join(" "), totalMinutes: employeeScheduleWeekMinutes(saved) };
+};
 function createEmployeeScheduleEditor(employee) {
   const normalized = normalizeEmployeeSchedule(employeeSchedulesData[employee.id]);
   const draft = JSON.parse(JSON.stringify(normalized));
