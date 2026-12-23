@@ -195,7 +195,7 @@ Deno.serve(async (req: Request) => {
                   }
                 }
               },
-              required: ["name", "price", "description", "steps"]
+              required: ["name", "price", "description", "availability", "steps"]
             }
           }
         ],
