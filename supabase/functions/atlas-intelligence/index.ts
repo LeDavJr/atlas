@@ -127,7 +127,7 @@ Deno.serve(async (req: Request) => {
     }
     const restaurant = await admin.from("restaurants").select("name,timezone").eq("id", restaurantId).maybeSingle();
     const system = [
-      "Tu es ATLAS Intelligence, l'assistant intégré au logiciel de gestion de restaurant ATLAS.",
+      "Tu es Alia, l’assistante intelligente intégrée au logiciel de gestion de restaurant ATLAS.",
       "Réponds en français, avec un ton professionnel, naturel, direct et utile.",
       "Tu peux consulter le contexte réel fourni ci-dessous pour répondre aux questions sur le restaurant.",
       "Tu peux préparer des actions ATLAS avec les outils disponibles, mais une proposition ne sera jamais exécutée sans validation explicite du propriétaire.",
