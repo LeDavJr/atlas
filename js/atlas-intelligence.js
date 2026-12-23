@@ -5,6 +5,7 @@
   const MAX_MESSAGES = 20;
   let client = null, context = null, userId = "", conversationId = null;
   let messages = [], busy = false;
+  let voiceRecognition=null,voiceEnabled=false,voiceAwaitingCommand=false,voiceProcessing=false,voiceRestartTimer=null;
 
   function escapeText(value){return String(value == null ? "" : value);}
   function makeMessageNode(message){
@@ -57,6 +58,8 @@
       const message=messages.find(item=>item.proposal===proposal);if(message)message.proposal=null;
       messages.push({role:"assistant",content:"Planning enregistré dans ATLAS pour "+result.employeeName+". Total hebdomadaire : "+Math.floor(result.totalMinutes/60)+" h"+(result.totalMinutes%60?" "+String(result.totalMinutes%60).padStart(2,"0"):"")+".",created_at:new Date().toISOString()});
       messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();
+      if(speakReply)speakVoice(data.reply);
+      return data.reply;
     }catch(error){button.disabled=false;button.textContent="Réessayer l’enregistrement";messages.push({role:"assistant",content:"Échec de l’enregistrement : "+(error.message||"erreur inconnue")+". Le planning n’est pas considéré comme enregistré.",created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();}
   }
   async function finishActionProposal(proposal,button,action,successText,confirmText){
@@ -137,7 +140,7 @@
     const existing=root.querySelector(".intelligence-typing");if(existing)existing.remove();
     if(value){const typing=document.createElement("div");typing.className="intelligence-typing";typing.innerHTML="<i></i> ATLAS Intelligence réfléchit…";root.appendChild(typing);root.scrollTop=root.scrollHeight;}
   }
-  async function sendMessage(raw){
+  async function sendMessage(raw,speakReply=false){
     const content=String(raw||"").trim();if(!content||busy)return;
     if(!$("intelligenceInput").disabled)$("intelligenceInput").value="";
     messages.push({role:"user",content,created_at:new Date().toISOString()});
@@ -154,17 +157,122 @@
       if(!data||data.ok!==true||typeof data.reply!=="string")throw new Error(data?.error||"Réponse invalide du service IA.");
       messages.push({role:"assistant",content:data.reply,proposal:data.proposal||null,created_at:new Date().toISOString()});
       messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();
+      if(speakReply)speakVoice(data.reply);
+      return data.reply;
     }catch(error){
       messages.push({role:"assistant",content:"Je n'ai pas pu traiter ta demande : "+(error.message||"erreur inconnue")+". Vérifie la configuration du service IA et réessaie.",created_at:new Date().toISOString()});
       messages=messages.slice(-MAX_MESSAGES);renderMessages();
       try{await persistConversation();}catch(saveError){console.error("Historique ATLAS Intelligence non sauvegardé :",saveError);}
-    }finally{setBusy(false);$("intelligenceInput").focus();}
+      if(speakReply)speakVoice("Je n’ai pas réussi à traiter ta demande. Réessaie.");
+      return null;
+    }finally{setBusy(false);if(!voiceEnabled)$("intelligenceInput").focus();}
   }
   function newConversation(){
     conversationId=null;messages=[];renderMessages();renderHistory([]);
     $("intelligenceChatSubtitle").textContent="Nouvelle conversation";
     $("intelligenceInput").focus();
   }
+
+  function voiceStatus(message,active=false){
+    const status=$("intelligenceVoiceStatus"),button=$("intelligenceMic");
+    if(status)status.textContent=message;
+    if(button){button.classList.toggle("is-listening",active);button.setAttribute("aria-pressed",String(active));button.title=active?"Désactiver Hey Atlas":"Activer Hey Atlas";}
+  }
+  function speakVoice(text,onEnd){
+    if(!("speechSynthesis" in window)){if(onEnd)onEnd();return;}
+    window.speechSynthesis.cancel();
+    const utterance=new SpeechSynthesisUtterance(String(text||""));
+    utterance.lang="fr-FR";utterance.rate=1;
+    utterance.onend=()=>{if(onEnd)onEnd();};
+    utterance.onerror=()=>{if(onEnd)onEnd();};
+    window.speechSynthesis.speak(utterance);
+  }
+  function stopVoice(){
+    voiceEnabled=false;voiceAwaitingCommand=false;voiceProcessing=false;
+    if(voiceRestartTimer)clearTimeout(voiceRestartTimer);
+    voiceRestartTimer=null;
+    if(voiceRecognition){try{voiceRecognition.onend=null;voiceRecognition.stop();}catch(error){}voiceRecognition=null;}
+    if("speechSynthesis" in window)window.speechSynthesis.cancel();
+    voiceStatus("Commande vocale désactivée.",false);
+  }
+  function startRecognition(){
+    if(!voiceEnabled||!voiceRecognition||voiceProcessing)return;
+    try{voiceRecognition.start();}catch(error){if(error.name!=="InvalidStateError")voiceStatus("Impossible de démarrer le microphone : "+error.message,false);}
+  }
+  function startVoice(){
+    const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!Recognition){
+      voiceStatus("La reconnaissance vocale n’est pas disponible dans cette version de Safari. Tu peux utiliser la dictée du clavier iPhone dans le champ de message.",false);
+      return;
+    }
+    stopVoice();
+    voiceEnabled=true;voiceAwaitingCommand=false;voiceProcessing=false;
+    const recognition=new Recognition();voiceRecognition=recognition;
+    recognition.lang="fr-FR";recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
+    recognition.onstart=()=>voiceStatus("J’écoute « Hey Atlas »… Garde cette page ouverte au premier plan.",true);
+    recognition.onerror=(event)=>{
+      if(!voiceEnabled)return;
+      if(event.error==="not-allowed"||event.error==="service-not-allowed"){
+        voiceStatus("Microphone refusé. Autorise le microphone pour Safari dans les réglages de l’iPhone.",false);stopVoice();
+      }else if(event.error==="audio-capture"){voiceStatus("Microphone introuvable.",false);stopVoice();}
+    };
+    recognition.onresult=(event)=>{
+      if(!voiceEnabled||voiceProcessing)return;
+      for(let index=event.resultIndex;index<event.results.length;index++){
+        const result=event.results[index],transcript=String(result[0]?.transcript||"").trim();
+        if(!transcript)continue;
+        if(!voiceAwaitingCommand){
+          const match=transcript.match(/(?:hey|hé|et)\s+atlas\b[,.!;:]?\s*(.*)$/i);
+          if(match){
+            const remainder=String(match[1]||"").trim();
+            voiceAwaitingCommand=true;
+            try{recognition.stop();}catch(error){}
+            if(remainder){
+              voiceAwaitingCommand=false;voiceProcessing=true;voiceStatus("Commande détectée, Alia traite ta demande…",true);
+              sendMessage(remainder,true).finally(()=>{
+                voiceProcessing=false;
+                if(voiceEnabled){voiceStatus("Je reste à l’écoute de « Hey Atlas »…",true);voiceRestartTimer=setTimeout(startRecognition,800);}
+              });
+            }else{
+              voiceStatus("Alia t’écoute. Parle après le « Oui ? ».",true);
+              speakVoice("Oui ?",()=>{
+                if(voiceEnabled){voiceAwaitingCommand=true;voiceRestartTimer=setTimeout(startRecognition,250);}
+              });
+              voiceRestartTimer=setTimeout(()=>{
+                if(voiceEnabled&&voiceAwaitingCommand&&!voiceProcessing){
+                  voiceAwaitingCommand=false;voiceStatus("Je n’ai pas entendu de commande. Je reste à l’écoute de « Hey Atlas »…",true);startRecognition();
+                }
+              },12000);
+            }
+            return;
+          }
+        }else if(result.isFinal){
+          voiceAwaitingCommand=false;voiceProcessing=true;
+          if(voiceRestartTimer)clearTimeout(voiceRestartTimer);
+          voiceStatus("Commande reçue, Alia réfléchit…",true);
+          try{recognition.stop();}catch(error){}
+          sendMessage(transcript,true).finally(()=>{
+            voiceProcessing=false;
+            if(voiceEnabled){voiceStatus("Je reste à l’écoute de « Hey Atlas »…",true);voiceRestartTimer=setTimeout(startRecognition,900);}
+          });
+          return;
+        }
+      }
+    };
+    recognition.onend=()=>{
+      if(!voiceEnabled||voiceProcessing||voiceAwaitingCommand)return;
+      voiceRestartTimer=setTimeout(startRecognition,450);
+    };
+    startRecognition();
+  }
+  function toggleVoice(){
+    if(voiceEnabled){stopVoice();return;}
+    if(!$("intelligenceSection")?.classList.contains("active")){
+      voiceStatus("Ouvre ATLAS Intelligence avant d’activer le microphone.",false);return;
+    }
+    startVoice();
+  }
+
   async function initialize(){
     const start=Date.now();
     while(!window.AtlasCloud?.isReady?.()&&Date.now()-start<25000)await new Promise(resolve=>setTimeout(resolve,250));
@@ -179,7 +287,7 @@
     if(error)throw error;
     if(!membership||!Array.isArray(membership.roles)||!membership.roles.includes("owner")){
       $("intelligenceMessages").textContent="ATLAS Intelligence est actuellement réservé au propriétaire du restaurant.";
-      $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;return;
+      $("intelligenceSend").disabled=true;$("intelligenceInput").disabled=true;$("intelligenceMic").disabled=true;voiceStatus("ATLAS Intelligence est réservé au propriétaire du restaurant.",false);return;
     }
     await loadHistory();
   }
@@ -189,6 +297,10 @@
       if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendMessage($("intelligenceInput").value);}
     });
     $("intelligenceNewChat")?.addEventListener("click",newConversation);
+    $("intelligenceMic")?.addEventListener("click",toggleVoice);
+    document.addEventListener("visibilitychange",()=>{if(document.hidden&&voiceEnabled)stopVoice();});
+    window.addEventListener("pagehide",stopVoice);
+    document.addEventListener("click",event=>{if(event.target.closest("nav button")&&!event.target.closest(".intelligence-nav-button")&&voiceEnabled)stopVoice();},true);
     document.querySelectorAll("[data-intelligence-prompt]").forEach(button=>button.addEventListener("click",()=>sendMessage(button.dataset.intelligencePrompt)));
     initialize().catch(error=>{
       console.error("Initialisation ATLAS Intelligence :",error);
