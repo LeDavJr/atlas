@@ -2962,8 +2962,16 @@ function openMenuProductCustomization(product, existing, onSave, adminState){
   modal.appendChild(actions);overlay.appendChild(modal);overlay.addEventListener("click",e=>{if(e.target===overlay)overlay.remove();});document.body.appendChild(overlay);
 }
 
+function isEmployeeMenuAvailableNow(menu, now=new Date()){
+  const availability=menu?.availability;
+  if(!availability||availability.enabled!==true)return true;
+  const day=(now.getDay()+6)%7;const today=(availability.days||[]).find(item=>Number(item.day)===day);
+  if(!today||!Array.isArray(today.ranges)||!today.ranges.length)return false;
+  const time=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
+  return today.ranges.some(range=>{const start=String(range.start||"");const end=String(range.end||"");if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end))return false;return start<end?time>=start&&time<end:time>=start||time<end;});
+}
 function openEmployeeMenuSelection(menuId){
-  const menu=(employeeState.stockMenus||[]).find(item=>String(item.id)===String(menuId)&&item.active!==false);
+  const menu=(employeeState.stockMenus||[]).find(item=>String(item.id)===String(menuId)&&item.active!==false&&isEmployeeMenuAvailableNow(item));
   if(!menu)return;
   const overlay=makeNode("div","product-options-overlay");
   const modal=makeNode("section","product-options-modal employee-menu-selection-modal");
@@ -3926,13 +3934,13 @@ function renderActiveService(host,session){
       choices.appendChild(button);
     });
     const menuButton=makeButton("",()=>{selectedStockArea="__menus__";selectedCategoryId=null;showEmployeeView("service");},"service-choice-button");
-    menuButton.append(makeNode("strong","","Menus"),makeNode("span","",(employeeState.stockMenus||[]).filter(menu=>menu.active!==false).length+" menu(s)"));choices.appendChild(menuButton);
+    menuButton.append(makeNode("strong","","Menus"),makeNode("span","",(employeeState.stockMenus||[]).filter(menu=>menu.active!==false&&isEmployeeMenuAvailableNow(menu)).length+" menu(s)"));choices.appendChild(menuButton);
     if(!areas.length)areaSection.appendChild(makeNode("div","empty-state","Aucun espace de catalogue."));
     areaSection.appendChild(choices);
   }else if(selectedStockArea==="__menus__"){
     areaSection.appendChild(makeButton("← Catalogue",()=>{selectedStockArea=null;showEmployeeView("service");},"small-button"));
     const grid=makeNode("div","service-subcategory-grid");
-    (employeeState.stockMenus||[]).filter(menu=>menu.active!==false).forEach(menu=>{const button=makeButton("",()=>openEmployeeMenuSelection(menu.id),"service-subcategory-button");button.append(makeNode("strong","",menu.name),makeNode("small","",Number(menu.price||0).toFixed(2)+" €"));grid.appendChild(button);});
+    (employeeState.stockMenus||[]).filter(menu=>menu.active!==false&&isEmployeeMenuAvailableNow(menu)).forEach(menu=>{const button=makeButton("",()=>openEmployeeMenuSelection(menu.id),"service-subcategory-button");button.append(makeNode("strong","",menu.name),makeNode("small","",Number(menu.price||0).toFixed(2)+" €"));grid.appendChild(button);});
     if(!grid.childElementCount)grid.appendChild(makeNode("div","empty-state","Aucun menu disponible."));areaSection.appendChild(grid);
   }else if(!selectedCategoryId){
     areaSection.appendChild(makeButton("← Catalogue",()=>{selectedStockArea=null;showEmployeeView("service");},"small-button"));
