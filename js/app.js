@@ -5740,9 +5740,28 @@ function readEmployeeContractForm() {
 function toggleEmployeeContractAdvanced() {
   const type=el("employeeContractType")?.value||"cdi";
   const advanced=el("employeeContractAdvanced");
-  if(!advanced) return;
-  const needsDetails=["cdd","cdd_part_time","cdd_seasonal","cdd_replacement","cdd_usage","cdi_part_time","apprenticeship","professionalization"].includes(type);
-  advanced.open=needsDetails;
+  const cdd=["cdd","cdd_part_time","cdd_seasonal","cdd_replacement","cdd_usage"].includes(type);
+  const partTime=["cdi_part_time","cdd_part_time"].includes(type);
+  const extra=type==="cdd_usage";
+  const replacement=type==="cdd_replacement";
+  const apprenticeship=["apprenticeship","professionalization"].includes(type);
+  const needsDetails=cdd||partTime||apprenticeship;
+  if(advanced){advanced.hidden=!needsDetails;advanced.open=needsDetails;}
+  const show=(id,visible)=>{const field=el(id);const label=field?.closest("label");if(label)label.hidden=!visible;};
+  show("employeeContractEnd",cdd);
+  show("employeeContractReason",cdd);
+  show("employeeContractReplacement",replacement);
+  show("employeeContractTermMode",cdd&&type!=="cdd_usage");
+  show("employeeContractMinimumDuration",cdd&&el("employeeContractTermMode")?.value==="event");
+  show("employeeContractRenewal",cdd&&type!=="cdd_usage");
+  show("employeeContractRenewalDetails",cdd&&type!=="cdd_usage"&&el("employeeContractRenewal")?.value==="yes");
+  show("employeeContractExtraMission",extra);
+  show("employeeContractPartTimeDistribution",partTime);
+  show("employeeContractScheduleNotice",partTime);
+  show("employeeContractScheduleChanges",partTime);
+  show("employeeContractAdditionalHours",partTime);
+  show("employeeContractSchedule",partTime);
+  ["employeeContractApprenticeDiploma","employeeContractCFA","employeeContractMaster","employeeContractTrainingDates","employeeContractApprenticePay"].forEach(id=>show(id,apprenticeship));
 }
 function validateEmployeeContract(c) {
   const errors=[];
