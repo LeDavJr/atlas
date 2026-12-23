@@ -5814,6 +5814,8 @@ function renderEmployees() {
         lastName: invitation.employee.lastName || "",
         role: invitation.employee.role || "équipe",
         email: invitation.employee.email || "",
+        contract: invitation.contract || invitation.employee.contract || null,
+        contractDocuments: [],
         restaurantName: invitation.restaurantName || "Le restaurant",
         createdAt: invitation.createdAt || "",
         mode: "cloud",
