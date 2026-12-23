@@ -2968,7 +2968,7 @@ function isEmployeeMenuAvailableNow(menu, now=new Date()){
   const day=(now.getDay()+6)%7;const today=(availability.days||[]).find(item=>Number(item.day)===day);
   if(!today||!Array.isArray(today.ranges)||!today.ranges.length)return false;
   const time=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
-  return today.ranges.some(range=>{const start=String(range.start||"");const end=String(range.end||"");if(!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(start)||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(end))return false;return start<end?time>=start&&time<end:time>=start||time<end;});
+  return today.ranges.some(range=>{const start=String(range.start||"");const end=String(range.end||"");if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end))return false;return start<end?time>=start&&time<end:time>=start||time<end;});
 }
 function openEmployeeMenuSelection(menuId){
   const menu=(employeeState.stockMenus||[]).find(item=>String(item.id)===String(menuId)&&item.active!==false&&isEmployeeMenuAvailableNow(item));
