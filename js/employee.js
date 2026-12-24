@@ -3904,12 +3904,10 @@ function renderActiveService(host,session){
   const section=makeNode("section","card service-session-heading"+readyClass+overdueClass);
   section.dataset.padSessionHeading=session.id;
   const heading=makeNode("div","service-session-title");
-  const title=makeNode("h2");
-  title.append(document.createTextNode("Table "));
-  appendEditableTableField(title,session,"tableName",session.tableName);
-  title.append(document.createTextNode(" · "));
-  appendEditableTableField(title,session,"guests",String(session.guests));
-  title.append(document.createTextNode(" couverts"));
+  const title=makeNode("button","atlas-table-summary");
+  title.type="button";title.setAttribute("aria-label","Modifier le numéro de table et le nombre de couverts");
+  title.append(makeNode("strong","atlas-table-summary-name","Table "+String(session.tableName||"—")),makeNode("span","atlas-table-summary-guests",String(session.guests||0)+" couverts"));
+  title.addEventListener("click",()=>openEmployeeTableDetails(session));
   heading.appendChild(title);
   heading.appendChild(makeNode("p","service-edit-hint","Appuie sur le numéro de table ou le nombre de couverts pour le modifier."));
   if(session.roomName)heading.appendChild(makeNode("p","",session.roomName));
@@ -4019,6 +4017,54 @@ function renderActiveService(host,session){
   host.appendChild(areaSection);
   host.appendChild(renderEmployeeOrderCart(session));
 
+}
+function openEmployeeTableDetails(session){
+ const overlay=makeNode("div","atlas-table-edit-overlay");
+ const dialog=makeNode("section","atlas-table-edit-dialog");
+ dialog.setAttribute("role","dialog");dialog.setAttribute("aria-modal","true");
+ dialog.append(makeNode("p","kicker","TABLE"),makeNode("h2","","Modifier la table"));
+ const form=makeNode("form","atlas-table-edit-form");
+ const tableLabel=makeNode("label","","Numéro de table");
+ const tableInput=makeNode("input");tableInput.name="tableName";tableInput.type="text";tableInput.inputMode="numeric";tableInput.maxLength=8;tableInput.required=true;tableInput.value=String(session.tableName||"");
+ const guestsLabel=makeNode("label","","Nombre de couverts");
+ const guestsInput=makeNode("input");guestsInput.name="guests";guestsInput.type="number";guestsInput.min="1";guestsInput.step="1";guestsInput.required=true;guestsInput.value=String(session.guests||1);
+ tableLabel.appendChild(tableInput);guestsLabel.appendChild(guestsInput);
+ const buttons=makeNode("div","atlas-table-edit-actions");
+ const cancel=makeButton("Annuler",()=>overlay.remove(),"button button-secondary");cancel.type="button";
+ const save=makeNode("button","button button-primary","Enregistrer");save.type="submit";
+ buttons.append(cancel,save);form.append(tableLabel,guestsLabel,buttons);dialog.appendChild(form);overlay.appendChild(dialog);document.body.appendChild(overlay);
+ overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();const nextName=tableInput.value.trim(),nextGuests=Number(guestsInput.value);
+  if(!nextName){showToast("Le numéro de table est obligatoire.");tableInput.focus();return;}
+  if(!Number.isInteger(nextGuests)||nextGuests<1){showToast("Le nombre de couverts doit être un entier positif.");guestsInput.focus();return;}
+  const fresh=getEmployeeSessionById(session.id);if(!fresh){overlay.remove();showToast("Cette table n'est plus disponible.");return;}
+  const sourceOwnerId=isForeignEmployeeSession(fresh)?String(activeSessionOwnerId||""):getEmployeeSessionStorageKey();
+  if(String(fresh.tableName||"")!==nextName){
+   const duplicate=getAllEmployeeActiveTables().find(item=>!(String(item.ownerInviteId||"")===sourceOwnerId&&String(item.id)===String(fresh.id))&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===nextName.toLocaleLowerCase("fr-FR"));
+   if(duplicate){
+    const confirmed=await showPadActionConfirmation("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés resteront dans l'historique et ne seront pas recomptés.");
+    if(!confirmed)return;
+    try{
+     if(!window.AtlasCloud?.mergeEmployeeTables)throw new Error("La fusion cloud n'est pas disponible. Actualise le PAD.");
+     await window.AtlasCloud.mergeEmployeeTables(sourceOwnerId,String(fresh.id),String(duplicate.ownerInviteId||""),String(duplicate.id));
+     overlay.remove();syncEmployeeSharedFromAtlas(false);activeSessionId=String(duplicate.id);activeSessionOwnerId=String(duplicate.ownerInviteId||"");
+     activeSharedTable=clone((sharedActiveTables||[]).find(t=>String(t.id)===activeSessionId&&String(t.ownerInviteId)===activeSessionOwnerId)||duplicate);
+     showEmployeeView("service");showToast("Fusion effectuée dans la table "+duplicate.tableName+".");
+    }catch(error){showToast(error.message||"Impossible de fusionner les tables.");}
+    return;
+   }
+   const previousName=fresh.tableName,previousKey=employeeTableLockKey(fresh),nextSession={...fresh,tableName:nextName},nextKey=employeeTableLockKey(nextSession);
+   if(!isForeignEmployeeSession(fresh)){
+    try{const claim=await window.AtlasCloud?.claimEmployeeTable(nextKey,fresh.id,nextName,fresh.floorTableId||"");if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}}
+    catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
+   }
+   fresh.tableName=nextName;
+   if(!isForeignEmployeeSession(fresh)&&previousKey&&previousKey!==nextKey){try{await window.AtlasCloud?.releaseEmployeeTable(previousKey,fresh.id,previousName,"");}catch(error){console.warn("Libération de l'ancien numéro de table impossible:",error);}}
+  }
+  fresh.guests=nextGuests;overlay.remove();saveEmployeeState({flush:true});showEmployeeView("service");showToast("Table mise à jour.");
+ });
+ tableInput.focus();
 }
 function appendEditableTableField(host,session,field,value){
   if(editingEmployeeTableField&&editingEmployeeTableField.sessionId===session.id&&editingEmployeeTableField.field===field){
