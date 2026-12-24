@@ -937,7 +937,7 @@ async function initializeEmployee(){
   byId("pinSetupForm").addEventListener("submit",createEmployeePin);
   byId("pinUnlockForm").addEventListener("submit",event=>event.preventDefault());
   byId("unlockPin").addEventListener("input",handleAutomaticUnlockInput);
-  byId("lockButton").addEventListener("click",lockEmployee);
+  byId("lockButton")?.addEventListener("click",lockEmployee);
   byId("setupPhotoButton").addEventListener("click",()=>byId("setupPhotoInput").click());
   byId("setupPhotoInput").addEventListener("change",handleProfilePhotoChange);
   document.querySelectorAll(".employee-nav button").forEach(button=>{
@@ -1112,8 +1112,8 @@ function showEmployeeApp(){
   employeeView="home";
   homeTableFilter="mine";
   showAuthScreen("app");
-  byId("headerEmployeeName").textContent=employeeState.employee.firstName+" "+employeeState.employee.lastName;
-  byId("headerEmployeeRole").textContent=employeeState.employee.role;
+  if(byId("headerEmployeeName"))byId("headerEmployeeName").textContent=employeeState.employee.firstName+" "+employeeState.employee.lastName;
+  if(byId("headerEmployeeRole"))byId("headerEmployeeRole").textContent=employeeState.employee.role;
   showEmployeeView(employeeState.accessEnabled===false?"reservations":(["home","reservations","schedule","requests","plan","service","more"].includes(employeeView)?employeeView:"home"));
 }
 async function requestManagerAuthorization(onAuthorized){
