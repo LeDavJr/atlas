@@ -1247,3 +1247,6 @@ body.admin-embedded-pad .toast{bottom:18px}
 #employeeContent:has(>.atlas-pos-catalogue)>.atlas-pos-catalogue .atlas-pos-main-category{min-height:42px!important;height:42px!important}
 #employeeContent:has(>.atlas-pos-catalogue)>.atlas-pos-catalogue .atlas-pos-subcategory{min-height:32px!important;height:32px!important}
 #employeeContent:has(>.atlas-pos-catalogue)>.atlas-pos-catalogue .atlas-pos-category-title{margin:5px 0 10px!important}
+
+/* En-tête conservé dans le DOM pour les dépendances JS, mais retiré visuellement du Pad */
+#employeeApp>.employee-header{display:none!important}
