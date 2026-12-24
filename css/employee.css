@@ -1295,3 +1295,25 @@ body.admin-embedded-pad .toast{bottom:18px}
  #employeeApp.employee-table-open>#employeeContent{padding:12px 18px!important}
  #employeeApp.employee-table-open>#employeeContent>.employee-order-card{max-height:230px!important}
 }
+
+/* Ajustement final Pad iPhone : ancrer toute la vue table au viewport visible */
+#employeeApp.employee-table-open{
+ position:fixed!important;inset:0!important;
+ width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;
+ padding:0!important;margin:0!important;
+}
+#employeeApp.employee-table-open>#employeeContent{
+ flex:1 1 0!important;height:0!important;min-height:0!important;max-height:none!important;
+ padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 10px)!important;
+}
+#employeeApp.employee-table-open>#employeeContent>.atlas-pos-catalogue{
+ flex:1 1 0!important;height:0!important;min-height:0!important;max-height:none!important;
+}
+#employeeApp.employee-table-open>#employeeContent>.employee-order-card{
+ position:relative!important;top:auto!important;right:auto!important;bottom:auto!important;left:auto!important;
+ flex:0 0 auto!important;align-self:stretch!important;
+ width:auto!important;max-height:28dvh!important;
+ margin:0 0 calc(env(safe-area-inset-bottom,0px) + 2px)!important;
+}
+#employeeApp.employee-table-open>#employeeContent>.employee-order-card:not(.is-expanded){max-height:86px!important}
+#employeeApp.employee-table-open>#employeeContent>.employee-order-card.is-expanded{max-height:40dvh!important}
