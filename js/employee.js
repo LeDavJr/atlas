@@ -1195,6 +1195,9 @@ function showEmployeeView(view){
   if(offDuty&&!["reservations","schedule"].includes(view))view="reservations";
   if(view==="adminStocks"&&!managerAdminMode)view="more";
   employeeView=view;
+  const tableIsOpen=view==="service"&&!!getCurrentEmployeeSession();
+  const bottomNav=document.querySelector(".employee-nav");
+  if(bottomNav)bottomNav.hidden=tableIsOpen;
   const navView=view==="adminStocks"?"more":view;
   document.querySelectorAll(".employee-nav button").forEach(button=>{
     button.hidden=offDuty&&!["reservations","schedule"].includes(button.dataset.view);
