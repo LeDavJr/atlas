@@ -1250,3 +1250,48 @@ body.admin-embedded-pad .toast{bottom:18px}
 
 /* En-tête conservé dans le DOM pour les dépendances JS, mais retiré visuellement du Pad */
 #employeeApp>.employee-header{display:none!important}
+
+/* Vue table Pad : l'application utilise toute la hauteur, catalogue au-dessus et commandes en bas */
+#employeeApp.employee-table-open{
+ display:flex!important;flex-direction:column!important;
+ height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important;
+ padding:0!important;overflow:hidden!important;gap:0!important;
+}
+#employeeApp.employee-table-open>.employee-header,
+#employeeApp.employee-table-open>.demo-strip,
+#employeeApp.employee-table-open>.employee-nav,
+#employeeApp.employee-table-open>#offDutyBanner{display:none!important}
+#employeeApp.employee-table-open>#employeeContent{
+ display:flex!important;flex:1 1 0!important;flex-direction:column!important;
+ width:100%!important;max-width:none!important;height:auto!important;min-height:0!important;
+ margin:0!important;padding:8px 10px max(8px,env(safe-area-inset-bottom,0px))!important;
+ overflow:hidden!important;gap:8px!important;
+}
+#employeeApp.employee-table-open>#employeeContent>.service-session-heading{flex:0 0 auto!important;margin:0!important}
+#employeeApp.employee-table-open>#employeeContent>.pad-sent-orders{flex:0 0 auto!important;max-height:12dvh!important;overflow:auto!important;margin:0!important}
+#employeeApp.employee-table-open>#employeeContent>.atlas-pos-catalogue{
+ display:flex!important;flex:1 1 0!important;flex-direction:column!important;
+ min-height:0!important;height:auto!important;max-height:none!important;
+ overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;
+ -webkit-overflow-scrolling:touch!important;contain:layout paint!important;
+ margin:0!important;padding:10px!important;
+}
+#employeeApp.employee-table-open>#employeeContent>.employee-order-card{
+ position:relative!important;inset:auto!important;left:auto!important;right:auto!important;bottom:auto!important;
+ z-index:2!important;display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
+ width:100%!important;max-height:min(28dvh,220px)!important;min-height:0!important;height:auto!important;
+ overflow-y:auto!important;overscroll-behavior:contain!important;
+ margin:0!important;padding:7px 10px 8px!important;border-radius:16px!important;
+ background:#11131f!important;border:1px solid #34394b!important;
+ box-shadow:0 -3px 12px rgba(0,0,0,.2)!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+#employeeApp.employee-table-open>#employeeContent>.employee-order-card:not(.is-expanded):has(>.employee-order-empty){max-height:76px!important}
+#employeeApp.employee-table-open>#employeeContent>.employee-order-card>.employee-order-empty{display:none!important}
+#employeeApp.employee-table-open>#employeeContent>.employee-order-card>.atlas-order-toggle{height:30px!important;min-height:30px!important;flex-basis:30px!important}
+#employeeApp.employee-table-open>#employeeContent>.employee-order-card>.atlas-order-send{height:38px!important;min-height:38px!important;flex-basis:38px!important;margin-top:5px!important}
+#employeeApp.employee-table-open>#employeeContent>.employee-order-card.is-expanded{max-height:42dvh!important}
+@media(min-width:760px){
+ #employeeApp.employee-table-open>#employeeContent{padding:12px 18px!important}
+ #employeeApp.employee-table-open>#employeeContent>.employee-order-card{max-height:230px!important}
+}
