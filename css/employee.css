@@ -1317,3 +1317,71 @@ body.admin-embedded-pad .toast{bottom:18px}
 }
 #employeeApp.employee-table-open>#employeeContent>.employee-order-card:not(.is-expanded){max-height:86px!important}
 #employeeApp.employee-table-open>#employeeContent>.employee-order-card.is-expanded{max-height:40dvh!important}
+
+/* En-tête de table compact : flèche de retour à gauche, table/couverts sur une ligne */
+#employeeApp.employee-table-open #employeeContent>.service-session-heading,
+.admin-table-pad-window .admin-table-window-body>.service-session-heading{
+ display:grid!important;
+ grid-template-columns:42px minmax(0,1fr)!important;
+ grid-template-rows:auto auto!important;
+ align-items:center!important;gap:6px 10px!important;
+ flex:0 0 auto!important;
+ margin:0!important;padding:9px 11px!important;
+ border-radius:15px!important;
+}
+#employeeApp.employee-table-open .service-session-heading>.atlas-table-back,
+.admin-table-pad-window .service-session-heading>.atlas-table-back{
+ grid-column:1!important;grid-row:1!important;
+ display:grid!important;place-items:center!important;
+ width:40px!important;height:40px!important;min-height:40px!important;
+ padding:0!important;border:1px solid #465574!important;border-radius:12px!important;
+ background:#222d43!important;color:#f5f7ff!important;
+ font-size:30px!important;line-height:1!important;font-weight:500!important;
+ cursor:pointer!important;
+}
+#employeeApp.employee-table-open .service-session-heading>.service-session-title,
+.admin-table-pad-window .service-session-heading>.service-session-title{
+ grid-column:2!important;grid-row:1!important;min-width:0!important;
+}
+#employeeApp.employee-table-open .service-session-title h2,
+.admin-table-pad-window .service-session-title h2{
+ display:flex!important;align-items:center!important;gap:5px!important;flex-wrap:nowrap!important;
+ margin:0!important;font-size:clamp(17px,4.7vw,22px)!important;
+ line-height:1.15!important;white-space:nowrap!important;
+}
+#employeeApp.employee-table-open .service-session-title .table-inline-edit,
+.admin-table-pad-window .service-session-title .table-inline-edit{
+ min-height:32px!important;padding:2px 8px!important;font-size:inherit!important;
+}
+#employeeApp.employee-table-open .service-session-title p,
+.admin-table-pad-window .service-session-title p{display:none!important}
+#employeeApp.employee-table-open .service-session-heading>.atlas-table-actions,
+.admin-table-pad-window .service-session-heading>.atlas-table-actions{
+ grid-column:1/-1!important;grid-row:2!important;
+ display:flex!important;flex-wrap:nowrap!important;gap:6px!important;
+ width:100%!important;min-width:0!important;margin:0!important;padding:0!important;
+ overflow-x:auto!important;scrollbar-width:none!important;
+}
+#employeeApp.employee-table-open .atlas-table-actions::-webkit-scrollbar,
+.admin-table-pad-window .atlas-table-actions::-webkit-scrollbar{display:none!important}
+#employeeApp.employee-table-open .atlas-table-actions>*,
+.admin-table-pad-window .atlas-table-actions>*{
+ flex:1 0 auto!important;min-width:0!important;min-height:34px!important;
+ height:34px!important;padding:6px 10px!important;border-radius:10px!important;
+ font-size:11px!important;white-space:nowrap!important;
+}
+@media(min-width:760px){
+ #employeeApp.employee-table-open #employeeContent>.service-session-heading,
+ .admin-table-pad-window .admin-table-window-body>.service-session-heading{
+  grid-template-columns:44px minmax(0,1fr) auto!important;
+  grid-template-rows:auto!important;padding:10px 14px!important;
+ }
+ #employeeApp.employee-table-open .service-session-heading>.atlas-table-back,
+ .admin-table-pad-window .service-session-heading>.atlas-table-back{grid-column:1!important;grid-row:1!important}
+ #employeeApp.employee-table-open .service-session-heading>.service-session-title,
+ .admin-table-pad-window .service-session-heading>.service-session-title{grid-column:2!important;grid-row:1!important}
+ #employeeApp.employee-table-open .service-session-heading>.atlas-table-actions,
+ .admin-table-pad-window .service-session-heading>.atlas-table-actions{
+  grid-column:3!important;grid-row:1!important;width:auto!important;
+ }
+}
