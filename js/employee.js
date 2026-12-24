@@ -1198,6 +1198,10 @@ function showEmployeeView(view){
   const tableIsOpen=view==="service"&&!!getCurrentEmployeeSession();
   const bottomNav=document.querySelector(".employee-nav");
   if(bottomNav)bottomNav.hidden=tableIsOpen;
+  const employeeApp=byId("employeeApp");
+  if(employeeApp)employeeApp.classList.toggle("employee-table-open",tableIsOpen);
+  const demoStrip=document.querySelector(".demo-strip");
+  if(demoStrip)demoStrip.hidden=tableIsOpen;
   const navView=view==="adminStocks"?"more":view;
   document.querySelectorAll(".employee-nav button").forEach(button=>{
     button.hidden=offDuty&&!["reservations","schedule"].includes(button.dataset.view);
