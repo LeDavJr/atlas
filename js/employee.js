@@ -3914,9 +3914,11 @@ function renderActiveService(host,session){
   heading.appendChild(makeNode("p","service-edit-hint","Appuie sur le numéro de table ou le nombre de couverts pour le modifier."));
   if(session.roomName)heading.appendChild(makeNode("p","",session.roomName));
   if(isForeignEmployeeSession(session))heading.appendChild(makeNode("p","service-edit-hint","Table ouverte par "+(session.employeeName||"un autre employé")+" · propriétaire inchangé"));
-  const tableActions=makeNode("div","button-row");
+  const backToTables=makeButton("‹",()=>{activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"atlas-table-back");
+  backToTables.setAttribute("aria-label","Retour aux tables");
+  section.appendChild(backToTables);
+  const tableActions=makeNode("div","button-row atlas-table-actions");
   tableActions.append(
-    makeButton("← Tables",()=>{activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"small-button"),
     makeButton("Addition",()=>openTableAddition(session,"pad"),"button button-secondary"),
     makeButton("Paiement",()=>openTablePayment(session.id),"button button-primary"),
     makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"),
