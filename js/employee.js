@@ -2801,10 +2801,10 @@ function renderPlan(host){
   host.appendChild(makeNode("p","product-help","Les tables du plan sont interactives : sélectionne une table pour ouvrir ou reprendre son service."));
 }
 function renderService(host){
-  host.append(pageHeading("SERVICE","Tables et commandes","Ouvre une table depuis l'accueil ou crée une table temporaire."));
   const active=employeeState.activeTables||[];
   const selected=getCurrentEmployeeSession();
   if(selected){renderActiveService(host,selected);return;}
+  host.append(pageHeading("SERVICE","Tables et commandes","Ouvre une table depuis l'accueil ou crée une table temporaire."));
   const list=makeNode("section","card");
   list.append(makeNode("h2","","Tables actuellement ouvertes"));
   if(!active.length)list.appendChild(makeNode("p","","Aucune table ouverte."));
