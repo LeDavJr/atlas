@@ -290,6 +290,39 @@ function openTableWindow(session,p){
  });
  host.appendChild(section);return orders.flatMap(order=>getAdminOrderStations([order]));
 }
+function openAdminTableDetails(session){
+ const overlay=document.createElement("div");overlay.className="atlas-table-edit-overlay";
+ const dialog=document.createElement("section");dialog.className="atlas-table-edit-dialog";dialog.setAttribute("role","dialog");dialog.setAttribute("aria-modal","true");
+ const kicker=document.createElement("p");kicker.className="kicker";kicker.textContent="TABLE";
+ const title=document.createElement("h2");title.textContent="Modifier la table";
+ const form=document.createElement("form");form.className="atlas-table-edit-form";
+ const tableLabel=document.createElement("label");tableLabel.textContent="Numéro de table";
+ const tableInput=document.createElement("input");tableInput.name="tableName";tableInput.type="text";tableInput.inputMode="numeric";tableInput.maxLength=8;tableInput.required=true;tableInput.value=String(session.tableName||"");tableLabel.appendChild(tableInput);
+ const guestsLabel=document.createElement("label");guestsLabel.textContent="Nombre de couverts";
+ const guestsInput=document.createElement("input");guestsInput.name="guests";guestsInput.type="number";guestsInput.min="1";guestsInput.step="1";guestsInput.required=true;guestsInput.value=String(session.guests||1);guestsLabel.appendChild(guestsInput);
+ const actions=document.createElement("div");actions.className="atlas-table-edit-actions";
+ const cancel=document.createElement("button");cancel.type="button";cancel.className="button button-secondary";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();
+ const save=document.createElement("button");save.type="submit";save.className="button button-primary";save.textContent="Enregistrer";
+ actions.append(cancel,save);form.append(tableLabel,guestsLabel,actions);dialog.append(kicker,title,form);overlay.appendChild(dialog);document.body.appendChild(overlay);
+ overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+ form.addEventListener("submit",event=>{
+  event.preventDefault();const name=tableInput.value.trim(),count=Number(guestsInput.value);
+  if(!name){alert("Le numéro de table est obligatoire.");tableInput.focus();return;}
+  if(!Number.isInteger(count)||count<1){alert("Le nombre de couverts doit être un entier positif.");guestsInput.focus();return;}
+  const latest=current(),fresh=latest.all.find(item=>String(item.id)===String(session.id));
+  if(!fresh){alert("Cette table n'est plus disponible. Actualise les tables.");overlay.remove();return;}
+  if(name!==String(fresh.tableName||"")){
+   const duplicate=latest.all.find(item=>String(item.id)!==String(session.id)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));
+   if(duplicate){
+    if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être recomptés."))return;
+    mergeAdminTableSessions(fresh,duplicate,latest.p);write(latest.p);selectedId=String(duplicate.id);overlay.remove();render();return;
+   }
+  }
+  fresh.tableName=name;fresh.guests=count;
+  if(persist(fresh)){overlay.remove();render();}
+ });
+ tableInput.focus();
+}
 function appendAdminEditableTableField(host,session,field,value){
  const button=document.createElement("button");
  button.type="button";button.className="table-inline-edit";button.textContent=value;
@@ -337,12 +370,10 @@ function renderDetail(host,s,p){
  const overdue=ready.filter(station=>orders.some(o=>adminOrderOverdue(o,station)));
  heading.className="card service-session-heading"+(ready.length?" pad-table-ready "+ready.map(x=>"pad-ready-"+x).join(" "):"")+(overdue.length?" pad-table-overdue":"");heading.dataset.adminSessionHeading=String(s.id);
  const title=document.createElement("div");title.className="service-session-title";
- const titleLine=document.createElement("h2");titleLine.appendChild(document.createTextNode("Table "));
- appendAdminEditableTableField(titleLine,s,"tableName",s.tableName||"—");
- titleLine.appendChild(document.createTextNode(" · "));
- appendAdminEditableTableField(titleLine,s,"guests",String(s.guests||0));
- titleLine.appendChild(document.createTextNode(" couverts"));
- title.appendChild(titleLine);
+ const titleLine=document.createElement("button");titleLine.type="button";titleLine.className="atlas-table-summary";titleLine.setAttribute("aria-label","Modifier le numéro de table et le nombre de couverts");
+ const tableName=document.createElement("strong");tableName.className="atlas-table-summary-name";tableName.textContent="Table "+String(s.tableName||"—");
+ const guests=document.createElement("span");guests.className="atlas-table-summary-guests";guests.textContent=String(s.guests||0)+" couverts";
+ titleLine.append(tableName,guests);titleLine.addEventListener("click",()=>openAdminTableDetails(s));title.appendChild(titleLine);
  title.appendChild(Object.assign(document.createElement("p"),{className:"service-edit-hint",textContent:"Table ouverte par "+(s.employeeName||"Équipe")+" · propriétaire inchangé"}));
  if(s.roomName)title.appendChild(Object.assign(document.createElement("p"),{textContent:s.roomName}));heading.appendChild(title);
  const back=document.createElement("button");back.type="button";back.className="atlas-table-back";back.setAttribute("aria-label","Retour aux tables");back.textContent="‹";back.onclick=closeTableWindow;heading.appendChild(back);
