@@ -3934,13 +3934,12 @@ function renderActiveService(host,session){
   if(!selectedStockArea&&areas.length)selectedStockArea=areas[0].id;
   if(selectedStockArea!=="__menus__"){const available=cats.filter(category=>String(category.area)===String(selectedStockArea));if(!available.some(category=>String(category.id)===String(selectedCategoryId)))selectedCategoryId=available[0]?.id||null;}
   const areaSection=makeNode("section","card service-catalogue atlas-pos-catalogue");
-  const areaWindow=makeNode("section","atlas-pos-main-window");
+  const areaWindow=makeNode("div","atlas-pos-main-window");
   const areaBar=makeNode("nav","atlas-pos-main-categories");areaBar.setAttribute("aria-label","Catalogues");
   areas.forEach(area=>{const b=makeButton(area.name,()=>{selectedStockArea=area.id;selectedCategoryId=(cats.find(c=>String(c.area)===String(area.id))||{}).id||null;showEmployeeView("service");saveEmployeeState();},"atlas-pos-main-category"+(String(selectedStockArea)===String(area.id)?" is-active":""));areaBar.appendChild(b);});
   areaBar.appendChild(makeButton("Menus",()=>{selectedStockArea="__menus__";selectedCategoryId=null;showEmployeeView("service");},"atlas-pos-main-category"+(selectedStockArea==="__menus__"?" is-active":"")));
-  areaWindow.appendChild(makeNode("p","atlas-pos-window-label","CATALOGUES"));areaWindow.appendChild(areaBar);areaSection.appendChild(areaWindow);
-  const categoryWindow=makeNode("section","atlas-pos-category-window");
-  categoryWindow.appendChild(makeNode("p","atlas-pos-window-label","CATÉGORIES"));
+  areaWindow.appendChild(areaBar);areaSection.appendChild(areaWindow);
+  const categoryWindow=makeNode("div","atlas-pos-category-window");
   const subBar=makeNode("nav","atlas-pos-subcategories");subBar.setAttribute("aria-label","Catégories");
   if(selectedStockArea==="__menus__"){const menus=(employeeState.stockMenus||[]).filter(menu=>menu.active!==false&&isEmployeeMenuAvailableNow(menu));menus.forEach(menu=>subBar.appendChild(makeButton(menu.name+" · "+Number(menu.price||0).toFixed(2)+" €",()=>openEmployeeMenuSelection(menu.id),"atlas-pos-subcategory")));if(!menus.length)subBar.appendChild(makeNode("span","empty-state","Aucun menu disponible."));}
   else{const available=cats.filter(category=>String(category.area)===String(selectedStockArea));available.forEach(category=>{const count=(employeeState.stockProducts||[]).filter(product=>String(product.categoryId)===String(category.id)).length;subBar.appendChild(makeButton(category.name+" · "+count,()=>{selectedCategoryId=category.id;showEmployeeView("service");saveEmployeeState();},"atlas-pos-subcategory"+(String(selectedCategoryId)===String(category.id)?" is-active":"")));});if(!available.length)subBar.appendChild(makeNode("span","empty-state","Aucune catégorie."));}
