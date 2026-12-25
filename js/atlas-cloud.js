@@ -480,7 +480,7 @@
     }
     if(!ready||!pendingPayload)return false;
     sending=true;
-    const payload=pendingPayload;
+    let payload=pendingPayload;
     pendingPayload=null;
     clearTimeout(saveTimer);
     saveTimer=null;
