@@ -78,25 +78,38 @@ const server = http.createServer(async (req, res) => {
       const cartAction = /\b(ajouter au panier|ajout(er)? au panier|add to cart|add to basket)\b/i.test(normalizedTarget);
       if (cartAction && !/^https:\/\//i.test(page.url())) throw new Error("L'ajout au panier est autorisé uniquement sur une page HTTPS.");
       if (cartAction) {
-        // Le modèle peut décrire le bouton avec le contexte du produit :
-        // on extrait alors le nom du produit et on cherche le bouton dans sa carte.
-        const productMatch = target.match(/(?:résultats|results)\s*[«"“]([^»"”]+)[»"”]/i);
-        const productTitle = productMatch?.[1]?.trim();
+        // Extraire le produit du contexte fourni par Alia, puis cibler sa carte.
+        const productMatch = target.match(/(?:résultats|results)\\s*[«"“]([\\s\\S]*?)[»"”]/i);
+        const productTitle = productMatch?.[1]?.trim().replace(/\\s+/g, " ");
         let cartButton = null;
+        const addToCartName = /ajouter au panier|add to cart|add to basket/i;
         if (productTitle) {
-          const cards = page.locator('[data-component-type="s-search-result"]').filter({ hasText: productTitle });
-          if (await cards.count()) {
-            const scopedButton = cards.first().getByRole("button", { name: /ajouter au panier|add to cart|add to basket/i }).first();
-            if (await scopedButton.count()) cartButton = scopedButton;
+          const searchCards = page.locator('[data-component-type="s-search-result"], .s-result-item');
+          const needle = productTitle.slice(0, Math.min(48, productTitle.length)).toLocaleLowerCase("fr-FR");
+          const cardCount = await searchCards.count();
+          let matchingCards = [];
+          for (let i = 0; i < Math.min(cardCount, 60); i++) {
+            const card = searchCards.nth(i);
+            const cardText = (await card.innerText().catch(() => "")).replace(/\\s+/g, " ").toLocaleLowerCase("fr-FR");
+            if (needle.length >= 12 && cardText.includes(needle)) matchingCards.push(card);
+          }
+          if (matchingCards.length === 1) {
+            const card = matchingCards[0];
+            const roleButton = card.getByRole("button", { name: addToCartName }).first();
+            if (await roleButton.count()) cartButton = roleButton;
+            if (!cartButton) {
+              const inputButton = card.locator('input[type="submit"], input[type="button"], button').filter({ has: page.locator("text=Ajouter au panier") }).first();
+              if (await inputButton.count()) cartButton = inputButton;
+            }
           }
         }
         if (!cartButton) {
-          const candidates = page.getByRole("button", { name: /ajouter au panier|add to cart|add to basket/i });
+          const candidates = page.getByRole("button", { name: addToCartName });
           const count = await candidates.count();
           if (count === 1) cartButton = candidates.first();
-          else if (count > 1) throw new Error("Plusieurs boutons « Ajouter au panier » sont visibles et le produit demandé n’a pas pu être identifié sans ambiguïté.");
+          else if (count > 1) throw new Error("Plusieurs boutons « Ajouter au panier » sont visibles. Alia doit ouvrir la fiche exacte du produit avant de cliquer.");
         }
-        if (!cartButton) throw new Error("Bouton « Ajouter au panier » introuvable sur cette page. Alia doit ouvrir la fiche du produit ou relire les résultats.");
+        if (!cartButton) throw new Error("Je n’ai pas identifié un bouton unique pour le produit demandé. Ouvre sa fiche produit, puis demande à Alia de l’ajouter au panier.");
         await cartButton.click({ timeout: 20000 });
       } else {
         const button = page.getByRole("button", { name: target, exact: false }).first();
