@@ -69,9 +69,21 @@ const server = http.createServer(async (req, res) => {
     } else if (action === "read") {
       result = { url: page.url(), title: await page.title(), text: (await page.locator("body").innerText({ timeout: 10000 })).slice(0, 12000) };
     } else if (action === "click") {
-      const target = String(input.target || "").slice(0, 200);
+      const target = String(input.target || "").trim().slice(0, 200);
       if (!target) throw new Error("Cible de clic manquante.");
-      await page.getByText(target, { exact: false }).first().click({ timeout: 10000 });
+      const normalizedTarget = target.toLocaleLowerCase("fr-FR");
+      if (/\b(acheter|commander|passer commande|valider la commande|payer|paiement|checkout|place order|submit|soumettre|confirmer l'achat)\b/i.test(normalizedTarget)) {
+        throw new Error("Action bloquée : Alia peut préparer le panier, mais ne peut pas valider une commande ni effectuer un paiement.");
+      }
+      const cartAction = /\b(ajouter au panier|ajout(er)? au panier|add to cart|add to basket)\b/i.test(normalizedTarget);
+      if (cartAction && !/^https:\/\//i.test(page.url())) throw new Error("L'ajout au panier est autorisé uniquement sur une page HTTPS.");
+      const button = page.getByRole("button", { name: target, exact: false }).first();
+      if (await button.count()) {
+        await button.click({ timeout: 10000 });
+      } else {
+        await page.getByText(target, { exact: false }).first().click({ timeout: 10000 });
+      }
+      await page.waitForTimeout(700);
       result = { url: page.url(), title: await page.title(), text: (await page.locator("body").innerText()).slice(0, 8000) };
     } else if (action === "fill") {
       const selector = String(input.selector || "").slice(0, 300);
