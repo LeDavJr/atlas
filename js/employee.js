@@ -2287,12 +2287,7 @@ async function openConfiguredEmployeeTable(table){
       floorTableId:table.id,openedAt:new Date().toISOString(),items:[]
     };
   }
-  try{
-    const claim=await window.AtlasCloud?.claimEmployeeTable(employeeTableLockKey({floorTableId:table.id,tableName:table.name}),session.id,table.name,table.id);
-    if(!claim?.claimed){
-      showToast("Cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:" sur un autre PAD")+".");return;
-    }
-  }catch(error){showToast(error.message||"Impossible de réserver cette table dans le cloud.");return;}
+  if(!await claimPadTableAccess(session))return;
   if(reservedMode==="reservation")employeeState.reservations=employeeState.reservations.filter(item=>String(item.id)!==String(reserved.id));
   if(isNew)employeeState.activeTables.unshift(session);
   else{session.floorTableId=table.id;session.roomId=table.roomId;session.roomName=table.roomName;}
@@ -2905,9 +2900,7 @@ async function openEmployeeTable(event){
       employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" "),
       employeeSessionKey:getEmployeeSessionStorageKey(),items:[]
     };
-    if(!window.AtlasCloud?.claimEmployeeTable)throw new Error("La connexion cloud du PAD n'est pas disponible. Actualise la page puis réessaie.");
-    const claim=await window.AtlasCloud.claimEmployeeTable(employeeTableLockKey(session),session.id,tableName,session.floorTableId||"");
-    if(!claim?.claimed)throw new Error("Cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:" sur un autre PAD")+". Actualise les tables.");
+    if(!await claimPadTableAccess(session))throw new Error("Cette table est déjà utilisée par un autre appareil. Actualise les tables.");
     if(!Array.isArray(employeeState.activeTables))employeeState.activeTables=[];
     if(reservedMode==="reservation")employeeState.reservations=employeeState.reservations.filter(item=>String(item.id)!==String(reserved.id));
     employeeState.activeTables.unshift(session);
