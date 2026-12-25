@@ -483,13 +483,16 @@ function makeCatalog(s,p){
  const currentCategories=categories.filter(cat=>String(cat.area)===String(areaId));
  if(areaId!=="__menus__"&&!currentCategories.some(cat=>String(cat.id)===String(categoryId)))categoryId=currentCategories[0]?.id||"";
  catalogSelection=[areaId,categoryId];
- const main=document.createElement("nav");main.className="atlas-pos-main-categories";main.setAttribute("aria-label","Catégories principales");
+ const mainWindow=document.createElement("section");mainWindow.className="atlas-pos-main-window";
+ const main=document.createElement("nav");main.className="atlas-pos-main-categories";main.setAttribute("aria-label","Catalogues");
  areas.forEach(area=>{const b=document.createElement("button");b.type="button";b.className="atlas-pos-main-category"+(String(areaId)===String(area.id)?" is-active":"");b.textContent=area.name;b.onclick=()=>{catalogSelection=[area.id,(categories.find(c=>String(c.area)===String(area.id))||{}).id||""];render();};main.appendChild(b);});
- const mb=document.createElement("button");mb.type="button";mb.className="atlas-pos-main-category"+(areaId==="__menus__"?" is-active":"");mb.textContent="Menus";mb.onclick=()=>{catalogSelection=["__menus__",""];render();};main.appendChild(mb);wrap.appendChild(main);
- const sub=document.createElement("nav");sub.className="atlas-pos-subcategories";sub.setAttribute("aria-label","Sous-catégories");
+ const mb=document.createElement("button");mb.type="button";mb.className="atlas-pos-main-category"+(areaId==="__menus__"?" is-active":"");mb.textContent="Menus";mb.onclick=()=>{catalogSelection=["__menus__",""];render();};main.appendChild(mb);
+ mainWindow.append(Object.assign(document.createElement("p"),{className:"atlas-pos-window-label",textContent:"CATALOGUES"}),main);wrap.appendChild(mainWindow);
+ const categoryWindow=document.createElement("section");categoryWindow.className="atlas-pos-category-window";categoryWindow.appendChild(Object.assign(document.createElement("p"),{className:"atlas-pos-window-label",textContent:"CATÉGORIES"}));
+ const sub=document.createElement("nav");sub.className="atlas-pos-subcategories";sub.setAttribute("aria-label","Catégories");
  if(areaId==="__menus__"){(p.stockMenus||[]).filter(x=>x.active!==false).forEach(menu=>{const b=document.createElement("button");b.type="button";b.className="atlas-pos-subcategory";b.textContent=menu.name+" · "+Number(menu.price||0).toFixed(2)+" €";b.onclick=()=>openAdminMenuSelection(menu.id,s.id);sub.appendChild(b);});if(!sub.childElementCount)sub.appendChild(Object.assign(document.createElement("span"),{className:"empty-state",textContent:"Aucun menu disponible."}));}
  else{currentCategories.forEach(cat=>{const count=products.filter(x=>String(x.categoryId)===String(cat.id)).length;const b=document.createElement("button");b.type="button";b.className="atlas-pos-subcategory"+(String(categoryId)===String(cat.id)?" is-active":"");b.textContent=cat.name+" · "+count;b.onclick=()=>{catalogSelection=[areaId,cat.id];render();};sub.appendChild(b);});if(!sub.childElementCount)sub.appendChild(Object.assign(document.createElement("span"),{className:"empty-state",textContent:"Aucune sous-catégorie."}));}
- wrap.appendChild(sub);const pane=document.createElement("div");pane.className="atlas-pos-products";
+ categoryWindow.appendChild(sub);wrap.appendChild(categoryWindow);const pane=document.createElement("div");pane.className="atlas-pos-products";
  if(areaId==="__menus__")pane.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:"Sélectionne un menu dans la rangée ci-dessus."}));
  else{const category=categories.find(x=>String(x.id)===String(categoryId));if(category)pane.appendChild(Object.assign(document.createElement("h3"),{className:"atlas-pos-category-title",textContent:category.name}));
  const grid=document.createElement("div");grid.className="product-grid";
