@@ -160,7 +160,8 @@
         let browserSteps=0;
         while(data?.browserRequest && browserSteps<5){
           const request=data.browserRequest;
-          if(["click","fill"].includes(request.action)&&!window.confirm("Alia demande à agir dans Chrome : "+request.action+(request.target?" · "+request.target:"")+(request.selector?" · "+request.selector:"")+". Vérifie que cette action est souhaitée."))throw new Error("Action navigateur annulée.");
+          const isCartClick=request.action==="click"&&/\b(ajouter au panier|ajout(?:er)? au panier|add to cart|add to basket)\b/i.test(String(request.target||""));
+          if(["click","fill"].includes(request.action)&&!isCartClick&&!window.confirm("Alia demande à agir dans Chrome : "+request.action+(request.target?" · "+request.target:"")+(request.selector?" · "+request.selector:"")+". Vérifie que cette action est souhaitée."))throw new Error("Action navigateur annulée.");
           let browserResponse;
           try{
             browserResponse=await fetch("http://127.0.0.1:3210/action",{method:"POST",headers:{"Content-Type":"application/json","X-Alia-Token":browserToken},body:JSON.stringify(request)});
