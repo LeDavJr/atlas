@@ -483,16 +483,16 @@ function makeCatalog(s,p){
  const currentCategories=categories.filter(cat=>String(cat.area)===String(areaId));
  if(areaId!=="__menus__"&&!currentCategories.some(cat=>String(cat.id)===String(categoryId)))categoryId=currentCategories[0]?.id||"";
  catalogSelection=[areaId,categoryId];
- const mainWindow=document.createElement("div");mainWindow.className="atlas-pos-main-window";
+ const navWindow=document.createElement("section");navWindow.className="card atlas-pos-navigation-window";const mainWindow=document.createElement("div");mainWindow.className="atlas-pos-main-window";
  const main=document.createElement("nav");main.className="atlas-pos-main-categories";main.setAttribute("aria-label","Catalogues");
  areas.forEach(area=>{const b=document.createElement("button");b.type="button";b.className="atlas-pos-main-category"+(String(areaId)===String(area.id)?" is-active":"");b.textContent=area.name;b.onclick=()=>{catalogSelection=[area.id,(categories.find(c=>String(c.area)===String(area.id))||{}).id||""];render();};main.appendChild(b);});
  const mb=document.createElement("button");mb.type="button";mb.className="atlas-pos-main-category"+(areaId==="__menus__"?" is-active":"");mb.textContent="Menus";mb.onclick=()=>{catalogSelection=["__menus__",""];render();};main.appendChild(mb);
- mainWindow.appendChild(main);wrap.appendChild(mainWindow);
+ mainWindow.appendChild(main);navWindow.appendChild(mainWindow);
  const categoryWindow=document.createElement("div");categoryWindow.className="atlas-pos-category-window";
  const sub=document.createElement("nav");sub.className="atlas-pos-subcategories";sub.setAttribute("aria-label","Catégories");
  if(areaId==="__menus__"){(p.stockMenus||[]).filter(x=>x.active!==false).forEach(menu=>{const b=document.createElement("button");b.type="button";b.className="atlas-pos-subcategory";b.textContent=menu.name+" · "+Number(menu.price||0).toFixed(2)+" €";b.onclick=()=>openAdminMenuSelection(menu.id,s.id);sub.appendChild(b);});if(!sub.childElementCount)sub.appendChild(Object.assign(document.createElement("span"),{className:"empty-state",textContent:"Aucun menu disponible."}));}
  else{currentCategories.forEach(cat=>{const count=products.filter(x=>String(x.categoryId)===String(cat.id)).length;const b=document.createElement("button");b.type="button";b.className="atlas-pos-subcategory"+(String(categoryId)===String(cat.id)?" is-active":"");b.textContent=cat.name+" · "+count;b.onclick=()=>{catalogSelection=[areaId,cat.id];render();};sub.appendChild(b);});if(!sub.childElementCount)sub.appendChild(Object.assign(document.createElement("span"),{className:"empty-state",textContent:"Aucune sous-catégorie."}));}
- categoryWindow.appendChild(sub);wrap.appendChild(categoryWindow);const pane=document.createElement("div");pane.className="atlas-pos-products";
+ categoryWindow.appendChild(sub);navWindow.appendChild(categoryWindow);wrap.appendChild(navWindow);const productsWindow=document.createElement("section");productsWindow.className="card atlas-pos-products-window";const pane=document.createElement("div");pane.className="atlas-pos-products";
  if(areaId==="__menus__")pane.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:"Sélectionne un menu dans la rangée ci-dessus."}));
  else{const category=categories.find(x=>String(x.id)===String(categoryId));if(category)pane.appendChild(Object.assign(document.createElement("h3"),{className:"atlas-pos-category-title",textContent:category.name}));
  const grid=document.createElement("div");grid.className="product-grid";
@@ -506,7 +506,7 @@ function makeCatalog(s,p){
   const cancel=event=>{if(activePointer!==null&&event.pointerId!==activePointer)return;clearTimeout(timer);timer=null;activePointer=null;};b.addEventListener("pointerup",event=>{if(activePointer!==event.pointerId)return;const wasLong=longPress;cancel(event);if(!wasLong)handleShortPress();});b.addEventListener("pointercancel",cancel);b.addEventListener("pointerleave",cancel);b.addEventListener("contextmenu",event=>event.preventDefault());b.addEventListener("click",event=>{if(event.detail===0)handleShortPress();});grid.appendChild(b);
  });
  if(!grid.childElementCount)grid.appendChild(Object.assign(document.createElement("p"),{className:"empty-state",textContent:"Aucun produit dans cette catégorie."}));pane.appendChild(grid);}
- wrap.appendChild(pane);return wrap;
+ productsWindow.appendChild(pane);wrap.appendChild(productsWindow);return wrap;
 }
 function showStockNotification(product,remaining){
  const old=document.querySelector(".stock-notification");if(old)old.remove();
