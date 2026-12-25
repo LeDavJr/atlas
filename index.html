@@ -129,6 +129,9 @@
               </div>
               <div class="intelligence-composer-wrap">
                 <form id="intelligenceComposer" class="intelligence-composer">
+                  <input id="intelligenceDeliveryFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden>
+                  <button type="button" class="intelligence-delivery-button" id="intelligenceDeliveryAttach">＋ Joindre un bon de livraison (photo ou PDF)</button>
+                  <span id="intelligenceDeliveryFileName" class="intelligence-delivery-filename" hidden></span>
                   <textarea id="intelligenceInput" rows="1" maxlength="4000" placeholder="Demande quelque chose à Alia…" aria-label="Message à Alia"></textarea>
                   <div class="intelligence-composer-actions">
                     <span>Entrée pour envoyer · Maj + Entrée pour un retour à la ligne</span>
