@@ -679,7 +679,7 @@
     const result=await client.rpc("release_restaurant_table_view_lock",{
       p_restaurant_id:context.restaurantId,
       p_table_key:String(tableKey||""),
-      p_holder_id:"admin:"+clientId()
+      p_holder_id:"admin:"+tableLockTabId()
     });
     if(result.error)throw result.error;
     return result.data===true;
