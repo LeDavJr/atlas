@@ -2079,6 +2079,42 @@ function employeeTableLockKey(table){
     .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 _.-]/g," ").replace(/\s+/g," ").trim();
   return "name:"+(normalized||"table");
 }
+let padTableLockTimer=null,padTableLockBusy=false,padHeldTableLock=null;
+async function claimPadTableAccess(session){
+ if(adminTableMode||adminPadHomeMode)return true;
+ const key=employeeTableLockKey(session);
+ try{
+  const result=await window.AtlasCloud?.claimEmployeeTable?.(key,session.id,session.tableName,session.floorTableId||"");
+  if(!result?.claimed){
+   showToast("Cette table est déjà utilisée par : "+(result?.ownerName||"un autre appareil")+".");
+   return false;
+  }
+  padHeldTableLock={key,sessionId:String(session.id),tableName:String(session.tableName||""),floorTableId:String(session.floorTableId||"")};
+  if(padTableLockTimer)clearInterval(padTableLockTimer);
+  padTableLockTimer=setInterval(async()=>{
+   if(padTableLockBusy||!padHeldTableLock||String(activeSessionId||"")!==padHeldTableLock.sessionId)return;
+   padTableLockBusy=true;
+   try{
+    const renewed=await window.AtlasCloud?.claimEmployeeTable?.(padHeldTableLock.key,padHeldTableLock.sessionId,padHeldTableLock.tableName,padHeldTableLock.floorTableId);
+    if(!renewed?.claimed){
+     clearInterval(padTableLockTimer);padTableLockTimer=null;padHeldTableLock=null;
+     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
+     showEmployeeView("home");
+     showToast("Cette table a été reprise par "+(renewed?.ownerName||"un autre appareil")+".");
+    }
+   }catch(error){console.warn("Renouvellement du verrou PAD impossible :",error);}
+   finally{padTableLockBusy=false;}
+  },10000);
+  return true;
+ }catch(error){showToast(error?.message||"Impossible de réserver cette table dans le cloud.");return false;}
+}
+async function releasePadTableAccess(){
+ const lock=padHeldTableLock;padHeldTableLock=null;
+ if(padTableLockTimer)clearInterval(padTableLockTimer);padTableLockTimer=null;
+ if(!lock)return;
+ try{await window.AtlasCloud?.releaseEmployeeTable?.(lock.key,lock.sessionId,lock.tableName,lock.floorTableId);}
+ catch(error){console.warn("Libération du verrou PAD impossible :",error);}
+}
 function getAllEmployeeActiveTables(){
   // Le PAD intégré peut recevoir un instantané cloud incomplet ou de forme ancienne.
   // Normaliser les collections avant toute itération évite de faire planter l'écran entier.
@@ -2139,7 +2175,8 @@ function renderHome(host){
     const overdueStations=getPadOverdueStationsForSession(session);
     const readyClass=readyStations.length?" pad-table-ready "+readyStations.map(station=>"pad-ready-"+station).join(" "):"";
     const overdueClass=overdueStations.length?" pad-table-overdue":"";
-    const button=makeButton("",()=>{
+    const button=makeButton("",async()=>{
+      if(!await claimPadTableAccess(session))return;
       activeSessionId=session.id;
       activeSessionOwnerId=isMine?getEmployeeSessionStorageKey():String(session.ownerInviteId||"");
       activeSharedTable=isMine?null:clone(session);
@@ -2234,6 +2271,7 @@ async function openConfiguredEmployeeTable(table){
   const existingShared=getAllEmployeeActiveTables().find(item=>item.floorTableId===table.id||
     (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
   if(existingShared&&String(existingShared.ownerInviteId)!==getEmployeeSessionStorageKey()){
+    if(!await claimPadTableAccess(existingShared))return;
     activeSessionOwnerId=String(existingShared.ownerInviteId||"");
     activeSharedTable=clone(existingShared);activeSessionId=existingShared.id;
     selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");return;
@@ -3948,7 +3986,7 @@ function renderActiveService(host,session){
   heading.appendChild(makeNode("p","service-edit-hint","Appuie sur le numéro de table ou le nombre de couverts pour le modifier."));
   if(session.roomName)heading.appendChild(makeNode("p","",session.roomName));
   if(isForeignEmployeeSession(session))heading.appendChild(makeNode("p","service-edit-hint","Table ouverte par "+(session.employeeName||"un autre employé")+" · propriétaire inchangé"));
-  const backToTables=makeButton("‹",()=>{activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"atlas-table-back");
+  const backToTables=makeButton("‹",async()=>{await releasePadTableAccess();activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;showEmployeeView("home");},"atlas-table-back");
   backToTables.setAttribute("aria-label","Retour aux tables");
   section.appendChild(backToTables);
   const tableActions=makeNode("div","button-row atlas-table-actions");
