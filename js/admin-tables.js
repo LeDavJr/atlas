@@ -377,11 +377,13 @@ function renderDetail(host,s,p){
  title.appendChild(Object.assign(document.createElement("p"),{className:"service-edit-hint",textContent:"Table ouverte par "+(s.employeeName||"Équipe")+" · propriétaire inchangé"}));
  if(s.roomName)title.appendChild(Object.assign(document.createElement("p"),{textContent:s.roomName}));heading.appendChild(title);
  const back=document.createElement("button");back.type="button";back.className="atlas-table-back";back.setAttribute("aria-label","Retour aux tables");back.textContent="‹";back.onclick=closeTableWindow;heading.appendChild(back);
- const actions=document.createElement("div");actions.className="button-row atlas-table-actions";
+ host.appendChild(heading);
+ const actions=document.createElement("div");actions.className="button-row atlas-table-actions admin-table-actions";
+ actions.setAttribute("aria-label","Actions de la table");
  const addition=document.createElement("button");addition.type="button";addition.className="button button-secondary";addition.textContent="Addition";addition.onclick=()=>openTableAddition(s,"admin");
  const payment=document.createElement("button");payment.type="button";payment.className="button button-primary";payment.textContent="Paiement · "+money(totals(s,p).dueCents);payment.onclick=()=>{getTablePaymentData(s);renderTablePaymentModal(s);};
  const close=document.createElement("button");close.type="button";close.className="button button-danger";close.textContent="Clôturer la table";close.onclick=()=>closeTable(s.id);
- actions.append(addition,payment,close);heading.appendChild(actions);host.appendChild(heading);
+ actions.append(addition,payment,close);host.appendChild(actions);
  renderAdminSentOrders(host,s,p);
  const cart=document.createElement("section");cart.className="card employee-order-card";cart.dataset.padOrderCart=String(s.id);
  const cartHeading=document.createElement("button");cartHeading.type="button";cartHeading.className="employee-order-heading atlas-order-toggle";cartHeading.setAttribute("aria-expanded","false");
