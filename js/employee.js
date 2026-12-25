@@ -4794,12 +4794,12 @@ async function dismissEmptyEmployeeTable(sessionId){
     if(!saved){showToast("La fermeture n'a pas pu être sauvegardée.");return;}
     const committed=await sharedTableSaveQueue;
     if(!committed)return;
+    await releasePadTableAccess();
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
   }else{
     const saved=saveEmployeeState({flush:true});
     if(!saved){showToast("La fermeture n'a pas pu être sauvegardée. Vérifie la table avant de recommencer.");return;}
-    try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
-    catch(error){console.warn("Libération du verrou de table impossible:",error);}
+    await releasePadTableAccess();
   }
   showEmployeeView("home");
   const returnedCount=[...returnedByProduct.values()].reduce((sum,value)=>sum+value,0);
@@ -4826,6 +4826,7 @@ async function closeEmployeeTable(sessionId){
     saveEmployeeState({flush:true,sharedTableMode:"close"});
     const committed=await sharedTableSaveQueue;
     if(!committed)return;
+    await releasePadTableAccess();
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
     selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
   }else{
