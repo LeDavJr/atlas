@@ -2086,7 +2086,7 @@ async function claimPadTableAccess(session){
  try{
   const result=await window.AtlasCloud?.claimEmployeeTable?.(key,session.id,session.tableName,session.floorTableId||"");
   if(!result?.claimed){
-   showToast("Cette table est déjà utilisée par : "+(result?.ownerName||"un autre appareil")+".");
+   alert("Cette table est déjà utilisée par : "+(result?.ownerName||"un autre appareil")+".");
    return false;
   }
   padHeldTableLock={key,sessionId:String(session.id),tableName:String(session.tableName||""),floorTableId:String(session.floorTableId||"")};
@@ -2100,7 +2100,7 @@ async function claimPadTableAccess(session){
      clearInterval(padTableLockTimer);padTableLockTimer=null;padHeldTableLock=null;
      activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
      showEmployeeView("home");
-     showToast("Cette table a été reprise par "+(renewed?.ownerName||"un autre appareil")+".");
+     alert("Cette table a été reprise par "+(renewed?.ownerName||"un autre appareil")+".");
     }
    }catch(error){console.warn("Renouvellement du verrou PAD impossible :",error);}
    finally{padTableLockBusy=false;}
