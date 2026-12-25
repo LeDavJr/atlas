@@ -2,6 +2,44 @@
 "use strict";
 const KEY="atlasDataV1";
 let selectedId="",busy=false,catalogSelection=["",""];
+let heldAdminTableLockKey="",adminTableLockTimer=null,adminTableLockBusy=false;
+function adminTableLockKey(session){
+ const floorId=String(session?.floorTableId||"").trim();
+ if(floorId)return "floor:"+floorId;
+ const normalized=String(session?.tableName||"").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
+  .replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9 _.-]/g," ").replace(/\\s+/g," ").trim();
+ return "name:"+(normalized||"table");
+}
+async function refreshAdminTableLock(){
+ if(!heldAdminTableLockKey||adminTableLockBusy)return;
+ adminTableLockBusy=true;
+ try{
+  const result=await window.AtlasCloud?.claimRestaurantTableViewLock?.(heldAdminTableLockKey,"Administration");
+  if(result&&!result.claimed){clearAdminTableLock();alert("Cette table est actuellement utilisée par : "+(result.holderName||"un autre appareil")+".");closeTableWindow();return;}
+ }catch(error){console.warn("Renouvellement du verrou de table Admin impossible :",error);}
+ finally{adminTableLockBusy=false;}
+}
+async function acquireAdminTableLock(session){
+ const key=adminTableLockKey(session);
+ if(heldAdminTableLockKey&&heldAdminTableLockKey!==key)await releaseAdminTableLock();
+ const result=await window.AtlasCloud?.claimRestaurantTableViewLock?.(key,"Administration");
+ if(!result?.claimed){alert("Cette table est actuellement utilisée par : "+(result?.holderName||"un autre appareil")+".");return false;}
+ heldAdminTableLockKey=key;
+ if(adminTableLockTimer)clearInterval(adminTableLockTimer);
+ adminTableLockTimer=setInterval(refreshAdminTableLock,10000);
+ return true;
+}
+async function releaseAdminTableLock(){
+ const key=heldAdminTableLockKey;
+ clearAdminTableLock();
+ if(!key)return;
+ try{await window.AtlasCloud?.releaseRestaurantTableViewLock?.(key);}catch(error){console.warn("Libération du verrou Admin impossible :",error);}
+}
+function clearAdminTableLock(){
+ heldAdminTableLockKey="";
+ if(adminTableLockTimer)clearInterval(adminTableLockTimer);
+ adminTableLockTimer=null;
+}
 const $=id=>document.getElementById(id);
 const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(e){return {};}};
 const money=cents=>(Number(cents||0)/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
@@ -257,8 +295,9 @@ function render(){
  window.scrollTo(0,pageScroll);
  if(typeof window.requestAnimationFrame==="function")window.requestAnimationFrame(()=>window.scrollTo(0,pageScroll));
 }
-function closeTableWindow(){document.querySelector(".admin-table-window-overlay")?.remove();selectedId="";catalogSelection=["",""];render();}
-function openTableWindow(session,p){
+function closeTableWindow(){document.querySelector(".admin-table-window-overlay")?.remove();selectedId="";catalogSelection=["",""];releaseAdminTableLock();render();}
+async function openTableWindow(session,p){
+ if(!await acquireAdminTableLock(session))return;
  document.querySelector(".admin-table-window-overlay")?.remove();
  const overlay=document.createElement("div");overlay.className="admin-table-window-overlay admin-table-pad-overlay";
  const modal=document.createElement("section");modal.className="admin-table-window admin-table-pad-window";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
