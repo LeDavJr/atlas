@@ -5222,6 +5222,27 @@ window.AtlasIntelligenceActions.applyStockAdjustment = async function(productId,
   if (!window.AtlasCloud?.isReady() || !(await window.AtlasCloud.flush())) { product.quantity = previous; saveData(); if(window.AtlasCloud?.isReady()) await window.AtlasCloud.flush(); throw new Error("La synchronisation cloud a échoué. L’ancienne quantité a été restaurée."); }
   renderStock(); return { productName: product.name, quantity: product.quantity, unit: product.unit || "unité" };
 };
+window.AtlasIntelligenceActions.applyStockDelivery = async function(proposal) {
+  if(!proposal||!Array.isArray(proposal.lines)||!proposal.lines.length)throw new Error("Bon de livraison vide.");
+  const changes=[];
+  for(const line of proposal.lines){
+    const product=stockProductsData.find(item=>String(item.id)===String(line.stockProductId));
+    const packages=Number(line.packages),units=Number(line.unitsPerPackage),total=Number(line.totalUnits);
+    if(!product||line.needsReview||!Number.isFinite(packages)||packages<=0||!Number.isFinite(units)||units<=0||!Number.isFinite(total)||total!==packages*units||total<=0)throw new Error("Une ligne est incertaine ou le calcul du conditionnement est invalide. Aucun stock n’a été modifié.");
+    if(String(product.unit||"unité").toLocaleLowerCase("fr-FR")!==String(line.unit||"unité").toLocaleLowerCase("fr-FR"))throw new Error("L’unité du bon ne correspond pas à celle du stock pour "+product.name+". Aucun stock n’a été modifié.");
+    changes.push({product,previous:Number(product.quantity)||0,added:total,next:Number(((Number(product.quantity)||0)+total).toFixed(3)),name:product.name,unit:product.unit||"unité"});
+  }
+  const combined=new Map();for(const change of changes){const old=combined.get(change.product.id);if(old){old.added+=change.added;old.next=Number((old.previous+old.added).toFixed(3));}else combined.set(change.product.id,{...change});}
+  const finalChanges=[...combined.values()];
+  finalChanges.forEach(change=>{change.product.quantity=change.next;change.product.updatedAt=new Date().toISOString();});
+  saveData();
+  if(!window.AtlasCloud?.isReady()||!(await window.AtlasCloud.flush())){
+    finalChanges.forEach(change=>{change.product.quantity=change.previous;});saveData();if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();
+    throw new Error("La synchronisation cloud a échoué. Les anciennes quantités ont été restaurées.");
+  }
+  renderStock();
+  return {lines:finalChanges.map(change=>({name:change.name,added:change.added,quantity:change.next,unit:change.unit}))};
+};
 window.AtlasIntelligenceActions.createStockProducts = async function(proposal) {
   const category = stockCategoriesData.find(item => String(item.id) === String(proposal?.categoryId));
   if (!category) throw new Error("La catégorie demandée n’existe plus dans les stocks.");
