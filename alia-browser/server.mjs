@@ -1,0 +1,90 @@
+import http from "node:http";
+import crypto from "node:crypto";
+import readline from "node:readline";
+import { chromium } from "playwright";
+
+const HOST = "127.0.0.1";
+const PORT = Number(process.env.ALIA_BROWSER_PORT || 3210);
+const TOKEN = process.env.ALIA_BROWSER_TOKEN || crypto.randomBytes(32).toString("hex");
+const PROFILE = new URL("./chrome-profile/", import.meta.url).pathname;
+const ALLOWED_ORIGINS = new Set(["https://ledavjr.github.io", "http://localhost:5500", "http://127.0.0.1:5500"]);
+let context, page, busy = false;
+
+console.log("\nALIA BROWSER — compagnon local");
+console.log("Jeton de connexion (à conserver privé) : " + TOKEN);
+console.log("Ce jeton donne accès au navigateur contrôlé par Alia. Ne le partage pas.\n");
+
+async function ensureBrowser() {
+  if (context) return;
+  context = await chromium.launchPersistentContext(PROFILE, {
+    headless: false,
+    viewport: { width: 1440, height: 900 },
+    args: ["--start-maximized"]
+  });
+  page = context.pages()[0] || await context.newPage();
+  context.on("page", p => { page = p; });
+}
+function send(res, status, data) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(data));
+}
+function safeUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || "")); } catch { throw new Error("Adresse Web invalide."); }
+  if (!["http:", "https:"].includes(u.protocol)) throw new Error("Seules les adresses HTTP et HTTPS sont autorisées.");
+  if (["localhost", "127.0.0.1", "::1"].includes(u.hostname)) throw new Error("Accès aux services locaux interdit.");
+  return u.href;
+}
+const server = http.createServer(async (req, res) => {
+  const origin = req.headers.origin || "";
+  if (ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Alia-Token");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  }
+  if (req.method === "OPTIONS") return res.writeHead(204).end();
+  if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true, service: "alia-browser", browser: !!context });
+  if (req.method !== "POST" || req.url !== "/action") return send(res, 404, { ok: false, error: "Route inconnue." });
+  if (!ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "Origine non autorisée." });
+  if (!crypto.timingSafeEqual(Buffer.from(String(req.headers["x-alia-token"] || "")), Buffer.from(TOKEN))) return send(res, 401, { ok: false, error: "Jeton Alia invalide." });
+  if (busy) return send(res, 409, { ok: false, error: "Le navigateur traite déjà une demande." });
+  busy = true;
+  try {
+    let raw = "";
+    for await (const chunk of req) { raw += chunk; if (raw.length > 20000) throw new Error("Demande trop volumineuse."); }
+    const input = JSON.parse(raw || "{}");
+    await ensureBrowser();
+    const action = String(input.action || "");
+    let result;
+    if (action === "navigate") {
+      const url = safeUrl(input.url);
+      await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+      result = { url: page.url(), title: await page.title(), text: (await page.locator("body").innerText({ timeout: 10000 })).slice(0, 12000) };
+    } else if (action === "read") {
+      result = { url: page.url(), title: await page.title(), text: (await page.locator("body").innerText({ timeout: 10000 })).slice(0, 12000) };
+    } else if (action === "click") {
+      const target = String(input.target || "").slice(0, 200);
+      if (!target) throw new Error("Cible de clic manquante.");
+      await page.getByText(target, { exact: false }).first().click({ timeout: 10000 });
+      result = { url: page.url(), title: await page.title(), text: (await page.locator("body").innerText()).slice(0, 8000) };
+    } else if (action === "fill") {
+      const selector = String(input.selector || "").slice(0, 300);
+      const value = String(input.value || "").slice(0, 2000);
+      if (!selector) throw new Error("Sélecteur du champ manquant.");
+      await page.locator(selector).first().fill(value, { timeout: 10000 });
+      result = { url: page.url(), title: await page.title(), message: "Champ rempli. Le formulaire n'a pas été envoyé." };
+    } else {
+      throw new Error("Action non autorisée. Actions disponibles : navigate, read, click, fill.");
+    }
+    send(res, 200, { ok: true, result });
+  } catch (error) {
+    send(res, 400, { ok: false, error: error.message || "Erreur navigateur." });
+  } finally { busy = false; }
+});
+server.listen(PORT, HOST, () => {
+  console.log("Compagnon actif sur http://" + HOST + ":" + PORT);
+  console.log("Ouvre ATLAS Admin dans Chrome, puis demande à Alia de naviguer.");
+  console.log("Connecte-toi aux sites dans la fenêtre Chrome Alia qui vient de s'ouvrir.");
+});
+process.on("SIGINT", async () => { if (context) await context.close(); server.close(() => process.exit(0)); });
