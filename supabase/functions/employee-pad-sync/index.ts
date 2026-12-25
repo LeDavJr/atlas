@@ -12,6 +12,38 @@ const corsHeaders = {
   "Vary": "Origin"
 };
 
+async function readJsonBodyLimited(request: Request, maxBytes: number): Promise<{ body: any; tooLarge: boolean }> {
+  if (!request.body) return { body: {}, tooLarge: false };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { body: {}, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { body: JSON.parse(new TextDecoder().decode(bytes)), tooLarge: false };
+  } catch {
+    return { body: {}, tooLarge: false };
+  }
+}
+
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -749,7 +781,9 @@ Deno.serve(async (request: Request) => {
   try {
     const contentLength = Number(request.headers.get("content-length") || "0");
     if (contentLength > 1500000) return jsonResponse({ ok: false, error: "La requête est trop volumineuse." }, 413);
-    const body = await request.json().catch(() => ({}));
+    const parsedRequest = await readJsonBodyLimited(request, 1500000);
+    if (parsedRequest.tooLarge) return jsonResponse({ ok: false, error: "La requête est trop volumineuse." }, 413);
+    const body = parsedRequest.body;
     const inviteId = String(body?.inviteId || "");
     const action = String(body?.action || "");
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {
