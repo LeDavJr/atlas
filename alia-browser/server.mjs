@@ -77,13 +77,36 @@ const server = http.createServer(async (req, res) => {
       }
       const cartAction = /\b(ajouter au panier|ajout(er)? au panier|add to cart|add to basket)\b/i.test(normalizedTarget);
       if (cartAction && !/^https:\/\//i.test(page.url())) throw new Error("L'ajout au panier est autorisé uniquement sur une page HTTPS.");
-      const button = page.getByRole("button", { name: target, exact: false }).first();
-      if (await button.count()) {
-        await button.click({ timeout: 10000 });
+      if (cartAction) {
+        // Le modèle peut décrire le bouton avec le contexte du produit :
+        // on extrait alors le nom du produit et on cherche le bouton dans sa carte.
+        const productMatch = target.match(/(?:résultats|results)\s*[«"“]([^»"”]+)[»"”]/i);
+        const productTitle = productMatch?.[1]?.trim();
+        let cartButton = null;
+        if (productTitle) {
+          const cards = page.locator('[data-component-type="s-search-result"]').filter({ hasText: productTitle });
+          if (await cards.count()) {
+            const scopedButton = cards.first().getByRole("button", { name: /ajouter au panier|add to cart|add to basket/i }).first();
+            if (await scopedButton.count()) cartButton = scopedButton;
+          }
+        }
+        if (!cartButton) {
+          const candidates = page.getByRole("button", { name: /ajouter au panier|add to cart|add to basket/i });
+          const count = await candidates.count();
+          if (count === 1) cartButton = candidates.first();
+          else if (count > 1) throw new Error("Plusieurs boutons « Ajouter au panier » sont visibles et le produit demandé n’a pas pu être identifié sans ambiguïté.");
+        }
+        if (!cartButton) throw new Error("Bouton « Ajouter au panier » introuvable sur cette page. Alia doit ouvrir la fiche du produit ou relire les résultats.");
+        await cartButton.click({ timeout: 20000 });
       } else {
-        await page.getByText(target, { exact: false }).first().click({ timeout: 10000 });
+        const button = page.getByRole("button", { name: target, exact: false }).first();
+        if (await button.count()) {
+          await button.click({ timeout: 15000 });
+        } else {
+          await page.getByText(target, { exact: false }).first().click({ timeout: 15000 });
+        }
       }
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(1200);
       result = { url: page.url(), title: await page.title(), text: (await page.locator("body").innerText()).slice(0, 8000) };
     } else if (action === "fill") {
       const selector = String(input.selector || "").slice(0, 300);
