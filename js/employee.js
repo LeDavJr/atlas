@@ -759,12 +759,19 @@ async function initializeEmployee(){
           showAuthScreen("invalid");
           return;
         }
-        if(shortInviteId&&cloudResult.hasPin&&employeeKioskRestaurantId){
-          // Le hash doit réellement changer : remplacer par la même URL ne relance pas
-    // toujours l’initialisation sur Safari iOS. Le marqueur est retiré après
-    // l’ouverture du PAD et le ticket de validation est consommé une seule fois.
-    const unlockMarker=Date.now().toString(36);
-    location.replace(location.pathname+location.search+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId)+"&unlock="+unlockMarker);
+        const currentRouteParams=new URLSearchParams(location.hash.slice(1));
+        if(cloudResult.hasPin&&employeeKioskRestaurantId&&!currentRouteParams.has("kiosk")){
+          // Tous les accès employés déjà configurés doivent passer par le lien PAD
+          // commun : le PIN d'équipe (écran collaborateur) remplace l'ancien
+          // verrou personnel « Espace sécurisé », y compris quand Safari restaure
+          // un ancien ticket d'employé depuis sessionStorage.
+          try{
+            sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
+            sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
+            sessionStorage.removeItem("atlasKioskUnlockV1");
+          }catch(storageError){}
+          const kioskMarker=Date.now().toString(36);
+          location.replace(location.pathname+"?pad=145&kioskEntry="+kioskMarker+"#kiosk="+encodeURIComponent(employeeKioskRestaurantId));
           return;
         }
         const resetAt=String(cloudInvitation.pinResetAt||"");
