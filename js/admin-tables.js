@@ -1502,6 +1502,7 @@ async function voidTablePayment(session,transactionId,state){
   }
   renderTablePaymentModal(current().session||session,state);
 }
+window.addEventListener("pagehide",()=>{const key=heldAdminTableLockKey;if(key){try{window.AtlasCloud?.releaseRestaurantTableViewLock?.(key);}catch(error){}}clearAdminTableLock();});
 function init(){const root=$("adminTablesRoot");if(!root)return;render();$("adminOpenTableButton")?.addEventListener("click",openAdminTable);$("adminRefreshTablesButton")?.addEventListener("click",render);window.addEventListener("storage",e=>{if(e.key===KEY&&$("tablesSection")?.classList.contains("active"))render();});window.addEventListener("atlascloud:saved",()=>{if($("tablesSection")?.classList.contains("active"))render();});window.addEventListener("atlascloud:state",()=>{if($("tablesSection")?.classList.contains("active"))render();});window.addEventListener("atlasadmin:tables-updated",()=>{if($("tablesSection")?.classList.contains("active"))render();});window.AtlasAdminTables={render,open:id=>{selectedId=String(id);render();}};}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 window.setInterval(updateAdminOrderTimers,1000);
