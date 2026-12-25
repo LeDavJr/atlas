@@ -233,6 +233,11 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     employeeSchedules,
     employeeTimeEntries,
     serviceResetAt: String(source.serviceResetAt || ""),
+    // Le PAD calcule le service en cours à partir des horaires partagés d'Admin.
+    // Sans ces deux champs, Atlas Cloud renvoie un état incomplet et le PAD
+    // affiche à tort « Aucun service en cours ».
+    weekly: isObject(source.weekly) ? source.weekly : {},
+    exceptions: isObject(source.exceptions) ? source.exceptions : {},
     stockAreas: Array.isArray(source.stockAreas) ? source.stockAreas : [],
     stockCategories: Array.isArray(source.stockCategories) ? source.stockCategories : [],
     stockProducts: Array.isArray(source.stockProducts) ? source.stockProducts : [],
