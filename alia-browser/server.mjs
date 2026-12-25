@@ -32,7 +32,9 @@ function safeUrl(raw) {
   let u;
   try { u = new URL(String(raw || "")); } catch { throw new Error("Adresse Web invalide."); }
   if (!["http:", "https:"].includes(u.protocol)) throw new Error("Seules les adresses HTTP et HTTPS sont autorisées.");
-  if (["localhost", "127.0.0.1", "::1"].includes(u.hostname)) throw new Error("Accès aux services locaux interdit.");
+  const host = u.hostname.toLowerCase();
+  const privateIp = /^(10\\.|127\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)/.test(host);
+  if (["localhost", "::1"].includes(host) || host.endsWith(".local") || privateIp) throw new Error("Accès aux services locaux ou réseaux privés interdit.");
   return u.href;
 }
 const server = http.createServer(async (req, res) => {
@@ -47,7 +49,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true, service: "alia-browser", browser: !!context });
   if (req.method !== "POST" || req.url !== "/action") return send(res, 404, { ok: false, error: "Route inconnue." });
   if (!ALLOWED_ORIGINS.has(origin)) return send(res, 403, { ok: false, error: "Origine non autorisée." });
-  if (!crypto.timingSafeEqual(Buffer.from(String(req.headers["x-alia-token"] || "")), Buffer.from(TOKEN))) return send(res, 401, { ok: false, error: "Jeton Alia invalide." });
+  const supplied = Buffer.from(String(req.headers["x-alia-token"] || ""));
+  const expected = Buffer.from(TOKEN);
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) return send(res, 401, { ok: false, error: "Jeton Alia invalide." });
   if (busy) return send(res, 409, { ok: false, error: "Le navigateur traite déjà une demande." });
   busy = true;
   try {
