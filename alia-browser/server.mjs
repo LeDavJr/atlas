@@ -90,7 +90,7 @@ const server = http.createServer(async (req, res) => {
           let matchingCards = [];
           for (let i = 0; i < Math.min(cardCount, 60); i++) {
             const card = searchCards.nth(i);
-            const cardText = (await card.innerText().catch(() => "")).replace(/\\s+/g, " ").toLocaleLowerCase("fr-FR");
+            const cardText = (await card.innerText().catch(() => "")).replace(/\s+/g, " ").toLocaleLowerCase("fr-FR");
             if (needle.length >= 12 && cardText.includes(needle)) matchingCards.push(card);
           }
           if (matchingCards.length === 1) {
