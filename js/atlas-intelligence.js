@@ -3,7 +3,7 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const MAX_MESSAGES = 20;
-  let client = null, context = null, userId = "", conversationId = null;
+  let client = null, context = null, userId = "", conversationId = null, browserToken = "";
   let messages = [], busy = false;
   let voiceRecognition=null,voiceEnabled=false,voiceAwaitingCommand=false,voiceProcessing=false,voiceRestartTimer=null;
 
@@ -147,12 +147,26 @@
     messages=messages.slice(-MAX_MESSAGES);renderMessages();setBusy(true);
     try{
       await persistConversation();
-      const {data,error}=await client.functions.invoke("atlas-intelligence",{
-        body:{restaurantId:context.restaurantId,command:content,messages:messages.slice(-6).map(item=>({role:item.role,content:item.content.slice(0,1200)}))}
-      });
+      const requestBody={restaurantId:context.restaurantId,command:content,messages:messages.slice(-6).map(item=>({role:item.role,content:item.content.slice(0,1200)}))};
+      let {data,error}=await client.functions.invoke("atlas-intelligence",{body:requestBody});
       if(error){
         let detail="";try{detail=(await error.context.clone().json()).error||"";}catch(e){}
         throw new Error(detail||error.message||"Impossible de contacter Alia.");
+      }
+      if(data?.browserRequest){
+        const request=data.browserRequest;
+        if(!browserToken){browserToken=window.prompt("Colle le jeton affiché dans le terminal du compagnon Alia Browser. Il reste uniquement en mémoire jusqu'au rechargement de cette page.")||"";}
+        if(!browserToken)throw new Error("Connexion au navigateur annulée : jeton manquant.");
+        if(["click","fill"].includes(request.action)&&!window.confirm("Alia demande à agir dans Chrome : "+request.action+(request.target?" · "+request.target:"")+(request.selector?" · "+request.selector:"")+". Vérifie que cette action est souhaitée."))throw new Error("Action navigateur annulée.");
+        let browserResponse;
+        try{
+          browserResponse=await fetch("http://127.0.0.1:3210/action",{method:"POST",headers:{"Content-Type":"application/json","X-Alia-Token":browserToken},body:JSON.stringify(request)});
+        }catch(e){throw new Error("Compagnon Alia Browser introuvable. Lance start.bat sur ton PC et laisse le terminal ouvert.");}
+        const browserData=await browserResponse.json();
+        if(!browserResponse.ok||!browserData.ok)throw new Error(browserData.error||"Le navigateur a refusé la demande.");
+        const {data:continued,error:continueError}=await client.functions.invoke("atlas-intelligence",{body:{...requestBody,browserResult:{action:request.action,result:browserData.result}}});
+        if(continueError){let detail="";try{detail=(await continueError.context.clone().json()).error||"";}catch(e){}throw new Error(detail||continueError.message||"Impossible de terminer la demande navigateur.");}
+        data=continued;
       }
       if(!data||data.ok!==true||typeof data.reply!=="string")throw new Error(data?.error||"Réponse invalide du service IA.");
       messages.push({role:"assistant",content:data.reply,proposal:data.proposal||null,created_at:new Date().toISOString()});
