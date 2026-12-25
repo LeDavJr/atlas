@@ -4,11 +4,12 @@ const KEY="atlasDataV1";
 let selectedId="",busy=false,catalogSelection=["",""];
 let heldAdminTableLockKey="",adminTableLockTimer=null,adminTableLockBusy=false;
 function adminTableLockKey(session){
- const floorId=String(session?.floorTableId||"").trim();
- if(floorId)return "floor:"+floorId;
- const normalized=String(session?.tableName||"").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
-  .replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9 _.-]/g," ").replace(/\\s+/g," ").trim();
- return "name:"+(normalized||"table");
+ const tableName=String(session?.tableName||session?.name||"").trim();
+ if(!tableName)throw new Error("Nom de table manquant : verrouillage impossible.");
+ const normalized=tableName.toLocaleLowerCase("fr-FR").normalize("NFD")
+  .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 _.-]/g," ").replace(/\s+/g," ").trim();
+ if(!normalized)throw new Error("Nom de table invalide : verrouillage impossible.");
+ return "name:"+normalized;
 }
 async function refreshAdminTableLock(){
  if(!heldAdminTableLockKey||adminTableLockBusy)return;
