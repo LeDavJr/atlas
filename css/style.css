@@ -4291,3 +4291,18 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .admin-table-pad-window .atlas-pos-main-window .atlas-pos-main-categories,.admin-table-pad-window .atlas-pos-category-window .atlas-pos-subcategories{padding:1px 1px 3px;border:0}
 .admin-table-pad-window .atlas-pos-category-window .atlas-pos-subcategory{min-height:36px}
 @media(max-width:520px){.admin-table-pad-window .atlas-pos-category-window{top:68px}.admin-table-pad-window .atlas-pos-main-window,.admin-table-pad-window .atlas-pos-category-window{padding:8px;border-radius:12px;gap:5px}.admin-table-pad-window .atlas-pos-window-label{font-size:8px}.admin-table-pad-window .atlas-pos-category-window .atlas-pos-subcategory{min-height:33px;padding:6px 10px}}
+
+/* Correction catalogue unifié : grands catalogues, catégories et produits dans une seule carte */
+.atlas-pos-main-window,.atlas-pos-category-window{position:static!important;top:auto!important;z-index:auto!important;display:block!important;min-width:0;padding:0!important;margin:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.atlas-pos-main-window .atlas-pos-main-categories{margin:0!important;padding:0 0 9px!important;border:0!important}
+.atlas-pos-category-window{border-top:1px solid var(--border-color,rgba(148,163,184,.22))!important;padding-top:8px!important;margin-top:1px!important}
+.atlas-pos-category-window .atlas-pos-subcategories{margin:0!important;padding:0 0 8px!important;border:0!important}
+.atlas-pos-window-label{display:none!important}
+.atlas-pos-products{margin-top:0!important;padding-top:2px!important}
+.atlas-pos-products .atlas-pos-category-title{margin:3px 0 9px!important}
+.admin-table-pad-window .atlas-pos-main-window,.admin-table-pad-window .atlas-pos-category-window{position:static!important;top:auto!important;z-index:auto!important;display:block!important;min-width:0;padding:0!important;margin:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.admin-table-pad-window .atlas-pos-main-window .atlas-pos-main-categories{margin:0!important;padding:0 0 9px!important;border:0!important}
+.admin-table-pad-window .atlas-pos-category-window{border-top:1px solid var(--border-color,rgba(148,163,184,.22))!important;padding-top:8px!important;margin-top:1px!important}
+.admin-table-pad-window .atlas-pos-category-window .atlas-pos-subcategories{margin:0!important;padding:0 0 8px!important;border:0!important}
+.admin-table-pad-window .atlas-pos-window-label{display:none!important}
+.admin-table-pad-window .atlas-pos-products{margin-top:0!important;padding-top:2px!important}
