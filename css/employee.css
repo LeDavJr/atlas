@@ -1466,3 +1466,19 @@ body.admin-embedded-pad .toast{bottom:18px}
   padding:9px!important;border-radius:13px!important
  }
 }
+
+
+/* Navigation POS persistante pendant le défilement des produits */
+.atlas-pos-navigation-window,
+.admin-table-pad-window .atlas-pos-navigation-window{
+ position:sticky!important;
+ top:0!important;
+ z-index:80!important;
+ align-self:stretch!important;
+ flex:0 0 auto!important;
+ background:#111827!important;
+ isolation:isolate!important;
+ box-shadow:0 8px 18px rgba(0,0,0,.32)!important;
+}
+#employeeContent>.atlas-pos-navigation-window{top:0!important}
+.admin-table-pad-window .admin-table-window-body>.atlas-pos-admin-catalog>.atlas-pos-navigation-window{top:0!important}
