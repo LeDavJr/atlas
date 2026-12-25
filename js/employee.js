@@ -3933,7 +3933,7 @@ function renderActiveService(host,session){
   if(selectedStockArea&&selectedStockArea!=="__menus__"&&!areas.some(area=>String(area.id)===String(selectedStockArea))){selectedStockArea=null;selectedCategoryId=null;}
   if(!selectedStockArea&&areas.length)selectedStockArea=areas[0].id;
   if(selectedStockArea!=="__menus__"){const available=cats.filter(category=>String(category.area)===String(selectedStockArea));if(!available.some(category=>String(category.id)===String(selectedCategoryId)))selectedCategoryId=available[0]?.id||null;}
-  const areaSection=makeNode("section","card service-catalogue atlas-pos-catalogue");
+  const areaSection=makeNode("section","card service-catalogue atlas-pos-navigation-window");
   const areaWindow=makeNode("div","atlas-pos-main-window");
   const areaBar=makeNode("nav","atlas-pos-main-categories");areaBar.setAttribute("aria-label","Catalogues");
   areas.forEach(area=>{const b=makeButton(area.name,()=>{selectedStockArea=area.id;selectedCategoryId=(cats.find(c=>String(c.area)===String(area.id))||{}).id||null;showEmployeeView("service");saveEmployeeState();},"atlas-pos-main-category"+(String(selectedStockArea)===String(area.id)?" is-active":""));areaBar.appendChild(b);});
@@ -3944,9 +3944,10 @@ function renderActiveService(host,session){
   if(selectedStockArea==="__menus__"){const menus=(employeeState.stockMenus||[]).filter(menu=>menu.active!==false&&isEmployeeMenuAvailableNow(menu));menus.forEach(menu=>subBar.appendChild(makeButton(menu.name+" · "+Number(menu.price||0).toFixed(2)+" €",()=>openEmployeeMenuSelection(menu.id),"atlas-pos-subcategory")));if(!menus.length)subBar.appendChild(makeNode("span","empty-state","Aucun menu disponible."));}
   else{const available=cats.filter(category=>String(category.area)===String(selectedStockArea));available.forEach(category=>{const count=(employeeState.stockProducts||[]).filter(product=>String(product.categoryId)===String(category.id)).length;subBar.appendChild(makeButton(category.name+" · "+count,()=>{selectedCategoryId=category.id;showEmployeeView("service");saveEmployeeState();},"atlas-pos-subcategory"+(String(selectedCategoryId)===String(category.id)?" is-active":"")));});if(!available.length)subBar.appendChild(makeNode("span","empty-state","Aucune catégorie."));}
   categoryWindow.appendChild(subBar);areaSection.appendChild(categoryWindow);
-  const productsPane=makeNode("div","atlas-pos-products");
-  if(selectedStockArea==="__menus__")productsPane.appendChild(makeNode("p","product-help","Sélectionne un menu dans la rangée ci-dessus."));
-  else if(selectedCategoryId){const category=cats.find(item=>String(item.id)===String(selectedCategoryId));productsPane.appendChild(makeNode("h3","atlas-pos-category-title",category?.name||"Articles"));
+  const productsPane=makeNode("section","card atlas-pos-products-window");
+  const productsContent=makeNode("div","atlas-pos-products");
+  if(selectedStockArea==="__menus__")productsContent.appendChild(makeNode("p","product-help","Sélectionne un menu dans la rangée ci-dessus."));
+  else if(selectedCategoryId){const category=cats.find(item=>String(item.id)===String(selectedCategoryId));productsContent.appendChild(makeNode("h3","atlas-pos-category-title",category?.name||"Articles"));
     const products=employeeState.stockProducts.filter(product=>product.categoryId===selectedCategoryId);
     const grid=makeNode("div","product-grid");
     if(!products.length)grid.appendChild(makeNode("div","empty-state","Aucun produit dans cette catégorie."));
@@ -4013,10 +4014,11 @@ function renderActiveService(host,session){
       button.append(makeNode("strong","",product.name),stockLabel,makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
       grid.appendChild(button);
     });
-    productsPane.appendChild(grid);
+    productsContent.appendChild(grid);
   }
-  areaSection.appendChild(productsPane);
+  productsPane.appendChild(productsContent);
   host.appendChild(areaSection);
+  host.appendChild(productsPane);
   host.appendChild(renderEmployeeOrderCart(session));
 
 }
