@@ -1,12 +1,12 @@
 import http from "node:http";
 import crypto from "node:crypto";
-import readline from "node:readline";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.ALIA_BROWSER_PORT || 3210);
 const TOKEN = process.env.ALIA_BROWSER_TOKEN || crypto.randomBytes(32).toString("hex");
-const PROFILE = new URL("./chrome-profile/", import.meta.url).pathname;
+const PROFILE = fileURLToPath(new URL("./chrome-profile/", import.meta.url));
 const ALLOWED_ORIGINS = new Set(["https://ledavjr.github.io", "http://localhost:5500", "http://127.0.0.1:5500"]);
 let context, page, busy = false;
 
@@ -17,6 +17,7 @@ console.log("Ce jeton donne accès au navigateur contrôlé par Alia. Ne le part
 async function ensureBrowser() {
   if (context) return;
   context = await chromium.launchPersistentContext(PROFILE, {
+    channel: "chrome",
     headless: false,
     viewport: { width: 1440, height: 900 },
     args: ["--start-maximized"]
