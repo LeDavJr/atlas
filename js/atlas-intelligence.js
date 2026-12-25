@@ -98,7 +98,7 @@
       try{
         const dataUrl=String(reader.result||"");const fileData=dataUrl.split(",")[1]||"";
         messages.push({role:"user",content:"📎 Bon de livraison envoyé : "+file.name,created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();setBusy(true);await persistConversation();
-        const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{action:"analyze_delivery",restaurantId:context.restaurantId,fileName:file.name,mimeType:file.type,fileData}});
+        const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{action:"analyze_delivery",restaurantId:context.restaurantId,command:"Analyse ce bon de livraison et prépare le récapitulatif.",messages:[{role:"user",content:"Analyse ce bon de livraison et prépare le récapitulatif."}],fileName:file.name,mimeType:file.type,fileData}});
         if(error){let detail="";try{detail=(await error.context.clone().json()).error||"";}catch(e){}throw new Error(detail||error.message||"Analyse impossible.");}
         if(!data?.ok||!data.proposal)throw new Error(data?.error||"Le bon de livraison n’a pas pu être lu.");
         messages.push({role:"assistant",content:data.reply||"Voici le récapitulatif du bon de livraison.",proposal:data.proposal,created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();
