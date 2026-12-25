@@ -2234,9 +2234,6 @@ async function openConfiguredEmployeeTable(table){
   const existingShared=getAllEmployeeActiveTables().find(item=>item.floorTableId===table.id||
     (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
   if(existingShared&&String(existingShared.ownerInviteId)!==getEmployeeSessionStorageKey()){
-    const ownerName=String(existingShared.employeeName||"un membre de l'équipe").trim();
-    const confirmed=await showPadActionConfirmation("La table est déjà ouverte par : "+ownerName+".\n\nVeux-tu accéder à cette table ?");
-    if(!confirmed)return;
     activeSessionOwnerId=String(existingShared.ownerInviteId||"");
     activeSharedTable=clone(existingShared);activeSessionId=existingShared.id;
     selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");return;
