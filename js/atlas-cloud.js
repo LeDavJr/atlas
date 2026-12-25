@@ -7,6 +7,13 @@
   const APP_STATE_KEY="atlasDataV1";
   const CONTEXT_KEY="atlasCloudContext";
   const CLIENT_KEY="atlasCloudClientId";
+  const TABLE_LOCK_TAB_KEY="atlasTableLockTabIdV1";
+  function tableLockTabId(){
+    let id="";
+    try{id=sessionStorage.getItem(TABLE_LOCK_TAB_KEY)||"";}catch(error){}
+    if(!id){id="tab-"+Math.random().toString(36).slice(2)+Date.now().toString(36);try{sessionStorage.setItem(TABLE_LOCK_TAB_KEY,id);}catch(error){}}
+    return id;
+  }
   const EMPLOYEE_ACCESS_KEY="atlasEmployeeAccessTokenV1";
   const KIOSK_VERIFIED_KEY="atlasKioskVerifiedInviteIdV1";
   let client=null;
@@ -538,7 +545,7 @@
     saveTimer=setTimeout(flushSave,employeeInviteId?300:300);
     return true;
   }
-  const employeeTableHolderId=()=>String(employeeInviteId||"pad")+":"+clientId();
+  const employeeTableHolderId=()=>String(employeeInviteId||"pad")+":"+tableLockTabId();
   async function claimEmployeeTable(tableKey,sessionId,tableName,floorTableId=""){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     await flushEmployeeSave();
@@ -660,7 +667,7 @@
     const result=await client.rpc("claim_restaurant_table_view_lock",{
       p_restaurant_id:context.restaurantId,
       p_table_key:String(tableKey||""),
-      p_holder_id:"admin:"+clientId(),
+      p_holder_id:"admin:"+tableLockTabId(),
       p_holder_name:String(holderName||"Administration"),
       p_lease_seconds:30
     });
