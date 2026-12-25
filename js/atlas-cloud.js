@@ -655,9 +655,33 @@
     subscribeToState();
     return {ready:true,context,revision,payload:clone(payload),userId:user.id,managerPinHash};
   }
+  async function claimRestaurantTableViewLock(tableKey,holderName="Administration"){
+    if(!client||!context?.restaurantId)throw new Error("La connexion administrateur au cloud n'est pas disponible.");
+    const result=await client.rpc("claim_restaurant_table_view_lock",{
+      p_restaurant_id:context.restaurantId,
+      p_table_key:String(tableKey||""),
+      p_holder_id:"admin:"+clientId(),
+      p_holder_name:String(holderName||"Administration"),
+      p_lease_seconds:30
+    });
+    if(result.error)throw result.error;
+    return {claimed:result.data?.claimed===true,holderName:String(result.data?.holderName||"")};
+  }
+  async function releaseRestaurantTableViewLock(tableKey){
+    if(!client||!context?.restaurantId)return false;
+    const result=await client.rpc("release_restaurant_table_view_lock",{
+      p_restaurant_id:context.restaurantId,
+      p_table_key:String(tableKey||""),
+      p_holder_id:"admin:"+clientId()
+    });
+    if(result.error)throw result.error;
+    return result.data===true;
+  }
   global.AtlasCloud={
     initialize,
     queueSave,
+    claimRestaurantTableViewLock,
+    releaseRestaurantTableViewLock,
     registerEmployeePinHash,
     claimEmployeeTable,
     releaseEmployeeTable,
