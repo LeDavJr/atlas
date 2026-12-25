@@ -1,13 +1,13 @@
 # Alia Browser Companion
 
-Compagnon local Windows pour permettre à Alia d'utiliser un navigateur Chromium contrôlé, avec un profil dédié.
+Compagnon local Windows pour permettre à Alia d'utiliser un navigateur Google Chrome contrôlé, avec un profil dédié.
 
 ## Installation
 1. Installer Node.js LTS depuis https://nodejs.org/
 2. Décompresser ce dossier.
 3. Double-cliquer sur `start.bat`.
 4. Copier le jeton affiché dans le terminal dans les réglages de connexion navigateur d'Alia (l'intégration UI/API doit être activée).
-5. Utiliser la fenêtre Chromium Alia et s'y connecter aux sites voulus.
+5. Utiliser la fenêtre Chrome Alia et s'y connecter aux sites voulus.
 
 Le navigateur utilise un profil séparé dans `chrome-profile`; il ne lit pas les cookies du profil Chrome personnel existant. C'est volontaire pour isoler les sessions.
 
