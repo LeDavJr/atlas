@@ -21,13 +21,28 @@ async function refreshAdminTableLock(){
 }
 async function acquireAdminTableLock(session){
  const key=adminTableLockKey(session);
- if(heldAdminTableLockKey&&heldAdminTableLockKey!==key)await releaseAdminTableLock();
- const result=await window.AtlasCloud?.claimRestaurantTableViewLock?.(key,"Administration");
- if(!result?.claimed){alert("Cette table est actuellement utilisée par : "+(result?.holderName||"un autre appareil")+".");return false;}
- heldAdminTableLockKey=key;
- if(adminTableLockTimer)clearInterval(adminTableLockTimer);
- adminTableLockTimer=setInterval(refreshAdminTableLock,10000);
- return true;
+ try{
+  const cloud=window.AtlasCloud;
+  if(!cloud)throw new Error("Le module cloud Atlas n'est pas chargé.");
+  if(!cloud.isReady?.()){
+   const connection=await cloud.initialize();
+   if(!connection?.ready||!cloud.isReady?.())throw new Error("La connexion administrateur au cloud n'est pas prête.");
+  }
+  if(heldAdminTableLockKey&&heldAdminTableLockKey!==key)await releaseAdminTableLock();
+  const result=await cloud.claimRestaurantTableViewLock(key,"Administration");
+  if(!result||result.claimed!==true){
+   alert("Cette table est déjà utilisée par : "+(result?.holderName||"un autre appareil")+".");
+   return false;
+  }
+  heldAdminTableLockKey=key;
+  if(adminTableLockTimer)clearInterval(adminTableLockTimer);
+  adminTableLockTimer=setInterval(refreshAdminTableLock,10000);
+  return true;
+ }catch(error){
+  console.error("Verrouillage Admin impossible :",error);
+  alert("Impossible de vérifier l'utilisation de cette table dans le cloud. La table reste fermée. "+(error?.message||""));
+  return false;
+ }
 }
 async function releaseAdminTableLock(){
  const key=heldAdminTableLockKey;
