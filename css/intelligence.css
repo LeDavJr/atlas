@@ -78,3 +78,11 @@
 .intelligence-delivery-button{display:inline-flex;align-items:center;gap:7px;margin:0 0 8px;padding:8px 11px;border:1px dashed var(--border);border-radius:9px;background:var(--surface);color:var(--text);font-size:11px;cursor:pointer}
 .intelligence-delivery-line{display:grid;gap:5px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2)}
 .intelligence-delivery-line>div{font-weight:700}.intelligence-delivery-line small{color:var(--muted);font-size:11px}.intelligence-delivery-warning{color:#d99b42!important}
+
+.intelligence-delivery-select,.intelligence-delivery-fields input{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--border-color,#344155);border-radius:8px;background:var(--surface-2,#172235);color:inherit;font:inherit}
+.intelligence-delivery-line>label,.intelligence-delivery-fields label{display:block;margin:10px 0 5px;font-size:.82rem;color:var(--text-secondary,#aab5c5)}
+.intelligence-delivery-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.intelligence-delivery-fields label{grid-column:span 1}
+.intelligence-delivery-calculation{margin:9px 0;font-weight:600;font-size:.9rem}
+.intelligence-delivery-status{display:block;color:#62c89a;margin-top:6px}
+@media(max-width:600px){.intelligence-delivery-fields{grid-template-columns:1fr 1fr}}
