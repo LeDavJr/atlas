@@ -605,6 +605,12 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
       continue;
     }
 
+    const stations = [...new Set([
+      ...Object.keys(isObject(raw.stationStatus) ? raw.stationStatus : {}),
+      ...Object.keys(isObject(raw.stationReceivedAt) ? raw.stationReceivedAt : {}),
+      ...Object.keys(isObject(raw.stationCompletedAt) ? raw.stationCompletedAt : {}),
+      ...Object.keys(isObject(raw.stationAcknowledgedAt) ? raw.stationAcknowledgedAt : {})
+    ])];
     const items = Array.isArray(raw.items) ? raw.items.slice(0, 100).filter((item: any) => isObject(item)) : [];
     const stationStatus: Record<string, string> = {};
     const stationReceivedAt: Record<string, string | null> = {};
