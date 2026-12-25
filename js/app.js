@@ -5222,13 +5222,16 @@ window.AtlasIntelligenceActions.applyStockAdjustment = async function(productId,
   if (!window.AtlasCloud?.isReady() || !(await window.AtlasCloud.flush())) { product.quantity = previous; saveData(); if(window.AtlasCloud?.isReady()) await window.AtlasCloud.flush(); throw new Error("La synchronisation cloud a échoué. L’ancienne quantité a été restaurée."); }
   renderStock(); return { productName: product.name, quantity: product.quantity, unit: product.unit || "unité" };
 };
+window.AtlasIntelligenceActions.getStockDeliveryProducts = function() {
+  return stockProductsData.map(item => ({id:String(item.id),name:String(item.name||""),quantity:Number(item.quantity)||0,unit:String(item.unit||"unité")}));
+};
 window.AtlasIntelligenceActions.applyStockDelivery = async function(proposal) {
   if(!proposal||!Array.isArray(proposal.lines)||!proposal.lines.length)throw new Error("Bon de livraison vide.");
   const changes=[];
   for(const line of proposal.lines){
     const product=stockProductsData.find(item=>String(item.id)===String(line.stockProductId));
     const packages=Number(line.packages),units=Number(line.unitsPerPackage),total=Number(line.totalUnits);
-    if(!product||line.needsReview||!Number.isFinite(packages)||packages<=0||!Number.isFinite(units)||units<=0||!Number.isFinite(total)||total!==packages*units||total<=0)throw new Error("Une ligne est incertaine ou le calcul du conditionnement est invalide. Aucun stock n’a été modifié.");
+    if(!product||!Number.isInteger(packages)||packages<=0||!Number.isInteger(units)||units<=0||!Number.isFinite(total)||total!==packages*units||total<=0)throw new Error("Une ligne est incertaine ou le calcul du conditionnement est invalide. Aucun stock n’a été modifié.");
     if(String(product.unit||"unité").toLocaleLowerCase("fr-FR")!==String(line.unit||"unité").toLocaleLowerCase("fr-FR"))throw new Error("L’unité du bon ne correspond pas à celle du stock pour "+product.name+". Aucun stock n’a été modifié.");
     changes.push({product,previous:Number(product.quantity)||0,added:total,next:Number(((Number(product.quantity)||0)+total).toFixed(3)),name:product.name,unit:product.unit||"unité"});
   }
