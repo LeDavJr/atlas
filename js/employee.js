@@ -4835,6 +4835,7 @@ async function closeEmployeeTable(sessionId){
   showEmployeeView("home");
   showToast("Table clôturée et commande archivée.");
 }
+window.addEventListener("pagehide",()=>{releasePadTableAccess();});
 window.addEventListener("storage",event=>{
   if(event.key===ATLAS_SHARED_STORAGE_KEY&&employeeState){
     syncEmployeeSharedFromAtlas(false);
