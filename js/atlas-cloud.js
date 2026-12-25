@@ -538,6 +538,7 @@
     saveTimer=setTimeout(flushSave,employeeInviteId?300:300);
     return true;
   }
+  const employeeTableHolderId=()=>String(employeeInviteId||"pad")+":"+clientId();
   async function claimEmployeeTable(tableKey,sessionId,tableName,floorTableId=""){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     await flushEmployeeSave();
@@ -545,10 +546,11 @@
       tableKey:String(tableKey||""),
       sessionId:String(sessionId||""),
       tableName:String(tableName||""),
-      floorTableId:String(floorTableId||"")
+      floorTableId:String(floorTableId||""),
+      holderId:employeeTableHolderId()
     });
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
-    return {claimed:result.claimed===true,conflict:result.conflict===true,ownerName:String(result.ownerName||"")};
+    return {claimed:result.claimed===true,conflict:result.conflict===true,ownerName:String(result.ownerName||result.holderName||"")};
   }
   async function releaseEmployeeTable(tableKey,sessionId,tableName,floorTableId=""){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
@@ -557,7 +559,8 @@
       tableKey:String(tableKey||""),
       sessionId:String(sessionId||""),
       tableName:String(tableName||""),
-      floorTableId:String(floorTableId||"")
+      floorTableId:String(floorTableId||""),
+      holderId:employeeTableHolderId()
     });
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
     return result.released===true;
