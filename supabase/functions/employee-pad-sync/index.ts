@@ -483,7 +483,7 @@ async function mutateOwnedEmployeeTable(
           if (sameTable) return { ok: false, error: "Ce numéro de table est déjà utilisé par une autre table ouverte.", status: 409 };
         }
         for (const [key, lock] of Object.entries(locks)) {
-          if (isObject(lock) && lock.resolvedOwnerInviteId === resolvedOwnerInviteId && lock.sessionId === sessionId) delete locks[key];
+          if (isObject(lock) && lock.ownerInviteId === resolvedOwnerInviteId && lock.sessionId === sessionId) delete locks[key];
         }
         locks[newKey] = {
           ownerInviteId: resolvedOwnerInviteId,
@@ -530,7 +530,7 @@ async function mutateOwnedEmployeeTable(
     if (mode !== "save") {
       const locks = isObject(payload.activeTableLocks) ? { ...payload.activeTableLocks } : {};
       for (const [key, lock] of Object.entries(locks)) {
-        if (isObject(lock) && lock.resolvedOwnerInviteId === resolvedOwnerInviteId && lock.sessionId === sessionId) delete locks[key];
+        if (isObject(lock) && lock.ownerInviteId === resolvedOwnerInviteId && lock.sessionId === sessionId) delete locks[key];
       }
       payload.activeTableLocks = locks;
       if (nextTable.floorTableId && isObject(payload.floorPlanTableStates)) {
