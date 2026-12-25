@@ -264,6 +264,34 @@ Deno.serve(async (req: Request) => {
     if (restaurantApiKeyError) throw restaurantApiKeyError;
     const apiKey = restaurantApiKey || Deno.env.get("OPENAI_API_KEY") || "";
     if (!apiKey) return json({ ok: false, error: "Aucune clé IA n’est configurée pour ce restaurant ni pour ATLAS." }, 503);
+    if (body?.action === "analyze_delivery") {
+      const fileName = String(body.fileName || "").slice(0, 180);
+      const mimeType = String(body.mimeType || "");
+      const fileData = String(body.fileData || "");
+      if (!/\.(pdf|png|jpe?g|webp)$/i.test(fileName) || !["application/pdf","image/jpeg","image/png","image/webp"].includes(mimeType) || !fileData || fileData.length > 11_500_000) return json({ok:false,error:"Fichier invalide ou trop volumineux (8 Mo maximum). Formats acceptés : PDF, JPG, PNG ou WEBP."},422);
+      const products = (Array.isArray(state.payload?.stockProducts)?state.payload.stockProducts:[]).slice(0,500).map((p:any)=>({id:String(p.id||""),name:String(p.name||""),unit:String(p.unit||"unité"),quantity:Number(p.quantity??p.stock??0)}));
+      const model = Deno.env.get("OPENAI_MODEL") || "gpt-6.2-sol";
+      const fileContent = mimeType === "application/pdf" ? {type:"input_file",filename:fileName,file_data:"data:"+mimeType+";base64,"+fileData} : {type:"input_image",image_url:"data:"+mimeType+";base64,"+fileData,detail:"high"};
+      const prompt = "Lis ce bon de livraison avec prudence. Réponds uniquement en JSON valide : {supplier:string,deliveryNumber:string,deliveryDate:string,lines:[{productName:string,packages:number,unitsPerPackage:number,unit:string,totalUnits:number,confidence:number,notes:string}]}. packages = nombre de cartons/packs/caisses; unitsPerPackage = unités dans chaque conditionnement; totalUnits = packages MULTIPLIE par unitsPerPackage. Exemple impératif : 4 cartons de 24 => packages=4, unitsPerPackage=24,totalUnits=96. Si quantité directement exprimée en unités, unitsPerPackage=1. Utilise la quantité réellement livrée, pas commandée ni facturée. Si une valeur est illisible ou ambiguë, mets 0 et explique dans notes. N'invente aucune information et ne fusionne pas des références différentes.";
+      const visionResponse = await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model,store:false,max_output_tokens:1200,input:[{role:"user",content:[{type:"input_text",text:prompt},fileContent]}]})});
+      const visionResult = await visionResponse.json();
+      if(!visionResponse.ok){console.error("BL vision error",visionResponse.status);return json({ok:false,error:"La lecture du bon de livraison a échoué ("+visionResponse.status+"). Aucun stock n'a été modifié."},502);}
+      const outputText=typeof visionResult.output_text==="string"?visionResult.output_text.trim():"";
+      let parsed:any;try{parsed=JSON.parse(outputText.replace(/^\x60{3}(?:json)?\s*/i,"").replace(/\s*\x60{3}$/,""));}catch{return json({ok:false,error:"Alia n'a pas pu structurer le bon de livraison. Vérifie le document et réessaie."},422);}
+      if(!Array.isArray(parsed.lines)||!parsed.lines.length||parsed.lines.length>100)return json({ok:false,error:"Aucune ligne de produit exploitable n'a été reconnue."},422);
+      const normalize=(v:string)=>String(v||"").toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+      const lines=parsed.lines.map((line:any)=>{
+        const packages=Number(line.packages),units=Number(line.unitsPerPackage),reported=Number(line.totalUnits),computed=packages*units;
+        const valid=Number.isFinite(packages)&&packages>0&&Number.isFinite(units)&&units>0&&Number.isFinite(reported)&&reported===computed&&computed<=100000;
+        const matches=products.filter((p:any)=>normalize(p.name)===normalize(line.productName));
+        const matched=matches.length===1?matches[0]:null;
+        const unit=String(line.unit||matched?.unit||"unité").slice(0,30);
+        return {productName:String(line.productName||"Produit non identifié").slice(0,120),packages:Number.isFinite(packages)?packages:0,unitsPerPackage:Number.isFinite(units)?units:0,unit,totalUnits:valid?computed:0,stockProductId:matched?.id||"",stockProductName:matched?.name||"",currentQuantity:matched?.quantity??null,confidence:Number(line.confidence)||0,notes:String(line.notes||""),needsReview:!valid||matches.length!==1||Number(line.confidence)<0.85||normalize(unit)!==normalize(String(matched?.unit||unit))};
+      });
+      const {error:usageError}=await admin.from("atlas_intelligence_usage").insert({restaurant_id:restaurantId,user_id:userData.user.id,provider:restaurantApiKey?"restaurant":"atlas",model:visionResult.model||model,input_tokens:Number(visionResult.usage?.input_tokens||0),output_tokens:Number(visionResult.usage?.output_tokens||0),total_tokens:Number(visionResult.usage?.total_tokens||0)});
+      if(usageError)console.error("BL usage tracking failed",usageError.message);
+      return json({ok:true,reply:"J’ai lu le bon de livraison. Vérifie chaque conditionnement et chaque correspondance avant d’ajouter les quantités au stock.",proposal:{type:"stock_delivery",supplier:String(parsed.supplier||""),deliveryNumber:String(parsed.deliveryNumber||""),deliveryDate:String(parsed.deliveryDate||""),fileName,lines},usage:visionResult.usage||null});
+    }
     const restaurant = await admin.from("restaurants").select("name,timezone").eq("id", restaurantId).maybeSingle();
     const relevantContext = compactRelevantContext(state.payload || {}, latestUserMessage);
     const system = [
