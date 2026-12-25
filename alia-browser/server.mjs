@@ -34,7 +34,7 @@ function safeUrl(raw) {
   try { u = new URL(String(raw || "")); } catch { throw new Error("Adresse Web invalide."); }
   if (!["http:", "https:"].includes(u.protocol)) throw new Error("Seules les adresses HTTP et HTTPS sont autorisées.");
   const host = u.hostname.toLowerCase();
-  const privateIp = /^(10\\.|127\\.|169\\.254\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)/.test(host);
+  const privateIp = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host);
   if (["localhost", "::1"].includes(host) || host.endsWith(".local") || privateIp) throw new Error("Accès aux services locaux ou réseaux privés interdit.");
   return u.href;
 }
