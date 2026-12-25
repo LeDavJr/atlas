@@ -225,8 +225,8 @@ Deno.serve(async (req: Request) => {
     const latestUserMessage = typeof body?.command === "string" && body.command.trim() ? body.command.trim() : ([...conversation].reverse().find((item:any)=>item.role==="user")?.content || "");
     // Routage déterministe : une demande explicite d'ajout au panier déclenche
     // d'abord une lecture du navigateur, sans laisser le modèle décider s'il y a accès.
-    const cartIntent = /\\b(ajoute|ajouter|mets|mettre|place|placer)\\b/i.test(latestUserMessage) &&
-      /\\b(panier|cart|basket)\\b/i.test(latestUserMessage);
+    const cartIntent = /\b(ajoute|ajouter|mets|mettre|place|placer)\b/i.test(latestUserMessage) &&
+      /\b(panier|cart|basket)\b/i.test(latestUserMessage);
     if (cartIntent && !body?.browserFinal && !(Array.isArray(body?.browserHistory) && body.browserHistory.length)) {
       return json({ ok: true, browserRequest: { action: "read", url: "", target: "", selector: "", value: "" }, model: "local-browser-router" });
     }
