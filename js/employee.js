@@ -3133,7 +3133,9 @@ function renderEmployeeOrderCart(session){
   sendButton.disabled=readyCount===0;
   const waitingButton=makeButton("En attente",()=>openEmployeeWaitingPicker(session),"button button-secondary atlas-order-wait");
   waitingButton.disabled=readyCount===0;
-  const waitingSendButton=makeButton("Suite",()=>openEmployeeWaitingSendPicker(session),"button button-secondary atlas-order-suite");\n  waitingSendButton.disabled=waitingCount===0;\n  actions.append(sendButton,waitingButton,waitingSendButton);cart.appendChild(actions);
+  const waitingSendButton=makeButton("Suite",()=>openEmployeeWaitingSendPicker(session),"button button-secondary atlas-order-suite");
+  waitingSendButton.disabled=waitingCount===0;
+  actions.append(sendButton,waitingButton,waitingSendButton);cart.appendChild(actions);
   return cart;
 }
 function refreshEmployeeOrderCart(session){
@@ -3319,7 +3321,8 @@ function openTableNotes(session, mode){
   let selectedType=null,selectedMeals=null,selectedAmount=null;
   const choiceButtons={};
   const choice=(key,title,desc,action)=>{
-    const b=makeButton(title+"\n"+desc,action,"button button-secondary");
+    const b=makeButton(title+"
+"+desc,action,"button button-secondary");
     Object.assign(b.style,{minHeight:"76px",whiteSpace:"pre-line",display:"flex",flexDirection:"column",alignItems:"flex-start",justifyContent:"center",textAlign:"left",padding:"12px",border:"2px solid transparent"});
     choiceButtons[key]=b;choices.appendChild(b);
   };
@@ -3330,8 +3333,10 @@ function openTableNotes(session, mode){
       button.style.background=active?"rgba(22,163,74,.14)":"";
       button.setAttribute("aria-pressed",active?"true":"false");
     });
-    if(choiceButtons.meals)choiceButtons.meals.textContent="Nombre de repas\n"+(selectedMeals==null?"Saisir une quantité":selectedMeals+" repas");
-    if(choiceButtons.amount)choiceButtons.amount.textContent="Montant\n"+(selectedAmount==null?"Modifier le total à la baisse":money(selectedAmount));
+    if(choiceButtons.meals)choiceButtons.meals.textContent="Nombre de repas
+"+(selectedMeals==null?"Saisir une quantité":selectedMeals+" repas");
+    if(choiceButtons.amount)choiceButtons.amount.textContent="Montant
+"+(selectedAmount==null?"Modifier le total à la baisse":money(selectedAmount));
     generateButton.disabled=!selectedType;
     generateButton.style.opacity=selectedType?"1":".5";
   }
