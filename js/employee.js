@@ -623,6 +623,30 @@ function showAuthScreen(which){
   }
   refreshEmployeeAvatars();
 }
+function bindKioskPinForm(){
+  const form=byId("kioskPinForm");
+  if(!form||form.dataset.bound)return;
+  form.dataset.bound="true";
+  form.addEventListener("submit",handleKioskPinSubmit);
+  const oldSubmit=form.querySelector('button[type="submit"]');
+  if(oldSubmit)oldSubmit.remove();
+  const pinInput=byId("kioskPin");
+  if(pinInput){
+    pinInput.setAttribute("inputmode","numeric");
+    pinInput.setAttribute("autocomplete","off");
+    pinInput.addEventListener("input",handleKioskPinSubmit);
+  }
+}
+function showEmployeePinGate(){
+  if(employeeKioskRestaurantId){
+    const pinInput=byId("kioskPin");
+    if(pinInput){pinInput.value="";pinInput.disabled=false;}
+    showAuthScreen("kiosk");
+    bindKioskPinForm();
+  }else{
+    showAuthScreen("lock");
+  }
+}
 function handleProfilePhotoChange(event){
   const input=event.currentTarget;
   const file=input.files&&input.files[0];
@@ -680,6 +704,10 @@ async function initializeEmployee(){
   const kioskId=routeParams.get("kiosk")||"";
   if(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(kioskId)){
     employeeKioskRestaurantId=kioskId;
+    // Le lien PAD partagé doit afficher immédiatement son écran PIN collaborateur.
+    // Ne jamais laisser apparaître l'ancien écran personnel « Espace sécurisé »
+    // pendant l'initialisation asynchrone du cloud.
+    showAuthScreen("kiosk");
     let verified={};try{verified=JSON.parse(sessionStorage.getItem("atlasKioskVerifiedInviteIdV1")||"{}")||{};}catch(error){}
     const storedInviteId=sessionStorage.getItem("atlasEmployeeAccessTokenV1")||"";
     if(verified.inviteId!==storedInviteId||verified.restaurantId!==kioskId){
@@ -687,21 +715,7 @@ async function initializeEmployee(){
         const kioskResult=await window.AtlasCloud?.initialize();
         if(kioskResult?.employeeKiosk){
           showAuthScreen("kiosk");
-          const form=byId("kioskPinForm");
-          if(form&&!form.dataset.bound){
-            form.dataset.bound="true";
-            // Compatibilité avec les anciennes pages déjà mises en cache : le submit
-            // déclenche lui aussi la connexion, même si l'ancien bouton est encore visible.
-            form.addEventListener("submit",handleKioskPinSubmit);
-            const oldSubmit=form.querySelector('button[type="submit"]');
-            if(oldSubmit)oldSubmit.remove();
-            const pinInput=byId("kioskPin");
-            if(pinInput){
-              pinInput.setAttribute("inputmode","numeric");
-              pinInput.setAttribute("autocomplete","off");
-              pinInput.addEventListener("input",handleKioskPinSubmit);
-            }
-          }
+          bindKioskPinForm();
           return;
         }
         if(kioskResult?.redirecting)return;
@@ -816,7 +830,7 @@ async function initializeEmployee(){
             saveEmployeeState({syncShared:false});
             byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
             byId("unlockPin").value="";
-            showAuthScreen("lock");
+            showEmployeePinGate();
           }else{
             byId("setupWelcome").textContent="Bienvenue "+employeeState.employee.firstName+" !";
             byId("setupRestaurant").textContent="Tu rejoins l'équipe de "+employeeState.restaurantName+" en tant que "+employeeState.employee.role+".";
@@ -912,10 +926,15 @@ async function initializeEmployee(){
   }else if(kioskAuthenticated){
     showEmployeeApp();
     showToast("Bonjour "+(employeeState.employee?.firstName||"")+" !");
+  }else if(employeeKioskRestaurantId){
+    // Sur le lien commun, le seul sas autorisé est l'écran collaborateur (photo 2).
+    // L'écran personnel « Espace sécurisé » ne doit jamais être utilisé ici.
+    showAuthScreen("kiosk");
+    bindKioskPinForm();
   }else if(employeeCloudPinConfigured||employeeState.pinHash){
     byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
     byId("unlockPin").value="";
-    showAuthScreen("lock");
+    showEmployeePinGate();
   }else{
     byId("setupWelcome").textContent="Bienvenue "+employeeState.employee.firstName+" !";
     byId("setupRestaurant").textContent="Tu rejoins l'équipe de "+employeeState.restaurantName+" en tant que "+employeeState.employee.role+".";
@@ -4851,7 +4870,7 @@ window.addEventListener("storage",event=>{
       if(employeeState.isLocked&&employeeState.pinHash){
         managerAdminMode=false;
         byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
-        showAuthScreen("lock");
+        showEmployeePinGate();
       }else if(!byId("employeeApp").hidden){
         showEmployeeView(employeeView);
       }
