@@ -1551,3 +1551,46 @@ body.admin-embedded-pad .toast{bottom:18px}
 
 .atlas-order-actions .atlas-order-send,.atlas-order-actions .atlas-order-wait,.atlas-order-actions .atlas-order-suite{flex:1 1 0;min-width:0;padding:8px 7px!important;font-size:12px!important;white-space:nowrap}
 .atlas-order-actions .atlas-order-suite{background:rgba(139,53,245,.14)!important;border:1px solid rgba(139,53,245,.5)!important;color:inherit!important;box-shadow:none!important}
+
+
+/* ATLAS POS — hiérarchie visuelle et actions de table toujours accessibles */
+.admin-table-pad-window .admin-table-window-body>.admin-table-actions{
+ display:flex!important;visibility:visible!important;opacity:1!important;
+ flex:0 0 auto!important;flex-wrap:nowrap!important;align-items:stretch!important;
+ gap:7px!important;width:100%!important;min-width:0!important;margin:0 0 9px!important;
+ padding:8px!important;border:1px solid #30394d!important;border-radius:13px!important;
+ background:#111827!important;overflow-x:auto!important;scrollbar-width:none!important;
+}
+.admin-table-pad-window .admin-table-window-body>.admin-table-actions::-webkit-scrollbar{display:none!important}
+.admin-table-pad-window .admin-table-window-body>.admin-table-actions>*{
+ display:flex!important;visibility:visible!important;opacity:1!important;
+ flex:1 0 auto!important;justify-content:center!important;align-items:center!important;
+ min-width:0!important;min-height:40px!important;height:40px!important;
+ margin:0!important;padding:7px 11px!important;border-radius:10px!important;
+ font-size:12px!important;font-weight:800!important;white-space:nowrap!important;
+}
+#employeeApp.employee-table-open .atlas-table-actions{
+ display:flex!important;visibility:visible!important;opacity:1!important;
+ flex:0 0 auto!important;flex-wrap:nowrap!important;gap:7px!important;
+ width:100%!important;min-width:0!important;margin:0 0 8px!important;padding:7px!important;
+ border:1px solid #30394d!important;border-radius:13px!important;background:#111827!important;
+ overflow-x:auto!important;scrollbar-width:none!important;
+}
+#employeeApp.employee-table-open .atlas-table-actions::-webkit-scrollbar{display:none!important}
+#employeeApp.employee-table-open .atlas-table-actions>*{
+ display:flex!important;visibility:visible!important;opacity:1!important;
+ flex:1 0 auto!important;justify-content:center!important;align-items:center!important;
+ min-width:0!important;min-height:38px!important;height:38px!important;
+ margin:0!important;padding:7px 10px!important;border-radius:10px!important;
+ font-size:11px!important;font-weight:800!important;white-space:nowrap!important;
+}
+#employeeApp.employee-table-open .pad-sent-orders,
+.admin-table-pad-window .pad-sent-orders{border:1px solid #30394d!important;border-radius:14px!important;background:#151e2d!important;padding:10px!important}
+#employeeApp.employee-table-open .atlas-pos-products-window,
+.admin-table-pad-window .atlas-pos-products-window{border-color:#3a4962!important;background:#141e2e!important}
+#employeeApp.employee-table-open .employee-order-card,
+.admin-table-pad-window .employee-order-card{border-color:#465574!important;box-shadow:0 8px 22px #0003!important}
+@media(max-width:520px){
+ .admin-table-pad-window .admin-table-window-body>.admin-table-actions{gap:5px!important;padding:6px!important}
+ .admin-table-pad-window .admin-table-window-body>.admin-table-actions>*{min-height:38px!important;height:38px!important;padding:6px 9px!important;font-size:11px!important}
+}
