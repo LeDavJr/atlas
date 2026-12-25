@@ -34,6 +34,21 @@
       const heading=document.createElement("strong");heading.textContent="Nouveaux produits · "+p.categoryName;panel.appendChild(heading);
       (p.products||[]).forEach(item=>{const line=document.createElement("div");line.className="intelligence-proposal-day";line.textContent=item.name+" · Stock initial : "+item.quantity+" "+item.unit;panel.appendChild(line);});
       const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Créer ces produits dans ATLAS";button.addEventListener("click",()=>confirmProductProposal(p,button));panel.appendChild(button);body.appendChild(panel);
+    } else if(message.proposal?.type==="stock_delivery"){
+      const p=message.proposal;const panel=document.createElement("div");panel.className="intelligence-action-proposal intelligence-delivery-proposal";
+      const heading=document.createElement("strong");heading.textContent="Bon de livraison à vérifier";panel.appendChild(heading);
+      const meta=document.createElement("small");meta.textContent=[p.supplier,p.deliveryNumber?"BL n° "+p.deliveryNumber:"",p.deliveryDate,p.fileName].filter(Boolean).join(" · ");panel.appendChild(meta);
+      (p.lines||[]).forEach((line,index)=>{
+        const card=document.createElement("div");card.className="intelligence-delivery-line";
+        const title=document.createElement("strong");title.textContent=line.productName;card.appendChild(title);
+        const calc=document.createElement("div");calc.textContent=(line.packages||0)+" conditionnement(s) × "+(line.unitsPerPackage||0)+" unités = "+(line.totalUnits||0)+" "+line.unit;card.appendChild(calc);
+        const target=document.createElement("small");target.textContent=line.stockProductId?"Stock ATLAS : "+line.stockProductName+" · actuel "+line.currentQuantity+" "+line.unit: "⚠ Produit non associé à un stock existant";card.appendChild(target);
+        if(line.notes||line.needsReview){const warn=document.createElement("small");warn.className="intelligence-delivery-warning";warn.textContent=line.notes||"Vérification nécessaire : quantité, conditionnement ou correspondance incertaine.";card.appendChild(warn);}
+        panel.appendChild(card);
+      });
+      const warning=document.createElement("small");warning.textContent="Aucune quantité ne sera ajoutée avant ta validation. Les lignes incertaines doivent être vérifiées.";panel.appendChild(warning);
+      const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Valider la livraison et ajouter au stock";button.disabled=!(p.lines||[]).length||p.lines.some(line=>line.needsReview||!line.stockProductId||!line.totalUnits);button.addEventListener("click",()=>confirmDeliveryProposal(p,button));panel.appendChild(button);
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary-button";cancel.textContent="Annuler";cancel.addEventListener("click",()=>{const m=messages.find(item=>item.proposal===p);if(m)m.proposal=null;renderMessages();persistConversation();});panel.appendChild(cancel);body.appendChild(panel);
     } else if(message.proposal?.type==="menu_creation"){
       const p=message.proposal;const panel=document.createElement("div");panel.className="intelligence-action-proposal";
       const heading=document.createElement("strong");heading.textContent="Nouveau menu · "+p.name;panel.appendChild(heading);
@@ -70,6 +85,29 @@
   async function confirmStockProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.applyStockAdjustment?.(p.productId,p.nextQuantity,p.currentQuantity),r=>"Stock mis à jour pour "+r.productName+" : "+r.quantity+" "+r.unit+".","Confirmer le stock de "+p.productName+" à "+p.nextQuantity+" "+p.unit+" ?");}
   async function confirmProductProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.createStockProducts?.(p),r=>r.products.length+" produit(s) créé(s) dans "+r.categoryName+" : "+r.products.map(item=>item.name+" ("+item.quantity+" "+item.unit+")").join(", ")+".","Créer "+p.products.length+" produit(s) dans « "+p.categoryName+" » ?");}
   async function confirmMenuProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.createStockMenu?.(p),r=>"Menu « "+r.name+" » créé dans le catalogue ATLAS à "+Number(r.price).toFixed(2).replace(".",",")+" € avec "+r.steps+" catégorie(s) de choix.","Créer le menu « "+p.name+" » à "+Number(p.price).toFixed(2).replace(".",",")+" € dans ATLAS ?");}
+  async function confirmDeliveryProposal(p,button){
+    return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.applyStockDelivery?.(p),r=>"Livraison enregistrée : "+r.lines.map(x=>x.name+" +"+x.added+" "+x.unit).join(", ")+". Les stocks cloud ont été synchronisés.","Confirmer l’ajout au stock des "+p.lines.reduce((sum,line)=>sum+Number(line.totalUnits||0),0)+" unités reconnues sur ce bon de livraison ?");
+  }
+  async function analyzeDeliveryFile(file){
+    if(busy||!file)return;
+    const allowed=["application/pdf","image/jpeg","image/png","image/webp"];
+    if(!allowed.includes(file.type)||file.size>9*1024*1024){messages.push({role:"assistant",content:"Fichier refusé : choisis un PDF, JPG, PNG ou WEBP de 9 Mo maximum.",created_at:new Date().toISOString()});renderMessages();return;}
+    const input=$("intelligenceDeliveryFile");if(input)input.value="";
+    const reader=new FileReader();
+    reader.onload=async()=>{
+      try{
+        const dataUrl=String(reader.result||"");const fileData=dataUrl.split(",")[1]||"";
+        messages.push({role:"user",content:"📎 Bon de livraison envoyé : "+file.name,created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();setBusy(true);await persistConversation();
+        const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{action:"analyze_delivery",restaurantId:context.restaurantId,fileName:file.name,mimeType:file.type,fileData}});
+        if(error){let detail="";try{detail=(await error.context.clone().json()).error||"";}catch(e){}throw new Error(detail||error.message||"Analyse impossible.");}
+        if(!data?.ok||!data.proposal)throw new Error(data?.error||"Le bon de livraison n’a pas pu être lu.");
+        messages.push({role:"assistant",content:data.reply||"Voici le récapitulatif du bon de livraison.",proposal:data.proposal,created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();
+      }catch(error){messages.push({role:"assistant",content:"Je n’ai pas pu analyser ce bon de livraison : "+(error.message||"erreur inconnue")+". Aucun stock n’a été modifié.",created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();try{await persistConversation();}catch(e){}}
+      finally{setBusy(false);}
+    };
+    reader.onerror=()=>{messages.push({role:"assistant",content:"Lecture du fichier impossible. Aucun stock n’a été modifié.",created_at:new Date().toISOString()});renderMessages();};
+    reader.readAsDataURL(file);
+  }
   function renderMessages(){
     const root=$("intelligenceMessages");if(!root)return;
     root.replaceChildren();
@@ -360,6 +398,8 @@
     $("intelligenceUsageToggle")?.addEventListener("click",toggleUsage);
     $("intelligenceUsageRefresh")?.addEventListener("click",refreshUsage);
     $("intelligenceComposer")?.addEventListener("submit",event=>{event.preventDefault();sendMessage($("intelligenceInput").value);});
+    $("intelligenceDeliveryAttach")?.addEventListener("click",()=> $("intelligenceDeliveryFile")?.click());
+    $("intelligenceDeliveryFile")?.addEventListener("change",event=>{const file=event.target.files?.[0];if(file)analyzeDeliveryFile(file);});
     $("intelligenceInput")?.addEventListener("keydown",event=>{
       if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();sendMessage($("intelligenceInput").value);}
     });
