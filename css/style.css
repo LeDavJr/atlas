@@ -4404,3 +4404,21 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  .admin-table-pad-window .admin-table-window-body>.admin-table-actions{gap:5px!important;padding:6px!important}
  .admin-table-pad-window .admin-table-window-body>.admin-table-actions>*{min-height:38px!important;height:38px!important;padding:6px 9px!important;font-size:11px!important}
 }
+
+/* Admin — trois actions de table visibles sans défilement horizontal */
+.admin-table-pad-window .admin-table-window-body>.admin-table-actions{
+ flex-wrap:nowrap!important;gap:5px!important;padding:5px!important;
+ overflow:visible!important;
+}
+.admin-table-pad-window .admin-table-window-body>.admin-table-actions>*{
+ flex:1 1 0!important;min-width:0!important;width:0!important;
+ min-height:34px!important;height:34px!important;padding:5px 4px!important;
+ font-size:10px!important;letter-spacing:-.15px!important;
+ white-space:nowrap!important;
+}
+@media(min-width:700px){
+ .admin-table-pad-window .admin-table-window-body>.admin-table-actions>*{
+  min-height:36px!important;height:36px!important;font-size:11px!important;
+  padding:6px 8px!important;
+ }
+}
