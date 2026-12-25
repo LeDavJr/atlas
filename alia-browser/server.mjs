@@ -79,8 +79,8 @@ const server = http.createServer(async (req, res) => {
       if (cartAction && !/^https:\/\//i.test(page.url())) throw new Error("L'ajout au panier est autorisé uniquement sur une page HTTPS.");
       if (cartAction) {
         // Extraire le produit du contexte fourni par Alia, puis cibler sa carte.
-        const productMatch = target.match(/(?:résultats|results)\\s*[«"“]([\\s\\S]*?)[»"”]/i);
-        const productTitle = productMatch?.[1]?.trim().replace(/\\s+/g, " ");
+        const productMatch = target.match(/(?:résultats|results)\s*[«"“]([\s\S]*?)[»"”]/i);
+        const productTitle = productMatch?.[1]?.trim().replace(/\s+/g, " ");
         let cartButton = null;
         const addToCartName = /ajouter au panier|add to cart|add to basket/i;
         if (productTitle) {
