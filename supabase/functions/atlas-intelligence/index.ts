@@ -426,7 +426,7 @@ Deno.serve(async (req: Request) => {
       let args: any;
       try { args = JSON.parse(browserCall.arguments || "{}"); } catch { return json({ ok: false, error: "Demande navigateur illisible." }, 502); }
       const action = ["navigate","read","click","fill"].includes(args.action) ? args.action : "";
-      if (!action || (action === "navigate" && !/^https?:\\/\\//i.test(String(args.url || ""))) ||
+      if (!action || (action === "navigate" && !(String(args.url || "").toLowerCase().startsWith("https://") || String(args.url || "").toLowerCase().startsWith("http://"))) ||
           (action === "click" && !String(args.target || "").trim()) ||
           (action === "fill" && (!String(args.selector || "").trim() || typeof args.value !== "string"))) {
         return json({ ok: false, error: "Demande navigateur invalide ou incomplète." }, 422);
