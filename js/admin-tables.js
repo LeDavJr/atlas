@@ -411,7 +411,7 @@ function renderDetail(host,s,p){
  const readyCount=(s.items||[]).filter(line=>line.dispatchStatus!=="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0),waitingCount=(s.items||[]).filter(line=>line.dispatchStatus==="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0);
  if(waitingCount)cart.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:waitingCount+" article(s) visible(s) en attente sur les écrans cuisine/bar."}));
  const send=document.createElement("button");send.type="button";send.className="button button-primary admin-table-send-button";send.textContent="➤  Envoyer en cuisine / bar";send.classList.add("atlas-order-send");send.disabled=readyCount===0;send.style.width="100%";send.style.marginTop="12px";send.onclick=()=>openAdminDispatchPicker(s);cart.appendChild(send);
- const catalog=document.createElement("section");catalog.className="card service-catalogue";const selectedArea=catalogSelection[0];
+ const catalog=document.createElement("section");catalog.className="service-catalogue";const selectedArea=catalogSelection[0];
  catalog.append(Object.assign(document.createElement("p"),{className:"kicker",textContent:"CATALOGUE"}),Object.assign(document.createElement("h2"),{textContent:selectedArea?(selectedArea==="__menus__"?"Menus":(p.stockAreas||[]).find(x=>String(x.id)===String(selectedArea))?.name||"Catalogue"):"Choisir un espace"}));
  catalog.appendChild(makeCatalog(s,p));host.appendChild(catalog);host.appendChild(cart);
 }
