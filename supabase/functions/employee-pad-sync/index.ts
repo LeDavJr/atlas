@@ -413,16 +413,34 @@ async function mutateOwnedEmployeeTable(
     const row = found.row as Record<string, any>;
     const payload = isObject(row.payload) ? clone(row.payload) : {};
     const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
-    const isManagerOwner = ownerInviteId === "atlas-manager";
-    const ownerInvitation = invitations[ownerInviteId];
-    if (!isManagerOwner && (!isObject(ownerInvitation) || ownerInvitation.type !== "atlas-employee-demo")) {
-      return { ok: false, error: "Le propriétaire de cette table n'est plus accessible.", status: 404 };
-    }
     const sessionMap = isObject(payload.employeePadSessionsByEmployee) ? { ...payload.employeePadSessionsByEmployee } : {};
-    const ownerSession = isObject(sessionMap[ownerInviteId]) ? clone(sessionMap[ownerInviteId]) : null;
-    const ownerEmployee = isManagerOwner
-      ? (isObject(ownerSession?.employee) ? ownerSession.employee : { firstName: "Responsable", lastName: "", role: "responsable" })
-      : (ownerInvitation.employee || {});
+    // Toute personne connectée au PAD peut modifier une table ouverte par un autre
+    // compte. Le propriétaire est retrouvé à partir de l'identifiant immuable de
+    // la session, plutôt que de dépendre d'un resolvedOwnerInviteId parfois ancien.
+    let resolvedOwnerInviteId = ownerInviteId;
+    let ownerSession = isObject(sessionMap[resolvedOwnerInviteId]) ? clone(sessionMap[resolvedOwnerInviteId]) : null;
+    let index = ownerSession && Array.isArray(ownerSession.activeTables)
+      ? ownerSession.activeTables.findIndex((table: any) => isObject(table) && String(table.id || "") === sessionId)
+      : -1;
+    if (index < 0) {
+      const match = Object.entries(sessionMap).find(([, entry]) =>
+        isObject(entry) && Array.isArray(entry.activeTables) &&
+        entry.activeTables.some((table: any) => isObject(table) && String(table.id || "") === sessionId)
+      );
+      if (match) {
+        resolvedOwnerInviteId = String(match[0]);
+        ownerSession = clone(match[1] as Record<string, any>);
+        index = ownerSession.activeTables.findIndex((table: any) => isObject(table) && String(table.id || "") === sessionId);
+      }
+    }
+    if (!ownerSession || !Array.isArray(ownerSession.activeTables) || index < 0) {
+      return { ok: false, error: "Cette table n'est plus ouverte ou son propriétaire est introuvable.", status: 404 };
+    }
+    const isManagerOwner = resolvedOwnerInviteId === "atlas-manager";
+    const ownerInvitation = invitations[resolvedOwnerInviteId];
+    const ownerEmployee = isObject(ownerSession.employee)
+      ? ownerSession.employee
+      : (isObject(ownerInvitation?.employee) ? ownerInvitation.employee : { firstName: isManagerOwner ? "Responsable" : "Équipe", lastName: "", role: isManagerOwner ? "responsable" : "employé" });
     if (!ownerSession || !Array.isArray(ownerSession.activeTables)) return { ok: false, error: "Cette table n'est plus ouverte.", status: 404 };
     const index = ownerSession.activeTables.findIndex((table: any) => isObject(table) && String(table.id || "") === sessionId);
     if (index < 0) return { ok: false, error: "Cette table n'est plus ouverte.", status: 404 };
@@ -432,7 +450,7 @@ async function mutateOwnedEmployeeTable(
       if (!isObject(otherSession) || !Array.isArray(otherSession.activeTables)) continue;
       for (const otherTable of otherSession.activeTables) {
         if (!isObject(otherTable)) continue;
-        if (otherOwnerId === ownerInviteId && String(otherTable.id || "") === sessionId) continue;
+        if (otherOwnerId === resolvedOwnerInviteId && String(otherTable.id || "") === sessionId) continue;
         const sameName = normalizeEmployeeTableName(otherTable.tableName) === normalizeEmployeeTableName(incomingTable.tableName);
         const sameFloorTable = Boolean(incomingTable.floorTableId) && String(otherTable.floorTableId || "") === String(incomingTable.floorTableId);
         if (sameName || sameFloorTable) {
@@ -445,8 +463,8 @@ async function mutateOwnedEmployeeTable(
     const nextTable = {
       ...clone(incomingTable),
       id: sessionId,
-      employeeSessionKey: ownerInviteId,
-      ownerInviteId,
+      employeeSessionKey: resolvedOwnerInviteId,
+      resolvedOwnerInviteId,
       employeeName: isManagerOwner ? "Responsable" : [ownerEmployee.firstName, ownerEmployee.lastName].filter(Boolean).join(" "),
       items: (Array.isArray(incomingTable.items) ? incomingTable.items : []).slice(0, 300),
       sentOrders: (Array.isArray(incomingTable.sentOrders) ? incomingTable.sentOrders : []).slice(0, 200),
@@ -461,17 +479,17 @@ async function mutateOwnedEmployeeTable(
       const newKey = nextTable.floorTableId ? "floor:" + String(nextTable.floorTableId) : "name:" + normalizeEmployeeTableName(nextTable.tableName);
       if (oldKey !== newKey) {
         for (const [otherKey, lock] of Object.entries(locks)) {
-          if (!isObject(lock) || (lock.ownerInviteId === ownerInviteId && lock.sessionId === sessionId)) continue;
+          if (!isObject(lock) || (lock.resolvedOwnerInviteId === resolvedOwnerInviteId && lock.sessionId === sessionId)) continue;
           const sameTable = nextTable.floorTableId
             ? String(lock.floorTableId || "") === String(nextTable.floorTableId) || normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName)
             : normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName);
           if (sameTable) return { ok: false, error: "Ce numéro de table est déjà utilisé par une autre table ouverte.", status: 409 };
         }
         for (const [key, lock] of Object.entries(locks)) {
-          if (isObject(lock) && lock.ownerInviteId === ownerInviteId && lock.sessionId === sessionId) delete locks[key];
+          if (isObject(lock) && lock.resolvedOwnerInviteId === resolvedOwnerInviteId && lock.sessionId === sessionId) delete locks[key];
         }
         locks[newKey] = {
-          ownerInviteId,
+          resolvedOwnerInviteId,
           ownerName: isManagerOwner ? "Responsable" : [ownerEmployee.firstName, ownerEmployee.lastName].filter(Boolean).join(" ") || "Employé",
           sessionId,
           tableName: String(nextTable.tableName || "Table").slice(0, 80),
@@ -503,7 +521,7 @@ async function mutateOwnedEmployeeTable(
           : order
       );
     }
-    sessionMap[ownerInviteId] = ownerSession;
+    sessionMap[resolvedOwnerInviteId] = ownerSession;
     payload.employeePadSessionsByEmployee = sessionMap;
     const entries = Object.values(sessionMap).filter((entry: any) => isObject(entry));
     payload.employeePadSessions = {
@@ -515,7 +533,7 @@ async function mutateOwnedEmployeeTable(
     if (mode !== "save") {
       const locks = isObject(payload.activeTableLocks) ? { ...payload.activeTableLocks } : {};
       for (const [key, lock] of Object.entries(locks)) {
-        if (isObject(lock) && lock.ownerInviteId === ownerInviteId && lock.sessionId === sessionId) delete locks[key];
+        if (isObject(lock) && lock.resolvedOwnerInviteId === resolvedOwnerInviteId && lock.sessionId === sessionId) delete locks[key];
       }
       payload.activeTableLocks = locks;
       if (nextTable.floorTableId && isObject(payload.floorPlanTableStates)) {
