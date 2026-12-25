@@ -39,16 +39,21 @@
       const heading=document.createElement("strong");heading.textContent="Bon de livraison à vérifier";panel.appendChild(heading);
       const meta=document.createElement("small");meta.textContent=[p.supplier,p.deliveryNumber?"BL n° "+p.deliveryNumber:"",p.deliveryDate,p.fileName].filter(Boolean).join(" · ");panel.appendChild(meta);
       const products=window.AtlasIntelligenceActions?.getStockDeliveryProducts?.()||[];
-      const updateLine=(line,card,status,button)=>{
-        const selected=products.find(item=>String(item.id)===String(line.stockProductId));
-        const packages=Number(line.packages),units=Number(line.unitsPerPackage),total=packages*units;
-        line.stockProductName=selected?.name||"";line.currentQuantity=selected?.quantity??null;
-        line.unit=selected?.unit||line.unit||"unité";line.totalUnits=Number.isFinite(total)&&total>0?total:0;
-        line.needsReview=!selected||!Number.isFinite(packages)||packages<=0||!Number.isFinite(units)||units<=0||!Number.isFinite(total)||total<=0||!line.unit||line.unit.toLocaleLowerCase("fr-FR")!==(selected?.unit||"unité").toLocaleLowerCase("fr-FR");
-        status.textContent=selected?"Stock ATLAS : "+selected.name+" · actuel "+selected.quantity+" "+selected.unit:"⚠ Choisis le produit correspondant dans le stock";
-        status.className=line.needsReview?"intelligence-delivery-warning":"intelligence-delivery-status";
-        calc.textContent=(line.packages||0)+" carton(s) × "+(line.unitsPerPackage||0)+" unités = "+line.totalUnits+" "+line.unit;
-        button.disabled=!(p.lines||[]).length||p.lines.some(item=>item.needsReview);
+      const lineUis=[];
+      const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Valider la livraison et ajouter au stock";button.disabled=true;
+      const refreshValidation=()=>{
+        (p.lines||[]).forEach((line,index)=>{
+          const ui=lineUis[index];if(!ui)return;
+          const selected=products.find(item=>String(item.id)===String(line.stockProductId));
+          const packages=Number(line.packages),units=Number(line.unitsPerPackage),total=packages*units;
+          line.stockProductName=selected?.name||"";line.currentQuantity=selected?.quantity??null;
+          line.unit=selected?.unit||line.unit||"unité";line.totalUnits=Number.isInteger(packages)&&packages>0&&Number.isInteger(units)&&units>0&&Number.isFinite(total)&&total>0?total:0;
+          line.needsReview=!selected||!line.totalUnits||line.unit.toLocaleLowerCase("fr-FR")!==(selected?.unit||"unité").toLocaleLowerCase("fr-FR");
+          ui.calc.textContent=(line.packages||0)+" conditionnement(s) × "+(line.unitsPerPackage||0)+" unités = "+line.totalUnits+" "+line.unit;
+          ui.status.textContent=selected?"Stock ATLAS : "+selected.name+" · actuel "+selected.quantity+" "+selected.unit:"⚠ Choisis le produit correspondant dans le stock";
+          ui.status.className=line.needsReview?"intelligence-delivery-warning":"intelligence-delivery-status";
+        });
+        button.disabled=!(p.lines||[]).length||p.lines.some(line=>line.needsReview||!line.stockProductId||!line.totalUnits);
       };
       (p.lines||[]).forEach((line,index)=>{
         const card=document.createElement("div");card.className="intelligence-delivery-line";
@@ -66,18 +71,18 @@
         fields.append(packageLabel,packageInput,unitsLabel,unitsInput);
         const calc=document.createElement("div");calc.className="intelligence-delivery-calculation";
         const status=document.createElement("small");
-        const edit=()=>{line.packages=Number(packageInput.value);line.unitsPerPackage=Number(unitsInput.value);updateLine(line,card,status,button);};
-        select.addEventListener("change",()=>{line.stockProductId=select.value;const chosen=products.find(item=>String(item.id)===select.value);if(chosen){line.unit=chosen.unit||"unité";line.notes="";}edit();});
+        lineUis[index]={calc,status};
+        const edit=()=>{line.packages=Number(packageInput.value);line.unitsPerPackage=Number(unitsInput.value);refreshValidation();};
+        select.addEventListener("change",()=>{line.stockProductId=select.value;const chosen=products.find(item=>item.id===select.value);if(chosen){line.unit=chosen.unit||"unité";line.notes="";}refreshValidation();});
         packageInput.addEventListener("input",edit);unitsInput.addEventListener("input",edit);
         card.append(productLabel,select,fields,calc,status);
         if(line.notes){const note=document.createElement("small");note.className="intelligence-delivery-warning";note.textContent="Note de lecture : "+line.notes;card.appendChild(note);}
         panel.appendChild(card);
       });
       const warning=document.createElement("small");warning.textContent="Vérifie chaque produit et chaque conditionnement. Les stocks ne seront modifiés qu’après ta validation.";panel.appendChild(warning);
-      const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Valider la livraison et ajouter au stock";
-      button.disabled=!(p.lines||[]).length||p.lines.some(line=>line.needsReview||!line.stockProductId||!line.totalUnits);
       button.addEventListener("click",()=>confirmDeliveryProposal(p,button));panel.appendChild(button);
       const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary-button";cancel.textContent="Annuler";cancel.addEventListener("click",()=>{const m=messages.find(item=>item.proposal===p);if(m)m.proposal=null;renderMessages();persistConversation();});panel.appendChild(cancel);body.appendChild(panel);
+      refreshValidation();
     } else if(message.proposal?.type==="menu_creation"){
       const p=message.proposal;const panel=document.createElement("div");panel.className="intelligence-action-proposal";
       const heading=document.createElement("strong");heading.textContent="Nouveau menu · "+p.name;panel.appendChild(heading);
