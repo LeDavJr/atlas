@@ -1542,3 +1542,9 @@ body.admin-embedded-pad .toast{bottom:18px}
   grid-template-columns:repeat(3,minmax(0,1fr))!important;
  }
 }
+
+/* Actions panier : envoi direct et mise en attente séparée */
+.atlas-order-actions{display:flex;align-items:stretch;gap:8px;width:100%;margin-top:10px}
+.atlas-order-actions .atlas-order-send,.atlas-order-actions .atlas-order-wait{display:flex!important;align-items:center;justify-content:center;flex:1 1 0;min-width:0;width:auto!important;min-height:40px!important;margin:0!important;padding:8px 12px!important;border-radius:11px!important;font-size:13px!important;font-weight:800!important}
+.atlas-order-actions .atlas-order-wait{background:rgba(255,255,255,.09)!important;border:1px solid rgba(255,255,255,.2)!important;color:inherit!important;box-shadow:none!important}
+.atlas-order-toggle h2:before{content:none!important}
