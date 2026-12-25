@@ -3049,6 +3049,14 @@ function openPaymentAssignmentPicker(session,line,onSave){
  overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};document.body.appendChild(overlay);update();
 }
 function openEmployeeSharePicker(session,line,onSave){const people=tablePeople(session),selected=new Set((line.sharePersonIds||[]).map(String)),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.append(makeNode("p","kicker","PARTAGE DE L’ARTICLE"),makeNode("h2","","Partager « "+line.name+" »"),makeNode("p","product-help","Sélectionne les personnes entre lesquelles répartir le prix. Chaque part sera ajoutée à leur note personnelle."));const list=makeNode("div","product-option-choices-list");people.forEach(person=>{const label=makeNode("label","product-option-choice"),input=document.createElement("input");input.type="checkbox";input.checked=selected.has(String(person.id));input.onchange=()=>input.checked?selected.add(String(person.id)):selected.delete(String(person.id));label.append(input,makeNode("span","",person.name));list.appendChild(label);});modal.appendChild(list);const actions=makeNode("div","product-options-actions"),all=makeButton("Tout le monde",()=>{people.forEach(person=>selected.add(String(person.id)));list.querySelectorAll("input").forEach(input=>input.checked=true);},"small-button"),cancel=makeButton("Annuler",()=>overlay.remove(),"small-button"),ok=makeButton("Valider le partage",()=>{if(selected.size<2){alert("Sélectionne au moins deux personnes pour partager cet article.");return;}onSave([...selected]);overlay.remove();},"button button-primary");actions.append(all,cancel,ok);modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};document.body.appendChild(overlay);}
+function openEmployeeWaitingPicker(session){
+ const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+ modal.append(makeNode("p","kicker","MISE EN ATTENTE"),makeNode("h2","","Choisir les articles à mettre en attente"),makeNode("p","product-help","Coche les articles qui ne doivent pas partir maintenant. Ils resteront dans la commande jusqu’à leur envoi."));
+ const choices=makeNode("div","product-option-choices-list"),selected=new Set();
+ (session.items||[]).forEach((line,index)=>{if(line.dispatchStatus==="waiting")return;const row=makeNode("label","product-option-choice"),input=document.createElement("input");input.type="checkbox";input.onchange=()=>input.checked?selected.add(index):selected.delete(index);row.append(input,makeNode("span","",((Number(line.quantity)||1)+" × "+(line.name||"Article"))));choices.appendChild(row);});
+ const actions=makeNode("div","product-options-actions");actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",()=>{if(!selected.size){alert("Coche au moins un article.");return;}const now=new Date().toISOString();selected.forEach(index=>{const line=session.items[index];if(line){line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}});saveEmployeeState({flush:true});overlay.remove();showEmployeeView("service");},"button button-primary"));
+ modal.append(choices,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
+}
 function openEmployeeDispatchPicker(session){
  const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(makeNode("p","kicker","ENVOYER LA SUITE"),makeNode("h2","","Choisir les éléments à préparer"),makeNode("p","product-help","Coche les articles à transmettre. Les éléments non cochés restent dans la commande en cours. Les étapes des menus peuvent être envoyées séparément."));
@@ -3063,10 +3071,10 @@ function renderEmployeeOrderCart(session){
   cart.dataset.padOrderCart=session.id;
   const cartHeading=makeNode("button","employee-order-heading atlas-order-toggle");
   cartHeading.type="button";cartHeading.setAttribute("aria-expanded","false");
-  const headingLabel=makeNode("h2","","⌃  Commande ("+session.items.reduce((n,line)=>n+(Number(line.quantity)||0),0)+")");
+  const headingLabel=makeNode("h2","","Commande ("+session.items.reduce((n,line)=>n+(Number(line.quantity)||0),0)+")");
   const headingTotal=makeNode("strong","atlas-order-total","0,00 €");
   cartHeading.append(headingLabel,headingTotal);
-  cartHeading.addEventListener("click",()=>{const expanded=cart.classList.toggle("is-expanded");cartHeading.setAttribute("aria-expanded",String(expanded));headingLabel.textContent=(expanded?"⌄":"⌃")+"  Commande ("+session.items.reduce((n,line)=>n+(Number(line.quantity)||0),0)+")";});
+  cartHeading.addEventListener("click",()=>{const expanded=cart.classList.toggle("is-expanded");cartHeading.setAttribute("aria-expanded",String(expanded));headingLabel.textContent="Commande ("+session.items.reduce((n,line)=>n+(Number(line.quantity)||0),0)+")";});
   cart.appendChild(cartHeading);
   const people=tablePeople(session),personSelect=document.createElement("select");personSelect.className="atlas-payment-person-select";personSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>personSelect.appendChild(new Option(person.name,person.id)));personSelect.value=session.activePersonId||"";personSelect.addEventListener("change",()=>{session.activePersonId=personSelect.value||"";saveEmployeeState({flush:true});});cart.append(makeNode("label","product-help","Attribuer les prochains articles à :"),personSelect);
   let total=0;
@@ -3112,11 +3120,12 @@ function renderEmployeeOrderCart(session){
   session.items.forEach(line=>{if(!Number.isFinite(Number(line.quantity))||Number(line.quantity)<=0)line.quantity=1;});
   const readyCount=session.items.filter(line=>line.dispatchStatus!=="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0),waitingCount=session.items.filter(line=>line.dispatchStatus==="waiting").reduce((n,line)=>n+(Number(line.quantity)||0),0);
   if(waitingCount)cart.appendChild(makeNode("p","product-help",waitingCount+" article(s) visible(s) en attente sur les écrans concernés."));
-  const sendButton=makeButton("➤  Envoyer en cuisine / bar",()=>openEmployeeDispatchPicker(session),"button button-primary atlas-order-send");
+  const actions=makeNode("div","atlas-order-actions");
+  const sendButton=makeButton("Envoyer",()=>sendEmployeeOrder(session.id),"button button-primary atlas-order-send");
   sendButton.disabled=readyCount===0;
-  sendButton.style.width="100%";
-  sendButton.style.marginTop="12px";
-  cart.appendChild(sendButton);
+  const waitingButton=makeButton("En attente",()=>openEmployeeWaitingPicker(session),"button button-secondary atlas-order-wait");
+  waitingButton.disabled=readyCount===0;
+  actions.append(sendButton,waitingButton);cart.appendChild(actions);
   return cart;
 }
 function refreshEmployeeOrderCart(session){
