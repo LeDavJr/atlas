@@ -4422,3 +4422,71 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   padding:6px 8px!important;
  }
 }
+
+
+/* ADMIN DESKTOP — navigation complète et accessible sur toutes les hauteurs d'écran */
+@media (min-width: 701px) {
+  .sidebar {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding: 18px 14px 14px;
+    overflow: hidden;
+  }
+  .sidebar .brand {
+    flex: 0 0 auto;
+    padding: 0 8px 18px;
+  }
+  .sidebar-label {
+    flex: 0 0 auto;
+    padding-bottom: 8px;
+  }
+  .sidebar nav {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+    gap: 3px;
+    padding: 2px 3px 8px 0;
+  }
+  .sidebar nav button {
+    flex: 0 0 auto;
+    min-height: 39px;
+    padding: 8px 10px;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  .sidebar nav button span {
+    flex: 0 0 20px;
+    font-size: 17px;
+  }
+  .sidebar-bottom {
+    flex: 0 0 auto;
+    margin-top: 8px;
+    padding-top: 8px;
+    background: var(--sidebar);
+  }
+  .sidebar-bottom .settings-nav {
+    min-height: 38px;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .sidebar-version {
+    padding-top: 9px;
+  }
+}
+@media (min-width: 701px) and (max-height: 760px) {
+  .sidebar { padding-top: 12px; padding-bottom: 10px; }
+  .sidebar .brand { padding-bottom: 10px; }
+  .sidebar .brand-mark { width: 36px; height: 36px; flex-basis: 36px; }
+  .sidebar .brand strong { font-size: 17px; }
+  .sidebar nav button { min-height: 35px; padding-top: 6px; padding-bottom: 6px; }
+  .sidebar-bottom { margin-top: 4px; padding-top: 4px; }
+  .sidebar-bottom .settings-nav { min-height: 34px; margin-bottom: 5px; }
+  .sidebar-version { padding-top: 6px; }
+}
