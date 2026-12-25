@@ -581,6 +581,21 @@ function confirmReservedTable(reservation,tableName){
   overlay.addEventListener("click",event=>{if(event.target===overlay)finish("cancel");});document.body.appendChild(overlay);
  });
 }
+async function showAdminExistingTableDialog(session){
+ return new Promise(resolve=>{
+  const overlay=document.createElement("div");overlay.className="admin-table-window-overlay";
+  const modal=document.createElement("section");modal.className="admin-table-window admin-table-pad-window";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+  const heading=document.createElement("h2");heading.textContent="Table déjà ouverte";
+  const detail=document.createElement("p");detail.textContent="La table "+session.tableName+" est déjà ouverte par : "+(session.employeeName||"un membre de l'équipe")+".";
+  const actions=document.createElement("div");actions.className="modal-actions";
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Fermer";
+  const open=document.createElement("button");open.type="button";open.className="primary";open.textContent="Accéder à la table";
+  const finish=value=>{overlay.remove();resolve(value);};
+  cancel.onclick=()=>finish(false);open.onclick=()=>finish(true);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)finish(false);});
+  actions.append(cancel,open);modal.append(heading,detail,actions);overlay.appendChild(modal);document.body.appendChild(overlay);
+ });
+}
 async function openAdminTable(){
  const tableName=await new Promise(resolve=>{
   const overlay=document.createElement("div");overlay.className="admin-table-window-overlay";
@@ -602,7 +617,7 @@ async function openAdminTable(){
  const reserved=reservationForCurrentService(p,tableName);let reservedMode="open";
  if(reserved){reservedMode=await confirmReservedTable(reserved,tableName);if(reservedMode==="cancel")return;if(reservedMode==="reservation"){reserved.status="arrived";reserved.arrivedAt=new Date().toISOString();}}
  const existing=all.find(s=>String(s.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
- if(existing){if(!confirm("La table "+tableName+" est déjà ouverte. Veux-tu l'ouvrir ?"))return;selectedId=String(existing.id);render();return;}
+ if(existing){if(!await showAdminExistingTableDialog(existing))return;selectedId=String(existing.id);render();return;}
  const guestsRaw=prompt("Nombre de couverts :", "2");if(guestsRaw===null)return;
  const guests=reservedMode==="reservation"?Math.max(1,Number(reserved?.guests)||1):Math.floor(Number(guestsRaw));if(!Number.isInteger(guests)||guests<1){alert("Nombre de couverts invalide.");return;}
  const owner="atlas-admin";p.employeePadSessionsByEmployee=p.employeePadSessionsByEmployee||{};
