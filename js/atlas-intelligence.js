@@ -91,7 +91,7 @@
   async function analyzeDeliveryFile(file){
     if(busy||!file)return;
     const allowed=["application/pdf","image/jpeg","image/png","image/webp"];
-    if(!allowed.includes(file.type)||file.size>9*1024*1024){messages.push({role:"assistant",content:"Fichier refusé : choisis un PDF, JPG, PNG ou WEBP de 9 Mo maximum.",created_at:new Date().toISOString()});renderMessages();return;}
+    if(!allowed.includes(file.type)||file.size>8*1024*1024){messages.push({role:"assistant",content:"Fichier refusé : choisis un PDF, JPG, PNG ou WEBP de 8 Mo maximum.",created_at:new Date().toISOString()});renderMessages();return;}
     const input=$("intelligenceDeliveryFile");if(input)input.value="";
     const reader=new FileReader();
     reader.onload=async()=>{
