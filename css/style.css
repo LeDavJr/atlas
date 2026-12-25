@@ -4286,8 +4286,8 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 
 /* ATLAS POS — fenêtres indépendantes et persistantes pour les catalogues et catégories */
 .admin-table-pad-window .atlas-pos-main-window,.admin-table-pad-window .atlas-pos-category-window{position:sticky;top:0;z-index:14;display:flex;flex-direction:column;gap:7px;min-width:0;padding:10px 11px;background:#111827;border:1px solid #30394d;border-radius:14px;box-shadow:0 5px 16px #0003}
-.admin-table-pad-window .atlas-pos-category-window{top:0;background:#182235;border-color:#3a4962}
+.admin-table-pad-window .atlas-pos-category-window{top:78px;background:#182235;border-color:#3a4962}
 .admin-table-pad-window .atlas-pos-window-label{margin:0;color:#91a9d2;font-size:9px;font-weight:850;letter-spacing:1.35px}
 .admin-table-pad-window .atlas-pos-main-window .atlas-pos-main-categories,.admin-table-pad-window .atlas-pos-category-window .atlas-pos-subcategories{padding:1px 1px 3px;border:0}
 .admin-table-pad-window .atlas-pos-category-window .atlas-pos-subcategory{min-height:36px}
-@media(max-width:520px){.admin-table-pad-window .atlas-pos-main-window,.admin-table-pad-window .atlas-pos-category-window{padding:8px;border-radius:12px;gap:5px}.admin-table-pad-window .atlas-pos-window-label{font-size:8px}.admin-table-pad-window .atlas-pos-category-window .atlas-pos-subcategory{min-height:33px;padding:6px 10px}}
+@media(max-width:520px){.admin-table-pad-window .atlas-pos-category-window{top:68px}.admin-table-pad-window .atlas-pos-main-window,.admin-table-pad-window .atlas-pos-category-window{padding:8px;border-radius:12px;gap:5px}.admin-table-pad-window .atlas-pos-window-label{font-size:8px}.admin-table-pad-window .atlas-pos-category-window .atlas-pos-subcategory{min-height:33px;padding:6px 10px}}
