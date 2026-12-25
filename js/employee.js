@@ -2073,12 +2073,12 @@ function getConfiguredEmployeeTables(){
 }
 
 function employeeTableLockKey(table){
-  const isOpenedSession=Boolean(table?.tableName||table?.openedAt||Array.isArray(table?.items));
-  const floorId=String(table?.floorTableId||(!isOpenedSession?table?.id:"")||"").trim();
-  if(floorId)return "floor:"+floorId;
-  const normalized=String(table?.tableName||table?.name||"").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
+  const tableName=String(table?.tableName||table?.name||"").trim();
+  if(!tableName)throw new Error("Nom de table manquant : verrouillage impossible.");
+  const normalized=tableName.toLocaleLowerCase("fr-FR").normalize("NFD")
     .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 _.-]/g," ").replace(/\s+/g," ").trim();
-  return "name:"+(normalized||"table");
+  if(!normalized)throw new Error("Nom de table invalide : verrouillage impossible.");
+  return "name:"+normalized;
 }
 let padTableLockTimer=null,padTableLockBusy=false,padHeldTableLock=null;
 async function claimPadTableAccess(session){
