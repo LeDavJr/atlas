@@ -3049,6 +3049,14 @@ function openPaymentAssignmentPicker(session,line,onSave){
  overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};document.body.appendChild(overlay);update();
 }
 function openEmployeeSharePicker(session,line,onSave){const people=tablePeople(session),selected=new Set((line.sharePersonIds||[]).map(String)),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.append(makeNode("p","kicker","PARTAGE DE L’ARTICLE"),makeNode("h2","","Partager « "+line.name+" »"),makeNode("p","product-help","Sélectionne les personnes entre lesquelles répartir le prix. Chaque part sera ajoutée à leur note personnelle."));const list=makeNode("div","product-option-choices-list");people.forEach(person=>{const label=makeNode("label","product-option-choice"),input=document.createElement("input");input.type="checkbox";input.checked=selected.has(String(person.id));input.onchange=()=>input.checked?selected.add(String(person.id)):selected.delete(String(person.id));label.append(input,makeNode("span","",person.name));list.appendChild(label);});modal.appendChild(list);const actions=makeNode("div","product-options-actions"),all=makeButton("Tout le monde",()=>{people.forEach(person=>selected.add(String(person.id)));list.querySelectorAll("input").forEach(input=>input.checked=true);},"small-button"),cancel=makeButton("Annuler",()=>overlay.remove(),"small-button"),ok=makeButton("Valider le partage",()=>{if(selected.size<2){alert("Sélectionne au moins deux personnes pour partager cet article.");return;}onSave([...selected]);overlay.remove();},"button button-primary");actions.append(all,cancel,ok);modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};document.body.appendChild(overlay);}
+function openEmployeeWaitingSendPicker(session){
+ const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+ modal.append(makeNode("p","kicker","ENVOYER LA SUITE"),makeNode("h2","","Articles en attente"),makeNode("p","product-help","Coche les articles à envoyer maintenant. Les autres resteront en attente."));
+ const choices=makeNode("div","product-option-choices-list"),selection={lines:[]};
+ (session.items||[]).forEach((line,index)=>{if(line.dispatchStatus!=="waiting"||line.type==="menu")return;const row=makeNode("label","product-option-choice"),input=document.createElement("input");input.type="checkbox";input.onchange=()=>{const set=new Set(selection.lines);input.checked?set.add(index):set.delete(index);selection.lines=[...set];};row.append(input,makeNode("span","",((Number(line.quantity)||1)+" × "+(line.name||"Article"))));choices.appendChild(row);});
+ const actions=makeNode("div","product-options-actions");actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Envoyer la sélection",()=>{if(!selection.lines.length){alert("Coche au moins un article en attente.");return;}overlay.remove();sendEmployeeOrder(session.id,selection);},"button button-primary"));
+ modal.append(choices,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
+}
 function openEmployeeWaitingPicker(session){
  const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(makeNode("p","kicker","MISE EN ATTENTE"),makeNode("h2","","Choisir les articles à mettre en attente"),makeNode("p","product-help","Coche les articles qui ne doivent pas partir maintenant. Ils resteront dans la commande jusqu’à leur envoi."));
@@ -3125,7 +3133,7 @@ function renderEmployeeOrderCart(session){
   sendButton.disabled=readyCount===0;
   const waitingButton=makeButton("En attente",()=>openEmployeeWaitingPicker(session),"button button-secondary atlas-order-wait");
   waitingButton.disabled=readyCount===0;
-  actions.append(sendButton,waitingButton);cart.appendChild(actions);
+  const waitingSendButton=makeButton("Suite",()=>openEmployeeWaitingSendPicker(session),"button button-secondary atlas-order-suite");\n  waitingSendButton.disabled=waitingCount===0;\n  actions.append(sendButton,waitingButton,waitingSendButton);cart.appendChild(actions);
   return cart;
 }
 function refreshEmployeeOrderCart(session){
@@ -4474,8 +4482,8 @@ async function sendEmployeeOrder(sessionId,selection=null){
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
   if(!Array.isArray(session.items)||!session.items.length){showToast("Ajoute au moins un article avant d’envoyer.");return;}
   const previousDraft=clone(session.items),selected=new Set(selection?(selection.lines||[]):session.items.map((x,i)=>x.dispatchStatus==="waiting"?-1:i).filter(i=>i>=0)),steps=selection?.menuSteps||{},remainingDraft=[],dispatchItems=[];
-  session.items.forEach((line,index)=>{if(line.type==="menu"&&(line.menuSelections||[]).length){const chosen=new Set((steps[index]||[]).map(Number)),all=line.menuSelections||[];if(!chosen.size){if(!selection&&line.dispatchStatus!=="waiting")dispatchItems.push(clone(line));else remainingDraft.push(clone(line));return;}const picked=all.filter((x,i)=>chosen.has(i)),left=all.filter((x,i)=>!chosen.has(i));if(picked.length){const part=clone(line);part._dispatchSelections=clone(picked);dispatchItems.push(part);if(left.length){const rest=clone(line);rest.menuSelections=clone(left);rest.menuParentSent=true;remainingDraft.push(rest);}}else remainingDraft.push(clone(line));}else if(selected.has(index)&&line.dispatchStatus!=="waiting")dispatchItems.push(clone(line));else remainingDraft.push(clone(line));});
-  if(!dispatchItems.length){showToast("Sélectionne au moins un article prêt à envoyer.");return;}
+  session.items.forEach((line,index)=>{if(line.type==="menu"&&(line.menuSelections||[]).length){const chosen=new Set((steps[index]||[]).map(Number)),all=line.menuSelections||[];if(!chosen.size){if(!selection&&line.dispatchStatus!=="waiting")dispatchItems.push(clone(line));else remainingDraft.push(clone(line));return;}const picked=all.filter((x,i)=>chosen.has(i)),left=all.filter((x,i)=>!chosen.has(i));if(picked.length){const part=clone(line);part._dispatchSelections=clone(picked);dispatchItems.push(part);if(left.length){const rest=clone(line);rest.menuSelections=clone(left);rest.menuParentSent=true;remainingDraft.push(rest);}}else remainingDraft.push(clone(line));}else if(selected.has(index))dispatchItems.push(clone(line));else remainingDraft.push(clone(line));});
+  if(!dispatchItems.length){showToast("Sélectionne au moins un article à envoyer.");return;}
 
   const orderLines=new Map();
   const pendingDeductions=new Map();
