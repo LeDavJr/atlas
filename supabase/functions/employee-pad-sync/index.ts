@@ -333,72 +333,41 @@ async function mutateEmployeeTableLock(
   sessionId: string,
   tableName: string,
   floorTableId: string,
+  holderId: string,
   release: boolean
 ) {
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const found = await findInviteState(admin, inviteId);
-    if (!found) return { ok: false, error: "Compte employé introuvable.", status: 404 };
-    if (found.invitation.accessEnabled === false) return { ok: false, error: "Accès PAD désactivé.", status: 403 };
-    const row = found.row as Record<string, any>;
-    const payload = isObject(row.payload) ? clone(row.payload) : {};
-    const locks = isObject(payload.activeTableLocks) ? { ...payload.activeTableLocks } : {};
-    const currentLock = isObject(locks[tableKey]) ? locks[tableKey] : null;
-    const currentRevision = Number(row.revision) || 0;
-    if (release) {
-      if (!currentLock || currentLock.ownerInviteId !== inviteId || currentLock.sessionId !== sessionId) {
-        return { ok: true, released: false, revision: currentRevision };
-      }
-      delete locks[tableKey];
-    } else {
-      if (currentLock && (currentLock.ownerInviteId !== inviteId || currentLock.sessionId !== sessionId)) {
-        return { ok: false, conflict: true, ownerName: String(currentLock.ownerName || "un autre employé"), revision: currentRevision };
-      }
-      for (const [otherKey, rawLock] of Object.entries(locks)) {
-        if (otherKey === tableKey || !isObject(rawLock)) continue;
-        const sameLockedTable = floorTableId
-          ? String(rawLock.floorTableId || "") === floorTableId || normalizeEmployeeTableName(rawLock.tableName) === normalizeEmployeeTableName(tableName)
-          : normalizeEmployeeTableName(rawLock.tableName) === normalizeEmployeeTableName(tableName);
-        if (sameLockedTable && (rawLock.ownerInviteId !== inviteId || rawLock.sessionId !== sessionId)) {
-          return { ok: false, conflict: true, ownerName: String(rawLock.ownerName || "un autre employé"), revision: currentRevision };
-        }
-      }
-      const sessions = isObject(payload.employeePadSessionsByEmployee) ? payload.employeePadSessionsByEmployee : {};
-      for (const [ownerId, rawSession] of Object.entries(sessions)) {
-        if (!isObject(rawSession) || !Array.isArray(rawSession.activeTables)) continue;
-        for (const table of rawSession.activeTables) {
-          if (!isObject(table)) continue;
-          const sameTable = floorTableId
-            ? String(table.floorTableId || "") === floorTableId || normalizeEmployeeTableName(table.tableName) === normalizeEmployeeTableName(tableName)
-            : normalizeEmployeeTableName(table.tableName) === normalizeEmployeeTableName(tableName);
-          if (!sameTable) continue;
-          if (ownerId !== inviteId || String(table.id || "") !== sessionId) {
-            const owner = isObject(rawSession.employee) ? rawSession.employee : {};
-            const ownerName = [owner.firstName, owner.lastName].filter(Boolean).join(" ") || String(table.employeeName || "un autre employé");
-            return { ok: false, conflict: true, ownerName, revision: currentRevision };
-          }
-        }
-      }
-      const employeeName = [found.invitation.employee?.firstName, found.invitation.employee?.lastName].filter(Boolean).join(" ");
-      locks[tableKey] = {
-        ownerInviteId: inviteId,
-        ownerName: employeeName || "Employé",
-        sessionId,
-        tableName: tableName.slice(0, 80),
-        floorTableId: floorTableId.slice(0, 160),
-        updatedAt: new Date().toISOString()
-      };
-    }
-    payload.activeTableLocks = locks;
-    const { data: updated, error } = await admin.from("restaurant_app_state")
-      .update({ payload, revision: currentRevision + 1, updated_at: new Date().toISOString() })
-      .eq("restaurant_id", row.restaurant_id)
-      .eq("revision", currentRevision)
-      .select("revision")
-      .maybeSingle();
+  const found = await findInviteState(admin, inviteId);
+  if (!found) return { ok: false, error: "Compte employé introuvable.", status: 404 };
+  if (found.invitation.accessEnabled === false) return { ok: false, error: "Accès PAD désactivé.", status: 403 };
+  const employee = found.invitation.employee || {};
+  const holderName = [employee.firstName, employee.lastName].filter(Boolean).join(" ") || "Équipe";
+  const restaurantId = String(found.row.restaurant_id || "");
+  if (!restaurantId) return { ok: false, error: "Restaurant introuvable.", status: 404 };
+  if (release) {
+    const { data, error } = await admin.rpc("release_restaurant_table_view_lock_service", {
+      p_restaurant_id: restaurantId,
+      p_table_key: tableKey,
+      p_holder_id: holderId
+    });
     if (error) throw error;
-    if (updated) return { ok: true, claimed: !release, released: release, revision: currentRevision + 1 };
+    return { ok: true, released: data === true };
   }
-  return { ok: false, error: "Les tables ont changé en même temps. Réessaie.", status: 409 };
+  const { data, error } = await admin.rpc("claim_restaurant_table_view_lock_service", {
+    p_restaurant_id: restaurantId,
+    p_table_key: tableKey,
+    p_holder_id: holderId,
+    p_holder_name: holderName + " avec son Pad",
+    p_lease_seconds: 30
+  });
+  if (error) throw error;
+  const result = isObject(data) ? data : {};
+  return {
+    ok: true,
+    claimed: result.claimed === true,
+    conflict: result.claimed !== true,
+    ownerName: String(result.holderName || "un autre membre de l'équipe"),
+    expiresAt: String(result.expiresAt || "")
+  };
 }
 async function mutateOwnedEmployeeTable(
   admin: ReturnType<typeof createClient>,
@@ -955,10 +924,11 @@ Deno.serve(async (request: Request) => {
       const sessionId = String(body.sessionId || "").slice(0, 100);
       const tableName = String(body.tableName || "").trim().slice(0, 80);
       const floorTableId = String(body.floorTableId || "").slice(0, 160);
-      if (!/^(floor|name):[A-Za-z0-9 _.-]{1,160}$/.test(tableKey) || !/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId) || !tableName) {
+      const holderId = String(body.holderId || "").slice(0, 180);
+      if (!/^(floor|name):[A-Za-z0-9 _.-]{1,160}$/.test(tableKey) || !/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId) || !tableName || !/^[A-Za-z0-9:_-]{8,180}$/.test(holderId)) {
         return jsonResponse({ ok: false, error: "Informations de table invalides." }, 400);
       }
-      const result = await mutateEmployeeTableLock(admin, inviteId, tableKey, sessionId, tableName, floorTableId, action === "release-table");
+      const result = await mutateEmployeeTableLock(admin, inviteId, tableKey, sessionId, tableName, floorTableId, holderId, action === "release-table");
       if (!result.ok && result.conflict) return jsonResponse({ ...result, ok: true, claimed: false });
       if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
       return jsonResponse(result);
