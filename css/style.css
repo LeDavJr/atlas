@@ -4490,3 +4490,22 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   .sidebar-bottom .settings-nav { min-height: 34px; margin-bottom: 5px; }
   .sidebar-version { padding-top: 6px; }
 }
+
+
+/* Admin — séparer visuellement la navigation du catalogue et la grille produits.
+   Le wrapper ne doit plus former une troisième grande carte autour des deux panneaux. */
+.admin-table-pad-window .service-catalogue{
+ margin:0!important;padding:0!important;
+ background:transparent!important;border:0!important;border-radius:0!important;
+ box-shadow:none!important;
+}
+.admin-table-pad-window .service-catalogue>.kicker,
+.admin-table-pad-window .service-catalogue>h2{
+ display:none!important;
+}
+.admin-table-pad-window .service-catalogue>.atlas-pos-admin-catalog{
+ display:flex!important;flex-direction:column!important;gap:10px!important;
+ min-width:0!important;margin:0!important;padding:0!important;
+ background:transparent!important;border:0!important;border-radius:0!important;
+ box-shadow:none!important;
+}
