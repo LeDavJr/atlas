@@ -3142,6 +3142,7 @@ function renderEmployeeOrderCart(session){
   cartHeading.append(headingLabel,headingTotal);
   cartHeading.addEventListener("click",()=>{const expanded=cart.classList.toggle("is-expanded");cartHeading.setAttribute("aria-expanded",String(expanded));headingLabel.textContent="Commande ("+session.items.reduce((n,line)=>n+(Number(line.quantity)||0),0)+")";});
   cart.appendChild(cartHeading);
+  const people=tablePeople(session);
   const people=tablePeople(session),personSelect=document.createElement("select");personSelect.className="atlas-payment-person-select";personSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>personSelect.appendChild(new Option(person.name,person.id)));personSelect.value=session.activePersonId||"";personSelect.addEventListener("change",()=>{session.activePersonId=personSelect.value||"";saveEmployeeState({flush:true});});cart.append(makeNode("label","product-help","Attribuer les prochains articles à :"),personSelect);
   let total=0;
   if(!session.items.length)cart.appendChild(makeNode("p","employee-order-empty","Aucun article sélectionné. Les produits ajoutés apparaîtront ici."));
