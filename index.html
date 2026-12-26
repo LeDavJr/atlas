@@ -7,7 +7,6 @@
   <title>Atlas — Restaurant Management</title>
   <link rel="stylesheet" href="css/style.css?v=96">
   <link rel="stylesheet" href="css/intelligence.css?v=8">
-  <link rel="stylesheet" href="css/employee-contracts.css?v=3">
 </head>
 <body>
   <div class="app-shell">
@@ -569,75 +568,8 @@
               <label for="employeeRestaurantName" class="employee-form-wide">Nom du restaurant / employeur
                 <input id="employeeRestaurantName" value="Le restaurant" placeholder="Nom de l'établissement">
               </label>
-              <div class="employee-contract-fields employee-form-wide">
-                <div class="employee-contract-heading">
-                  <span class="eyebrow">CONTRAT DE TRAVAIL · HCR</span>
-                  <h3>Préparer le contrat</h3>
-                  <p>Réponds aux champs affichés. ATLAS te demandera les précisions utiles selon le contrat choisi. Les détails propres aux CDD, extras, temps partiels et contrats en alternance s’ouvrent seulement quand ils sont concernés.</p>
-                </div>
-                <label for="employeeContractType">1. Type de contrat
-                  <select id="employeeContractType" onchange="toggleEmployeeContractAdvanced()">
-                    <option value="cdi">CDI à temps plein</option><option value="cdi_part_time">CDI à temps partiel</option>
-                    <option value="cdd">CDD classique</option><option value="cdd_part_time">CDD à temps partiel</option><option value="cdd_seasonal">CDD saisonnier</option>
-                    <option value="cdd_replacement">CDD de remplacement</option><option value="cdd_usage">Extra (CDD d’usage)</option>
-                    <option value="apprenticeship">Apprentissage</option><option value="professionalization">Professionnalisation</option>
-                  </select>
-                </label>
-                <label for="employeeContractStart">2. Date de début<input id="employeeContractStart" type="date"></label>
-                <label for="employeeContractStartTime">Heure de prise de poste<input id="employeeContractStartTime" type="time"></label>
-                <label for="employeeContractEnd" hidden>Date de fin <span class="muted">(CDD uniquement)</span><input id="employeeContractEnd" type="date"></label>
-                <label for="employeeContractHours">Heures par semaine<input id="employeeContractHours" type="number" min="1" max="48" step="0.5" value="35"></label>
-                <label for="employeeContractHourlyRate">Salaire brut par heure (€)<input id="employeeContractHourlyRate" type="number" min="0" step="0.01" placeholder="Ex. 12,50"></label>
-                <label for="employeeContractStatus">Statut
-                  <select id="employeeContractStatus"><option value="">Choisir…</option><option>Employé</option><option>Agent de maîtrise</option><option>Cadre</option><option>Cadre supérieur</option></select>
-                </label>
-                <label for="employeeContractLevel">Niveau HCR<input id="employeeContractLevel" placeholder="Ex. II"></label>
-                <label for="employeeContractStep">Échelon HCR<input id="employeeContractStep" placeholder="Ex. 1"></label>
-                <label for="employeeContractTrial">Période d’essai<input id="employeeContractTrial" placeholder="Durée ou « Sans période d’essai »"></label>
-                <label for="employeeContractWorkplace" class="employee-form-wide">Adresse du lieu de travail<input id="employeeContractWorkplace" placeholder="Adresse du restaurant"></label>
-
-                <p class="employee-contract-help employee-form-wide">Tu peux retrouver le SIRET et le nom légal sur un bulletin de paie ou un extrait d’entreprise. Pour le niveau et l’échelon HCR ainsi que la caisse de retraite, demande ces informations à ton comptable ou gestionnaire de paie : ne les devine pas.</p>
-                <div class="employee-contract-subheading employee-form-wide">Informations de l'employeur</div>
-                <label for="employeeEmployerLegal">Nom légal de l'entreprise<input id="employeeEmployerLegal" placeholder="Nom indiqué sur les documents de l'entreprise"></label>
-                <label for="employeeEmployerSiret">SIRET<input id="employeeEmployerSiret" inputmode="numeric" maxlength="14" placeholder="14 chiffres"></label>
-                <label for="employeeEmployerAddress" class="employee-form-wide">Adresse du siège social<input id="employeeEmployerAddress" placeholder="Adresse complète"></label>
-                <label for="employeeEmployerRepresentative">Personne qui signe le contrat<input id="employeeEmployerRepresentative" placeholder="Nom et fonction du responsable"></label>
-                <label for="employeeEmployeeAddress">Adresse du salarié<input id="employeeEmployeeAddress" placeholder="Adresse complète"></label>
-                <label for="employeeEmployeeBirth">Date et lieu de naissance<input id="employeeEmployeeBirth" placeholder="Ex. 12/04/1998 à Béziers"></label>
-
-                <div class="employee-contract-subheading employee-form-wide">Rémunération et organismes</div>
-                <label for="employeeContractPayComponents" class="employee-form-wide">Détails du salaire<input id="employeeContractPayComponents" placeholder="Ex. salaire de base, repas, primes si prévus"></label>
-                <label for="employeeContractPension" class="employee-form-wide">Caisse de retraite complémentaire<input id="employeeContractPension" placeholder="Nom et adresse — à demander à votre gestionnaire de paie"></label>
-                <label for="employeeContractProvidence" class="employee-form-wide">Prévoyance <span class="muted">(si applicable)</span><input id="employeeContractProvidence" placeholder="Nom de l'organisme, si vous en avez un"></label>
-                <label for="employeeContractPaidLeave">Congés payés<input id="employeeContractPaidLeave" value="2,5 jours ouvrables par mois de travail effectif"></label>
-
-                <details id="employeeContractAdvanced" class="employee-contract-details employee-form-wide" hidden>
-                  <summary>Afficher les précisions selon le type de contrat</summary>
-                  <p class="employee-contract-help">Tu n'as pas à tout remplir. Utilise uniquement les champs correspondant au contrat sélectionné. Si tu ne sais pas quoi indiquer, laisse le champ vide et demande à ton gestionnaire de paie.</p>
-                  <div class="employee-contract-advanced-grid">
-                    <label for="employeeContractReason">Motif du CDD<input id="employeeContractReason" placeholder="Ex. remplacement, accroissement temporaire, saison"></label>
-                    <label for="employeeContractReplacement">Salarié remplacé<input id="employeeContractReplacement" placeholder="Nom et qualification (remplacement uniquement)"></label>
-                    <label for="employeeContractTermMode">Fin du CDD<select id="employeeContractTermMode" onchange="toggleEmployeeContractAdvanced()"><option value="fixed">Date de fin connue</option><option value="event">Fin liée à un événement / retour</option></select></label>
-                    <label for="employeeContractMinimumDuration">Durée minimale si fin imprécise<input id="employeeContractMinimumDuration" placeholder="Ex. minimum 1 mois"></label>
-                    <label for="employeeContractRenewal">Renouvellement prévu ?<select id="employeeContractRenewal" onchange="toggleEmployeeContractAdvanced()"><option value="no">Non</option><option value="yes">Oui</option></select></label>
-                    <label for="employeeContractRenewalDetails">Détails du renouvellement<input id="employeeContractRenewalDetails" placeholder="À compléter si oui"></label>
-                    <label for="employeeContractExtraMission">Mission de l'extra<input id="employeeContractExtraMission" placeholder="Ex. mariage, réception, service ponctuel"></label>
-                    <label for="employeeContractPartTimeDistribution">Répartition des heures<textarea id="employeeContractPartTimeDistribution" rows="2" placeholder="Ex. lundi 10h–15h, mardi 18h–22h"></textarea></label>
-                    <label for="employeeContractScheduleNotice">Comment le planning sera communiqué<input id="employeeContractScheduleNotice" placeholder="Ex. planning écrit chaque semaine"></label>
-                    <label for="employeeContractScheduleChanges">Dans quels cas le planning peut changer ?<input id="employeeContractScheduleChanges" placeholder="Préciser les cas prévus"></label>
-                    <label for="employeeContractAdditionalHours">Limite des heures complémentaires<input id="employeeContractAdditionalHours" placeholder="À confirmer avec votre gestionnaire de paie"></label>
-                    <label for="employeeContractSchedule">Horaires indicatifs<textarea id="employeeContractSchedule" rows="2" placeholder="Horaires habituels, si utiles"></textarea></label>
-                    <label for="employeeContractApprenticeDiploma">Diplôme préparé<input id="employeeContractApprenticeDiploma"></label>
-                    <label for="employeeContractCFA">Centre de formation (CFA)<input id="employeeContractCFA"></label>
-                    <label for="employeeContractMaster">Maître d'apprentissage / tuteur<input id="employeeContractMaster"></label>
-                    <label for="employeeContractTrainingDates">Dates de formation en entreprise et au CFA<input id="employeeContractTrainingDates"></label>
-                    <label for="employeeContractApprenticePay" class="employee-form-wide">Rémunération par année / période<input id="employeeContractApprenticePay" placeholder="Montants définis avec le CFA / gestionnaire de paie"></label>
-                    <label for="employeeContractNotes" class="employee-form-wide">Autres précisions<textarea id="employeeContractNotes" rows="2" placeholder="Toute particularité utile"></textarea></label>
-                  </div>
-                </details>
-              </div>
-            </div>
-            <button type="button" class="primary" onclick="createEmployeeInvite()">Créer le salarié et son dossier contractuel</button>
+                          </div>
+            <button type="button" class="primary" onclick="createEmployeeInvite()">Créer le salarié</button>
           </div>
           <div class="notice employee-demo-warning">
             Synchronisation cloud : les pads connectés au compte de gestion du restaurant partagent en temps réel les stocks, le catalogue, le plan de salle, les états des tables, les réservations et les demandes. Le code PIN et les sessions de service restent propres à chaque employé.
@@ -853,7 +785,7 @@
   <script src="js/atlas-cloud.js?v=27" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="js/app.js?v=156" defer></script>
+  <script src="js/app.js?v=157" defer></script>
   <script src="js/admin-tables.js?v=90" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
   <script src="js/atlas-intelligence.js?v=16" defer></script>
