@@ -561,8 +561,13 @@ function makeCatalog(s,p){
   const hasRequiredOptions=()=>{const category=(p.stockCategories||[]).find(x=>String(x.id)===String(product.categoryId));const ids=[...(category?.optionGroupIds||[]),...(product.categoryOptionGroupIds||[]),...(product.optionGroupIds||[])];const groups=(p.optionGroups||[]).filter(group=>ids.includes(group.id));const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");return groups.some(group=>group.required===true)||(categoryName.includes("viande")&&!groups.some(group=>String(group.name||"").toLocaleLowerCase("fr-FR").includes("cuisson")));};
   const handleShortPress=()=>{if(hasRequiredOptions())openAdminProductOptions(s.id,product.id);else addProduct(s.id,product.id,1,"",[],"");};
   let timer=null,activePointer=null,longPress=false;
+  const clearPendingPress=event=>{if(activePointer!==event.pointerId)return;clearTimeout(timer);timer=null;activePointer=null;};
   b.addEventListener("pointerdown",event=>{if((event.button!==undefined&&event.button!==0)||event.isPrimary===false||activePointer!==null)return;activePointer=event.pointerId;longPress=false;timer=setTimeout(()=>{timer=null;if(activePointer!==event.pointerId)return;longPress=true;if(navigator.vibrate)navigator.vibrate(25);openAdminProductOptions(s.id,product.id);},650);});
-  const finish=event=>{if(activePointer!==event.pointerId)return;clearTimeout(timer);timer=null;activePointer=null;};b.addEventListener("pointerup",finish);b.addEventListener("pointercancel",finish);b.addEventListener("pointerleave",event=>{if(activePointer===event.pointerId){clearTimeout(timer);timer=null;activePointer=null;}});b.addEventListener("contextmenu",event=>event.preventDefault());b.addEventListener("click",event=>{if(longPress){event.preventDefault();event.stopPropagation();longPress=false;return;}handleShortPress();});grid.appendChild(b);
+  document.addEventListener("pointerup",clearPendingPress,true);
+  document.addEventListener("pointercancel",clearPendingPress,true);
+  b.addEventListener("pointerleave",event=>{if(activePointer===event.pointerId&&!longPress)clearPendingPress(event);});
+  b.addEventListener("contextmenu",event=>event.preventDefault());
+  b.addEventListener("click",event=>{if(longPress){event.preventDefault();event.stopPropagation();longPress=false;return;}handleShortPress();});grid.appendChild(b);
  });
  if(!grid.childElementCount)grid.appendChild(Object.assign(document.createElement("p"),{className:"empty-state",textContent:"Aucun produit dans cette catégorie."}));pane.appendChild(grid);}
  productsWindow.appendChild(pane);wrap.appendChild(productsWindow);return wrap;
