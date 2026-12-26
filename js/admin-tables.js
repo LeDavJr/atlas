@@ -560,14 +560,27 @@ function makeCatalog(s,p){
   const name=Object.assign(document.createElement("strong"),{textContent:product.name}),label=document.createElement("small"),price=Object.assign(document.createElement("small"),{textContent:Number(product.price||0).toFixed(2)+" €"});label.dataset.stockQuantityLabel="true";label.textContent=qty===0?"Victime de son succès":"Restant : "+qty+" "+(product.unit||"unité");b.append(name,label,price);
   const hasRequiredOptions=()=>{const category=(p.stockCategories||[]).find(x=>String(x.id)===String(product.categoryId));const ids=[...(category?.optionGroupIds||[]),...(product.categoryOptionGroupIds||[]),...(product.optionGroupIds||[])];const groups=(p.optionGroups||[]).filter(group=>ids.includes(group.id));const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");return groups.some(group=>group.required===true)||(categoryName.includes("viande")&&!groups.some(group=>String(group.name||"").toLocaleLowerCase("fr-FR").includes("cuisson")));};
   const handleShortPress=()=>{if(hasRequiredOptions())openAdminProductOptions(s.id,product.id);else addProduct(s.id,product.id,1,"",[],"");};
-  let timer=null,activePointer=null,longPress=false;
-  const clearPendingPress=event=>{if(activePointer!==event.pointerId)return;clearTimeout(timer);timer=null;activePointer=null;};
-  b.addEventListener("pointerdown",event=>{if((event.button!==undefined&&event.button!==0)||event.isPrimary===false||activePointer!==null)return;activePointer=event.pointerId;longPress=false;timer=setTimeout(()=>{timer=null;if(activePointer!==event.pointerId)return;longPress=true;if(navigator.vibrate)navigator.vibrate(25);openAdminProductOptions(s.id,product.id);},650);});
-  document.addEventListener("pointerup",clearPendingPress,true);
-  document.addEventListener("pointercancel",clearPendingPress,true);
-  b.addEventListener("pointerleave",event=>{if(activePointer===event.pointerId&&!longPress)clearPendingPress(event);});
+  let timer=null,activePointer=null,longPress=false,suppressNextClick=false;
+  const finishPress=(event,cancelled=false)=>{
+   if(activePointer!==event.pointerId)return;
+   clearTimeout(timer);timer=null;activePointer=null;
+   if(cancelled)return;
+   if(longPress){suppressNextClick=true;return;}
+   if(event.target===b||b.contains(event.target)){suppressNextClick=true;handleShortPress();}
+  };
+  b.addEventListener("pointerdown",event=>{
+   if((event.button!==undefined&&event.button!==0)||event.isPrimary===false||activePointer!==null)return;
+   activePointer=event.pointerId;longPress=false;suppressNextClick=false;
+   timer=setTimeout(()=>{timer=null;if(activePointer!==event.pointerId)return;longPress=true;if(navigator.vibrate)navigator.vibrate(25);openAdminProductOptions(s.id,product.id);},650);
+  });
+  document.addEventListener("pointerup",event=>finishPress(event,false),true);
+  document.addEventListener("pointercancel",event=>finishPress(event,true),true);
+  b.addEventListener("pointerleave",event=>{if(activePointer===event.pointerId){clearTimeout(timer);timer=null;activePointer=null;}});
   b.addEventListener("contextmenu",event=>event.preventDefault());
-  b.addEventListener("click",event=>{if(longPress){event.preventDefault();event.stopPropagation();longPress=false;return;}handleShortPress();});grid.appendChild(b);
+  b.addEventListener("click",event=>{
+   if(suppressNextClick){event.preventDefault();event.stopPropagation();suppressNextClick=false;return;}
+   if(event.detail===0)handleShortPress();
+  });grid.appendChild(b);
  });
  if(!grid.childElementCount)grid.appendChild(Object.assign(document.createElement("p"),{className:"empty-state",textContent:"Aucun produit dans cette catégorie."}));pane.appendChild(grid);}
  productsWindow.appendChild(pane);wrap.appendChild(productsWindow);return wrap;
