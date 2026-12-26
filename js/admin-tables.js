@@ -611,10 +611,28 @@ function showStockNotification(product,remaining){
  document.body.appendChild(notice);
  window.setTimeout(()=>{if(notice.isConnected)notice.remove();},3200);
 }
-let adminAddRenderTimer=null;
-function scheduleAdminOrderRender(){
- if(adminAddRenderTimer!==null)clearTimeout(adminAddRenderTimer);
- adminAddRenderTimer=setTimeout(()=>{adminAddRenderTimer=null;render();},80);
+function refreshAdminCartOnly(session,p){
+ const currentCart=document.querySelector('[data-pad-order-cart="'+String(session.id).replace(/"/g,'\\"')+'"]');
+ if(!currentCart)return;
+ const host=document.createElement("div");
+ renderDetail(host,session,p);
+ const nextCart=host.querySelector("[data-pad-order-cart]");
+ if(!nextCart)return;
+ const expanded=currentCart.classList.contains("is-expanded");
+ nextCart.classList.toggle("is-expanded",expanded);
+ const heading=nextCart.querySelector(".atlas-order-toggle");
+ if(heading)heading.setAttribute("aria-expanded",String(expanded));
+ currentCart.replaceWith(nextCart);
+ const productButtons=document.querySelectorAll(".product-button[data-stock-product-id]");
+ productButtons.forEach(button=>{
+  const product=(p.stockProducts||[]).find(item=>String(item.id)===String(button.dataset.stockProductId));
+  if(!product)return;
+  const quantity=getAdminPreviewStockQuantity(product.id,p,session);
+  const label=button.querySelector("[data-stock-quantity-label]");
+  if(label)label.textContent=quantity===0?"Victime de son succès":"Restant : "+quantity+" "+(product.unit||"unité");
+  button.disabled=quantity<=0;
+  button.classList.toggle("product-unavailable",quantity<=0);
+ });
 }
 function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
  const {p,session}=current();if(!session||String(session.id)!==String(id))return;
@@ -630,7 +648,7 @@ function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
  const existing=session.items.find(x=>x.dispatchStatus!=="waiting"&&String(x.productId)===String(product.id)&&String(x.cuisson||"")===String(cuisson||"")&&optionKey(x.options)===optionKey(options)&&String(x.note||"")===String(note||"")&&String(x.personId||"")===personId);
  if(existing){existing.quantity=Number(((Number(existing.quantity)||0)+n).toFixed(3));}
  else session.items.push({productId:String(product.id),name:product.name,price:Number(product.price)||0,quantity:n,unit:product.unit||"unité",cuisson:String(cuisson||""),options:options||[],note:String(note||""),stockDeducted:false,optionStockDeductedQuantity:0,personId});
- adminSuppressTableUpdateRender=true;let saved=false;try{saved=persist(session,payload=>payload.stockProducts=p.stockProducts);}finally{adminSuppressTableUpdateRender=false;}if(saved)scheduleAdminOrderRender();
+ adminSuppressTableUpdateRender=true;let saved=false;try{saved=persist(session,payload=>payload.stockProducts=p.stockProducts);}finally{adminSuppressTableUpdateRender=false;}if(saved)refreshAdminCartOnly(session,p);
 }
 function removeDraft(id,index){
  const {p,session}=current();
