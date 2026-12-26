@@ -3111,7 +3111,7 @@ function openEmployeeWaitingSendPicker(session){
  const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(makeNode("p","kicker","ENVOYER LA SUITE"),makeNode("h2","","Articles en attente"),makeNode("p","product-help","Indique la quantité à envoyer pour chaque produit. Le reste restera en attente."));
  const choices=makeNode("div","product-option-choices-list"),selection={lines:[],quantities:{}};
- (session.items||[]).forEach((line,index)=>{if(line.dispatchStatus!=="waiting"||line.type==="menu")return;const total=Math.max(0,Number(line.quantity)||0),row=makeNode("div","product-option-choice"),label=makeNode("span","",total+" × "+(line.name||"Article"));row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:14px;";label.style.cssText="flex:1;min-width:0;";const stepper=createEmployeeQuantityStepper(0,0,total,value=>{selection.quantities[index]=value;selection.lines=Object.keys(selection.quantities).filter(key=>selection.quantities[key]>0).map(Number);});stepper.element.setAttribute("aria-label","Quantité à envoyer pour "+(line.name||"Article"));row.append(label,stepper.element);choices.appendChild(row);});
+ (session.items||[]).forEach((line,index)=>{if(line.dispatchStatus!=="waiting"||line.type==="menu")return;const total=Math.max(0,Number(line.quantity)||0),row=makeNode("div","product-option-choice"),label=makeNode("span","",total+" × "+(line.name||"Article")+((line.options||[]).length?" · Option : "+line.options.map(option=>option.name).join(", "):" · Sans option"));row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:14px;";label.style.cssText="flex:1;min-width:0;";const stepper=createEmployeeQuantityStepper(0,0,total,value=>{selection.quantities[index]=value;selection.lines=Object.keys(selection.quantities).filter(key=>selection.quantities[key]>0).map(Number);});stepper.element.setAttribute("aria-label","Quantité à envoyer pour "+(line.name||"Article"));row.append(label,stepper.element);choices.appendChild(row);});
  const actions=makeNode("div","product-options-actions");actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Envoyer les quantités",()=>{if(!selection.lines.length){alert("Indique au moins une quantité à envoyer.");return;}overlay.remove();sendEmployeeOrder(session.id,selection);},"button button-primary"));
  modal.append(choices,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
@@ -3148,13 +3148,13 @@ function renderEmployeeOrderCart(session){
   session.items.forEach((line,lineIndex)=>{
     const row=makeNode("div","cart-line employee-order-line");
     const info=makeNode("div","employee-order-info");
-    info.append(makeNode("strong","",line.name+" × "+line.quantity),
+    info.append(makeNode("strong","",line.name+" × "+line.quantity+((line.options||[]).length?" · Option : "+line.options.map(option=>option.name).join(", "):" · Sans option")),
       makeNode("small","",line.cuisson?"Cuisson : "+line.cuisson:(Number(line.type==="menu"?(line.menuBasePrice??Math.max(0,(Number(line.price)||0)-(Number(line.menuSupplementTotal)||0))):line.price)||0).toFixed(2)+" € / unité"));
     if(line.cuisson)info.appendChild(makeNode("small","",(Number(line.price)||0).toFixed(2)+" € / unité"));
     const optionPrice=(line.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
     const subtotal=((Number(line.price)||0)+optionPrice)*line.quantity;
     total+=subtotal;
-    if((line.options||[]).length)info.appendChild(makeNode("small","employee-order-options-label",(line.options||[]).map(option=>option.name).join(" · ")));
+    if((line.options||[]).length)info.appendChild(makeNode("small","employee-order-options-label","Option : "+(line.options||[]).map(option=>option.name).join(" · ")));
     if(line.note)info.appendChild(makeNode("small","employee-order-note","Note : "+line.note));
     if(line.type==="menu"){
       const menuDetails=makeNode("div","employee-menu-component-list");(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(item=>{const optionTotal=(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0);const optionLabel=(item.options||[]).map(option=>option.name+(Number(option.price)>0?" (+"+Number(option.price).toFixed(2)+" €)":"")).join(", ");const detail=makeNode("small","employee-menu-component","- "+item.name+(Number(item.supplement)>0?" · +"+Number(item.supplement).toFixed(2)+" €":"")+(optionLabel?" · "+optionLabel:""));menuDetails.appendChild(detail);});info.appendChild(menuDetails);
