@@ -4092,7 +4092,9 @@ function renderActiveService(host,session){
           clearTimeout(longPressTimer);
           longPressTimer=null;
           activePointerId=null;
-          longPressTriggered=false;
+          // Ne pas effacer le verrou du clic après un appui long :
+          // certains navigateurs envoient le click après pointerleave.
+          // Il sera réinitialisé au prochain pointerdown.
         }
       });
       button.addEventListener("click",event=>{
