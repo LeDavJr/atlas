@@ -4071,7 +4071,7 @@ function renderActiveService(host,session){
       button.addEventListener("pointerdown",event=>{
         if(event.button!==undefined&&event.button!==0)return;
         if(event.isPrimary===false||activePointerId!==null)return;
-        activePointerId=event.pointerId;longPressTriggered=false;suppressNextClick=false;
+        activePointerId=event.pointerId;longPressTriggered=false;suppressNextClick=false;try{button.setPointerCapture(event.pointerId);}catch(_){}
         longPressTimer=setTimeout(()=>{
           longPressTimer=null;
           if(activePointerId!==event.pointerId)return;
@@ -4081,11 +4081,8 @@ function renderActiveService(host,session){
           openProductOptions(product.id);
         },650);
       });
-      document.addEventListener("pointerup",event=>finishPointer(event,false),true);
-      document.addEventListener("pointercancel",event=>finishPointer(event,true),true);
-      button.addEventListener("pointerleave",event=>{
-        if(activePointerId===event.pointerId){clearTimeout(longPressTimer);longPressTimer=null;activePointerId=null;}
-      });
+      button.addEventListener("pointerup",event=>finishPointer(event,false));
+      button.addEventListener("pointercancel",event=>finishPointer(event,true));
       button.addEventListener("click",event=>{
         if(suppressNextClick){event.preventDefault();event.stopPropagation();suppressNextClick=false;return;}
         if(event.detail===0)selectEmployeeStockProduct(product.id);
