@@ -4308,6 +4308,7 @@ function openProductOptions(productId,lineIndex=null){
     quantityBar.append(makeButton("−",()=>{adjustEmployeeOrderLine(session.id,lineIndex,-1);const current=getEmployeeSessionById(session.id)?.items?.[lineIndex];if(!current||String(current.productId)!==String(productId)){overlay.remove();return;}quantityLabel.textContent="Quantité : "+current.quantity;},"atlas-modal-quantity-button"),quantityLabel,makeButton("+",()=>{adjustEmployeeOrderLine(session.id,lineIndex,1);const current=getEmployeeSessionById(session.id)?.items?.[lineIndex];if(!current||String(current.productId)!==String(productId)){overlay.remove();return;}quantityLabel.textContent="Quantité : "+current.quantity;},"atlas-modal-quantity-button"));
     modal.appendChild(quantityBar);
   }
+    let customizeQuantity=1;const customizeBar=makeNode("div","atlas-modal-quantity");const customizeLabel=makeNode("strong","","Quantité à personnaliser : "+customizeQuantity);const customizeMinus=makeButton("−",()=>updateCustomizeQuantity(-1),"atlas-modal-quantity-button");const customizePlus=makeButton("+",()=>updateCustomizeQuantity(1),"atlas-modal-quantity-button");const updateCustomizeQuantity=delta=>{customizeQuantity=Math.max(1,Math.min(Number(existing?.quantity)||1,customizeQuantity+delta));customizeLabel.textContent="Quantité à personnaliser : "+customizeQuantity;};customizeBar.append(customizeMinus,customizeLabel,customizePlus);if(existing&&Number(existing.quantity)>1)modal.appendChild(customizeBar);
   const selections=new Map();
   if(legacyMeatCooking){
     const cookingGroup=makeNode("fieldset","product-option-group");
@@ -4368,34 +4369,7 @@ function openProductOptions(productId,lineIndex=null){
         chosen.push({id:option.id,groupId:group.id,groupName:group.name,name:option.name,price:Number(option.price)||0,stockProductId:option.stockProductId||null,stockQuantity:Number(option.stockQuantity)||1});
       });
     }
-    const oldOptions=existing?.options||[];
-    const quantity=Number(existing?.quantity)||1;
-    const trackedOptionQuantity=Math.min(quantity,Math.max(0,Number(existing?.optionStockDeductedQuantity)||0));
-    const ids=new Set([...oldOptions.map(option=>option.id),...chosen.map(option=>option.id)]);
-    if(existing){
-      const stockDeltas=new Map();
-      for(const id of ids){
-        const old=oldOptions.find(option=>option.id===id);const next=chosen.find(option=>option.id===id);
-        const stockId=(next||old)?.stockProductId;if(!stockId)continue;
-        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
-        if(!stock){alert("Le produit de stock lié à "+(next||old).name+" n’existe plus.");return;}
-        const delta=(next?(Number(next.stockQuantity)||0)*quantity:0)-(old?(Number(old.stockQuantity)||0)*trackedOptionQuantity:0);
-        stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+delta);
-      }
-      for(const [stockId,delta] of stockDeltas){
-        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
-        if(delta>0&&Number(stock.quantity||0)<delta){alert("Stock insuffisant pour "+stock.name+". Disponible : "+(Number(stock.quantity)||0)+" "+(stock.unit||"unité")+".");return;}
-      }
-      for(const [stockId,delta] of stockDeltas){
-        const stock=employeeState.stockProducts.find(item=>item.id===stockId);
-        stock.quantity=Number(((Number(stock.quantity)||0)-delta).toFixed(3));stock.updatedAt=new Date().toISOString();
-      }
-      existing.options=chosen;
-      existing.note=String(noteArea.value||"").trim();
-      existing.optionStockDeductedQuantity=chosen.some(option=>option.stockProductId)?quantity:0;
-      if(legacyMeatCooking)existing.cuisson=selectedCooking;
-      existing.updatedAt=new Date().toISOString();
-      saveEmployeeState({flush:true});
+    const oldOptions=existing?.options||[],originalQuantity=Math.max(1,Number(existing.quantity)||1),applyQuantity=Math.min(originalQuantity,Math.max(1,customizeQuantity)),trackedOptionQuantity=Math.min(originalQuantity,Math.max(0,Number(existing.optionStockDeductedQuantity)||0)),ids=new Set([...oldOptions.map(option=>option.id),...chosen.map(option=>option.id)]),stockDeltas=new Map();for(const id of ids){const old=oldOptions.find(option=>option.id===id),next=chosen.find(option=>option.id===id),stockId=(next||old)?.stockProductId;if(!stockId)continue;const stock=employeeState.stockProducts.find(item=>item.id===stockId);if(!stock){alert("Le produit de stock lié à "+(next||old).name+" n'existe plus.");return;}const oldPerUnit=old&&trackedOptionQuantity>0?(Number(old.stockQuantity)||0):0,newPerUnit=next?(Number(next.stockQuantity)||0):0,delta=(newPerUnit-oldPerUnit)*applyQuantity;stockDeltas.set(String(stockId),(stockDeltas.get(String(stockId))||0)+delta);}for(const [stockId,delta] of stockDeltas){const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);if(delta>0&&Number(stock.quantity||0)<delta){alert("Stock insuffisant pour "+stock.name+". Disponible : "+Number(stock.quantity||0)+" "+(stock.unit||"unité")+".");return;}}for(const [stockId,delta] of stockDeltas){const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);stock.quantity=Number(((Number(stock.quantity)||0)-delta).toFixed(3));stock.updatedAt=new Date().toISOString();}if(applyQuantity<originalQuantity){existing.quantity=originalQuantity-applyQuantity;existing.optionStockDeductedQuantity=Math.max(0,trackedOptionQuantity-applyQuantity);const customized={...clone(existing),quantity:applyQuantity,options:clone(chosen),note:String(noteArea.value||"").trim(),optionStockDeductedQuantity:chosen.some(option=>option.stockProductId)?applyQuantity:0,updatedAt:new Date().toISOString()};if(legacyMeatCooking)customized.cuisson=selectedCooking;session.items.splice(lineIndex+1,0,customized);}else{existing.options=chosen;existing.note=String(noteArea.value||"").trim();existing.optionStockDeductedQuantity=chosen.some(option=>option.stockProductId)?originalQuantity:0;if(legacyMeatCooking)existing.cuisson=selectedCooking;existing.updatedAt=new Date().toISOString();}saveEmployeeState({flush:true});
     }else{
       const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen,String(noteArea.value||"").trim());
       if(!result)return;
