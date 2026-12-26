@@ -4064,7 +4064,7 @@ function renderActiveService(host,session){
         longPressTimer=null;
         activePointerId=null;
         longPressTriggered=false;
-        if(!wasLongPress&&button.contains(event.target))selectEmployeeStockProduct(product.id);
+        if(!wasLongPress)selectEmployeeStockProduct(product.id);
       };
       const cancelPointer=(event)=>{
         if(activePointerId===null||event.pointerId!==activePointerId)return;
