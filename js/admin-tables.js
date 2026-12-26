@@ -583,6 +583,11 @@ function showStockNotification(product,remaining){
  document.body.appendChild(notice);
  window.setTimeout(()=>{if(notice.isConnected)notice.remove();},3200);
 }
+let adminAddRenderTimer=null;
+function scheduleAdminOrderRender(){
+ if(adminAddRenderTimer!==null)clearTimeout(adminAddRenderTimer);
+ adminAddRenderTimer=setTimeout(()=>{adminAddRenderTimer=null;render();},140);
+}
 function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
  const {p,session}=current();if(!session||String(session.id)!==String(id))return;
  const product=(p.stockProducts||[]).find(x=>String(x.id)===String(productId));if(!product)return;
@@ -597,7 +602,7 @@ function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
  const existing=session.items.find(x=>x.dispatchStatus!=="waiting"&&String(x.productId)===String(product.id)&&String(x.cuisson||"")===String(cuisson||"")&&optionKey(x.options)===optionKey(options)&&String(x.note||"")===String(note||"")&&String(x.personId||"")===personId);
  if(existing){existing.quantity=Number(((Number(existing.quantity)||0)+n).toFixed(3));}
  else session.items.push({productId:String(product.id),name:product.name,price:Number(product.price)||0,quantity:n,unit:product.unit||"unité",cuisson:String(cuisson||""),options:options||[],note:String(note||""),stockDeducted:false,optionStockDeductedQuantity:0,personId});
- if(persist(session,payload=>payload.stockProducts=p.stockProducts))render();
+ if(persist(session,payload=>payload.stockProducts=p.stockProducts))scheduleAdminOrderRender();
 }
 function removeDraft(id,index){
  const {p,session}=current();
