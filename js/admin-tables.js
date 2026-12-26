@@ -612,20 +612,25 @@ function showStockNotification(product,remaining){
  window.setTimeout(()=>{if(notice.isConnected)notice.remove();},3200);
 }
 function refreshAdminCartOnly(session,p){
- const currentCart=document.querySelector('[data-pad-order-cart="'+String(session.id).replace(/"/g,'\\"')+'"]');
+ const tableId=String(session.id);
+ const overlay=document.querySelector(".admin-table-window-overlay");
+ if(!overlay)return;
+ const currentCart=[...overlay.querySelectorAll("[data-pad-order-cart]")].find(cart=>cart.dataset.padOrderCart===tableId);
  if(!currentCart)return;
+
  const host=document.createElement("div");
  renderDetail(host,session,p);
  const nextCart=host.querySelector("[data-pad-order-cart]");
  if(!nextCart)return;
+
  const expanded=currentCart.classList.contains("is-expanded");
  nextCart.classList.toggle("is-expanded",expanded);
- const heading=nextCart.querySelector(".atlas-order-toggle");
- if(heading)heading.setAttribute("aria-expanded",String(expanded));
+ nextCart.querySelector(".atlas-order-toggle")?.setAttribute("aria-expanded",String(expanded));
  currentCart.replaceWith(nextCart);
- const productButtons=document.querySelectorAll(".product-button[data-stock-product-id]");
- productButtons.forEach(button=>{
-  const product=(p.stockProducts||[]).find(item=>String(item.id)===String(button.dataset.stockProductId));
+
+ const productsById=new Map((p.stockProducts||[]).map(product=>[String(product.id),product]));
+ overlay.querySelectorAll(".product-button[data-stock-product-id]").forEach(button=>{
+  const product=productsById.get(String(button.dataset.stockProductId));
   if(!product)return;
   const quantity=getAdminPreviewStockQuantity(product.id,p,session);
   const label=button.querySelector("[data-stock-quantity-label]");
