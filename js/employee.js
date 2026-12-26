@@ -4456,11 +4456,15 @@ function openProductNote(productId){
 function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
  const session=getCurrentEmployeeSession(),product=employeeState.stockProducts.find(p=>p.id===productId);if(!session||!product)return null;
  const available=getEmployeePreviewStockQuantity(productId);if(available<=0){showStockNotification(product,0);return null;}
- const quantity=1,now=new Date().toISOString(),stockDeltas=new Map([[String(productId),quantity]]);
+ const quantity=1,stockDeltas=new Map([[String(productId),quantity]]);
+ const optionKey=list=>JSON.stringify((list||[]).map(o=>[String(o.groupId||""),String(o.id||"")]).sort((a,b)=>(a[0]+"|"+a[1]).localeCompare(b[0]+"|"+b[1])));
+ const personId=String(session.activePersonId||"");
+ const existingLine=session.items.find(line=>line.dispatchStatus!=="waiting"&&String(line.productId)===String(productId)&&String(line.cuisson||"")===String(cuisson||"")&&optionKey(line.options)===optionKey(options)&&String(line.note||"")===String(note||"")&&String(line.personId||"")===personId);
  (Array.isArray(options)?options:[]).forEach(option=>{const stockId=String(option?.stockProductId||""),amount=(Number(option?.stockQuantity)||0)*quantity;if(stockId&&amount>0)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+amount);});
  if(existingLine){existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));}
  else session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),personId:String(session.activePersonId||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:false,optionStockDeductedQuantity:0});
- saveEmployeeState({flush:true});for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);refreshEmployeeOrderCart(session);
+ // Sauvegarde locale et synchronisation cloud en arrière-plan : ne pas bloquer la cadence de saisie.
+ saveEmployeeState();for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);refreshEmployeeOrderCart(session);
  return {line:existingLine||session.items[session.items.length-1],quantity};
 }
 function removeEmployeeOrderLine(sessionId,index){
