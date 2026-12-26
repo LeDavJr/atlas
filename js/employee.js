@@ -4455,7 +4455,7 @@ function openProductNote(productId){
 }
 function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
  const session=getCurrentEmployeeSession(),product=employeeState.stockProducts.find(p=>p.id===productId);if(!session||!product)return null;
- const available=Number(product.quantity)||0;if(available<=0){showStockNotification(product,0);return null;}
+ const available=getEmployeePreviewStockQuantity(productId);if(available<=0){showStockNotification(product,0);return null;}
  const quantity=1,now=new Date().toISOString(),stockDeltas=new Map([[String(productId),quantity]]);
  (Array.isArray(options)?options:[]).forEach(option=>{const stockId=String(option?.stockProductId||""),amount=(Number(option?.stockQuantity)||0)*quantity;if(stockId&&amount>0)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+amount);});
  if(existingLine){existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));}
