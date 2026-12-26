@@ -594,7 +594,45 @@ function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
  else session.items.push({productId:String(product.id),name:product.name,price:Number(product.price)||0,quantity:n,unit:product.unit||"unité",cuisson:String(cuisson||""),options:options||[],note:String(note||""),stockDeducted:false,optionStockDeductedQuantity:0,personId});
  if(persist(session,payload=>payload.stockProducts=p.stockProducts))render();
 }
-function removeDraft(id,index){const p=read(),session=(sessions(p)||[]).find(item=>String(item.id)===String(id));if(!session||!session.items?.[index]){console.warn("Atlas Admin: ligne à supprimer introuvable",id,index);return;}const line=session.items[index];if(line.type==="menu"){(line.menuSelections||[]).forEach(x=>{const product=(p.stockProducts||[]).find(y=>String(y.id)===String(x.productId));if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));(x.options||[]).forEach(o=>{const stock=(p.stockProducts||[]).find(y=>String(y.id)===String(o.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(o.stockQuantity)||1)).toFixed(3));});});}else{if(line.stockDeducted===true){const product=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId));if(product)product.quantity=Number(((Number(product.quantity)||0)+(Number(line.quantity)||0)).toFixed(3));}(line.options||[]).forEach(o=>{if(!o.stockProductId)return;const product=(p.stockProducts||[]).find(x=>String(x.id)===String(o.stockProductId));if(product)product.quantity=Number(((Number(product.quantity)||0)+(Number(o.stockQuantity)||0)*(Number(line.optionStockDeductedQuantity)||0)).toFixed(3));});}session.items.splice(index,1);const updatedStockProducts=p.stockProducts;if(persist(session,p=>{p.stockProducts=updatedStockProducts;}))render();}
+function removeDraft(id,index){
+ const p=read(),map=p.employeePadSessionsByEmployee||{};
+ let entry=null,tableIndex=-1,session=null;
+ for(const candidate of Object.values(map)){
+  const i=(candidate?.activeTables||[]).findIndex(item=>String(item.id)===String(id));
+  if(i>=0){entry=candidate;tableIndex=i;session=candidate.activeTables[i];break;}
+ }
+ if(!session||!Array.isArray(session.items)||!session.items[index]){console.warn("Atlas Admin: ligne à supprimer introuvable",id,index);return false;}
+ const line=session.items[index];
+ if(line.type==="menu"){
+  (line.menuSelections||[]).forEach(selection=>{
+   const product=(p.stockProducts||[]).find(item=>String(item.id)===String(selection.productId));
+   if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+   (selection.options||[]).forEach(option=>{
+    if(!option.stockProductId)return;
+    const stock=(p.stockProducts||[]).find(item=>String(item.id)===String(option.stockProductId));
+    if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));
+   });
+  });
+ }else{
+  if(line.stockDeducted===true){
+   const product=(p.stockProducts||[]).find(item=>String(item.id)===String(line.productId));
+   if(product)product.quantity=Number(((Number(product.quantity)||0)+(Number(line.quantity)||0)).toFixed(3));
+  }
+  const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
+  (line.options||[]).forEach(option=>{
+   if(!option.stockProductId||trackedOptionQuantity<=0)return;
+   const stock=(p.stockProducts||[]).find(item=>String(item.id)===String(option.stockProductId));
+   if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*trackedOptionQuantity).toFixed(3));
+  });
+ }
+ session.items.splice(index,1);
+ entry.activeTables[tableIndex]=session;
+ entry.updatedAt=new Date().toISOString();
+ p.employeePadSessionsByEmployee=map;
+ write(p);
+ render();
+ return true;
+}
 function recordPayment(id,method,raw){if(busy)return;const {p,session}=current();if(!session)return;const data=paymentData(session),t=totals(session,p);let tender=raw.trim()?Math.round(Number(raw.replace(/\s/g,"").replace(",","."))*100):t.dueCents;if(!Number.isFinite(tender)||tender<=0||t.dueCents<=0){alert("Montant invalide ou aucun solde à encaisser.");return;}let amount=tender,change=0,tip=0;if(method==="cash"){amount=Math.min(tender,t.dueCents);change=Math.max(0,tender-t.dueCents);}else if(method==="card"){amount=Math.min(tender,t.dueCents);tip=Math.max(0,tender-t.dueCents);}else if(method==="ancv"||method==="meal_ticket")amount=Math.min(tender,t.dueCents);if(amount<=0||amount>t.dueCents){alert("Le paiement dépasse le reste à payer.");return;}
  const allocations=[],creditUses=[];if(amount===t.dueCents){let credit=data.transactions.filter(x=>!x.voidedAt).reduce((n,x)=>n+Math.max(0,Number(x.creditRemainingCents??x.amountCents)||0),0);for(const tx of data.transactions.filter(x=>!x.voidedAt&&Number(x.creditRemainingCents??x.amountCents)>0)){if(!credit)break;const use=Math.min(credit,t.dueCents);tx.creditRemainingCents=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)-use);creditUses.push({transactionId:tx.id,amountCents:use});credit-=use;}t.lines.forEach(line=>{let qty=line.remainingQuantity;line.sources.forEach(src=>{const available=Math.max(0,src.quantity-src.paidQuantity),take=Math.min(qty,available);if(take>0){allocations.push({orderId:src.orderId,lineIndex:src.lineIndex,quantity:take,unitCents:src.unitCents,...(src.sharePersonId?{sharePersonId:src.sharePersonId}:{})});qty-=take;}});});}
  const now=new Date().toISOString(),labels={card:"Carte bancaire",cash:"Espèces",check:"Chèque",ancv:"ANCV",meal_ticket:"Chèque restaurant",meal_card:"Carte restaurant",other:"Autre"};data.transactions.push({id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:labels[method]||method,amountCents:amount,tenderedCents:tender,changeCents:change,tipCents:tip,allocations,creditUses,createdAt:now,employeeName:"Administration",creditRemainingCents:allocations.length?0:amount});session.paymentUpdatedAt=now;busy=true;const ok=persist(session);busy=false;if(!ok)return;if(change)alert("Monnaie à rendre : "+money(change));if(tip)alert("Pourboire CB enregistré : "+money(tip));render();}
