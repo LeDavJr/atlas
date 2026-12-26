@@ -4062,20 +4062,16 @@ function renderActiveService(host,session){
         if(activePointerId===null||event.pointerId!==activePointerId)return;
         clearTimeout(longPressTimer);longPressTimer=null;activePointerId=null;
         if(cancelled)return;
-        if(longPressTriggered){suppressNextClick=true;return;}
-        if(event.target===button||button.contains(event.target)){
-          suppressNextClick=true;
-          selectEmployeeStockProduct(product.id);
-        }
+        if(longPressTriggered)suppressNextClick=true;
       };
       button.addEventListener("pointerdown",event=>{
         if(event.button!==undefined&&event.button!==0)return;
         if(event.isPrimary===false||activePointerId!==null)return;
-        activePointerId=event.pointerId;longPressTriggered=false;suppressNextClick=false;try{button.setPointerCapture(event.pointerId);}catch(_){}
+        activePointerId=event.pointerId;longPressTriggered=false;try{button.setPointerCapture(event.pointerId);}catch(_){}
         longPressTimer=setTimeout(()=>{
           longPressTimer=null;
           if(activePointerId!==event.pointerId)return;
-          longPressTriggered=true;
+          longPressTriggered=true;suppressNextClick=true;
           if(navigator.vibrate)navigator.vibrate(25);
           // L'appui long ouvre toujours la personnalisation, même sans option.
           openProductOptions(product.id);
@@ -4085,7 +4081,7 @@ function renderActiveService(host,session){
       button.addEventListener("pointercancel",event=>finishPointer(event,true));
       button.addEventListener("click",event=>{
         if(suppressNextClick){event.preventDefault();event.stopPropagation();suppressNextClick=false;return;}
-        if(event.detail===0)selectEmployeeStockProduct(product.id);
+        selectEmployeeStockProduct(product.id);
       });
       button.addEventListener("contextmenu",event=>event.preventDefault());
       const stockLabel=makeNode("small","",label);
