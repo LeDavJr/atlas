@@ -560,23 +560,29 @@ function makeCatalog(s,p){
   const name=Object.assign(document.createElement("strong"),{textContent:product.name}),label=document.createElement("small"),price=Object.assign(document.createElement("small"),{textContent:Number(product.price||0).toFixed(2)+" €"});label.dataset.stockQuantityLabel="true";label.textContent=qty===0?"Victime de son succès":"Restant : "+qty+" "+(product.unit||"unité");b.append(name,label,price);
   const hasRequiredOptions=()=>{const category=(p.stockCategories||[]).find(x=>String(x.id)===String(product.categoryId));const ids=[...(category?.optionGroupIds||[]),...(product.categoryOptionGroupIds||[]),...(product.optionGroupIds||[])];const groups=(p.optionGroups||[]).filter(group=>ids.includes(group.id));const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");return groups.some(group=>group.required===true)||(categoryName.includes("viande")&&!groups.some(group=>String(group.name||"").toLocaleLowerCase("fr-FR").includes("cuisson")));};
   const handleShortPress=()=>{if(hasRequiredOptions())openAdminProductOptions(s.id,product.id);else addProduct(s.id,product.id,1,"",[],"");};
-  let timer=null,activePointer=null,longPress=false,suppressNextClick=false;
-  const finishPress=(event,cancelled=false)=>{
-   if(activePointer!==event.pointerId)return;
+  let timer=null,activePointer=null,longPress=false,longPressFiredAt=0;
+  const clearProductPress=(event)=>{
+   if(activePointer===null||event.pointerId!==activePointer)return;
    clearTimeout(timer);timer=null;activePointer=null;
-   if(cancelled)return;
-   if(longPress)suppressNextClick=true;
   };
   b.addEventListener("pointerdown",event=>{
    if((event.button!==undefined&&event.button!==0)||event.isPrimary===false||activePointer!==null)return;
-   activePointer=event.pointerId;longPress=false;try{b.setPointerCapture(event.pointerId);}catch(_){}
-   timer=setTimeout(()=>{timer=null;if(activePointer!==event.pointerId)return;longPress=true;suppressNextClick=true;if(navigator.vibrate)navigator.vibrate(25);openAdminProductOptions(s.id,product.id);},650);
+   activePointer=event.pointerId;longPress=false;
+   timer=setTimeout(()=>{
+    timer=null;if(activePointer!==event.pointerId)return;
+    longPress=true;longPressFiredAt=Date.now();
+    if(navigator.vibrate)navigator.vibrate(25);
+    openAdminProductOptions(s.id,product.id);
+   },650);
   });
-  b.addEventListener("pointerup",event=>finishPress(event,false));
-  b.addEventListener("pointercancel",event=>finishPress(event,true));
+  b.addEventListener("pointerup",clearProductPress);
+  b.addEventListener("pointercancel",clearProductPress);
+  b.addEventListener("pointerleave",event=>{
+   if(activePointer===event.pointerId&&!longPress){clearTimeout(timer);timer=null;activePointer=null;}
+  });
   b.addEventListener("contextmenu",event=>event.preventDefault());
   b.addEventListener("click",event=>{
-   if(suppressNextClick){event.preventDefault();event.stopPropagation();suppressNextClick=false;return;}
+   if(longPress&&Date.now()-longPressFiredAt<1000){event.preventDefault();event.stopPropagation();longPress=false;return;}
    handleShortPress();
   });grid.appendChild(b);
  });
