@@ -4476,17 +4476,29 @@ function removeEmployeeOrderLine(sessionId,index){
   const session=getEmployeeSessionById(sessionId);
   if(!session||!session.items[index])return;
   const line=session.items[index];
-  if(line.stockDeducted===true){
-    const product=employeeState.stockProducts.find(p=>p.id===line.productId);
-    if(product)product.quantity=Number(((Number(product.quantity)||0)+(Number(line.quantity)||0)).toFixed(3));
-  }
-  const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
-  (line.options||[]).forEach(option=>{
-    if(option.stockProductId&&trackedOptionQuantity>0){
-      const stock=employeeState.stockProducts.find(p=>p.id===option.stockProductId);
-      if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*trackedOptionQuantity).toFixed(3));
+  if(line.type==="menu"){
+    (line.menuSelections||[]).forEach(selection=>{
+      const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
+      if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+      (selection.options||[]).forEach(option=>{
+        if(!option.stockProductId)return;
+        const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));
+        if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));
+      });
+    });
+  }else{
+    if(line.stockDeducted===true){
+      const product=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
+      if(product)product.quantity=Number(((Number(product.quantity)||0)+(Number(line.quantity)||0)).toFixed(3));
     }
-  });
+    const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
+    (line.options||[]).forEach(option=>{
+      if(option.stockProductId&&trackedOptionQuantity>0){
+        const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));
+        if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*trackedOptionQuantity).toFixed(3));
+      }
+    });
+  }
   session.items.splice(index,1);
   saveEmployeeState({flush:true});showEmployeeView("service");
 }
