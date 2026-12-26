@@ -614,7 +614,7 @@ function showStockNotification(product,remaining){
 let adminAddRenderTimer=null;
 function scheduleAdminOrderRender(){
  if(adminAddRenderTimer!==null)clearTimeout(adminAddRenderTimer);
- adminAddRenderTimer=setTimeout(()=>{adminAddRenderTimer=null;render();},600);
+ adminAddRenderTimer=setTimeout(()=>{adminAddRenderTimer=null;render();},80);
 }
 function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
  const {p,session}=current();if(!session||String(session.id)!==String(id))return;
