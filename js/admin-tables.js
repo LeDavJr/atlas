@@ -108,7 +108,7 @@ function write(p){
  const map=p.employeePadSessionsByEmployee||{};
  p.employeePadSessions={...(p.employeePadSessions||{}),activeTables:Object.values(map).flatMap(x=>Array.isArray(x?.activeTables)?x.activeTables:[]),completedOrders:Object.values(map).flatMap(x=>Array.isArray(x?.completedOrders)?x.completedOrders:[]),updatedAt:new Date().toISOString()};
  localStorage.setItem(KEY,JSON.stringify(p));
- if(window.AtlasCloud?.isReady()){window.AtlasCloud.queueSave(p);window.AtlasCloud.flush().catch(e=>console.warn("Admin tables cloud save",e));}
+ if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(p);
  window.dispatchEvent(new CustomEvent("atlasadmin:tables-updated"));
 }
 
@@ -613,7 +613,7 @@ function showStockNotification(product,remaining){
 let adminAddRenderTimer=null;
 function scheduleAdminOrderRender(){
  if(adminAddRenderTimer!==null)clearTimeout(adminAddRenderTimer);
- adminAddRenderTimer=setTimeout(()=>{adminAddRenderTimer=null;render();},1200);
+ adminAddRenderTimer=setTimeout(()=>{adminAddRenderTimer=null;render();},250);
 }
 function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
  const {p,session}=current();if(!session||String(session.id)!==String(id))return;
