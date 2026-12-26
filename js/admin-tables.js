@@ -565,20 +565,19 @@ function makeCatalog(s,p){
    if(activePointer!==event.pointerId)return;
    clearTimeout(timer);timer=null;activePointer=null;
    if(cancelled)return;
-   if(longPress){suppressNextClick=true;return;}
-   if(event.target===b||b.contains(event.target)){suppressNextClick=true;handleShortPress();}
+   if(longPress)suppressNextClick=true;
   };
   b.addEventListener("pointerdown",event=>{
    if((event.button!==undefined&&event.button!==0)||event.isPrimary===false||activePointer!==null)return;
-   activePointer=event.pointerId;longPress=false;suppressNextClick=false;try{b.setPointerCapture(event.pointerId);}catch(_){}
-   timer=setTimeout(()=>{timer=null;if(activePointer!==event.pointerId)return;longPress=true;if(navigator.vibrate)navigator.vibrate(25);openAdminProductOptions(s.id,product.id);},650);
+   activePointer=event.pointerId;longPress=false;try{b.setPointerCapture(event.pointerId);}catch(_){}
+   timer=setTimeout(()=>{timer=null;if(activePointer!==event.pointerId)return;longPress=true;suppressNextClick=true;if(navigator.vibrate)navigator.vibrate(25);openAdminProductOptions(s.id,product.id);},650);
   });
   b.addEventListener("pointerup",event=>finishPress(event,false));
   b.addEventListener("pointercancel",event=>finishPress(event,true));
   b.addEventListener("contextmenu",event=>event.preventDefault());
   b.addEventListener("click",event=>{
    if(suppressNextClick){event.preventDefault();event.stopPropagation();suppressNextClick=false;return;}
-   if(event.detail===0)handleShortPress();
+   handleShortPress();
   });grid.appendChild(b);
  });
  if(!grid.childElementCount)grid.appendChild(Object.assign(document.createElement("p"),{className:"empty-state",textContent:"Aucun produit dans cette catégorie."}));pane.appendChild(grid);}
