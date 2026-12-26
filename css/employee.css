@@ -1594,3 +1594,13 @@ body.admin-embedded-pad .toast{bottom:18px}
  .admin-table-pad-window .admin-table-window-body>.admin-table-actions{gap:5px!important;padding:6px!important}
  .admin-table-pad-window .admin-table-window-body>.admin-table-actions>*{min-height:38px!important;height:38px!important;padding:6px 9px!important;font-size:11px!important}
 }
+
+/* Attribution des articles — sélecteur commun Pad/Admin */
+.atlas-person-assignment{display:flex;flex-direction:column;gap:9px;min-width:0;padding:12px 14px!important;margin:0 0 10px!important;background:var(--card-bg,rgba(30,40,58,.92))!important;border:1px solid var(--border-color,rgba(140,160,190,.22))!important;border-radius:18px!important}
+.atlas-person-assignment>strong{font-size:14px;font-weight:800;letter-spacing:.01em}
+.atlas-person-assignment-choices{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 1px 5px;scrollbar-width:thin}
+.atlas-person-choice{flex:0 0 auto;min-height:40px;padding:8px 14px;border-radius:999px;border:1px solid var(--border-color,rgba(140,160,190,.25));background:var(--surface-2,rgba(100,120,155,.13));color:inherit;font:inherit;font-size:13px;font-weight:750;white-space:nowrap;cursor:pointer}
+.atlas-person-choice.is-active{background:var(--accent,#7540e8);border-color:transparent;color:#fff;box-shadow:0 0 0 2px rgba(130,90,255,.16)}
+.employee-order-person-assignment{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}
+.employee-order-person-assignment .atlas-payment-person-select{flex:1 1 145px;min-width:0}
+.employee-order-person-assignment .small-button{flex:0 0 auto}
