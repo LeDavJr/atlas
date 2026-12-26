@@ -570,12 +570,11 @@ function makeCatalog(s,p){
   };
   b.addEventListener("pointerdown",event=>{
    if((event.button!==undefined&&event.button!==0)||event.isPrimary===false||activePointer!==null)return;
-   activePointer=event.pointerId;longPress=false;suppressNextClick=false;
+   activePointer=event.pointerId;longPress=false;suppressNextClick=false;try{b.setPointerCapture(event.pointerId);}catch(_){}
    timer=setTimeout(()=>{timer=null;if(activePointer!==event.pointerId)return;longPress=true;if(navigator.vibrate)navigator.vibrate(25);openAdminProductOptions(s.id,product.id);},650);
   });
-  document.addEventListener("pointerup",event=>finishPress(event,false),true);
-  document.addEventListener("pointercancel",event=>finishPress(event,true),true);
-  b.addEventListener("pointerleave",event=>{if(activePointer===event.pointerId){clearTimeout(timer);timer=null;activePointer=null;}});
+  b.addEventListener("pointerup",event=>finishPress(event,false));
+  b.addEventListener("pointercancel",event=>finishPress(event,true));
   b.addEventListener("contextmenu",event=>event.preventDefault());
   b.addEventListener("click",event=>{
    if(suppressNextClick){event.preventDefault();event.stopPropagation();suppressNextClick=false;return;}
