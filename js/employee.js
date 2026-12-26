@@ -4057,56 +4057,38 @@ function renderActiveService(host,session){
       button.type="button";
       button.title="Appui court : ajouter · Appui long : options";
       button.style.touchAction="manipulation";
-      const finishPointer=(event)=>{
+      let suppressNextClick=false;
+      const finishPointer=(event,cancelled=false)=>{
         if(activePointerId===null||event.pointerId!==activePointerId)return;
-        clearTimeout(longPressTimer);
-        longPressTimer=null;
-        activePointerId=null;
-      };
-      const cancelPointer=(event)=>{
-        if(activePointerId===null||event.pointerId!==activePointerId)return;
-        clearTimeout(longPressTimer);
-        longPressTimer=null;
-        activePointerId=null;
+        clearTimeout(longPressTimer);longPressTimer=null;activePointerId=null;
+        if(cancelled)return;
+        if(longPressTriggered){suppressNextClick=true;return;}
+        if(event.target===button||button.contains(event.target)){
+          suppressNextClick=true;
+          selectEmployeeStockProduct(product.id);
+        }
       };
       button.addEventListener("pointerdown",event=>{
         if(event.button!==undefined&&event.button!==0)return;
         if(event.isPrimary===false||activePointerId!==null)return;
-        activePointerId=event.pointerId;
-        longPressTriggered=false;
+        activePointerId=event.pointerId;longPressTriggered=false;suppressNextClick=false;
         longPressTimer=setTimeout(()=>{
           longPressTimer=null;
           if(activePointerId!==event.pointerId)return;
           longPressTriggered=true;
           if(navigator.vibrate)navigator.vibrate(25);
-          const assigned=getEmployeeProductOptionGroupIds(product);
-          const groups=(employeeState.optionGroups||[]).filter(group=>assigned.includes(group.id)&&Array.isArray(group.options)&&group.options.length);
           // L'appui long ouvre toujours la personnalisation, même sans option.
           openProductOptions(product.id);
         },650);
       });
-      document.addEventListener("pointerup",finishPointer,true);
-      document.addEventListener("pointercancel",cancelPointer,true);
+      document.addEventListener("pointerup",event=>finishPointer(event,false),true);
+      document.addEventListener("pointercancel",event=>finishPointer(event,true),true);
       button.addEventListener("pointerleave",event=>{
-        if(activePointerId===event.pointerId){
-          clearTimeout(longPressTimer);
-          longPressTimer=null;
-          activePointerId=null;
-          // Ne pas effacer le verrou du clic après un appui long :
-          // certains navigateurs envoient le click après pointerleave.
-          // Il sera réinitialisé au prochain pointerdown.
-        }
+        if(activePointerId===event.pointerId){clearTimeout(longPressTimer);longPressTimer=null;activePointerId=null;}
       });
       button.addEventListener("click",event=>{
-        if(longPressTriggered){
-          event.preventDefault();
-          event.stopPropagation();
-          longPressTriggered=false;
-          return;
-        }
-        // Le clic natif est la seule source d'ajout : les taps rapides
-        // ne dépendent plus de la réception d'un pointerup sur iOS.
-        selectEmployeeStockProduct(product.id);
+        if(suppressNextClick){event.preventDefault();event.stopPropagation();suppressNextClick=false;return;}
+        if(event.detail===0)selectEmployeeStockProduct(product.id);
       });
       button.addEventListener("contextmenu",event=>event.preventDefault());
       const stockLabel=makeNode("small","",label);
