@@ -695,7 +695,7 @@ function openAdminWaitingQuantity(sessionId,index){
   deltas.forEach((amount,sid)=>{const stock=(p.stockProducts||[]).find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(3));stock.updatedAt=now;});
   if(remaining>0){const waitingLine=JSON.parse(JSON.stringify(line));line.quantity=remaining;waitingLine.quantity=qty;waitingLine.stockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}
   else{line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
-  if(persist(session,payload=>payload.stockProducts=p.stockProducts))render();overlay.remove();  if(persist(session))render();overlay.remove();
+  if(persist(session,payload=>payload.stockProducts=p.stockProducts))render();overlay.remove();
  };
  actions.append(cancel,confirm);modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
