@@ -4403,10 +4403,11 @@ function openMeatCookingChoice(productId){
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.appendChild(overlay);
 }
+function getEmployeePreviewStockQuantity(productId){const stock=(employeeState?.stockProducts||[]).find(x=>String(x.id)===String(productId));if(!stock)return 0;let reserved=0;const map=employeeState?.employeePadSessionsByEmployee||{},all=Object.values(map).flatMap(e=>Array.isArray(e?.activeTables)?e.activeTables:[]),current=getCurrentEmployeeSession();if(current&&!all.some(x=>String(x.id)===String(current.id)))all.push(current);all.forEach(s=>(s.items||[]).forEach(line=>{if(line.dispatchStatus==="waiting"||line.stockDeducted===true)return;if(String(line.productId)===String(productId))reserved+=Number(line.quantity)||0;const tracked=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0)),q=Math.max(0,(Number(line.quantity)||0)-tracked);(line.options||[]).forEach(o=>{if(String(o.stockProductId||"")===String(productId))reserved+=(Number(o.stockQuantity)||0)*q;});}));return Math.max(0,Number(((Number(stock.quantity)||0)-reserved).toFixed(3)));}
 function refreshEmployeeStockProductButton(productId){
   const product=employeeState?.stockProducts?.find(item=>String(item.id)===String(productId));
   if(!product)return;
-  const quantity=Number(product.quantity)||0;
+  const quantity=getEmployeePreviewStockQuantity(productId);
   const cls=quantity>=15?"product-rose":quantity>=10?"product-violet":quantity>0?"product-red":"product-black product-unavailable";
   const label=quantity===0?"Victime de son succès":"Restant : "+quantity+" "+(product.unit||"unité");
   document.querySelectorAll("[data-stock-product-id]").forEach(button=>{
@@ -4457,14 +4458,8 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
  const available=Number(product.quantity)||0;if(available<=0){showStockNotification(product,0);return null;}
  const quantity=1,now=new Date().toISOString(),stockDeltas=new Map([[String(productId),quantity]]);
  (Array.isArray(options)?options:[]).forEach(option=>{const stockId=String(option?.stockProductId||""),amount=(Number(option?.stockQuantity)||0)*quantity;if(stockId&&amount>0)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+amount);});
- for(const [stockId,needed] of stockDeltas){const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);if(!stock||!Number.isFinite(needed)||Number(stock.quantity||0)<needed){alert("Stock insuffisant pour "+(stock?.name||"un produit ou supplément lié")+". Disponible : "+(Number(stock?.quantity)||0)+" "+(stock?.unit||"unité")+".");return null;}}
- const getOptionKey=list=>JSON.stringify((Array.isArray(list)?list:[]).map(option=>[String(option.groupId||""),String(option.id||"")]).sort((x,y)=>(x[0]+"|"+x[1]).localeCompare(y[0]+"|"+y[1])));
- const optionKey=getOptionKey(options);
- // Ne jamais fusionner un nouvel ajout dans une ligne déjà en attente.
- const existingLine=session.items.find(item=>item.dispatchStatus!=="waiting"&&String(item.productId)===String(productId)&&String(item.cuisson||"")===String(cuisson||"")&&getOptionKey(item.options)===optionKey&&String(item.note||"")===String(note||"")&&String(item.personId||"")===String(session.activePersonId||""));
- for(const [stockId,needed] of stockDeltas){const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);stock.quantity=Number(((Number(stock.quantity)||0)-needed).toFixed(3));stock.updatedAt=now;if(stockId===String(productId)&&stock.quantity<=5)showStockNotification(product,stock.quantity);}
- if(existingLine){existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));existingLine.stockDeducted=true;if(options.some(option=>option.stockProductId))existingLine.optionStockDeductedQuantity=(Number(existingLine.optionStockDeductedQuantity)||0)+quantity;}
- else session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),personId:String(session.activePersonId||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:true,optionStockDeductedQuantity:options.some(option=>option.stockProductId)?quantity:0});
+ if(existingLine){existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));}
+ else session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),personId:String(session.activePersonId||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:false,optionStockDeductedQuantity:0});
  saveEmployeeState({flush:true});for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);refreshEmployeeOrderCart(session);
  return {line:existingLine||session.items[session.items.length-1],quantity};
 }
@@ -4511,10 +4506,14 @@ function openEmployeeWaitingQuantity(sessionId,index){
  const actions=makeNode("div","product-options-actions");
  actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",()=>{
   const qty=stepper.getValue();if(!Number.isInteger(qty)||qty<1||qty>total){alert("Choisis une quantité comprise entre 1 et "+total+".");return;}
-  const now=new Date().toISOString(),remaining=total-qty;
-  if(remaining>0){const waitingLine=clone(line),tracked=Math.max(0,Number(line.optionStockDeductedQuantity)||0),waitingTracked=Math.min(qty,tracked);line.quantity=remaining;line.optionStockDeductedQuantity=Math.max(0,tracked-waitingTracked);waitingLine.quantity=qty;waitingLine.optionStockDeductedQuantity=waitingTracked;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}
-  else{line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
-  saveEmployeeState({flush:true});showEmployeeView("service");overlay.remove();
+  const now=new Date().toISOString(),remaining=total-qty,tracked=Math.min(total,Math.max(0,Number(line.optionStockDeductedQuantity)||0)),untracked=Math.max(0,qty-tracked),deltas=new Map();
+  if(line.stockDeducted!==true)deltas.set(String(line.productId),qty);
+  (line.options||[]).forEach(o=>{const sid=String(o.stockProductId||""),amount=(Number(o.stockQuantity)||0)*untracked;if(sid&&amount>0)deltas.set(sid,(deltas.get(sid)||0)+amount);});
+  for(const [sid,amount] of deltas){const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);if(!stock||Number(stock.quantity||0)<amount){showToast("Stock insuffisant pour "+(stock?.name||line.name)+". Mise en attente annulée.");return;}}
+  deltas.forEach((amount,sid)=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(3));stock.updatedAt=now;});
+  if(remaining>0){const waitingLine=clone(line);line.quantity=remaining;waitingLine.quantity=qty;waitingLine.stockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}
+  else{line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
+   saveEmployeeState({flush:true});showEmployeeView("service");overlay.remove();
  },"button button-primary"));
  modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);input.focus();input.select();
 }
