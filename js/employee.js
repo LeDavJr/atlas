@@ -4059,19 +4059,15 @@ function renderActiveService(host,session){
       button.style.touchAction="manipulation";
       const finishPointer=(event)=>{
         if(activePointerId===null||event.pointerId!==activePointerId)return;
-        const wasLongPress=longPressTriggered;
         clearTimeout(longPressTimer);
         longPressTimer=null;
         activePointerId=null;
-        longPressTriggered=false;
-        if(!wasLongPress)selectEmployeeStockProduct(product.id);
       };
       const cancelPointer=(event)=>{
         if(activePointerId===null||event.pointerId!==activePointerId)return;
         clearTimeout(longPressTimer);
         longPressTimer=null;
         activePointerId=null;
-        longPressTriggered=false;
       };
       button.addEventListener("pointerdown",event=>{
         if(event.button!==undefined&&event.button!==0)return;
@@ -4100,7 +4096,15 @@ function renderActiveService(host,session){
         }
       });
       button.addEventListener("click",event=>{
-        if(event.detail===0)selectEmployeeStockProduct(product.id);
+        if(longPressTriggered){
+          event.preventDefault();
+          event.stopPropagation();
+          longPressTriggered=false;
+          return;
+        }
+        // Le clic natif est la seule source d'ajout : les taps rapides
+        // ne dépendent plus de la réception d'un pointerup sur iOS.
+        selectEmployeeStockProduct(product.id);
       });
       button.addEventListener("contextmenu",event=>event.preventDefault());
       const stockLabel=makeNode("small","",label);
