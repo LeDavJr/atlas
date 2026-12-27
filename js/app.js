@@ -4305,9 +4305,11 @@ function renderStockProductEditor(product) {
     const quantity = Number(quantityRaw);
     const unit = editor.querySelector('[data-stock-field="unit"]').value.trim() || "unité";
     const categoryId = editor.querySelector('[data-stock-field="categoryId"]').value;
-    if (!name || priceRaw === "" || quantityRaw === "" ||
+    const originalCategoryForValidation=stockCategoriesData.find(item=>item.id===product.categoryId);
+    const isLinkedDose=isLinkedDoseCategory(originalCategoryForValidation);
+    if (!name || priceRaw === "" || (!isLinkedDose && quantityRaw === "") ||
         !Number.isFinite(price) || price < 0 ||
-        !Number.isFinite(quantity) || quantity < 0) {
+        (!isLinkedDose && (!Number.isFinite(quantity) || quantity < 0))) {
       alert("Vérifiez le nom, le prix et la quantité du produit.");
       return;
     }
@@ -4322,14 +4324,17 @@ function renderStockProductEditor(product) {
     const optionGroupIds = Array.from(editor.querySelectorAll("[data-option-group-id]:checked")).map(input => input.value);
     const manualWinePairings=Array.from(editor.querySelectorAll("[data-wine-pairing]:checked")).map(input=>input.value);
     const wineSourceProductId=editor.querySelector('[data-stock-field="wineSourceProductId"]')?.value||"";
+    const stockSourceBottleProductId=editor.querySelector('[data-stock-field="stockSourceBottleProductId"]')?.value||"";
     const bottleVolumeRaw=editor.querySelector('[data-stock-field="bottleVolumeCl"]')?.value.trim()||"";const bottleVolumeCl=bottleVolumeRaw===""?null:Number(bottleVolumeRaw);
     const servingVolumeRaw=editor.querySelector('[data-stock-field="servingVolumeCl"]')?.value.trim()||"";const servingVolumeCl=servingVolumeRaw===""?null:Number(servingVolumeRaw);
     if(bottleVolumeRaw!==""&&(!Number.isFinite(bottleVolumeCl)||bottleVolumeCl<=0)){alert("La contenance de la bouteille doit être supérieure à zéro.");return;}
-    if(isWineGlassCategory(category)&&(!Number.isFinite(servingVolumeCl)||servingVolumeCl<=0)){alert("Indiquez la contenance d’un verre en cl.");return;}
+    if(isLinkedDoseCategory(category)&&(!Number.isFinite(servingVolumeCl)||servingVolumeCl<=0)){alert(isAlcoholDoseCategory(category)?"Indiquez la contenance d’une dose en cl.":"Indiquez la contenance d’un verre en cl.");return;}
     const sourceBottle=stockProductsData.find(item=>String(item.id)===String(wineSourceProductId)&&isWineBottleProduct(item));
     if(isWineGlassCategory(category)&&!sourceBottle){alert("Sélectionnez la bouteille d’origine pour associer ses accords mets-vins.");return;}
-    if(isWineGlassCategory(category)&&(!Number.isFinite(Number(sourceBottle?.bottleVolumeCl))||Number(sourceBottle.bottleVolumeCl)<=0)){alert("Renseignez d’abord la contenance de la bouteille de référence.");return;}
-    Object.assign(product,{name,price,quantity:isWineGlassCategory(category)?0:quantity,unit,categoryId,optionGroupIds,bottleVolumeCl:(isWineBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isWineGlassCategory(category)?servingVolumeCl:null,wineSourceProductId:isWineGlassCategory(category)?wineSourceProductId:null,appellation:editor.querySelector('[data-stock-field="appellation"]')?.value.trim()||"",grapeVariety:editor.querySelector('[data-stock-field="grapeVariety"]')?.value.trim()||"",vintage:editor.querySelector('[data-stock-field="vintage"]')?.value.trim()||"",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()});
+    const linkedDoseBottle=isAlcoholDoseCategory(category)?stockProductsData.find(item=>String(item.id)===String(stockSourceBottleProductId)&&isStockBottleProduct(item)):sourceBottle;
+    if(isAlcoholDoseCategory(category)&&!linkedDoseBottle){alert("Sélectionnez la bouteille d’alcool associée.");return;}
+    if(isLinkedDoseCategory(category)&&(!Number.isFinite(Number(linkedDoseBottle?.bottleVolumeCl))||Number(linkedDoseBottle.bottleVolumeCl)<=0)){alert("Renseignez d’abord la contenance de la bouteille de référence.");return;}
+    Object.assign(product,{name,price,quantity:isLinkedDoseCategory(category)?0:quantity,unit,categoryId,optionGroupIds,bottleVolumeCl:(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isLinkedDoseCategory(category)?servingVolumeCl:null,wineSourceProductId:isWineGlassCategory(category)?wineSourceProductId:null,stockSourceBottleProductId:isAlcoholDoseCategory(category)?stockSourceBottleProductId:null,appellation:editor.querySelector('[data-stock-field="appellation"]')?.value.trim()||"",grapeVariety:editor.querySelector('[data-stock-field="grapeVariety"]')?.value.trim()||"",vintage:editor.querySelector('[data-stock-field="vintage"]')?.value.trim()||"",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()});
     if(isWineStockProduct(product)){product.winePairings=manualWinePairings;product.winePairingsSource="manual";product.winePairingsAnalyzedAt=new Date().toISOString();}
     editingStockProductId=null;saveData();renderStock();
   });
@@ -4445,14 +4450,14 @@ function openStockProductModal(categoryId) {
   const nameInput = makeField("Nom du produit", "text", "Ex. Coca-Cola, tomates, farine…");
   const priceInput = makeField("Prix unitaire (€)", "number", "Ex. 1,20");
   const quantityInput = makeField("Quantité en stock", "number", "Ex. 24");
-  const linkedGlass=isWineGlassCategory(category);
+  const linkedGlass=isLinkedDoseCategory(category);
   if(linkedGlass){quantityInput.parentElement.hidden=true;quantityInput.value="0";}
   const unitInput = makeField("Unité", "text", "Ex. bouteille, kg, L, carton…", linkedGlass?"verre":"unité");
-  const servingVolumeLabel=document.createElement("label");servingVolumeLabel.className="stock-edit-field";servingVolumeLabel.textContent="Contenance d’un verre (cl)";
+  const servingVolumeLabel=document.createElement("label");servingVolumeLabel.className="stock-edit-field";servingVolumeLabel.textContent=isAlcoholDoseCategory(category)?"Contenance d’une dose (cl)":"Contenance d’un verre (cl)";
   const servingVolumeInput=document.createElement("input");servingVolumeInput.type="number";servingVolumeInput.min="0.1";servingVolumeInput.step="0.1";servingVolumeInput.placeholder="Ex. 12,5";servingVolumeInput.dataset.stockField="servingVolumeCl";servingVolumeLabel.appendChild(servingVolumeInput);servingVolumeLabel.hidden=!linkedGlass;form.appendChild(servingVolumeLabel);
-  const bottleVolumeLabel=document.createElement("label");bottleVolumeLabel.className="stock-edit-field";bottleVolumeLabel.textContent="Contenance d’une bouteille (cl)";const bottleVolumeInput=document.createElement("input");bottleVolumeInput.type="number";bottleVolumeInput.min="0";bottleVolumeInput.step="0.1";bottleVolumeInput.placeholder="Ex. 75 pour 75 cl";bottleVolumeInput.dataset.stockField="bottleVolumeCl";bottleVolumeLabel.appendChild(bottleVolumeInput);bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||/bouteille/i.test(unitInput.value));form.insertBefore(bottleVolumeLabel,unitInput.parentElement.nextSibling);unitInput.addEventListener("input",()=>{bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||/bouteille/i.test(unitInput.value));});
+  const bottleVolumeLabel=document.createElement("label");bottleVolumeLabel.className="stock-edit-field";bottleVolumeLabel.textContent="Contenance d’une bouteille (cl)";const bottleVolumeInput=document.createElement("input");bottleVolumeInput.type="number";bottleVolumeInput.min="0";bottleVolumeInput.step="0.1";bottleVolumeInput.placeholder="Ex. 75 pour 75 cl";bottleVolumeInput.dataset.stockField="bottleVolumeCl";bottleVolumeLabel.appendChild(bottleVolumeInput);bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unitInput.value));form.insertBefore(bottleVolumeLabel,unitInput.parentElement.nextSibling);unitInput.addEventListener("input",()=>{bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unitInput.value));});
   const wineFields = isWineBottleCategory(category) ? [makeField("Appellation (facultatif)", "text", "Ex. Chablis Premier Cru"),makeField("Cépage (facultatif)", "text", "Ex. Chardonnay"),makeField("Millésime (facultatif)", "text", "Ex. 2023")] : [];
-  if(isWineGlassCategory(category))appendWineSourceSelector(form);
+  if(isWineGlassCategory(category))appendWineSourceSelector(form);else if(isAlcoholDoseCategory(category))appendDoseBottleSelector(form);
 
   const actions = document.createElement("div");
   actions.className = "stock-product-modal-actions";
@@ -4489,7 +4494,8 @@ function openStockProductModal(categoryId) {
       appellation: wineFields[0]?.value || "",
       grapeVariety: wineFields[1]?.value || "",
       vintage: wineFields[2]?.value || "",
-      wineSourceProductId: form.querySelector('[data-stock-field="wineSourceProductId"]')?.value || ""
+      wineSourceProductId: form.querySelector('[data-stock-field="wineSourceProductId"]')?.value || "",
+      stockSourceBottleProductId: form.querySelector('[data-stock-field="stockSourceBottleProductId"]')?.value || ""
     });
     if (saved) closeModal();
   });
@@ -4516,7 +4522,7 @@ function addStockProduct(categoryIdOverride = null, values = null) {
     return false;
   }
   const linkedGlassCategory=stockCategoriesData.find(item=>item.id===categoryId);
-  const isLinkedWineGlass=isWineGlassCategory(linkedGlassCategory);
+  const isLinkedWineGlass=isLinkedDoseCategory(linkedGlassCategory);
   if (!name || priceRaw === "" ||
       (!isLinkedWineGlass && (quantityRaw === "" || !Number.isFinite(quantity) || quantity < 0)) ||
       !Number.isFinite(price) || price < 0) {
@@ -4535,8 +4541,12 @@ function addStockProduct(categoryIdOverride = null, values = null) {
   const sourceBottle=stockProductsData.find(item=>String(item.id)===wineSourceProductId&&isWineBottleProduct(item));
   if(isWineGlassCategory(category)&&!sourceBottle){alert("Sélectionnez une bouteille de référence valide pour ce vin au verre.");return false;}
   if(isWineGlassCategory(category)&&(!Number.isFinite(Number(sourceBottle?.bottleVolumeCl))||Number(sourceBottle.bottleVolumeCl)<=0)){alert("Renseignez d’abord la contenance de la bouteille de référence.");return false;}
-  if(isWineGlassCategory(category)&&(!Number.isFinite(servingVolumeCl)||servingVolumeCl<=0)){alert("Indiquez la contenance d’un verre en cl.");return false;}
-  const product = {id:makeId(),categoryId,name,price,quantity:isWineGlassCategory(category)?0:quantity,unit,categoryOptionGroupIds:[...(category.optionGroupIds||[])],appellation:String(values?.appellation||"").trim(),grapeVariety:String(values?.grapeVariety||"").trim(),vintage:String(values?.vintage||"").trim(),bottleVolumeCl:(isWineBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isWineGlassCategory(category)?servingVolumeCl:null,wineSourceProductId:String(values?.wineSourceProductId||"")||null,updatedAt:new Date().toISOString()};
+  if(isLinkedDoseCategory(category)&&(!Number.isFinite(servingVolumeCl)||servingVolumeCl<=0)){alert(isAlcoholDoseCategory(category)?"Indiquez la contenance d’une dose en cl.":"Indiquez la contenance d’un verre en cl.");return false;}
+  const stockSourceBottleProductId=String(values?.stockSourceBottleProductId||"");
+  const linkedDoseBottle=isAlcoholDoseCategory(category)?stockProductsData.find(item=>String(item.id)===stockSourceBottleProductId&&isAlcoholBottleCategory(stockCategoriesData.find(c=>c.id===item.categoryId))):sourceBottle;
+  if(isAlcoholDoseCategory(category)&&!linkedDoseBottle){alert("Sélectionnez la bouteille d’alcool associée.");return false;}
+  if(isLinkedDoseCategory(category)&&(!Number.isFinite(Number(linkedDoseBottle?.bottleVolumeCl))||Number(linkedDoseBottle.bottleVolumeCl)<=0)){alert("Renseignez d’abord la contenance de la bouteille de référence.");return false;}
+  const product = {id:makeId(),categoryId,name,price,quantity:isLinkedDoseCategory(category)?0:quantity,unit,categoryOptionGroupIds:[...(category.optionGroupIds||[])],appellation:String(values?.appellation||"").trim(),grapeVariety:String(values?.grapeVariety||"").trim(),vintage:String(values?.vintage||"").trim(),bottleVolumeCl:(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isLinkedDoseCategory(category)?servingVolumeCl:null,wineSourceProductId:isWineGlassCategory(category)?String(values?.wineSourceProductId||"")||null:null,stockSourceBottleProductId:isAlcoholDoseCategory(category)?stockSourceBottleProductId:null,updatedAt:new Date().toISOString()};
   stockProductsData.push(product);
   ["stockProductName", "stockProductPrice", "stockProductQuantity"].forEach(id => {
     if (el(id)) el(id).value = "";
