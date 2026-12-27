@@ -4145,7 +4145,12 @@ function renderStockProductRow(product) {
   name.textContent = product.name;
   const quantity = document.createElement("span");
   quantity.className = "stock-product-quantity";
-  quantity.textContent = "Quantité : " + formatStockNumber(product.quantity) + " " + (product.unit || "unité");
+  const productCategory=stockCategoriesData.find(category=>String(category.id)===String(product.categoryId));
+  if(isWineGlassCategory(productCategory)){
+    const bottle=getWinePairingSource(product),bottleVolume=Number(bottle?.bottleVolumeCl)||0,serving=Number(product.servingVolumeCl)||0;
+    const available=bottle&&bottleVolume>0&&serving>0?Math.floor(((Number(bottle.quantity)||0)*bottleVolume+1e-9)/serving):0;
+    quantity.textContent="Disponible : "+available+" verres · "+formatStockNumber(serving)+" cl/verre";
+  }else quantity.textContent = "Quantité : " + formatStockNumber(product.quantity) + " " + (product.unit || "unité");
   info.append(name, quantity);
 
   const price = document.createElement("div");
@@ -4321,8 +4326,9 @@ function renderStockProductEditor(product) {
     const servingVolumeRaw=editor.querySelector('[data-stock-field="servingVolumeCl"]')?.value.trim()||"";const servingVolumeCl=servingVolumeRaw===""?null:Number(servingVolumeRaw);
     if(bottleVolumeRaw!==""&&(!Number.isFinite(bottleVolumeCl)||bottleVolumeCl<=0)){alert("La contenance de la bouteille doit être supérieure à zéro.");return;}
     if(isWineGlassCategory(category)&&(!Number.isFinite(servingVolumeCl)||servingVolumeCl<=0)){alert("Indiquez la contenance d’un verre en cl.");return;}
-    if(isWineGlassCategory(category)&&!wineSourceProductId){alert("Sélectionnez la bouteille d’origine pour associer ses accords mets-vins.");return;}
-    if(isWineGlassCategory(category)&&!stockProductsData.some(item=>String(item.id)===String(wineSourceProductId)&&isWineBottleProduct(item))){alert("La bouteille sélectionnée n’est plus disponible.");return;}
+    const sourceBottle=stockProductsData.find(item=>String(item.id)===String(wineSourceProductId)&&isWineBottleProduct(item));
+    if(isWineGlassCategory(category)&&!sourceBottle){alert("Sélectionnez la bouteille d’origine pour associer ses accords mets-vins.");return;}
+    if(isWineGlassCategory(category)&&(!Number.isFinite(Number(sourceBottle?.bottleVolumeCl))||Number(sourceBottle.bottleVolumeCl)<=0)){alert("Renseignez d’abord la contenance de la bouteille de référence.");return;}
     Object.assign(product,{name,price,quantity:isWineGlassCategory(category)?0:quantity,unit,categoryId,optionGroupIds,bottleVolumeCl:(isWineBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isWineGlassCategory(category)?servingVolumeCl:null,wineSourceProductId:isWineGlassCategory(category)?wineSourceProductId:null,appellation:editor.querySelector('[data-stock-field="appellation"]')?.value.trim()||"",grapeVariety:editor.querySelector('[data-stock-field="grapeVariety"]')?.value.trim()||"",vintage:editor.querySelector('[data-stock-field="vintage"]')?.value.trim()||"",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()});
     if(isWineStockProduct(product)){product.winePairings=manualWinePairings;product.winePairingsSource="manual";product.winePairingsAnalyzedAt=new Date().toISOString();}
     editingStockProductId=null;saveData();renderStock();
@@ -4522,7 +4528,9 @@ function addStockProduct(categoryIdOverride = null, values = null) {
   }
   if(bottleVolumeRaw!==""&&(!Number.isFinite(bottleVolumeCl)||bottleVolumeCl<=0)){alert("La contenance de la bouteille doit être supérieure à zéro.");return false;}
   const wineSourceProductId=String(values?.wineSourceProductId||"");
-  if(isWineGlassCategory(category)&&!stockProductsData.some(item=>String(item.id)===wineSourceProductId&&isWineBottleProduct(item))){alert("Sélectionnez une bouteille de référence valide pour ce vin au verre.");return false;}
+  const sourceBottle=stockProductsData.find(item=>String(item.id)===wineSourceProductId&&isWineBottleProduct(item));
+  if(isWineGlassCategory(category)&&!sourceBottle){alert("Sélectionnez une bouteille de référence valide pour ce vin au verre.");return false;}
+  if(isWineGlassCategory(category)&&(!Number.isFinite(Number(sourceBottle?.bottleVolumeCl))||Number(sourceBottle.bottleVolumeCl)<=0)){alert("Renseignez d’abord la contenance de la bouteille de référence.");return false;}
   if(isWineGlassCategory(category)&&(!Number.isFinite(servingVolumeCl)||servingVolumeCl<=0)){alert("Indiquez la contenance d’un verre en cl.");return false;}
   const product = {id:makeId(),categoryId,name,price,quantity:isWineGlassCategory(category)?0:quantity,unit,categoryOptionGroupIds:[...(category.optionGroupIds||[])],appellation:String(values?.appellation||"").trim(),grapeVariety:String(values?.grapeVariety||"").trim(),vintage:String(values?.vintage||"").trim(),bottleVolumeCl:(isWineBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isWineGlassCategory(category)?servingVolumeCl:null,wineSourceProductId:String(values?.wineSourceProductId||"")||null,updatedAt:new Date().toISOString()};
   stockProductsData.push(product);
