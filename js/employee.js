@@ -4015,9 +4015,7 @@ function renderActiveService(host,session){
   const tableActions=makeNode("div","button-row atlas-table-actions");
   tableActions.append(
     makeButton("Addition",()=>openTableAddition(session,"pad"),"button button-secondary"),
-    makeButton("Paiement",()=>openTablePayment(session.id),"button button-primary"),
-    makeButton("Clôturer la table",()=>closeEmployeeTable(session.id),"button button-danger"),
-    makeButton("Fermer la table",()=>dismissEmptyEmployeeTable(session.id),"small-button")
+    makeButton("Paiement",()=>openTablePayment(session.id),"button button-primary")
   );
   section.append(heading,tableActions);
   host.appendChild(section);
