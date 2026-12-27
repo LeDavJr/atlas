@@ -5163,3 +5163,10 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-import-product-note{overflow-wrap:anywhere}
 .stock-import-review-footer{justify-content:flex-end;flex-wrap:wrap}
 @media(max-width:700px){.stock-screenshot-import-modal{max-height:calc(100dvh - 24px);padding:16px}.stock-import-review-fields{grid-template-columns:1fr 1fr}.stock-import-review-fields input:last-child{grid-column:1/-1}.stock-import-review-footer{flex-direction:column-reverse}.stock-import-review-footer button{width:100%}}
+
+
+.stock-import-upload[hidden],
+.stock-import-file-list[hidden],
+#stockSection .stock-screenshot-import-modal button[hidden] {
+  display: none !important;
+}
