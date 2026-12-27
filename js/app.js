@@ -4169,6 +4169,25 @@ function renderStockProductRow(product) {
     editingStockProductId = product.id;
     renderStock();
   });
+  if(isWineStockProduct(product)){
+    const pair = document.createElement("button");
+    pair.type = "button";
+    pair.className = "stock-secondary-button";
+    pair.textContent = Array.isArray(product.winePairings) ? "Actualiser accords Alia" : "Accords mets-vins Alia";
+    pair.title = "Demander à Alia de proposer les pictogrammes adaptés à ce vin";
+    pair.addEventListener("click", async () => {
+      pair.disabled = true;
+      pair.textContent = "Analyse en cours…";
+      try {
+        await analyzeStockWine(product);
+      } catch(error) {
+        alert(error.message || "Alia n’a pas pu analyser ce vin. Réessayez.");
+        pair.disabled = false;
+        pair.textContent = Array.isArray(product.winePairings) ? "Actualiser accords Alia" : "Accords mets-vins Alia";
+      }
+    });
+    actions.appendChild(pair);
+  }
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "danger-button stock-secondary-button";
@@ -4264,10 +4283,8 @@ function renderStockProductEditor(product) {
       return;
     }
     const optionGroupIds = Array.from(editor.querySelectorAll("[data-option-group-id]:checked")).map(input => input.value);
-    const oldWineKey=[product.categoryId,product.name,product.appellation,product.grapeVariety,product.vintage].join("|");
     Object.assign(product,{name,price,quantity,unit,categoryId,optionGroupIds,appellation:editor.querySelector('[data-stock-field="appellation"]')?.value.trim()||"",grapeVariety:editor.querySelector('[data-stock-field="grapeVariety"]')?.value.trim()||"",vintage:editor.querySelector('[data-stock-field="vintage"]')?.value.trim()||"",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()});
     editingStockProductId=null;saveData();renderStock();
-    if(isWineStockProduct(product)&&(!Array.isArray(product.winePairings)||oldWineKey!==[product.categoryId,product.name,product.appellation,product.grapeVariety,product.vintage].join("|")))analyzeStockWine(product).catch(error=>console.warn("Analyse vin Alia indisponible :",error));
   });
   const cancel = document.createElement("button");
   cancel.type = "button";
@@ -4459,7 +4476,6 @@ function addStockProduct(categoryIdOverride = null, values = null) {
   if (el("stockProductUnit")) el("stockProductUnit").value = "unité";
   saveData();
   renderStock();
-  if(isWineStockProduct(product))analyzeStockWine(product).catch(error=>console.warn("Analyse vin Alia indisponible :",error));
   return true;
 }
 
