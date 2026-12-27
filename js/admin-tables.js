@@ -88,13 +88,33 @@ function ordersFor(s,p,includeClosed=false){
  return [...map.values()].filter(o=>!o.cancelled&&!o.cancelledAt&&!o.voidedAt&&(includeClosed||!o.closed)).sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
 function paymentData(s){if(!s.paymentData||typeof s.paymentData!=="object")s.paymentData={transactions:[],discountCents:0,notes:[]};if(!Array.isArray(s.paymentData.transactions))s.paymentData.transactions=[];if(!Array.isArray(s.paymentData.notes))s.paymentData.notes=[];return s.paymentData;}
-function adminDialog(s,person,index){
- const assigned=(s.items||[]).filter(line=>String(line.personId||"")===String(person.id)||(Array.isArray(line.sharePersonIds)&&line.sharePersonIds.map(String).includes(String(person.id))));
+function adminDialog(s,p,person,index){
+ // Les articles envoyés ne sont plus dans s.items : ils vivent dans les commandes
+ // synchronisées. La fenêtre doit donc lire le panier ET les commandes de la table.
+ const sources=[...(Array.isArray(s.items)?s.items:[]),...ordersFor(s,p).flatMap(order=>(Array.isArray(order.items)?order.items:[]))];
+ const assigned=[];
+ sources.forEach(line=>{
+  if(!line||line.menuChild)return;
+  const allocations=Array.isArray(line.shareAllocations)?line.shareAllocations:[];
+  const matching=allocations.filter(a=>a&&Array.isArray(a.personIds)&&a.personIds.map(String).includes(String(person.id))&&Number(a.quantity)>0);
+  if(matching.length){
+   matching.forEach(a=>assigned.push({...line,quantity:Math.max(0,Math.floor(Number(a.quantity)||0))}));
+   return;
+  }
+  if(String(line.personId||"")===String(person.id)){
+   const sharedQty=allocations.reduce((n,a)=>n+(a&&Array.isArray(a.personIds)&&a.personIds.map(String).includes(String(person.id))?Math.max(0,Math.floor(Number(a.quantity)||0)):0),0);
+   const freeQty=Math.max(0,Math.floor(Number(line.quantity)||0)-allocations.reduce((n,a)=>n+Math.max(0,Math.floor(Number(a?.quantity)||0)),0));
+   if(freeQty)assigned.push({...line,quantity:freeQty});
+   else if(!allocations.length)assigned.push(line);
+   return;
+  }
+  if(Array.isArray(line.sharePersonIds)&&line.sharePersonIds.map(String).includes(String(person.id))&&!allocations.length)assigned.push(line);
+ });
  const overlay=document.createElement("div"),modal=document.createElement("section");overlay.className="product-options-overlay admin-table-product-options-overlay";modal.className="product-options-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(Object.assign(document.createElement("p"),{className:"kicker",textContent:"RÉPARTITION DES ARTICLES"}),Object.assign(document.createElement("h2"),{textContent:"Articles de P"+(index+1)}));
  const list=document.createElement("div");list.className="product-option-choices-list";
  if(!assigned.length)list.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:"Aucun article attribué à cette personne."}));
- assigned.forEach(line=>list.appendChild(Object.assign(document.createElement("div"),{className:"cart-line",textContent:(line.name||"Article")+" × "+line.quantity})));
+ assigned.forEach(line=>list.appendChild(Object.assign(document.createElement("div"),{className:"cart-line",textContent:(line.name||"Article")+" × "+line.quantity+(line.options?.length?" · "+line.options.map(option=>option.name).join(", "):"")})));
  const actions=document.createElement("div");actions.className="product-options-actions";const close=document.createElement("button");close.type="button";close.className="button button-primary";close.textContent="Fermer";close.onclick=()=>overlay.remove();actions.appendChild(close);modal.append(list,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
 function tablePeople(s){const count=Math.max(1,Math.min(50,Math.floor(Number(s.guests)||1)));if(!Array.isArray(s.people))s.people=[];for(let i=0;i<count;i++)if(!s.people[i])s.people[i]={id:"person-"+(i+1),name:"Personne "+(i+1)};return s.people;}
@@ -552,7 +572,7 @@ function makeCatalog(s,p){
  const assignmentBar=document.createElement("section");assignmentBar.className="card atlas-person-assignment";assignmentBar.appendChild(Object.assign(document.createElement("strong"),{textContent:"Articles pour"}));
  const assignmentChoices=document.createElement("div");assignmentChoices.className="atlas-person-assignment-choices";
  [["","Non attribué"],...tablePeople(s).map((person,index)=>[String(person.id),"P"+(index+1)])].forEach(([id,label])=>{const choice=document.createElement("button");choice.type="button";choice.className="atlas-person-choice"+(String(s.activePersonId||"")===id?" is-active":"");choice.textContent=label;choice.dataset.personId=id;
- if(id){let holdTimer=null,suppressClick=false;choice.addEventListener("pointerdown",event=>{if(event.button!==undefined&&event.button!==0)return;holdTimer=setTimeout(()=>{suppressClick=true;const person=tablePeople(s).find(item=>String(item.id)===id);if(person)adminDialog(s,person,tablePeople(s).findIndex(item=>String(item.id)===id));},550);});["pointerup","pointerleave","pointercancel"].forEach(type=>choice.addEventListener(type,()=>{clearTimeout(holdTimer);holdTimer=null;}));choice.addEventListener("click",event=>{if(suppressClick){event.preventDefault();event.stopImmediatePropagation();suppressClick=false;}},true);choice.addEventListener("contextmenu",event=>event.preventDefault());}
+ if(id){let holdTimer=null,suppressClick=false;choice.addEventListener("pointerdown",event=>{if(event.button!==undefined&&event.button!==0)return;holdTimer=setTimeout(()=>{suppressClick=true;const person=tablePeople(s).find(item=>String(item.id)===id);if(person)adminDialog(s,p,person,tablePeople(s).findIndex(item=>String(item.id)===id));},550);});["pointerup","pointerleave","pointercancel"].forEach(type=>choice.addEventListener(type,()=>{clearTimeout(holdTimer);holdTimer=null;}));choice.addEventListener("click",event=>{if(suppressClick){event.preventDefault();event.stopImmediatePropagation();suppressClick=false;}},true);choice.addEventListener("contextmenu",event=>event.preventDefault());}
  choice.addEventListener("click",()=>{s.activePersonId=id;persist(s);});assignmentChoices.appendChild(choice);});
  assignmentBar.appendChild(assignmentChoices);wrap.appendChild(assignmentBar);
  const areas=(p.stockAreas||[]).filter(area=>area.catalogVisible!==false),categories=(p.stockCategories||[]).filter(category=>category.catalogVisible!==false),products=p.stockProducts||[];
