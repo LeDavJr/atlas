@@ -4665,3 +4665,46 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .admin-table-window-overlay .admin-table-pad-window .employee-order-card>.atlas-order-toggle strong{
  position:relative!important;z-index:1!important;
 }
+
+
+/* ADMIN — panier compact identique au PAD : en-tête fixe, liste défilante */
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card{
+ flex:0 0 auto!important;
+ max-height:154px!important;
+ min-height:0!important;
+ overflow-y:auto!important;
+ overflow-x:hidden!important;
+ padding:7px 10px 9px!important;
+ border-radius:17px!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card.is-expanded{
+ max-height:min(38dvh,360px)!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card>.atlas-order-toggle{
+ position:sticky!important;top:-7px!important;z-index:100!important;
+ display:flex!important;flex:0 0 31px!important;
+ align-items:center!important;justify-content:space-between!important;
+ height:31px!important;min-height:31px!important;
+ margin:-7px -10px 1px!important;padding:0 12px 5px!important;
+ width:calc(100% + 20px)!important;box-sizing:border-box!important;
+ background:#11131f!important;background-color:#11131f!important;
+ border:0!important;border-bottom:1px solid rgba(255,255,255,.13)!important;
+ box-shadow:0 6px 9px rgba(17,19,31,.98)!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card>.atlas-order-toggle h2{
+ margin:0!important;font-size:14px!important;font-weight:750!important;line-height:1.2!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card>.atlas-order-toggle .atlas-order-total{
+ font-size:14px!important;font-weight:850!important;white-space:nowrap!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card>.employee-order-line{
+ flex:0 0 27px!important;min-height:27px!important;padding:3px 2px!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card .employee-order-info>strong,
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card .employee-order-subtotal{
+ font-size:12px!important;line-height:1.2!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card>.atlas-order-send{
+ flex:0 0 36px!important;height:36px!important;min-height:36px!important;
+ margin:5px 0 0!important;font-size:12px!important;
+}
