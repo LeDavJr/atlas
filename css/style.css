@@ -5072,3 +5072,55 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 #stockProductCategory[hidden] {
   display: none !important;
 }
+
+
+/* Alia — action accords mets-vins placée dans l'en-tête Stocks */
+@media (max-width: 700px) {
+  #stockSection .stock-heading-actions {
+    align-items: stretch;
+  }
+  #stockSection .stock-alia-action {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    width: 100%;
+    margin-top: 2px;
+  }
+  #stockSection #stockAnalyzeAllWines {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 42px;
+    margin: 0;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 12px;
+    white-space: normal;
+  }
+  #stockSection .stock-alia-action small {
+    display: block;
+    padding: 0 2px;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.35;
+  }
+  #stockSection #stockProductSearchWrap #stockAnalyzeAllWines { display: none; }
+}
+@media (min-width: 701px) {
+  #stockSection .stock-alia-action {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-width: 230px;
+  }
+  #stockSection .stock-alia-action small {
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1.35;
+  }
+}
