@@ -4973,3 +4973,96 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   #stockSection .stock-setup-card p,
   #stockSection .stock-area-create p { font-size: 10px; }
 }
+
+
+/* Correctifs d'affichage mobile — cartes produits et navigation */
+@media (max-width: 700px) {
+  .sidebar {
+    overflow: hidden;
+  }
+  .sidebar nav {
+    width: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 4px;
+    padding: 0 2px;
+  }
+  .sidebar nav::-webkit-scrollbar { display: none; }
+  .sidebar nav button {
+    flex: 0 0 66px;
+    min-width: 66px;
+    max-width: 66px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 9px;
+  }
+  .sidebar nav button span {
+    flex: 0 0 auto;
+    width: auto;
+  }
+
+  #stockSection .stock-category-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  #stockSection .stock-category-actions {
+    display: flex;
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  #stockSection .stock-category-actions button {
+    flex: 0 1 auto;
+    max-width: 100%;
+    white-space: normal;
+  }
+  #stockSection .stock-product-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    align-items: start;
+  }
+  #stockSection .stock-product-info {
+    width: 100%;
+    min-width: 0;
+  }
+  #stockSection .stock-product-info strong {
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+  #stockSection .stock-product-quantity {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #stockSection .stock-product-price {
+    grid-column: 1;
+    grid-row: auto;
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  #stockSection .stock-product-actions {
+    grid-column: 1;
+    grid-row: auto;
+    display: flex;
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  #stockSection .stock-product-actions button {
+    flex: 0 1 auto;
+    min-width: 0;
+    width: auto;
+    max-width: 100%;
+    white-space: normal;
+  }
+}
