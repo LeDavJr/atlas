@@ -4646,3 +4646,22 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  border-bottom:1px solid rgba(148,163,184,.28)!important;
  box-shadow:0 7px 10px rgba(22,18,37,.96)!important;
 }
+
+
+/* ADMIN — fond opaque garanti sur l'en-tête sticky du panier */
+.admin-table-window-overlay .admin-table-pad-window .admin-table-window-body>.employee-order-card>.atlas-order-toggle,
+.admin-table-pad-window .admin-table-window-body>.employee-order-card>.atlas-order-toggle,
+.admin-table-pad-window .employee-order-card.atlas-order-compact>.atlas-order-toggle{
+ position:sticky!important;top:0!important;z-index:9999!important;
+ flex:0 0 44px!important;min-height:44px!important;height:44px!important;
+ margin:0 -12px 2px!important;padding:8px 14px 10px!important;
+ width:calc(100% + 24px)!important;box-sizing:border-box!important;
+ background:#161225!important;background-color:#161225!important;
+ opacity:1!important;isolation:isolate!important;
+ border:0!important;border-bottom:1px solid rgba(148,163,184,.32)!important;
+ box-shadow:0 8px 12px rgba(0,0,0,.42)!important;
+}
+.admin-table-window-overlay .admin-table-pad-window .employee-order-card>.atlas-order-toggle h2,
+.admin-table-window-overlay .admin-table-pad-window .employee-order-card>.atlas-order-toggle strong{
+ position:relative!important;z-index:1!important;
+}
