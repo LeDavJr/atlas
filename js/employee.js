@@ -3201,23 +3201,12 @@ function getTablePaymentData(session){
   return session.paymentData;
 }
 function padDialog(session,person,index){
- // Afficher les articles du panier et ceux déjà envoyés, comme dans le détail de paiement.
- const sources=[...(Array.isArray(session.items)?session.items:[]),...getPadOrdersForSession(session).filter(order=>!order.cancelled&&!order.cancelledAt&&!order.voidedAt).flatMap(order=>(Array.isArray(order.items)?order.items:[]))];
- const assigned=[];
- sources.forEach(line=>{
-  if(!line||line.menuChild)return;
-  const allocations=Array.isArray(line.shareAllocations)?line.shareAllocations:[];
-  const matching=allocations.filter(a=>a&&Array.isArray(a.personIds)&&a.personIds.map(String).includes(String(person.id))&&Number(a.quantity)>0);
-  if(matching.length)matching.forEach(a=>assigned.push({...line,quantity:Math.max(0,Math.floor(Number(a.quantity)||0))}));
-  if(String(line.personId||"")===String(person.id)){
-   const freeQty=Math.max(0,Math.floor(Number(line.quantity)||0)-allocations.reduce((n,a)=>n+Math.max(0,Math.floor(Number(a?.quantity)||0)),0));
-   if(freeQty)assigned.push({...line,quantity:freeQty});
-   else if(!allocations.length&&!matching.length)assigned.push(line);
-   return;
-  }
-  if(matching.length)return;
-  if(Array.isArray(line.sharePersonIds)&&line.sharePersonIds.map(String).includes(String(person.id))&&!allocations.length)assigned.push(line);
- });
+ // Même source que la caisse du Pad : les articles envoyés sont répartis
+ // par getTablePaymentLines(), les articles du panier restent lus directement.
+ const assigned=[
+  ...(Array.isArray(session.items)?session.items.filter(line=>!line.menuChild&&String(line.personId||"")===String(person.id)):[]),
+  ...getTablePaymentLines(session).filter(line=>String(line.personId||"")===String(person.id))
+ ];
  const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");
  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(makeNode("p","kicker","RÉPARTITION DES ARTICLES"),makeNode("h2","","Articles de P"+(index+1)));
