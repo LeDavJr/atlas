@@ -4209,7 +4209,35 @@ function renderStockProductEditor(product) {
   editor.appendChild(stockField("Prix unitaire (€)", "price", product.price, "number", "0.01"));
   editor.appendChild(stockField("Quantité en stock", "quantity", product.quantity, "number", "0.01"));
   editor.appendChild(stockField("Unité (kg, L, bouteille, carton…)", "unit", product.unit || "unité"));
-  if(isWineStockProduct(product)){editor.appendChild(stockField("Appellation (facultatif)","appellation",product.appellation||""));editor.appendChild(stockField("Cépage (facultatif)","grapeVariety",product.grapeVariety||""));editor.appendChild(stockField("Millésime (facultatif)","vintage",product.vintage||""));}
+  if(isWineStockProduct(product)){
+    editor.appendChild(stockField("Appellation (facultatif)","appellation",product.appellation||""));
+    editor.appendChild(stockField("Cépage (facultatif)","grapeVariety",product.grapeVariety||""));
+    editor.appendChild(stockField("Millésime (facultatif)","vintage",product.vintage||""));
+    const pairingOptions=[
+      ["aperitif","🥂 Apéritif"],["seafood","🦪 Fruits de mer"],["fish","🐟 Poissons"],
+      ["white_meat","🍗 Viandes blanches"],["red_meat","🥩 Viandes rouges"],
+      ["charcuterie","🥓 Charcuterie"],["cheese","🧀 Fromages"],["vegetables","🥗 Légumes"],
+      ["dessert","🍰 Desserts"],["spicy","🌶️ Plats épicés"]
+    ];
+    const pairingBox=document.createElement("fieldset");
+    pairingBox.className="stock-option-associations";
+    const pairingLegend=document.createElement("legend");
+    pairingLegend.textContent="Accords mets-vins · choix manuel";
+    pairingBox.appendChild(pairingLegend);
+    const selectedPairings=new Set(Array.isArray(product.winePairings)?product.winePairings:[]);
+    pairingOptions.forEach(([id,label])=>{
+      const choice=document.createElement("label");
+      choice.className="stock-option-association";
+      const check=document.createElement("input");
+      check.type="checkbox";check.value=id;check.checked=selectedPairings.has(id);check.dataset.winePairing=id;
+      const text=document.createElement("span");text.textContent=label;
+      choice.append(check,text);pairingBox.appendChild(choice);
+    });
+    const hint=document.createElement("small");
+    hint.textContent="Coche les pictogrammes toi-même, ou utilise le bouton Alia dans la liste des vins. Tes choix manuels remplacent les accords précédents.";
+    pairingBox.appendChild(hint);
+    editor.appendChild(pairingBox);
+  }
 
   const categoryLabel = document.createElement("label");
   categoryLabel.className = "stock-edit-field";
@@ -4283,7 +4311,9 @@ function renderStockProductEditor(product) {
       return;
     }
     const optionGroupIds = Array.from(editor.querySelectorAll("[data-option-group-id]:checked")).map(input => input.value);
+    const manualWinePairings=Array.from(editor.querySelectorAll("[data-wine-pairing]:checked")).map(input=>input.value);
     Object.assign(product,{name,price,quantity,unit,categoryId,optionGroupIds,appellation:editor.querySelector('[data-stock-field="appellation"]')?.value.trim()||"",grapeVariety:editor.querySelector('[data-stock-field="grapeVariety"]')?.value.trim()||"",vintage:editor.querySelector('[data-stock-field="vintage"]')?.value.trim()||"",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()});
+    if(isWineStockProduct(product)){product.winePairings=manualWinePairings;product.winePairingsSource="manual";product.winePairingsAnalyzedAt=new Date().toISOString();}
     editingStockProductId=null;saveData();renderStock();
   });
   const cancel = document.createElement("button");
