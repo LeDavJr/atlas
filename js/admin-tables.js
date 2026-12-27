@@ -543,7 +543,7 @@ function makeCatalog(s,p){
  const wrap=document.createElement("div");wrap.className="admin-table-catalog-inner atlas-pos-admin-catalog";
  const assignmentBar=document.createElement("section");assignmentBar.className="card atlas-person-assignment";assignmentBar.appendChild(Object.assign(document.createElement("strong"),{textContent:"Articles pour"}));
  const assignmentChoices=document.createElement("div");assignmentChoices.className="atlas-person-assignment-choices";
- [["","Non attribué"],...tablePeople(s).map(person=>[String(person.id),person.name])].forEach(([id,label])=>{const choice=document.createElement("button");choice.type="button";choice.className="atlas-person-choice"+(String(s.activePersonId||"")===id?" is-active":"");choice.textContent=label;choice.dataset.personId=id;choice.addEventListener("click",()=>{s.activePersonId=id;persist(s);});assignmentChoices.appendChild(choice);});
+ [["","Non attribué"],...tablePeople(s).map((person,index)=>[String(person.id),"P"+(index+1)])].forEach(([id,label])=>{const choice=document.createElement("button");choice.type="button";choice.className="atlas-person-choice"+(String(s.activePersonId||"")===id?" is-active":"");choice.textContent=label;choice.dataset.personId=id;choice.addEventListener("click",()=>{s.activePersonId=id;persist(s);});assignmentChoices.appendChild(choice);});
  assignmentBar.appendChild(assignmentChoices);wrap.appendChild(assignmentBar);
  const areas=(p.stockAreas||[]).filter(area=>area.catalogVisible!==false),categories=(p.stockCategories||[]).filter(category=>category.catalogVisible!==false),products=p.stockProducts||[];
  let [areaId,categoryId]=catalogSelection;
