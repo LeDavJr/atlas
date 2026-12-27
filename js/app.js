@@ -4149,7 +4149,7 @@ function renderStockProductRow(product) {
   if(isWineGlassCategory(productCategory)){
     const bottle=getWinePairingSource(product),bottleVolume=Number(bottle?.bottleVolumeCl)||0,serving=Number(product.servingVolumeCl)||0;
     const available=bottle&&bottleVolume>0&&serving>0?Math.floor(((Number(bottle.quantity)||0)*bottleVolume+1e-9)/serving):0;
-    quantity.textContent="Disponible : "+available+" verres · "+formatStockNumber(serving)+" cl/verre";
+    quantity.textContent="Disponible : "+available+(isAlcoholDoseCategory(productCategory)?" doses":" verres")+" · "+formatStockNumber(serving)+(isAlcoholDoseCategory(productCategory)?" cl/dose":" cl/verre");
   }else quantity.textContent = "Quantité : " + formatStockNumber(product.quantity) + " " + (product.unit || "unité");
   info.append(name, quantity);
 
@@ -4452,7 +4452,7 @@ function openStockProductModal(categoryId) {
   const quantityInput = makeField("Quantité en stock", "number", "Ex. 24");
   const linkedGlass=isLinkedDoseCategory(category);
   if(linkedGlass){quantityInput.parentElement.hidden=true;quantityInput.value="0";}
-  const unitInput = makeField("Unité", "text", "Ex. bouteille, kg, L, carton…", linkedGlass?"verre":"unité");
+  const unitInput = makeField("Unité", "text", "Ex. bouteille, kg, L, carton…", isAlcoholDoseCategory(category)?"dose":linkedGlass?"verre":"unité");
   const servingVolumeLabel=document.createElement("label");servingVolumeLabel.className="stock-edit-field";servingVolumeLabel.textContent=isAlcoholDoseCategory(category)?"Contenance d’une dose (cl)":"Contenance d’un verre (cl)";
   const servingVolumeInput=document.createElement("input");servingVolumeInput.type="number";servingVolumeInput.min="0.1";servingVolumeInput.step="0.1";servingVolumeInput.placeholder="Ex. 12,5";servingVolumeInput.dataset.stockField="servingVolumeCl";servingVolumeLabel.appendChild(servingVolumeInput);servingVolumeLabel.hidden=!linkedGlass;form.appendChild(servingVolumeLabel);
   const bottleVolumeLabel=document.createElement("label");bottleVolumeLabel.className="stock-edit-field";bottleVolumeLabel.textContent="Contenance d’une bouteille (cl)";const bottleVolumeInput=document.createElement("input");bottleVolumeInput.type="number";bottleVolumeInput.min="0";bottleVolumeInput.step="0.1";bottleVolumeInput.placeholder="Ex. 75 pour 75 cl";bottleVolumeInput.dataset.stockField="bottleVolumeCl";bottleVolumeLabel.appendChild(bottleVolumeInput);bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unitInput.value));form.insertBefore(bottleVolumeLabel,unitInput.parentElement.nextSibling);unitInput.addEventListener("input",()=>{bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unitInput.value));});
