@@ -4190,6 +4190,7 @@ function renderStockProductEditor(product) {
   editor.appendChild(stockField("Prix unitaire (€)", "price", product.price, "number", "0.01"));
   editor.appendChild(stockField("Quantité en stock", "quantity", product.quantity, "number", "0.01"));
   editor.appendChild(stockField("Unité (kg, L, bouteille, carton…)", "unit", product.unit || "unité"));
+  if(isWineStockProduct(product)){editor.appendChild(stockField("Appellation (facultatif)","appellation",product.appellation||""));editor.appendChild(stockField("Cépage (facultatif)","grapeVariety",product.grapeVariety||""));editor.appendChild(stockField("Millésime (facultatif)","vintage",product.vintage||""));}
 
   const categoryLabel = document.createElement("label");
   categoryLabel.className = "stock-edit-field";
@@ -4263,14 +4264,10 @@ function renderStockProductEditor(product) {
       return;
     }
     const optionGroupIds = Array.from(editor.querySelectorAll("[data-option-group-id]:checked")).map(input => input.value);
-    Object.assign(product, {
-      name, price, quantity, unit, categoryId, optionGroupIds,
-      categoryOptionGroupIds: [...(category.optionGroupIds || [])],
-      updatedAt: new Date().toISOString()
-    });
-    editingStockProductId = null;
-    saveData();
-    renderStock();
+    const oldWineKey=[product.name,product.appellation,product.grapeVariety,product.vintage].join("|");
+    Object.assign(product,{name,price,quantity,unit,categoryId,optionGroupIds,appellation:editor.querySelector('[data-stock-field="appellation"]')?.value.trim()||"",grapeVariety:editor.querySelector('[data-stock-field="grapeVariety"]')?.value.trim()||"",vintage:editor.querySelector('[data-stock-field="vintage"]')?.value.trim()||"",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()});
+    editingStockProductId=null;saveData();renderStock();
+    if(isWineStockProduct(product)&&oldWineKey!==[product.name,product.appellation,product.grapeVariety,product.vintage].join("|"))analyzeStockWine(product).catch(error=>console.warn("Analyse vin Alia indisponible :",error));
   });
   const cancel = document.createElement("button");
   cancel.type = "button";
@@ -4385,6 +4382,7 @@ function openStockProductModal(categoryId) {
   const priceInput = makeField("Prix unitaire (€)", "number", "Ex. 1,20");
   const quantityInput = makeField("Quantité en stock", "number", "Ex. 24");
   const unitInput = makeField("Unité", "text", "Ex. bouteille, kg, L, carton…", "unité");
+  const wineFields = /vin|champagne|effervescent/i.test(category.name) ? [makeField("Appellation (facultatif)", "text", "Ex. Chablis Premier Cru"),makeField("Cépage (facultatif)", "text", "Ex. Chardonnay"),makeField("Millésime (facultatif)", "text", "Ex. 2023")] : [];
 
   const actions = document.createElement("div");
   actions.className = "stock-product-modal-actions";
@@ -4415,7 +4413,10 @@ function openStockProductModal(categoryId) {
       name: nameInput.value,
       price: priceInput.value,
       quantity: quantityInput.value,
-      unit: unitInput.value
+      unit: unitInput.value,
+      appellation: wineFields[0]?.value || "",
+      grapeVariety: wineFields[1]?.value || "",
+      vintage: wineFields[2]?.value || ""
     });
     if (saved) closeModal();
   });
@@ -4450,20 +4451,20 @@ function addStockProduct(categoryIdOverride = null, values = null) {
     alert("La catégorie sélectionnée n'est pas valide.");
     return false;
   }
-  stockProductsData.push({
-    id: makeId(), categoryId, name, price, quantity, unit,
-    categoryOptionGroupIds: [...(category.optionGroupIds || [])],
-    updatedAt: new Date().toISOString()
-  });
+  const product = {id:makeId(),categoryId,name,price,quantity,unit,categoryOptionGroupIds:[...(category.optionGroupIds||[])],appellation:String(values?.appellation||"").trim(),grapeVariety:String(values?.grapeVariety||"").trim(),vintage:String(values?.vintage||"").trim(),updatedAt:new Date().toISOString()};
+  stockProductsData.push(product);
   ["stockProductName", "stockProductPrice", "stockProductQuantity"].forEach(id => {
     if (el(id)) el(id).value = "";
   });
   if (el("stockProductUnit")) el("stockProductUnit").value = "unité";
   saveData();
   renderStock();
+  if(isWineStockProduct(product))analyzeStockWine(product).catch(error=>console.warn("Analyse vin Alia indisponible :",error));
   return true;
 }
 
+function isWineStockProduct(product){const category=stockCategoriesData.find(item=>item.id===product?.categoryId);return /vin|champagne|effervescent/i.test(String(category?.name||""))||/\b(chardonnay|sauvignon|pinot|merlot|cabernet|syrah|grenache|riesling|chablis|bordeaux|bourgogne|champagne|muscadet|sancerre|pouilly|rose|rouge|blanc)\b/i.test(String(product?.name||""));}
+async function analyzeStockWine(product){if(!product||!isWineStockProduct(product))return null;const client=window.AtlasCloud?.getClient?.(),context=window.AtlasCloud?.getContext?.();if(!client||!context?.restaurantId)throw new Error("ATLAS doit être connecté au cloud pour analyser ce vin.");const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{action:"analyze_wine",restaurantId:context.restaurantId,product:{id:String(product.id),name:String(product.name||"").slice(0,120),category:String(stockCategoriesData.find(item=>item.id===product.categoryId)?.name||""),appellation:String(product.appellation||"").slice(0,100),grapeVariety:String(product.grapeVariety||"").slice(0,100),vintage:String(product.vintage||"").slice(0,12)}}});if(error)throw new Error(error.message||"Analyse Alia impossible.");if(!data?.ok||!Array.isArray(data.pairings))throw new Error(data?.error||"Réponse d’analyse invalide.");product.winePairings=data.pairings;product.winePairingsConfidence=data.confidence||"medium";product.winePairingsSource="alia";product.winePairingsAnalyzedAt=new Date().toISOString();saveData();if(window.AtlasCloud?.isReady()&&!(await window.AtlasCloud.flush()))throw new Error("La synchronisation cloud des accords a échoué.");renderStock();return data;}
 function deleteStockProduct(productId) {
   const product = stockProductsData.find(item => item.id === productId);
   if (!product) return;
