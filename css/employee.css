@@ -1670,3 +1670,15 @@ body.admin-embedded-pad .toast{bottom:18px}
   font-size:10px!important;
  }
 }
+
+/* Boutons des grands catalogues (Bar, Cuisine, Dessert...) plus compacts */
+#employeeApp.employee-table-open .atlas-pos-main-category,
+.admin-table-pad-window .atlas-pos-admin-catalog .atlas-pos-main-category{
+ min-width:60px!important;width:auto!important;min-height:36px!important;height:36px!important;
+ padding:5px 9px!important;font-size:11px!important;line-height:1.1!important;
+ border-radius:11px!important;
+}
+#employeeApp.employee-table-open .atlas-pos-main-categories,
+.admin-table-pad-window .atlas-pos-admin-catalog .atlas-pos-main-categories{
+ gap:6px!important;
+}
