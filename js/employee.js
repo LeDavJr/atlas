@@ -4128,7 +4128,7 @@ function renderActiveService(host,session){
       const stockLabel=makeNode("small","",label);
       stockLabel.dataset.stockQuantityLabel="true";
       const wineEmojiMap={aperitif:"🥂",seafood:"🦐",fish:"🐟",white_meat:"🍗",red_meat:"🥩",charcuterie:"🥓",cheese:"🧀",vegetables:"🥬",dessert:"🍰",spicy:"🌶️"};
-      const wineBadges=Array.isArray(product.winePairings)?product.winePairings.map(key=>wineEmojiMap[key]).filter(Boolean).join(" "):"";
+      const wineSource=product.wineSourceProductId?(employeeState.stockProducts||[]).find(item=>String(item.id)===String(product.wineSourceProductId)):null;const effectivePairings=product.wineSourceProductId?(wineSource?.winePairings||[]):(product.winePairings||[]);const wineBadges=Array.isArray(effectivePairings)?effectivePairings.map(key=>wineEmojiMap[key]).filter(Boolean).join(" "):"";
       button.append(makeNode("strong","",product.name),stockLabel,makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
       if(wineBadges)button.appendChild(makeNode("small","wine-pairing-badges",wineBadges));
       grid.appendChild(button);
