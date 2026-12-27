@@ -3841,8 +3841,36 @@ function renderStock() {
     const clear = document.createElement("button"); clear.type = "button"; clear.className = "stock-search-clear"; clear.textContent = "×"; clear.setAttribute("aria-label", "Effacer la recherche"); clear.hidden = true;
     clear.addEventListener("click", () => { input.value = ""; renderStock(); input.focus(); });
     input.addEventListener("input", () => { clear.hidden = !input.value; renderStock(); });
-    const wineBatchButton=document.createElement("button");wineBatchButton.type="button";wineBatchButton.id="stockAnalyzeAllWines";wineBatchButton.className="stock-secondary-button";wineBatchButton.textContent="✦ Analyser tous les vins avec Alia";wineBatchButton.addEventListener("click",async()=>{wineBatchButton.disabled=true;wineBatchButton.textContent="Analyse des vins…";try{const result=await window.AtlasWinePairings?.analyzeAvailable?.();if(!result)throw new Error("Le module d’analyse groupée n’est pas disponible.");window.dispatchEvent(new CustomEvent("atlas-wine-batch-proposal",{detail:result}));}catch(error){alert(error.message||"Impossible d’analyser les vins.");}finally{wineBatchButton.disabled=false;wineBatchButton.textContent="✦ Analyser tous les vins avec Alia";}});
-    searchWrap.append(icon, input, clear, wineBatchButton); const areaTabs = el("stockAreaTabs"); if (areaTabs?.parentNode) areaTabs.parentNode.insertBefore(searchWrap, areaTabs.nextSibling); else container.parentNode.insertBefore(searchWrap, container);
+    searchWrap.append(icon, input, clear); const areaTabs = el("stockAreaTabs"); if (areaTabs?.parentNode) areaTabs.parentNode.insertBefore(searchWrap, areaTabs.nextSibling); else container.parentNode.insertBefore(searchWrap, container);
+  }
+  const stockHeadingActions = document.querySelector("#stockSection .stock-heading-actions");
+  if (stockHeadingActions && !document.getElementById("stockAnalyzeAllWines")) {
+    const aliaWrap = document.createElement("div");
+    aliaWrap.className = "stock-alia-action";
+    const wineBatchButton = document.createElement("button");
+    wineBatchButton.type = "button";
+    wineBatchButton.id = "stockAnalyzeAllWines";
+    wineBatchButton.className = "secondary-button";
+    wineBatchButton.textContent = "✦ Accords mets-vins avec Alia";
+    wineBatchButton.setAttribute("aria-label", "Analyser les vins du stock pour proposer des accords avec les plats du restaurant");
+    const aliaHint = document.createElement("small");
+    aliaHint.textContent = "Alia propose quels plats associer à chaque vin.";
+    wineBatchButton.addEventListener("click", async () => {
+      wineBatchButton.disabled = true;
+      wineBatchButton.textContent = "Analyse des vins en cours…";
+      try {
+        const result = await window.AtlasWinePairings?.analyzeAvailable?.();
+        if (!result) throw new Error("Le module d’analyse groupée n’est pas disponible.");
+        window.dispatchEvent(new CustomEvent("atlas-wine-batch-proposal", { detail: result }));
+      } catch (error) {
+        alert(error.message || "Impossible d’analyser les vins.");
+      } finally {
+        wineBatchButton.disabled = false;
+        wineBatchButton.textContent = "✦ Accords mets-vins avec Alia";
+      }
+    });
+    aliaWrap.append(wineBatchButton, aliaHint);
+    stockHeadingActions.appendChild(aliaWrap);
   }
   let subcategoryNav = document.getElementById("stockSubcategoryTabs");
   if (!subcategoryNav) {
