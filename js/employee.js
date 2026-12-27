@@ -3176,7 +3176,7 @@ function renderEmployeeOrderCart(session){
     if(line.type!=="menu"){const waitButton=makeButton(line.dispatchStatus==="waiting"?"Renvoyer":"Mettre en attente",()=>setEmployeeDraftWaiting(session.id,lineIndex,line.dispatchStatus!=="waiting"),"small-button");waitButton.addEventListener("click",event=>event.stopPropagation());quantityControls.appendChild(waitButton);}
     if(line.dispatchStatus==="waiting"){row.classList.add("employee-order-line-waiting");info.appendChild(makeNode("small","employee-order-note","EN ATTENTE · visible sur les écrans concernés"));}
     const assignment=makeNode("div","employee-order-person-assignment");
-    assignment.append(makeNode("small","",line.sharePersonIds?.length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":(line.personId?"Attribué à "+(people.find(person=>String(person.id)===String(line.personId))?.name||"une personne"):"À attribuer")));
+    assignment.append(makeNode("small","",line.sharePersonIds?.length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":(line.personId?"Attribué à P"+(people.findIndex(person=>String(person.id)===String(line.personId))+1):"Non attribué")));
     assignment.append(linePersonSelect,shareButton);
     row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),assignment,quantityControls);
     cart.appendChild(row);
