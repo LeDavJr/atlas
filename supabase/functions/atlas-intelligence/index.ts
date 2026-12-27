@@ -264,6 +264,22 @@ Deno.serve(async (req: Request) => {
     if (restaurantApiKeyError) throw restaurantApiKeyError;
     const apiKey = restaurantApiKey || Deno.env.get("OPENAI_API_KEY") || "";
     if (!apiKey) return json({ ok: false, error: "Aucune clé IA n’est configurée pour ce restaurant ni pour ATLAS." }, 503);
+    if(body?.action==="analyze_wine"){
+      const product=body?.product||{},name=String(product.name||"").trim().slice(0,120);
+      if(!name)return json({ok:false,error:"Nom du vin manquant."},422);
+      const details={name,category:String(product.category||"").slice(0,80),appellation:String(product.appellation||"").slice(0,100),grapeVariety:String(product.grapeVariety||"").slice(0,100),vintage:String(product.vintage||"").slice(0,12)};
+      const model=Deno.env.get("OPENAI_MODEL")||"gpt-6.2-sol";
+      const prompt="Tu es sommelier. Propose les accords mets-vins pertinents. Réponds uniquement en JSON : {pairings:string[],confidence:string}. Choisis 2 à 4 identifiants uniquement parmi aperitif, seafood, fish, white_meat, red_meat, charcuterie, cheese, vegetables, dessert, spicy. confidence vaut high, medium ou low. N'invente aucune caractéristique absente ; si les informations manquent, base-toi seulement sur le nom et indique une confiance plus faible.";
+      const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model,store:false,max_output_tokens:160,text:{format:{type:"json_object"}},input:[{role:"user",content:prompt+"\nVin : "+JSON.stringify(details)}]})});
+      const result=await response.json();if(!response.ok){console.error("Wine pairing analysis failed",response.status);return json({ok:false,error:"Alia n'a pas pu analyser ce vin ("+response.status+")."},502);}
+      let parsed:any;try{parsed=JSON.parse(String(result.output_text||""));}catch(_){return json({ok:false,error:"Réponse d'analyse Alia inexploitable."},502);}
+      const allowed=new Set(["aperitif","seafood","fish","white_meat","red_meat","charcuterie","cheese","vegetables","dessert","spicy"]);
+      const pairings=Array.isArray(parsed.pairings)?[...new Set(parsed.pairings.map((item:any)=>String(item)).filter((item:string)=>allowed.has(item)))].slice(0,4):[];
+      if(pairings.length<2)return json({ok:false,error:"Alia n'a pas trouvé assez d'accords fiables."},422);
+      const {error:usageError}=await admin.from("atlas_intelligence_usage").insert({restaurant_id:restaurantId,user_id:userData.user.id,provider:restaurantApiKey?"restaurant":"atlas",model:result.model||model,input_tokens:Number(result.usage?.input_tokens||0),output_tokens:Number(result.usage?.output_tokens||0),total_tokens:Number(result.usage?.total_tokens||0)});
+      if(usageError)console.error("Wine pairing usage tracking failed",usageError.message);
+      return json({ok:true,pairings,confidence:["high","medium","low"].includes(parsed.confidence)?parsed.confidence:"medium",usage:result.usage||null});
+    }
     if (body?.action === "analyze_delivery") {
       const fileName = String(body.fileName || "").slice(0, 180);
       const mimeType = String(body.mimeType || "");
