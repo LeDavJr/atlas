@@ -1611,6 +1611,16 @@ function leaveManagerAdminMode(){
   showEmployeeView("more");
   showToast("Mode administrateur fermé.");
 }
+function isEmployeeKegCategory(category){return /f[uû]ts?/i.test(String(category?.name||""));}
+function isEmployeeBarCategory(category){const area=(employeeState.stockAreas||[]).find(item=>String(item.id)===String(category?.area));return /bar/i.test(String(area?.name||area?.id||category?.area||""));}
+function appendEmployeeKegLinkFields(form,category,product=null){
+ if(isEmployeeKegCategory(category)||!isEmployeeBarCategory(category))return;
+ const label=makeNode("label","admin-stock-keg-link","Fût associé · facultatif");
+ const select=makeNode("select");select.name="stockSourceKegProductId";select.appendChild(new Option("Aucun fût associé",""));
+ (employeeState.stockProducts||[]).filter(item=>isEmployeeKegCategory((employeeState.stockCategories||[]).find(c=>String(c.id)===String(item.categoryId)))).forEach(keg=>select.appendChild(new Option(keg.name+" · "+Number(keg.quantity||0)+" "+(keg.unit||"L"),String(keg.id))));
+ select.value=String(product?.stockSourceKegProductId||"");label.appendChild(select);form.appendChild(label);
+ const volume=makeNode("input");volume.name="servingVolumeCl";volume.type="number";volume.min="0.1";volume.step="0.1";volume.placeholder="Volume servi par bière (cl) · ex. 25 / 33 / 50";volume.value=product?.stockSourceKegProductId?String(product.servingVolumeCl||""):"";form.appendChild(volume);
+}
 function renderAdminStocks(host){
   if(!managerAdminMode){showEmployeeView("more");return;}
   host.append(pageHeading("PARAMÈTRES ADMIN","Gestion des stocks","Ajoute, retire et modifie les espaces, catégories et produits du catalogue."));
@@ -1681,7 +1691,7 @@ function renderAdminStocks(host){
       const quantity=makeNode("input");quantity.name="quantity";quantity.type="number";quantity.min="0";quantity.step="0.001";quantity.placeholder="Quantité";quantity.required=true;
       const unit=makeNode("input");unit.name="unit";unit.placeholder="Unité (ex. bouteille)";unit.value="unité";unit.required=true;
       const submit=makeNode("button","button button-primary","Ajouter le produit");submit.type="submit";
-      form.append(name,purchase,price,quantity,unit,submit);form.addEventListener("submit",event=>addAdminProduct(event,category.id));
+      form.append(name,purchase,price,quantity,unit);appendEmployeeKegLinkFields(form,category);form.appendChild(submit);form.addEventListener("submit",event=>addAdminProduct(event,category.id));
       panel.appendChild(form);
       const list=makeNode("div","admin-stock-list");
       products.filter(item=>item.categoryId===category.id).forEach(product=>{
@@ -1694,7 +1704,7 @@ function renderAdminStocks(host){
           const q=makeNode("input");q.name="quantity";q.type="number";q.min="0";q.step="0.001";q.value=String(Number(product.quantity)||0);q.required=true;q.setAttribute("aria-label","Quantité");
           const u=makeNode("input");u.name="unit";u.value=product.unit||"unité";u.required=true;u.setAttribute("aria-label","Unité");
           const save=makeNode("button","button button-primary","Enregistrer");save.type="submit";
-          edit.append(n,purchase,p,q,u,save);edit.addEventListener("submit",event=>saveAdminProduct(event,product.id));
+          edit.append(n,purchase,p,q,u);appendEmployeeKegLinkFields(edit,category,product);edit.appendChild(save);edit.addEventListener("submit",event=>saveAdminProduct(event,product.id));
           row.appendChild(edit);
         }else{
           const info=makeNode("div","admin-stock-product-info");
@@ -1759,20 +1769,22 @@ function removeAdminSubcategory(categoryId){
 function addAdminProduct(event,categoryId){
   event.preventDefault();if(!requireAdminMode())return;
   const form=event.currentTarget;
-  const name=form.elements.name.value.trim(),priceRaw=form.elements.price.value.trim(),purchaseRaw=form.elements.purchasePriceHT.value.trim(),price=priceRaw===""?null:Number(priceRaw),purchasePriceHT=purchaseRaw===""?null:Number(purchaseRaw),quantity=Number(form.elements.quantity.value),unit=form.elements.unit.value.trim();
+  const name=form.elements.name.value.trim(),priceRaw=form.elements.price.value.trim(),purchaseRaw=form.elements.purchasePriceHT.value.trim(),price=priceRaw===""?null:Number(priceRaw),purchasePriceHT=purchaseRaw===""?null:Number(purchaseRaw),quantity=Number(form.elements.quantity.value),unit=form.elements.unit.value.trim(),stockSourceKegProductId=String(form.elements.stockSourceKegProductId?.value||""),servingVolumeCl=Number(form.elements.servingVolumeCl?.value);
   if(!name||!unit||(priceRaw!==""&&(!Number.isFinite(price)||price<0))||(purchaseRaw!==""&&(!Number.isFinite(purchasePriceHT)||purchasePriceHT<0))||!Number.isFinite(quantity)||quantity<0){showToast("Vérifie le nom et la quantité. Les prix sont facultatifs.");return;}
   if(employeeState.stockProducts.some(item=>item.categoryId===categoryId&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){showToast("Ce produit existe déjà dans cette sous-catégorie.");return;}
-  employeeState.stockProducts.push({id:"employee-product-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),categoryId,name,price,purchasePriceHT,quantity,unit,updatedAt:new Date().toISOString()});
+  const keg=employeeState.stockProducts.find(item=>String(item.id)===stockSourceKegProductId&&isEmployeeKegCategory((employeeState.stockCategories||[]).find(c=>String(c.id)===String(item.categoryId))));if(stockSourceKegProductId&&(!keg||!Number.isFinite(servingVolumeCl)||servingVolumeCl<=0)){showToast("Choisis un fût valide et indique le volume servi en cl.");return;}
+  employeeState.stockProducts.push({id:"employee-product-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),categoryId,name,price,purchasePriceHT,quantity,unit,stockSourceKegProductId:stockSourceKegProductId||null,servingVolumeCl:stockSourceKegProductId?servingVolumeCl:null,updatedAt:new Date().toISOString()});
   saveEmployeeState();showEmployeeView("adminStocks");showToast("Produit ajouté au stock.");
 }
 function saveAdminProduct(event,productId){
   event.preventDefault();if(!requireAdminMode())return;
   const product=employeeState.stockProducts.find(item=>item.id===productId);if(!product)return;
   const form=event.currentTarget;
-  const name=form.elements.name.value.trim(),priceRaw=form.elements.price.value.trim(),purchaseRaw=form.elements.purchasePriceHT.value.trim(),price=priceRaw===""?null:Number(priceRaw),purchasePriceHT=purchaseRaw===""?null:Number(purchaseRaw),quantity=Number(form.elements.quantity.value),unit=form.elements.unit.value.trim();
+  const name=form.elements.name.value.trim(),priceRaw=form.elements.price.value.trim(),purchaseRaw=form.elements.purchasePriceHT.value.trim(),price=priceRaw===""?null:Number(priceRaw),purchasePriceHT=purchaseRaw===""?null:Number(purchaseRaw),quantity=Number(form.elements.quantity.value),unit=form.elements.unit.value.trim(),stockSourceKegProductId=String(form.elements.stockSourceKegProductId?.value||""),servingVolumeCl=Number(form.elements.servingVolumeCl?.value);
   if(!name||!unit||(priceRaw!==""&&(!Number.isFinite(price)||price<0))||(purchaseRaw!==""&&(!Number.isFinite(purchasePriceHT)||purchasePriceHT<0))||!Number.isFinite(quantity)||quantity<0){showToast("Vérifie le nom et la quantité. Les prix sont facultatifs.");return;}
   if(employeeState.stockProducts.some(item=>item.id!==productId&&item.categoryId===product.categoryId&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){showToast("Un produit porte déjà ce nom dans cette sous-catégorie.");return;}
-  product.name=name;product.price=price;product.purchasePriceHT=purchasePriceHT;product.quantity=quantity;product.unit=unit;product.updatedAt=new Date().toISOString();
+  const keg=employeeState.stockProducts.find(item=>String(item.id)===stockSourceKegProductId&&isEmployeeKegCategory((employeeState.stockCategories||[]).find(c=>String(c.id)===String(item.categoryId))));if(stockSourceKegProductId&&(!keg||!Number.isFinite(servingVolumeCl)||servingVolumeCl<=0)){showToast("Choisis un fût valide et indique le volume servi en cl.");return;}
+  product.name=name;product.price=price;product.purchasePriceHT=purchasePriceHT;product.quantity=quantity;product.unit=unit;product.stockSourceKegProductId=stockSourceKegProductId||null;product.servingVolumeCl=stockSourceKegProductId?servingVolumeCl:null;product.updatedAt=new Date().toISOString();
   editingAdminProductId=null;saveEmployeeState();showEmployeeView("adminStocks");showToast("Stock mis à jour.");
 }
 function removeAdminProduct(productId){
