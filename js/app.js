@@ -4558,6 +4558,13 @@ function addStockProduct(categoryIdOverride = null, values = null) {
 }
 
 function isWineGlassCategory(category){return /vin|champagne|effervescent/i.test(String(category?.name||""))&&/verre|dose/i.test(String(category?.name||""));}
+function isAlcoholDoseCategory(category){return /alcool/i.test(String(category?.name||""))&&!/bouteille/i.test(String(category?.name||""));}
+function isAlcoholBottleCategory(category){return /alcool/i.test(String(category?.name||""))&&/bouteille/i.test(String(category?.name||""));}
+function isLinkedDoseCategory(category){return isWineGlassCategory(category)||isAlcoholDoseCategory(category);}
+function isStockBottleProduct(product){const c=stockCategoriesData.find(item=>item.id===product?.categoryId);return Boolean(product&&(isWineBottleCategory(c)||isAlcoholBottleCategory(c)));}
+function getLinkedStockBottle(product){const id=product?.stockSourceBottleProductId||product?.wineSourceProductId;return id?stockProductsData.find(item=>String(item.id)===String(id)&&isStockBottleProduct(item))||null:null;}
+function appendDoseBottleSelector(host,selectedId=""){const label=document.createElement("label");label.className="stock-edit-field";label.textContent="Bouteille d’alcool associée";const select=document.createElement("select");select.dataset.stockField="stockSourceBottleProductId";const empty=document.createElement("option");empty.value="";empty.textContent="Choisir une bouteille d’alcool…";select.appendChild(empty);stockProductsData.filter(product=>isAlcoholBottleCategory(stockCategoriesData.find(item=>item.id===product.categoryId))).forEach(bottle=>{const option=document.createElement("option");option.value=String(bottle.id);option.textContent=bottle.name+" · "+(bottle.bottleVolumeCl||"contenance à renseigner")+" cl";select.appendChild(option);});select.value=String(selectedId||"");label.appendChild(select);const hint=document.createElement("small");hint.textContent="Le stock de doses sera calculé depuis cette bouteille et chaque dose débitée retirera son volume.";label.appendChild(hint);host.appendChild(label);return select;}
+
 function isWineBottleCategory(category){return /vin|champagne|effervescent/i.test(String(category?.name||""))&&!/verre|dose/i.test(String(category?.name||""));}
 function isWineBottleProduct(product){const category=stockCategoriesData.find(item=>item.id===product?.categoryId);return Boolean(product&&isWineBottleCategory(category));}
 function getWinePairingSource(product){return product?.wineSourceProductId?stockProductsData.find(item=>String(item.id)===String(product.wineSourceProductId)&&isWineBottleProduct(item))||null:null;}
