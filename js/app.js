@@ -36,6 +36,7 @@ let optionGroupsData = [];
 let optionGroupsMenuOpen = false;
 let expandedOptionGroupId = null;
 let stockActiveArea = "salle";
+let stockActiveCategoryId = "all";
 let editingStockProductId = null;
 let floorPlansData = { interior: [], terrace: [] };
 let floorPlanRoomsData = [
@@ -3607,6 +3608,7 @@ function renderStockAreaTabs() {
 function setStockArea(area) {
   if (!stockAreasData.some(item => item.id === area)) return;
   stockActiveArea = area;
+  stockActiveCategoryId = "all";
   editingStockProductId = null;
   renderStock();
 }
@@ -3842,6 +3844,33 @@ function renderStock() {
     const wineBatchButton=document.createElement("button");wineBatchButton.type="button";wineBatchButton.id="stockAnalyzeAllWines";wineBatchButton.className="stock-secondary-button";wineBatchButton.textContent="✦ Analyser tous les vins avec Alia";wineBatchButton.addEventListener("click",async()=>{wineBatchButton.disabled=true;wineBatchButton.textContent="Analyse des vins…";try{const result=await window.AtlasWinePairings?.analyzeAvailable?.();if(!result)throw new Error("Le module d’analyse groupée n’est pas disponible.");window.dispatchEvent(new CustomEvent("atlas-wine-batch-proposal",{detail:result}));}catch(error){alert(error.message||"Impossible d’analyser les vins.");}finally{wineBatchButton.disabled=false;wineBatchButton.textContent="✦ Analyser tous les vins avec Alia";}});
     searchWrap.append(icon, input, clear, wineBatchButton); const areaTabs = el("stockAreaTabs"); if (areaTabs?.parentNode) areaTabs.parentNode.insertBefore(searchWrap, areaTabs.nextSibling); else container.parentNode.insertBefore(searchWrap, container);
   }
+  let subcategoryNav = document.getElementById("stockSubcategoryTabs");
+  if (!subcategoryNav) {
+    subcategoryNav = document.createElement("div");
+    subcategoryNav.id = "stockSubcategoryTabs";
+    subcategoryNav.className = "stock-subcategory-switch";
+    subcategoryNav.setAttribute("role", "group");
+    subcategoryNav.setAttribute("aria-label", "Choisir une sous-catégorie");
+  }
+  if (searchWrap.parentNode) searchWrap.parentNode.insertBefore(subcategoryNav, searchWrap.nextSibling);
+  subcategoryNav.innerHTML = "";
+  const allCategoryButton = document.createElement("button");
+  allCategoryButton.type = "button";
+  allCategoryButton.className = "stock-subcategory-tab" + (stockActiveCategoryId === "all" ? " selected" : "");
+  allCategoryButton.setAttribute("aria-pressed", String(stockActiveCategoryId === "all"));
+  allCategoryButton.textContent = "Toutes";
+  allCategoryButton.addEventListener("click", () => { stockActiveCategoryId = "all"; renderStock(); });
+  subcategoryNav.appendChild(allCategoryButton);
+  areaCategories.forEach(category => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "stock-subcategory-tab" + (String(stockActiveCategoryId) === String(category.id) ? " selected" : "");
+    button.setAttribute("aria-pressed", String(String(stockActiveCategoryId) === String(category.id)));
+    button.textContent = category.name;
+    button.addEventListener("click", () => { stockActiveCategoryId = category.id; renderStock(); });
+    subcategoryNav.appendChild(button);
+  });
+  subcategoryNav.hidden = !!normalizeStockSearch(searchWrap.querySelector("input")?.value || "");
   const searchInput = searchWrap.querySelector("input");
   const searchClearButton = searchWrap.querySelector(".stock-search-clear");
   if (searchClearButton) searchClearButton.hidden = !searchInput.value;
@@ -3851,6 +3880,7 @@ function renderStock() {
   const areaTabs = el("stockAreaTabs");
   if (searchQuery) {
     searchWrap.parentNode.insertBefore(container, searchWrap.nextSibling);
+    subcategoryNav.hidden = true;
   } else {
     const setupCard = document.querySelector(".stock-setup-card");
     if (setupCard?.parentNode) setupCard.parentNode.insertBefore(container, setupCard.nextSibling);
@@ -3889,7 +3919,7 @@ function renderStock() {
 
   container.innerHTML = "";
   renderOptionGroupsManager();
-  const categoriesToDisplay = searchQuery ? stockCategoriesData : areaCategories;
+  const categoriesToDisplay = searchQuery ? stockCategoriesData : (stockActiveCategoryId === "all" ? areaCategories : areaCategories.filter(category => String(category.id) === String(stockActiveCategoryId)));
   if (!categoriesToDisplay.length) {
     const empty = document.createElement("div");
     empty.className = "stock-empty-state";
