@@ -5135,3 +5135,31 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     display: flex;
   }
 }
+
+
+/* Import intelligent du stock depuis des captures */
+.stock-screenshot-import-modal{width:min(760px,100%);max-height:90vh;overflow-y:auto}
+.stock-screenshot-import-header,.stock-import-review-title,.stock-import-review-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stock-screenshot-import-header h2{margin:5px 0}
+.stock-screenshot-import-header p{margin:0;color:var(--muted);font-size:13px}
+.stock-import-upload{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;margin:18px 0;padding:26px 16px;border:1px dashed var(--accent);border-radius:14px;background:var(--surface-2);text-align:center;cursor:pointer}
+.stock-import-upload>span{font-size:30px;color:var(--accent)}
+.stock-import-upload small,.stock-import-file small,.stock-import-review-card small,.stock-import-caution{color:var(--muted);font-size:11px}
+.stock-import-file-list{display:grid;gap:6px}
+.stock-import-file{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px}
+.stock-import-status{color:var(--muted);font-size:12px}
+.stock-import-review{display:grid;gap:12px;margin-top:16px}
+.stock-import-default-destination{display:grid;gap:6px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2)}
+.stock-import-default-destination small{color:var(--muted);font-size:11px}
+.stock-import-review-rows{display:grid;gap:9px}
+.stock-import-review-card{display:grid;gap:9px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.stock-import-review-title input{flex:1;min-width:0;font-weight:700}
+.stock-import-review-title small{white-space:nowrap}
+.stock-import-review-title .is-confident{color:var(--success,#2e9b65)}
+.stock-import-review-title .needs-review{color:var(--warning,#d68b2d)}
+.stock-import-review-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.stock-import-review-fields input,.stock-import-review-card select,.stock-import-default-destination select{min-width:0;width:100%;margin:0}
+.stock-import-review-card>label{display:grid;gap:5px;margin:0}
+.stock-import-product-note{overflow-wrap:anywhere}
+.stock-import-review-footer{justify-content:flex-end;flex-wrap:wrap}
+@media(max-width:700px){.stock-screenshot-import-modal{max-height:calc(100dvh - 24px);padding:16px}.stock-import-review-fields{grid-template-columns:1fr 1fr}.stock-import-review-fields input:last-child{grid-column:1/-1}.stock-import-review-footer{flex-direction:column-reverse}.stock-import-review-footer button{width:100%}}
