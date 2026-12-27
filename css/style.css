@@ -4730,3 +4730,241 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 }
 
 
+
+
+/* STOCKS — MAQUETTE MOBILE SANS PHOTOS */
+@media (max-width: 700px) {
+  #stockSection {
+    margin: -10px -12px 0;
+    padding: 14px 12px 24px;
+    background: #f7f5ef;
+    color: #242820;
+  }
+  #stockSection .stock-page-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 2px 15px;
+  }
+  #stockSection .stock-page-heading .eyebrow { display: none; }
+  #stockSection .stock-page-heading h1 {
+    margin: 0;
+    color: #20271f;
+    font-size: 28px;
+    letter-spacing: -.8px;
+  }
+  #stockSection .stock-page-heading p {
+    max-width: 205px;
+    margin: 3px 0 0;
+    color: #77796f;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  #stockSection .stock-heading-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 5px;
+  }
+  #stockSection .stock-heading-actions button {
+    min-height: 35px;
+    margin: 0;
+    padding: 7px 10px;
+    border-radius: 11px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  #stockSection .stock-heading-actions .primary {
+    background: #245b39;
+    border-color: #245b39;
+    color: #fff;
+  }
+  #stockSection #stockAreaTabs {
+    display: flex;
+    width: calc(100% + 24px);
+    max-width: none;
+    gap: 8px;
+    margin: 0 -12px 12px;
+    padding: 3px 12px 7px;
+    overflow-x: auto;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    scrollbar-width: none;
+  }
+  #stockSection #stockAreaTabs::-webkit-scrollbar,
+  #stockSection #stockSubcategoryTabs::-webkit-scrollbar { display: none; }
+  #stockSection .stock-area-item { flex: 0 0 auto; }
+  #stockSection .stock-area-tab {
+    min-width: max-content;
+    min-height: 40px;
+    padding: 8px 15px;
+    border: 1px solid #e4e0d6;
+    border-radius: 12px;
+    background: #fffdf8;
+    color: #343a32;
+    font-size: 12px;
+    font-weight: 650;
+  }
+  #stockSection .stock-area-tab.selected {
+    border-color: #245b39;
+    background: #245b39;
+    color: #fff;
+  }
+  #stockSection .stock-area-item .stock-catalog-visibility,
+  #stockSection .stock-area-item .stock-area-vat,
+  #stockSection .stock-area-item > button:last-child:not(.stock-area-tab) { display: none; }
+  #stockSection .stock-summary {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 7px;
+    margin: 0 0 13px;
+  }
+  #stockSection .stock-summary-card {
+    min-width: 0;
+    padding: 10px 8px;
+    border: 1px solid #e9e5dc;
+    border-radius: 13px;
+    background: #fffdf8;
+    box-shadow: 0 2px 6px #22220d08;
+  }
+  #stockSection .stock-summary-card span { font-size: 9px; color: #77796f; }
+  #stockSection .stock-summary-card strong { margin-top: 4px; font-size: 16px; color: #252b24; }
+  #stockSection #stockProductSearchWrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    margin: 0 0 9px;
+    padding: 0 12px;
+    border: 1px solid #e5e0d6;
+    border-radius: 13px;
+    background: #fffdf8;
+    box-shadow: none;
+  }
+  #stockSection .stock-search-icon { color: #656b61; font-size: 20px; }
+  #stockSection .stock-search-input {
+    min-width: 0;
+    min-height: 42px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #242820;
+    font-size: 14px;
+  }
+  #stockSection #stockAnalyzeAllWines {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: #edf1e9;
+    color: #245b39;
+    font-size: 0;
+  }
+  #stockSection #stockAnalyzeAllWines::after { content: "✦"; font-size: 15px; }
+  #stockSection #stockSubcategoryTabs {
+    display: flex;
+    width: calc(100% + 24px);
+    gap: 7px;
+    margin: 0 -12px 12px;
+    padding: 2px 12px 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #stockSection #stockSubcategoryTabs[hidden] { display: none; }
+  #stockSection .stock-subcategory-tab {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 7px 14px;
+    border: 1px solid #e7e2d8;
+    border-radius: 999px;
+    background: #f1eee6;
+    color: #3c4038;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  #stockSection .stock-subcategory-tab.selected {
+    border-color: #245b39;
+    background: #245b39;
+    color: #fff;
+  }
+  #stockSection .stock-category-list { display: grid; gap: 9px; }
+  #stockSection .stock-category-card {
+    padding: 11px 12px;
+    border: 1px solid #e8e4dc;
+    border-radius: 15px;
+    background: #fffdf8;
+    box-shadow: 0 2px 7px #25251b08;
+  }
+  #stockSection .stock-category-heading {
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #efede7;
+  }
+  #stockSection .stock-category-title h3 {
+    color: #30362e;
+    font-size: 13px;
+  }
+  #stockSection .stock-category-title > small { font-size: 9px; }
+  #stockSection .stock-category-actions { width: auto; gap: 4px; }
+  #stockSection .stock-category-actions button {
+    min-height: 28px;
+    padding: 5px 7px;
+    font-size: 9px;
+  }
+  #stockSection .stock-category-option-associations { margin-top: 7px; }
+  #stockSection .stock-product-row {
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 3px 9px;
+    padding: 10px 0;
+    border-bottom: 1px solid #efede7;
+  }
+  #stockSection .stock-product-info { gap: 2px; }
+  #stockSection .stock-product-info strong { color: #262b25; font-size: 13px; font-weight: 650; }
+  #stockSection .stock-product-quantity { color: #77796f; font-size: 10px; }
+  #stockSection .stock-product-price {
+    grid-column: 1;
+    grid-row: 2;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 4px 8px;
+    text-align: left;
+  }
+  #stockSection .stock-product-price strong { color: #245b39; font-size: 12px; }
+  #stockSection .stock-product-price small { font-size: 9px; }
+  #stockSection .stock-product-actions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    flex-direction: row;
+    align-items: center;
+  }
+  #stockSection .stock-product-actions button {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 6px;
+    border-radius: 9px;
+  }
+  #stockSection .stock-area-create,
+  #stockSection .stock-setup-card,
+  #stockSection .stock-option-manager {
+    padding: 12px;
+    border: 1px solid #e8e4dc;
+    border-radius: 14px;
+    background: #fffdf8;
+    box-shadow: none;
+  }
+  #stockSection .stock-area-create { margin-top: 12px; }
+  #stockSection .stock-setup-card { margin-bottom: 12px; }
+  #stockSection .stock-setup-card h3 { font-size: 14px; }
+  #stockSection .stock-setup-card p,
+  #stockSection .stock-area-create p { font-size: 10px; }
+}
