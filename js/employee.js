@@ -3200,6 +3200,17 @@ function getTablePaymentData(session){
   if(!Array.isArray(session.paymentData.notes))session.paymentData.notes=[];
   return session.paymentData;
 }
+function padDialog(session,person,index){
+ const assigned=(session.items||[]).filter(line=>String(line.personId||"")===String(person.id)||(Array.isArray(line.sharePersonIds)&&line.sharePersonIds.map(String).includes(String(person.id))));
+ const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");
+ modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+ modal.append(makeNode("p","kicker","RÉPARTITION DES ARTICLES"),makeNode("h2","","Articles de P"+(index+1)));
+ const list=makeNode("div","product-option-choices-list");
+ if(!assigned.length)list.appendChild(makeNode("p","product-help","Aucun article attribué à cette personne."));
+ assigned.forEach(line=>list.appendChild(makeNode("div","cart-line",line.name+" × "+line.quantity)));
+ const actions=makeNode("div","product-options-actions");actions.appendChild(makeButton("Fermer",()=>overlay.remove(),"button button-primary"));
+ modal.append(list,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
+}
 function tablePeople(session){const count=Math.max(1,Math.min(50,Math.floor(Number(session.guests)||1)));if(!Array.isArray(session.people))session.people=[];for(let i=0;i<count;i++)if(!session.people[i])session.people[i]={id:"person-"+(i+1),name:"Personne "+(i+1)};return session.people;}
 function getTablePaymentLines(session){
  const orders=getPadOrdersForSession(session).filter(order=>!order.closed&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt),groups=new Map();
