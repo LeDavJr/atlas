@@ -4635,3 +4635,14 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .employee-order-card .employee-order-person-assignment,
 .employee-order-card .employee-order-assignment-label,
 .employee-order-card .employee-order-person-select{display:none!important}
+
+
+/* ATLAS — en-tête du panier opaque pendant le défilement (ADMIN) */
+.admin-table-pad-window .employee-order-card>.atlas-order-toggle{
+ position:sticky!important;top:-12px!important;z-index:30!important;
+ margin:-12px -12px 1px!important;padding:10px 12px 11px!important;
+ width:calc(100% + 24px)!important;min-height:42px!important;
+ background:#161225!important;
+ border-bottom:1px solid rgba(148,163,184,.28)!important;
+ box-shadow:0 7px 10px rgba(22,18,37,.96)!important;
+}
