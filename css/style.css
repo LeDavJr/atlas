@@ -4739,8 +4739,8 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     flex-direction: column;
     margin: -10px -12px 0;
     padding: 14px 12px 24px;
-    background: #f7f5ef;
-    color: #242820;
+    background: var(--bg);
+    color: var(--text);
   }
   #stockSection .stock-page-heading { order: 1;
     display: flex;
@@ -4752,14 +4752,14 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   #stockSection .stock-page-heading .eyebrow { display: none; }
   #stockSection .stock-page-heading h1 {
     margin: 0;
-    color: #20271f;
+    color: var(--text);
     font-size: 28px;
     letter-spacing: -.8px;
   }
   #stockSection .stock-page-heading p {
     max-width: 205px;
     margin: 3px 0 0;
-    color: #77796f;
+    color: var(--muted);
     font-size: 11px;
     line-height: 1.35;
   }
@@ -4778,9 +4778,9 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     white-space: nowrap;
   }
   #stockSection .stock-heading-actions .primary {
-    background: #245b39;
-    border-color: #245b39;
-    color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--surface);
   }
   #stockSection #stockAreaTabs { order: 3;
     display: flex;
@@ -4802,17 +4802,17 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     min-width: max-content;
     min-height: 40px;
     padding: 8px 15px;
-    border: 1px solid #e4e0d6;
+    border: 1px solid var(--border);
     border-radius: 12px;
-    background: #fffdf8;
-    color: #343a32;
+    background: var(--surface)df8;
+    color: var(--text);
     font-size: 12px;
     font-weight: 650;
   }
   #stockSection .stock-area-tab.selected {
-    border-color: #245b39;
-    background: #245b39;
-    color: #fff;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--surface);
   }
   #stockSection .stock-area-item .stock-catalog-visibility,
   #stockSection .stock-area-item .stock-area-vat,
@@ -4826,13 +4826,13 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   #stockSection .stock-summary-card {
     min-width: 0;
     padding: 10px 8px;
-    border: 1px solid #e9e5dc;
+    border: 1px solid var(--border);
     border-radius: 13px;
-    background: #fffdf8;
-    box-shadow: 0 2px 6px #22220d08;
+    background: var(--surface)df8;
+    box-shadow: 0 2px 6px var(--shadow);
   }
-  #stockSection .stock-summary-card span { font-size: 9px; color: #77796f; }
-  #stockSection .stock-summary-card strong { margin-top: 4px; font-size: 16px; color: #252b24; }
+  #stockSection .stock-summary-card span { font-size: 9px; color: var(--muted); }
+  #stockSection .stock-summary-card strong { margin-top: 4px; font-size: 16px; color: var(--text); }
   #stockSection #stockProductSearchWrap { order: 4;
     display: flex;
     align-items: center;
@@ -4840,12 +4840,12 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     min-height: 46px;
     margin: 0 0 9px;
     padding: 0 12px;
-    border: 1px solid #e5e0d6;
+    border: 1px solid var(--border);
     border-radius: 13px;
-    background: #fffdf8;
+    background: var(--surface)df8;
     box-shadow: none;
   }
-  #stockSection .stock-search-icon { color: #656b61; font-size: 20px; }
+  #stockSection .stock-search-icon { color: var(--muted); font-size: 20px; }
   #stockSection .stock-search-input {
     min-width: 0;
     min-height: 42px;
@@ -4855,7 +4855,7 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     outline: 0;
     background: transparent;
     box-shadow: none;
-    color: #242820;
+    color: var(--text);
     font-size: 14px;
   }
   #stockSection #stockAnalyzeAllWines {
@@ -4867,8 +4867,8 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     padding: 0;
     border: 0;
     border-radius: 9px;
-    background: #edf1e9;
-    color: #245b39;
+    background: var(--surface-2);
+    color: var(--accent);
     font-size: 0;
   }
   #stockSection #stockAnalyzeAllWines::after { content: "✦"; font-size: 15px; }
@@ -4886,34 +4886,34 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     flex: 0 0 auto;
     min-height: 36px;
     padding: 7px 14px;
-    border: 1px solid #e7e2d8;
+    border: 1px solid var(--border);
     border-radius: 999px;
-    background: #f1eee6;
-    color: #3c4038;
+    background: var(--surface-2);
+    color: var(--text);
     font-size: 11px;
     font-weight: 600;
   }
   #stockSection .stock-subcategory-tab.selected {
-    border-color: #245b39;
-    background: #245b39;
-    color: #fff;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--surface);
   }
   #stockSection .stock-category-list { order: 6; display: grid; gap: 9px; }
   #stockSection .stock-category-card {
     padding: 11px 12px;
-    border: 1px solid #e8e4dc;
+    border: 1px solid var(--border);
     border-radius: 15px;
-    background: #fffdf8;
-    box-shadow: 0 2px 7px #25251b08;
+    background: var(--surface)df8;
+    box-shadow: 0 2px 7px var(--shadow);
   }
   #stockSection .stock-category-heading {
     align-items: center;
     gap: 8px;
     padding-bottom: 8px;
-    border-bottom: 1px solid #efede7;
+    border-bottom: 1px solid var(--border);
   }
   #stockSection .stock-category-title h3 {
-    color: #30362e;
+    color: var(--text);
     font-size: 13px;
   }
   #stockSection .stock-category-title > small { font-size: 9px; }
@@ -4928,11 +4928,11 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     grid-template-columns: minmax(0,1fr) auto;
     gap: 3px 9px;
     padding: 10px 0;
-    border-bottom: 1px solid #efede7;
+    border-bottom: 1px solid var(--border);
   }
   #stockSection .stock-product-info { gap: 2px; }
-  #stockSection .stock-product-info strong { color: #262b25; font-size: 13px; font-weight: 650; }
-  #stockSection .stock-product-quantity { color: #77796f; font-size: 10px; }
+  #stockSection .stock-product-info strong { color: var(--text); font-size: 13px; font-weight: 650; }
+  #stockSection .stock-product-quantity { color: var(--muted); font-size: 10px; }
   #stockSection .stock-product-price {
     grid-column: 1;
     grid-row: 2;
@@ -4941,7 +4941,7 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     gap: 4px 8px;
     text-align: left;
   }
-  #stockSection .stock-product-price strong { color: #245b39; font-size: 12px; }
+  #stockSection .stock-product-price strong { color: var(--accent); font-size: 12px; }
   #stockSection .stock-product-price small { font-size: 9px; }
   #stockSection .stock-product-actions {
     grid-column: 2;
@@ -4962,9 +4962,9 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
   #stockSection .stock-setup-card,
   #stockSection .stock-option-manager {
     padding: 12px;
-    border: 1px solid #e8e4dc;
+    border: 1px solid var(--border);
     border-radius: 14px;
-    background: #fffdf8;
+    background: var(--surface)df8;
     box-shadow: none;
   }
   #stockSection .stock-area-create { margin-top: 12px; }
