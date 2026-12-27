@@ -4033,7 +4033,7 @@ function renderActiveService(host,session){
   const assignmentBar=makeNode("section","card atlas-person-assignment");
   assignmentBar.append(makeNode("strong","","Articles pour"));
   const assignmentChoices=makeNode("div","atlas-person-assignment-choices");
-  [["","Non attribué"],...tablePeople(session).map(person=>[String(person.id),person.name])].forEach(([id,label])=>{
+  [["","Non attribué"],...tablePeople(session).map((person,index)=>[String(person.id),"P"+(index+1)])].forEach(([id,label])=>{
     const choice=makeButton(label,()=>{session.activePersonId=id;assignmentChoices.querySelectorAll("button").forEach(button=>button.classList.toggle("is-active",button.dataset.personId===id));saveEmployeeState({flush:true});},"atlas-person-choice"+(String(session.activePersonId||"")===id?" is-active":""));
     choice.dataset.personId=id;assignmentChoices.appendChild(choice);
   });
