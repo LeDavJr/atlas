@@ -5124,3 +5124,14 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     line-height: 1.35;
   }
 }
+
+
+/* IMPORTANT : la section Stocks doit respecter la navigation entre rubriques. */
+#stockSection:not(.active) {
+  display: none !important;
+}
+@media (max-width: 700px) {
+  #stockSection.active {
+    display: flex;
+  }
+}
