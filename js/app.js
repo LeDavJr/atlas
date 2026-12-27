@@ -4506,6 +4506,8 @@ function addStockProduct(categoryIdOverride = null, values = null) {
     alert("La catégorie sélectionnée n'est pas valide.");
     return false;
   }
+  const wineSourceProductId=String(values?.wineSourceProductId||"");
+  if(isWineGlassCategory(category)&&!stockProductsData.some(item=>String(item.id)===wineSourceProductId&&isWineBottleProduct(item))){alert("Sélectionnez une bouteille de référence valide pour ce vin au verre.");return false;}
   const product = {id:makeId(),categoryId,name,price,quantity,unit,categoryOptionGroupIds:[...(category.optionGroupIds||[])],appellation:String(values?.appellation||"").trim(),grapeVariety:String(values?.grapeVariety||"").trim(),vintage:String(values?.vintage||"").trim(),wineSourceProductId:String(values?.wineSourceProductId||"")||null,updatedAt:new Date().toISOString()};
   stockProductsData.push(product);
   ["stockProductName", "stockProductPrice", "stockProductQuantity"].forEach(id => {
