@@ -3201,12 +3201,43 @@ function getTablePaymentData(session){
   return session.paymentData;
 }
 function padDialog(session,person,index){
- // Même source que la caisse du Pad : les articles envoyés sont répartis
- // par getTablePaymentLines(), les articles du panier restent lus directement.
+ // La caisse peut actualiser la table après l'envoi ou une répartition.
+ // Relire la session active au moment précis de l'appui long évite d'utiliser
+ // l'ancien objet capturé lors du rendu du catalogue.
+ const current=getEmployeeSessionById(session.id)||session;
+ const people=tablePeople(current),currentPerson=people.find(item=>String(item.id)===String(person.id))||person;
+ const personId=String(currentPerson.id);
+ const orders=getPadOrdersForSession(current);
  const assigned=[
-  ...(Array.isArray(session.items)?session.items.filter(line=>!line.menuChild&&String(line.personId||"")===String(person.id)):[]),
-  ...getTablePaymentLines(session).filter(line=>String(line.personId||"")===String(person.id))
+  ...(Array.isArray(current.items)?current.items.filter(line=>!line.menuChild&&String(line.personId||"")===personId):[]),
+  ...getTablePaymentLines(current).filter(line=>
+   String(line.personId||"")===personId||
+   String(line.sharePersonId||"")===personId||
+   (Array.isArray(line.sources)&&line.sources.some(source=>
+    String(source.personId||"")===personId||String(source.sharePersonId||"")===personId
+   ))
+  )
  ];
+ // Secours pour les commandes partagées dont les champs d'attribution historiques
+ // ne sont pas encore normalisés dans les lignes calculées par la caisse.
+ orders.forEach(order=>(order.items||[]).forEach(item=>{
+  if(item.menuChild)return;
+  const allocations=Array.isArray(item.shareAllocations)?item.shareAllocations:[];
+  const legacy=Array.isArray(item.sharePersonIds)?item.sharePersonIds.map(String):[];
+  const quantity=Number(item.quantity)||0;
+  const direct=String(item.personId||"")===personId;
+  const allocated=allocations.some(allocation=>
+   Array.isArray(allocation.personIds)&&allocation.personIds.map(String).includes(personId)&&Number(allocation.quantity)>0
+  );
+  const sharedLegacy=legacy.includes(personId);
+  if(!direct&&!allocated&&!sharedLegacy)return;
+  const qty=allocated
+   ?allocations.filter(allocation=>Array.isArray(allocation.personIds)&&allocation.personIds.map(String).includes(personId)).reduce((sum,allocation)=>sum+(Number(allocation.quantity)||0),0)
+   :quantity;
+  if(!assigned.some(line=>line.name===item.name&&Number(line.quantity)===qty&&JSON.stringify(line.options||[])===JSON.stringify(item.options||[]))){
+   assigned.push({...item,quantity:qty});
+  }
+ }));
  const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");
  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(makeNode("p","kicker","RÉPARTITION DES ARTICLES"),makeNode("h2","","Articles de P"+(index+1)));
