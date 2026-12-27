@@ -3151,9 +3151,10 @@ function renderEmployeeOrderCart(session){
     const key=JSON.stringify([line.productId||line.name,line.name,line.type||"",Number(line.price)||0,optionKey,line.cuisson||"",line.note||"",line.dispatchStatus||"",JSON.stringify(line.menuSelections||[])]);
     const amount=((Number(line.price)||0)+(line.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0))*(Number(line.quantity)||0);
     const group=groupedLines.get(key)||{line,lineIndex,quantity:0,subtotal:0};
-    group.quantity+=Number(line.quantity)||0;group.subtotal+=amount;group.sourceLines.push?.(line);groupedLines.set(key,group);
+    group.quantity+=Number(line.quantity)||0;group.subtotal+=amount;groupedLines.set(key,group);
   });
   groupedLines.forEach(({line,lineIndex,quantity,subtotal})=>{
+    total+=subtotal;
     const row=makeNode("div","cart-line employee-order-line");
     const info=makeNode("div","employee-order-info");
     info.appendChild(makeNode("strong","",line.name+" × "+quantity));
