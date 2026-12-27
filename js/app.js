@@ -4453,8 +4453,8 @@ function openStockProductModal(categoryId) {
   const nameInput = makeField("Nom du produit", "text", "Ex. Coca-Cola, tomates, farine…");
   const priceInput = makeField("Prix unitaire (€)", "number", "Ex. 1,20");
   const quantityInput = makeField("Quantité en stock", "number", "Ex. 24");
-  const linkedGlass=isLinkedDoseCategory(category);
-  if(linkedGlass){quantityInput.parentElement.hidden=true;quantityInput.value="0";}
+  const linkedGlass=isLinkedDoseCategory(category),cocktailProduct=isCocktailCategory(category);
+  if(linkedGlass||cocktailProduct){quantityInput.parentElement.hidden=true;quantityInput.value="0";}
   const unitInput = makeField("Unité", "text", "Ex. bouteille, kg, L, carton…", isAlcoholDoseCategory(category)?"dose":linkedGlass?"verre":"unité");
   const servingVolumeLabel=document.createElement("label");servingVolumeLabel.className="stock-edit-field";servingVolumeLabel.textContent=isAlcoholDoseCategory(category)?"Contenance d’une dose (cl)":"Contenance d’un verre (cl)";
   const servingVolumeInput=document.createElement("input");servingVolumeInput.type="number";servingVolumeInput.min="0.1";servingVolumeInput.step="0.1";servingVolumeInput.placeholder="Ex. 12,5";servingVolumeInput.dataset.stockField="servingVolumeCl";servingVolumeLabel.appendChild(servingVolumeInput);servingVolumeLabel.hidden=!linkedGlass;form.appendChild(servingVolumeLabel);
@@ -4491,7 +4491,7 @@ function openStockProductModal(categoryId) {
     const saved = addStockProduct(category.id, {
       name: nameInput.value,
       price: priceInput.value,
-      quantity: linkedGlass ? "0" : quantityInput.value,
+      quantity: (linkedGlass||cocktailProduct) ? "0" : quantityInput.value,
       unit: unitInput.value,
       servingVolumeCl: servingVolumeInput.value,
       bottleVolumeCl: bottleVolumeInput.value,
