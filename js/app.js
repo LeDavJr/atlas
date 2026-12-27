@@ -4216,6 +4216,7 @@ function renderStockProductEditor(product) {
   editor.appendChild(stockField("Quantité en stock", "quantity", product.quantity, "number", "0.01"));
   editor.appendChild(stockField("Unité (kg, L, bouteille, carton…)", "unit", product.unit || "unité"));
   const productCategoryForWine=stockCategoriesData.find(item=>item.id===product.categoryId);
+  if(isCocktailCategory(productCategoryForWine))editor.querySelector('[data-stock-field="quantity"]').closest("label").hidden=true;
   const cocktailRecipeEditor=isCocktailCategory(productCategoryForWine)?renderCocktailRecipeEditor(editor,product.recipeIngredients||[]):null;
   if(isWineBottleCategory(productCategoryForWine)||/bouteille/i.test(String(product.unit||""))){editor.appendChild(stockField("Contenance d’une bouteille (cl)","bottleVolumeCl",product.bottleVolumeCl??"", "number","0.1"));}
   if(isWineGlassCategory(productCategoryForWine)){editor.appendChild(stockField("Contenance d’un verre (cl)","servingVolumeCl",product.servingVolumeCl??"", "number","0.1"));appendWineSourceSelector(editor,product.wineSourceProductId||"");editor.querySelector('[data-stock-field="quantity"]').closest("label").hidden=true;}
@@ -4307,10 +4308,10 @@ function renderStockProductEditor(product) {
     const unit = editor.querySelector('[data-stock-field="unit"]').value.trim() || "unité";
     const categoryId = editor.querySelector('[data-stock-field="categoryId"]').value;
     const originalCategoryForValidation=stockCategoriesData.find(item=>item.id===product.categoryId);
-    const isLinkedDose=isLinkedDoseCategory(originalCategoryForValidation);
-    if (!name || priceRaw === "" || (!isLinkedDose && quantityRaw === "") ||
+    const isLinkedDose=isLinkedDoseCategory(originalCategoryForValidation),isCocktailProduct=isCocktailCategory(originalCategoryForValidation);
+    if (!name || priceRaw === "" || (!(isLinkedDose||isCocktailProduct) && quantityRaw === "") ||
         !Number.isFinite(price) || price < 0 ||
-        (!isLinkedDose && (!Number.isFinite(quantity) || quantity < 0))) {
+        (!(isLinkedDose||isCocktailProduct) && (!Number.isFinite(quantity) || quantity < 0))) {
       alert("Vérifiez le nom, le prix et la quantité du produit.");
       return;
     }
