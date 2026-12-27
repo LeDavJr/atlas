@@ -1715,3 +1715,8 @@ body.admin-embedded-pad .toast{bottom:18px}
  justify-content:flex-end!important;flex-wrap:wrap!important;min-width:0!important;
 }
 .employee-order-card.is-expanded .employee-order-line{grid-template-rows:auto auto auto!important}
+
+/* Commande : aucune attribution personnelle affichée, détail via appui long sur P1/P2 */
+.employee-order-card .employee-order-person-assignment,
+.employee-order-card .employee-order-assignment-label,
+.employee-order-card .employee-order-person-select{display:none!important}
