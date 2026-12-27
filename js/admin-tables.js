@@ -89,29 +89,17 @@ function ordersFor(s,p,includeClosed=false){
 }
 function paymentData(s){if(!s.paymentData||typeof s.paymentData!=="object")s.paymentData={transactions:[],discountCents:0,notes:[]};if(!Array.isArray(s.paymentData.transactions))s.paymentData.transactions=[];if(!Array.isArray(s.paymentData.notes))s.paymentData.notes=[];return s.paymentData;}
 function adminDialog(s,p,person,index){
- // Les articles envoyés ne sont plus dans s.items : ils vivent dans les commandes
- // synchronisées. La fenêtre doit donc lire le panier ET les commandes de la table.
- const sources=[...(Array.isArray(s.items)?s.items:[]),...ordersFor(s,p).flatMap(order=>(Array.isArray(order.items)?order.items:[]))];
- const assigned=[];
- sources.forEach(line=>{
-  if(!line||line.menuChild)return;
-  const allocations=Array.isArray(line.shareAllocations)?line.shareAllocations:[];
-  const matching=allocations.filter(a=>a&&Array.isArray(a.personIds)&&a.personIds.map(String).includes(String(person.id))&&Number(a.quantity)>0);
-  if(matching.length)matching.forEach(a=>assigned.push({...line,quantity:Math.max(0,Math.floor(Number(a.quantity)||0))}));
-  if(String(line.personId||"")===String(person.id)){
-   const freeQty=Math.max(0,Math.floor(Number(line.quantity)||0)-allocations.reduce((n,a)=>n+Math.max(0,Math.floor(Number(a?.quantity)||0)),0));
-   if(freeQty)assigned.push({...line,quantity:freeQty});
-   else if(!allocations.length&&!matching.length)assigned.push(line);
-   return;
-  }
-  if(matching.length)return;
-  if(Array.isArray(line.sharePersonIds)&&line.sharePersonIds.map(String).includes(String(person.id))&&!allocations.length)assigned.push(line);
- });
+ // Utilise exactement les lignes calculées par le moteur de caisse, pour éviter
+ // toute divergence entre l'attribution affichée et l'attribution encaissable.
+ const assigned=[
+  ...(Array.isArray(s.items)?s.items.filter(line=>!line.menuChild&&String(line.personId||"")===String(person.id)):[]),
+  ...paymentLines(s,p).filter(line=>String(line.personId||"")===String(person.id))
+ ];
  const overlay=document.createElement("div"),modal=document.createElement("section");overlay.className="product-options-overlay admin-table-product-options-overlay";modal.className="product-options-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(Object.assign(document.createElement("p"),{className:"kicker",textContent:"RÉPARTITION DES ARTICLES"}),Object.assign(document.createElement("h2"),{textContent:"Articles de P"+(index+1)}));
  const list=document.createElement("div");list.className="product-option-choices-list";
  if(!assigned.length)list.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:"Aucun article attribué à cette personne."}));
- assigned.forEach(line=>list.appendChild(Object.assign(document.createElement("div"),{className:"cart-line",textContent:(line.name||"Article")+" × "+line.quantity+(line.options?.length?" · "+line.options.map(option=>option.name).join(", "):"")})));
+ assigned.forEach(line=>list.appendChild(Object.assign(document.createElement("div"),{className:"cart-line",textContent:(line.name||"Article")+" × "+line.quantity+((line.options||[]).length?" · "+line.options.map(option=>option.name).join(", "):"")})));
  const actions=document.createElement("div");actions.className="product-options-actions";const close=document.createElement("button");close.type="button";close.className="button button-primary";close.textContent="Fermer";close.onclick=()=>overlay.remove();actions.appendChild(close);modal.append(list,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
 function tablePeople(s){const count=Math.max(1,Math.min(50,Math.floor(Number(s.guests)||1)));if(!Array.isArray(s.people))s.people=[];for(let i=0;i<count;i++)if(!s.people[i])s.people[i]={id:"person-"+(i+1),name:"Personne "+(i+1)};return s.people;}
