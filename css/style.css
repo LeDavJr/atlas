@@ -5066,3 +5066,9 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
     white-space: normal;
   }
 }
+
+
+/* Le select technique de catégorie sert aux formulaires, pas à la navigation visible. */
+#stockProductCategory[hidden] {
+  display: none !important;
+}
