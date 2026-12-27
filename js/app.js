@@ -3699,6 +3699,114 @@ function stockField(labelText, fieldName, value, type = "text", step = "") {
   return label;
 }
 
+
+function openStockScreenshotImport(){
+  document.querySelector(".stock-screenshot-import-overlay")?.remove();
+  const overlay=document.createElement("div");overlay.className="edit-overlay stock-screenshot-import-overlay";
+  const modal=document.createElement("section");modal.className="panel-card edit-modal stock-screenshot-import-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+  const header=document.createElement("div");header.className="stock-screenshot-import-header";
+  const heading=document.createElement("div");const eyebrow=document.createElement("span");eyebrow.className="eyebrow";eyebrow.textContent="IMPORT INTELLIGENT";
+  const title=document.createElement("h2");title.textContent="Importer mon stock";
+  const subtitle=document.createElement("p");subtitle.textContent="Ajoute des captures de ton ancien logiciel. Alia reconnaît les produits, puis tu choisis où les ranger dans ATLAS.";
+  heading.append(eyebrow,title,subtitle);
+  const close=document.createElement("button");close.type="button";close.className="stock-secondary-button";close.textContent="Fermer";close.onclick=()=>overlay.remove();header.append(heading,close);modal.append(header);
+  const upload=document.createElement("label");upload.className="stock-import-upload";
+  const uploadIcon=document.createElement("span");uploadIcon.textContent="▧";const uploadTitle=document.createElement("strong");uploadTitle.textContent="Sélectionner des captures d’écran";
+  const uploadHint=document.createElement("small");uploadHint.textContent="JPG, PNG ou WEBP · jusqu’à 8 images";
+  const fileInput=document.createElement("input");fileInput.type="file";fileInput.accept="image/jpeg,image/png,image/webp";fileInput.multiple=true;fileInput.hidden=true;
+  const fileList=document.createElement("div");fileList.className="stock-import-file-list";
+  const status=document.createElement("p");status.className="stock-import-status";status.setAttribute("aria-live","polite");status.textContent="Aucun stock ne sera modifié avant ta validation.";
+  const analyze=document.createElement("button");analyze.type="button";analyze.className="primary";analyze.textContent="Analyser les captures avec Alia";analyze.disabled=true;
+  upload.append(uploadIcon,uploadTitle,uploadHint,fileInput);modal.append(upload,fileList,status,analyze);
+  let selectedFiles=[];
+  fileInput.addEventListener("change",()=>{
+    selectedFiles=Array.from(fileInput.files||[]).slice(0,8);
+    fileList.innerHTML="";
+    selectedFiles.forEach(file=>{const row=document.createElement("div");row.className="stock-import-file";const name=document.createElement("span");name.textContent=file.name;const size=document.createElement("small");size.textContent=(file.size/1024/1024).toFixed(1)+" Mo";row.append(name,size);fileList.append(row);});
+    status.textContent=selectedFiles.length?" "+selectedFiles.length+" capture(s) sélectionnée(s).":"Aucun stock ne sera modifié avant ta validation.";
+    analyze.disabled=!selectedFiles.length;
+  });
+  upload.addEventListener("click",()=>fileInput.click());
+  const readFile=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>{const result=String(reader.result||"");const comma=result.indexOf(",");if(comma<0)return reject(new Error("Lecture impossible : "+file.name));resolve({fileName:file.name,mimeType:file.type,fileData:result.slice(comma+1)});};reader.onerror=()=>reject(new Error("Impossible de lire "+file.name));reader.readAsDataURL(file);});
+  const readCategorySelect=(selectedId)=>{const select=document.createElement("select");select.className="stock-import-category";stockAreasData.forEach(area=>{const group=document.createElement("optgroup");group.label=area.name;stockCategoriesData.filter(c=>String(c.area)===String(area.id)).forEach(category=>{const option=document.createElement("option");option.value=category.id;option.textContent=category.name;group.append(option);});if(group.children.length)select.append(group);});if(selectedId&&[...select.options].some(o=>o.value===String(selectedId)))select.value=String(selectedId);else if(select.options.length)select.selectedIndex=0;return select;};
+  analyze.addEventListener("click",async()=>{
+    if(!selectedFiles.length)return;
+    const client=window.AtlasCloud?.getClient?.(),context=window.AtlasCloud?.getContext?.();
+    if(!client||!context?.restaurantId){status.textContent="Connecte ATLAS au cloud pour utiliser l’import intelligent.";return;}
+    analyze.disabled=true;analyze.textContent="Alia analyse les captures…";status.textContent="Lecture des images et reconnaissance des produits. Cela peut prendre quelques instants.";
+    try{
+      const files=await Promise.all(selectedFiles.map(readFile));
+      const total=files.reduce((sum,file)=>sum+file.fileData.length,0);
+      if(total>18_000_000)throw new Error("Les captures sont trop volumineuses. Sélectionne moins d’images ou des captures moins lourdes.");
+      const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{action:"analyze_stock_import",restaurantId:context.restaurantId,files,stockAreas:stockAreasData.map(a=>({id:a.id,name:a.name})),stockCategories:stockCategoriesData.map(c=>({id:c.id,area:c.area,name:c.name}))}});
+      if(error)throw new Error(error.message||"Erreur pendant l’analyse.");
+      if(!data?.ok||!Array.isArray(data.products)||!data.products.length)throw new Error(data?.error||"Aucun produit n’a été reconnu.");
+      renderReview(data.products);
+    }catch(error){status.textContent=error.message||"L’analyse a échoué.";analyze.disabled=false;analyze.textContent="Réessayer l’analyse";}
+  });
+  function renderReview(products){
+    upload.hidden=true;fileList.hidden=true;analyze.hidden=true;
+    status.textContent=products.length+" produit(s) reconnu(s). Vérifie les informations et choisis leur destination avant l’import.";
+    const review=document.createElement("div");review.className="stock-import-review";
+    const destination=document.createElement("div");destination.className="stock-import-default-destination";
+    const destLabel=document.createElement("label");destLabel.textContent="Destination par défaut";
+    const defaultCategory=readCategorySelect(stockCategoriesData.find(c=>c.area===stockActiveArea)?.id);
+    const destHint=document.createElement("small");destHint.textContent="Tu peux modifier la catégorie de chaque produit individuellement ci-dessous.";
+    destination.append(destLabel,defaultCategory,destHint);review.append(destination);
+    const rows=document.createElement("div");rows.className="stock-import-review-rows";
+    products.forEach((product,index)=>{
+      const card=document.createElement("article");card.className="stock-import-review-card";
+      const top=document.createElement("div");top.className="stock-import-review-title";
+      const name=document.createElement("input");name.type="text";name.value=String(product.name||"");name.placeholder="Nom du produit";name.setAttribute("aria-label","Nom du produit "+(index+1));
+      const confidence=document.createElement("small");confidence.textContent=Number(product.confidence)>=0.85?"Bien reconnu":"À vérifier";confidence.className=Number(product.confidence)>=0.85?"is-confident":"needs-review";top.append(name,confidence);
+      const fields=document.createElement("div");fields.className="stock-import-review-fields";
+      const price=document.createElement("input");price.type="number";price.min="0";price.step="0.01";price.placeholder="Prix (€)";price.value=product.price==null?"":String(product.price);
+      const quantity=document.createElement("input");quantity.type="number";quantity.min="0";quantity.step="any";quantity.placeholder="Quantité";quantity.value=product.quantity==null?"":String(product.quantity);
+      const unit=document.createElement("input");unit.type="text";unit.maxLength=30;unit.placeholder="Unité";unit.value=String(product.unit||"unité");
+      fields.append(price,quantity,unit);
+      const category=readCategorySelect(defaultCategory.value);
+      const categoryLabel=document.createElement("label");categoryLabel.textContent="Ranger dans cette sous-catégorie";categoryLabel.append(category);
+      const note=document.createElement("small");note.className="stock-import-product-note";note.textContent=String(product.notes||"");
+      card.append(top,fields,categoryLabel,note);rows.append(card);
+      card._importFields={name,price,quantity,unit,category,source:product};
+    });
+    const footer=document.createElement("div");footer.className="stock-import-review-footer";
+    const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();
+    const confirm=document.createElement("button");confirm.type="button";confirm.className="primary";confirm.textContent="Importer "+products.length+" produit(s)";
+    confirm.onclick=async()=>{
+      const entries=[...rows.children].map(card=>card._importFields).filter(x=>x.name.value.trim()&&x.category.value);
+      if(!entries.length){status.textContent="Aucun produit valide à importer.";return;}
+      const invalid=entries.find(x=>(x.price.value!==""&&(!Number.isFinite(Number(x.price.value))||Number(x.price.value)<0))||(x.quantity.value!==""&&(!Number.isFinite(Number(x.quantity.value))||Number(x.quantity.value)<0)));
+      if(invalid){status.textContent="Vérifie les prix et les quantités : ils doivent être positifs.";return;}
+      const existing=stockProductsData.map(p=>String(p.name||"").toLocaleLowerCase("fr-FR").trim());
+      const duplicates=entries.filter(x=>existing.includes(x.name.value.toLocaleLowerCase("fr-FR").trim()));
+      if(duplicates.length&&!confirmDuplicates(duplicates.length))return;
+      let added=0,skipped=0;
+      entries.forEach(x=>{
+        const productName=x.name.value.trim();
+        if(existing.includes(productName.toLocaleLowerCase("fr-FR"))){skipped++;return;}
+        const category=stockCategoriesData.find(c=>String(c.id)===String(x.category.value));
+        if(!category){skipped++;return;}
+        const raw=x.source;
+        const isSpecial=isLinkedDoseCategory(category)||isCocktailCategory(category);
+        const priceValue=x.price.value===""?0:Number(x.price.value);
+        const quantityValue=x.quantity.value===""?0:Number(x.quantity.value);
+        const productData={id:makeId(),categoryId:category.id,name:productName,price:priceValue,quantity:isSpecial?0:quantityValue,unit:x.unit.value.trim()||"unité",recipeIngredients:[],categoryOptionGroupIds:[...(category.optionGroupIds||[])],appellation:"",grapeVariety:"",vintage:"",bottleVolumeCl:null,servingVolumeCl:null,wineSourceProductId:null,stockSourceBottleProductId:null,updatedAt:new Date().toISOString(),importedFromScreenshot:true,importNeedsReview:x.price.value===""||x.quantity.value===""||Number(raw.confidence)<0.85};
+        stockProductsData.push(productData);existing.push(productName.toLocaleLowerCase("fr-FR"));added++;
+      });
+      if(!added){status.textContent="Aucun nouveau produit importé (doublons ou catégories manquantes).";return;}
+      saveData();renderStock();
+      if(window.AtlasCloud?.isReady()&&!(await window.AtlasCloud.flush())){status.textContent="Produits ajoutés sur cet appareil, mais la synchronisation cloud n’a pas été confirmée. Vérifie la connexion avant de quitter.";return;}
+      status.textContent=added+" produit(s) importé(s) dans les catégories choisies."+ (skipped?" "+skipped+" ignoré(s).":"");
+      confirm.disabled=true;cancel.textContent="Fermer";cancel.onclick=()=>overlay.remove();
+    };
+    function confirmDuplicates(count){return window.confirm(count+" produit(s) semblent déjà exister dans le stock. Ils seront ignorés pour éviter les doublons. Continuer ?");}
+    footer.append(cancel,confirm);review.append(rows,footer);modal.append(review);
+    const summary=document.createElement("small");summary.className="stock-import-caution";summary.textContent="Les champs non reconnus restent vides dans l’aperçu. Vérifie-les avant validation.";review.insertBefore(summary,rows);
+  }
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});modal.append();overlay.append(modal);document.body.append(overlay);
+}
+
 function openNewStockDelivery(){
   document.querySelector(".stock-delivery-overlay")?.remove();
   const overlay=document.createElement("div");
