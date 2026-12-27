@@ -4514,7 +4514,8 @@ function removeEmployeeOrderLine(sessionId,index){
   }else{
     if(line.stockDeducted===true){
       const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId)),req=getEmployeeStockRequirement(source,Number(line.quantity)||0);
-      if(req.product&&Number.isFinite(req.quantity))req.product.quantity=Number(((Number(req.product.quantity)||0)+req.quantity).toFixed(6));
+      if(req.product&&Number.isFinite(req.quantity)&&req.quantity>0)req.product.quantity=Number(((Number(req.product.quantity)||0)+req.quantity).toFixed(6));
+      const recipeNeeds=getEmployeeRecipeNeeds(source,Number(line.quantity)||0);if(recipeNeeds)for(const [sid,amount] of recipeNeeds){const ingredient=employeeState.stockProducts.find(item=>String(item.id)===sid);if(ingredient)ingredient.quantity=Number(((Number(ingredient.quantity)||0)+amount).toFixed(6));}
     }
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>{
@@ -4599,7 +4600,8 @@ async function sendEmployeeOrder(sessionId,selection=null){
     if(line.stockDeducted!==true){
       const source=employeeState.stockProducts.find(item=>String(item.id)===id),req=getEmployeeStockRequirement(source,quantity);
       if(!req.product||!Number.isFinite(req.quantity)){alert("La bouteille liée à "+(source?.name||"cet article")+" doit avoir une contenance valide.");return;}
-      const stockId=String(req.product.id);pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+req.quantity);
+      if(req.quantity>0){const stockId=String(req.product.id);pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+req.quantity);}
+      const recipeNeeds=getEmployeeRecipeNeeds(source,quantity);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds){alert("La recette de "+(source?.name||"ce cocktail")+" contient une unité ou une quantité invalide.");return;}if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+amount);
     }
     const trackedOptionQuantity=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     const untrackedOptionQuantity=Math.max(0,quantity-trackedOptionQuantity);
@@ -4638,6 +4640,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
       options:clone(line.options||[]),
       note:String(line.note||"").trim(),
       optionStockDeductedQuantity:Number(line.optionStockDeductedQuantity)||0,
+      recipeStockDeductions:(getEmployeeRecipeNeeds(product,line.quantity)?Array.from(getEmployeeRecipeNeeds(product,line.quantity),([stockProductId,quantity])=>({stockProductId,quantity})):[]),
       quantity:line.quantity,
       unit:product.unit||"unité",
       price:Number(product.price)||0,
