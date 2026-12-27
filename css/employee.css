@@ -1720,3 +1720,14 @@ body.admin-embedded-pad .toast{bottom:18px}
 .employee-order-card .employee-order-person-assignment,
 .employee-order-card .employee-order-assignment-label,
 .employee-order-card .employee-order-person-select{display:none!important}
+
+
+/* ATLAS — en-tête du panier opaque pendant le défilement (PAD) */
+#employeeContent>.employee-order-card>.atlas-order-toggle{
+ position:sticky!important;top:-7px!important;z-index:30!important;
+ margin:-7px -10px 1px!important;padding:8px 10px 10px!important;
+ width:calc(100% + 20px)!important;min-height:38px!important;
+ background:#11131f!important;
+ border-bottom:1px solid rgba(148,163,184,.28)!important;
+ box-shadow:0 7px 10px rgba(17,19,31,.96)!important;
+}
