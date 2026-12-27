@@ -4127,7 +4127,10 @@ function renderActiveService(host,session){
       button.addEventListener("contextmenu",event=>event.preventDefault());
       const stockLabel=makeNode("small","",label);
       stockLabel.dataset.stockQuantityLabel="true";
+      const wineEmojiMap={aperitif:"🥂",seafood:"🦐",fish:"🐟",white_meat:"🍗",red_meat:"🥩",charcuterie:"🥓",cheese:"🧀",vegetables:"🥬",dessert:"🍰",spicy:"🌶️"};
+      const wineBadges=Array.isArray(product.winePairings)?product.winePairings.map(key=>wineEmojiMap[key]).filter(Boolean).join(" "):"";
       button.append(makeNode("strong","",product.name),stockLabel,makeNode("small","",Number(product.price||0).toFixed(2)+" €"));
+      if(wineBadges)button.appendChild(makeNode("small","wine-pairing-badges",wineBadges));
       grid.appendChild(button);
     });
     productsContent.appendChild(grid);
