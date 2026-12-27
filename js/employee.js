@@ -1676,11 +1676,12 @@ function renderAdminStocks(host){
       const form=makeNode("form","admin-stock-form admin-product-create");
       form.append(makeNode("h3","","Ajouter un produit"));
       const name=makeNode("input");name.name="name";name.placeholder="Nom du produit";name.required=true;
-      const price=makeNode("input");price.name="price";price.type="number";price.min="0";price.step="0.01";price.placeholder="Prix (€)";price.required=true;
+      const purchase=makeNode("input");purchase.name="purchasePriceHT";purchase.type="number";purchase.min="0";purchase.step="0.01";purchase.placeholder="Prix d’achat HT (€) · facultatif";
+      const price=makeNode("input");price.name="price";price.type="number";price.min="0";price.step="0.01";price.placeholder="Prix de vente (€) · facultatif";
       const quantity=makeNode("input");quantity.name="quantity";quantity.type="number";quantity.min="0";quantity.step="0.001";quantity.placeholder="Quantité";quantity.required=true;
       const unit=makeNode("input");unit.name="unit";unit.placeholder="Unité (ex. bouteille)";unit.value="unité";unit.required=true;
       const submit=makeNode("button","button button-primary","Ajouter le produit");submit.type="submit";
-      form.append(name,price,quantity,unit,submit);form.addEventListener("submit",event=>addAdminProduct(event,category.id));
+      form.append(name,purchase,price,quantity,unit,submit);form.addEventListener("submit",event=>addAdminProduct(event,category.id));
       panel.appendChild(form);
       const list=makeNode("div","admin-stock-list");
       products.filter(item=>item.categoryId===category.id).forEach(product=>{
@@ -1688,15 +1689,17 @@ function renderAdminStocks(host){
         if(editingAdminProductId===product.id){
           const edit=makeNode("form","admin-stock-edit-form");
           const n=makeNode("input");n.name="name";n.value=product.name;n.required=true;n.setAttribute("aria-label","Nom du produit");
-          const p=makeNode("input");p.name="price";p.type="number";p.min="0";p.step="0.01";p.value=String(Number(product.price)||0);p.required=true;p.setAttribute("aria-label","Prix");
+          const purchase=makeNode("input");purchase.name="purchasePriceHT";purchase.type="number";purchase.min="0";purchase.step="0.01";purchase.value=product.purchasePriceHT==null?"":String(product.purchasePriceHT);purchase.setAttribute("aria-label","Prix d’achat HT");
+          const p=makeNode("input");p.name="price";p.type="number";p.min="0";p.step="0.01";p.value=product.price==null?"":String(product.price);p.setAttribute("aria-label","Prix de vente");
           const q=makeNode("input");q.name="quantity";q.type="number";q.min="0";q.step="0.001";q.value=String(Number(product.quantity)||0);q.required=true;q.setAttribute("aria-label","Quantité");
           const u=makeNode("input");u.name="unit";u.value=product.unit||"unité";u.required=true;u.setAttribute("aria-label","Unité");
           const save=makeNode("button","button button-primary","Enregistrer");save.type="submit";
-          edit.append(n,p,q,u,save);edit.addEventListener("submit",event=>saveAdminProduct(event,product.id));
+          edit.append(n,purchase,p,q,u,save);edit.addEventListener("submit",event=>saveAdminProduct(event,product.id));
           row.appendChild(edit);
         }else{
           const info=makeNode("div","admin-stock-product-info");
-          info.append(makeNode("strong","",product.name),makeNode("small","",(Number(product.quantity)||0)+" "+(product.unit||"unité")+" · "+(Number(product.price)||0).toFixed(2)+" €"));
+          const priceInfo=[(Number(product.quantity)||0)+" "+(product.unit||"unité")];if(product.purchasePriceHT!=null&&product.purchasePriceHT!=="")priceInfo.push("Achat HT "+Number(product.purchasePriceHT).toFixed(2)+" €");if(product.price!=null&&product.price!=="")priceInfo.push("Vente "+Number(product.price).toFixed(2)+" €");
+          info.append(makeNode("strong","",product.name),makeNode("small","",priceInfo.join(" · ")));
           row.append(info,makeButton("Modifier",()=>{editingAdminProductId=product.id;showEmployeeView("adminStocks");},"small-button"),
             makeButton(adminPendingDelete?.type==="product"&&adminPendingDelete.id===product.id?"Confirmer":"Supprimer",()=>removeAdminProduct(product.id),"small-button danger"));
         }
@@ -1756,20 +1759,20 @@ function removeAdminSubcategory(categoryId){
 function addAdminProduct(event,categoryId){
   event.preventDefault();if(!requireAdminMode())return;
   const form=event.currentTarget;
-  const name=form.elements.name.value.trim(),price=Number(form.elements.price.value),quantity=Number(form.elements.quantity.value),unit=form.elements.unit.value.trim();
-  if(!name||!unit||!Number.isFinite(price)||price<0||!Number.isFinite(quantity)||quantity<0){showToast("Vérifie le nom, le prix et la quantité.");return;}
+  const name=form.elements.name.value.trim(),priceRaw=form.elements.price.value.trim(),purchaseRaw=form.elements.purchasePriceHT.value.trim(),price=priceRaw===""?null:Number(priceRaw),purchasePriceHT=purchaseRaw===""?null:Number(purchaseRaw),quantity=Number(form.elements.quantity.value),unit=form.elements.unit.value.trim();
+  if(!name||!unit||(priceRaw!==""&&(!Number.isFinite(price)||price<0))||(purchaseRaw!==""&&(!Number.isFinite(purchasePriceHT)||purchasePriceHT<0))||!Number.isFinite(quantity)||quantity<0){showToast("Vérifie le nom et la quantité. Les prix sont facultatifs.");return;}
   if(employeeState.stockProducts.some(item=>item.categoryId===categoryId&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){showToast("Ce produit existe déjà dans cette sous-catégorie.");return;}
-  employeeState.stockProducts.push({id:"employee-product-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),categoryId,name,price,quantity,unit,updatedAt:new Date().toISOString()});
+  employeeState.stockProducts.push({id:"employee-product-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),categoryId,name,price,purchasePriceHT,quantity,unit,updatedAt:new Date().toISOString()});
   saveEmployeeState();showEmployeeView("adminStocks");showToast("Produit ajouté au stock.");
 }
 function saveAdminProduct(event,productId){
   event.preventDefault();if(!requireAdminMode())return;
   const product=employeeState.stockProducts.find(item=>item.id===productId);if(!product)return;
   const form=event.currentTarget;
-  const name=form.elements.name.value.trim(),price=Number(form.elements.price.value),quantity=Number(form.elements.quantity.value),unit=form.elements.unit.value.trim();
-  if(!name||!unit||!Number.isFinite(price)||price<0||!Number.isFinite(quantity)||quantity<0){showToast("Vérifie le nom, le prix et la quantité.");return;}
+  const name=form.elements.name.value.trim(),priceRaw=form.elements.price.value.trim(),purchaseRaw=form.elements.purchasePriceHT.value.trim(),price=priceRaw===""?null:Number(priceRaw),purchasePriceHT=purchaseRaw===""?null:Number(purchaseRaw),quantity=Number(form.elements.quantity.value),unit=form.elements.unit.value.trim();
+  if(!name||!unit||(priceRaw!==""&&(!Number.isFinite(price)||price<0))||(purchaseRaw!==""&&(!Number.isFinite(purchasePriceHT)||purchasePriceHT<0))||!Number.isFinite(quantity)||quantity<0){showToast("Vérifie le nom et la quantité. Les prix sont facultatifs.");return;}
   if(employeeState.stockProducts.some(item=>item.id!==productId&&item.categoryId===product.categoryId&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"))){showToast("Un produit porte déjà ce nom dans cette sous-catégorie.");return;}
-  product.name=name;product.price=price;product.quantity=quantity;product.unit=unit;product.updatedAt=new Date().toISOString();
+  product.name=name;product.price=price;product.purchasePriceHT=purchasePriceHT;product.quantity=quantity;product.unit=unit;product.updatedAt=new Date().toISOString();
   editingAdminProductId=null;saveEmployeeState();showEmployeeView("adminStocks");showToast("Stock mis à jour.");
 }
 function removeAdminProduct(productId){
