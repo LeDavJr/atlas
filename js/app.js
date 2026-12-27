@@ -3840,7 +3840,7 @@ function renderStock() {
     clear.addEventListener("click", () => { input.value = ""; renderStock(); input.focus(); });
     input.addEventListener("input", () => { clear.hidden = !input.value; renderStock(); });
     const wineBatchButton=document.createElement("button");wineBatchButton.type="button";wineBatchButton.id="stockAnalyzeAllWines";wineBatchButton.className="stock-secondary-button";wineBatchButton.textContent="✦ Analyser tous les vins avec Alia";wineBatchButton.addEventListener("click",async()=>{wineBatchButton.disabled=true;wineBatchButton.textContent="Analyse des vins…";try{const result=await window.AtlasWinePairings?.analyzeAvailable?.();if(!result)throw new Error("Le module d’analyse groupée n’est pas disponible.");window.dispatchEvent(new CustomEvent("atlas-wine-batch-proposal",{detail:result}));}catch(error){alert(error.message||"Impossible d’analyser les vins.");}finally{wineBatchButton.disabled=false;wineBatchButton.textContent="✦ Analyser tous les vins avec Alia";}});
-    searchWrap.append(icon, input, clear, wineBatchButton); const areaTabs = el("stockAreaTabs"); if (areaTabs?.parentNode) areaTabs.parentNode.insertBefore(searchWrap, areaTabs); else container.parentNode.insertBefore(searchWrap, container);
+    searchWrap.append(icon, input, clear, wineBatchButton); const areaTabs = el("stockAreaTabs"); if (areaTabs?.parentNode) areaTabs.parentNode.insertBefore(searchWrap, areaTabs.nextSibling); else container.parentNode.insertBefore(searchWrap, container);
   }
   const searchInput = searchWrap.querySelector("input");
   const searchClearButton = searchWrap.querySelector(".stock-search-clear");
