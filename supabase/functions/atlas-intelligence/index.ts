@@ -281,6 +281,31 @@ Deno.serve(async (req: Request) => {
       if(usageError)console.error("Wine pairing usage tracking failed",usageError.message);
       return json({ok:true,pairings,confidence:["high","medium","low"].includes(parsed.confidence)?parsed.confidence:"medium",usage:result.usage||null});
     }
+
+    if (body?.action === "analyze_stock_import") {
+      const files=Array.isArray(body.files)?body.files.slice(0,8):[];
+      if(!files.length)return json({ok:false,error:"Sélectionne au moins une capture."},422);
+      const total=files.reduce((sum:number,file:any)=>sum+String(file?.fileData||"").length,0);
+      if(total>18_000_000)return json({ok:false,error:"Les captures dépassent la taille maximale autorisée."},422);
+      const valid=files.every((file:any)=>["image/jpeg","image/png","image/webp"].includes(String(file?.mimeType||""))&&String(file?.fileData||"").length>0&&String(file?.fileData||"").length<8_000_000);
+      if(!valid)return json({ok:false,error:"Format invalide. Utilise des captures JPG, PNG ou WEBP."},422);
+      const knownAreas=(Array.isArray(body.stockAreas)?body.stockAreas:[]).slice(0,30).map((a:any)=>({id:String(a.id||""),name:String(a.name||"").slice(0,60)}));
+      const knownCategories=(Array.isArray(body.stockCategories)?body.stockCategories:[]).slice(0,100).map((c:any)=>({id:String(c.id||""),area:String(c.area||""),name:String(c.name||"").slice(0,80)}));
+      const images=files.map((file:any)=>({type:"input_image",image_url:"data:"+String(file.mimeType)+";base64,"+String(file.fileData),detail:"high"}));
+      const prompt="Tu lis des captures d'écran provenant d'un logiciel de stock de restaurant. Extrais uniquement les produits réellement visibles. Réponds uniquement en JSON valide sous la forme {products:[{name:string,price:number|null,quantity:number|null,unit:string,confidence:number,notes:string}]}. Ne déduis jamais un prix, une quantité ou une unité absente : utilise null pour les nombres absents et une chaîne vide pour une unité absente. Ignore les totaux, titres, catégories, boutons, promotions et lignes non-produits. Conserve les noms exacts, les décimales et les unités visibles. Ne fusionne pas deux produits distincts. confidence doit être entre 0 et 1. notes doit signaler toute lecture incertaine. Maximum 150 produits au total. Les images peuvent être des pages successives d'une même liste : évite uniquement les doublons strictement identiques visibles plusieurs fois.";
+      const model=Deno.env.get("OPENAI_MODEL")||"gpt-4.1-mini";
+      const visionResponse=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model,store:false,max_output_tokens:5000,text:{format:{type:"json_object"}},input:[{role:"user",content:[{type:"input_text",text:prompt},...images]}]})});
+      const visionResult=await visionResponse.json();
+      if(!visionResponse.ok){console.error("Stock screenshot vision error",visionResponse.status);return json({ok:false,error:"Alia n’a pas réussi à lire les captures ("+visionResponse.status+"). Aucun produit n’a été créé."},502);}
+      const outputText=typeof visionResult.output_text==="string"?visionResult.output_text.trim():(Array.isArray(visionResult.output)?visionResult.output.flatMap((item:any)=>Array.isArray(item.content)?item.content.map((part:any)=>typeof part.text==="string"?part.text:""):[]).filter(Boolean).join("\\n").trim():"");
+      let parsed:any;try{const cleaned=outputText.replace(/^\x60{3}(?:json)?\\s*/i,"").replace(/\\s*\x60{3}$/,"").trim();const start=cleaned.indexOf("{"),end=cleaned.lastIndexOf("}");if(start<0||end<=start)throw new Error("JSON missing");parsed=JSON.parse(cleaned.slice(start,end+1));}catch(_){return json({ok:false,error:"La réponse de lecture des captures est inexploitable. Aucun produit n’a été créé."},422);}
+      if(!Array.isArray(parsed.products)||!parsed.products.length)return json({ok:false,error:"Aucun produit lisible n’a été trouvé dans ces captures."},422);
+      const products=parsed.products.slice(0,150).map((p:any)=>({name:String(p.name||"").trim().slice(0,120),price:p.price===null||p.price===""?null:Number(p.price),quantity:p.quantity===null||p.quantity===""?null:Number(p.quantity),unit:String(p.unit||"").trim().slice(0,30),confidence:Math.max(0,Math.min(1,Number(p.confidence)||0)),notes:String(p.notes||"").slice(0,180)})).filter((p:any)=>p.name);
+      const {error:usageError}=await admin.from("atlas_intelligence_usage").insert({restaurant_id:restaurantId,user_id:userData.user.id,provider:restaurantApiKey?"restaurant":"atlas",model:visionResult.model||model,input_tokens:Number(visionResult.usage?.input_tokens||0),output_tokens:Number(visionResult.usage?.output_tokens||0),total_tokens:Number(visionResult.usage?.total_tokens||0)});
+      if(usageError)console.error("Stock import usage tracking failed",usageError.message);
+      return json({ok:true,products,usage:visionResult.usage||null});
+    }
+
     if (body?.action === "analyze_delivery") {
       const fileName = String(body.fileName || "").slice(0, 180);
       const mimeType = String(body.mimeType || "");
