@@ -441,8 +441,7 @@ function renderDetail(host,s,p){
  actions.setAttribute("aria-label","Actions de la table");
  const addition=document.createElement("button");addition.type="button";addition.className="button button-secondary";addition.textContent="Addition";addition.onclick=()=>openTableAddition(s,"admin");
  const payment=document.createElement("button");payment.type="button";payment.className="button button-primary";payment.textContent="Paiement · "+money(totals(s,p).dueCents);payment.onclick=()=>{getTablePaymentData(s);renderTablePaymentModal(s);};
- const close=document.createElement("button");close.type="button";close.className="button button-danger";close.textContent="Clôturer la table";close.onclick=()=>closeTable(s.id);
- actions.append(addition,payment,close);host.appendChild(actions);
+ actions.append(addition,payment);heading.appendChild(actions);
  renderAdminSentOrders(host,s,p);
  const cart=document.createElement("section");cart.className="card employee-order-card";cart.dataset.padOrderCart=String(s.id);
  const cartHeading=document.createElement("button");cartHeading.type="button";cartHeading.className="employee-order-heading atlas-order-toggle";cartHeading.setAttribute("aria-expanded","false");
