@@ -4708,3 +4708,23 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  flex:0 0 36px!important;height:36px!important;min-height:36px!important;
  margin:5px 0 0!important;font-size:12px!important;
 }
+
+
+/* ADMIN — même comportement que PAD : deux lignes visibles, puis expansion au clic */
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card:not(.is-expanded){
+ max-height:19vh!important;height:auto!important;min-height:0!important;
+ overflow-y:auto!important;overflow-x:hidden!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card.is-expanded{
+ max-height:48vh!important;height:auto!important;min-height:0!important;
+ overflow-y:auto!important;overflow-x:hidden!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card:not(.is-expanded)>.employee-order-line{
+ flex:0 0 28px!important;min-height:28px!important;padding:4px 2px!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card:not(.is-expanded)>.atlas-order-toggle{
+ flex:0 0 30px!important;height:30px!important;min-height:30px!important;
+}
+.admin-table-pad-window .admin-table-window-body:has(>.service-catalogue)>.employee-order-card.is-expanded>.atlas-order-toggle{
+ position:sticky!important;top:-7px!important;z-index:100!important;
+}
