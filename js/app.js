@@ -3726,7 +3726,6 @@ function openStockScreenshotImport(){
     status.textContent=selectedFiles.length?" "+selectedFiles.length+" capture(s) sélectionnée(s).":"Aucun stock ne sera modifié avant ta validation.";
     analyze.disabled=!selectedFiles.length;
   });
-  upload.addEventListener("click",()=>fileInput.click());
   const readFile=file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>{const result=String(reader.result||"");const comma=result.indexOf(",");if(comma<0)return reject(new Error("Lecture impossible : "+file.name));resolve({fileName:file.name,mimeType:file.type,fileData:result.slice(comma+1)});};reader.onerror=()=>reject(new Error("Impossible de lire "+file.name));reader.readAsDataURL(file);});
   const readCategorySelect=(selectedId)=>{const select=document.createElement("select");select.className="stock-import-category";stockAreasData.forEach(area=>{const group=document.createElement("optgroup");group.label=area.name;stockCategoriesData.filter(c=>String(c.area)===String(area.id)).forEach(category=>{const option=document.createElement("option");option.value=category.id;option.textContent=category.name;group.append(option);});if(group.children.length)select.append(group);});if(selectedId&&[...select.options].some(o=>o.value===String(selectedId)))select.value=String(selectedId);else if(select.options.length)select.selectedIndex=0;return select;};
   analyze.addEventListener("click",async()=>{
@@ -3738,7 +3737,7 @@ function openStockScreenshotImport(){
       const files=await Promise.all(selectedFiles.map(readFile));
       const total=files.reduce((sum,file)=>sum+file.fileData.length,0);
       if(total>18_000_000)throw new Error("Les captures sont trop volumineuses. Sélectionne moins d’images ou des captures moins lourdes.");
-      const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{action:"analyze_stock_import",restaurantId:context.restaurantId,files,stockAreas:stockAreasData.map(a=>({id:a.id,name:a.name})),stockCategories:stockCategoriesData.map(c=>({id:c.id,area:c.area,name:c.name}))}});
+      const {data,error}=await client.functions.invoke("atlas-intelligence",{body:{action:"analyze_stock_import",restaurantId:context.restaurantId,command:"Lis ces captures et extrais les produits du stock.",messages:[{role:"user",content:"Lis ces captures et extrais les produits du stock."}],files,stockAreas:stockAreasData.map(a=>({id:a.id,name:a.name})),stockCategories:stockCategoriesData.map(c=>({id:c.id,area:c.area,name:c.name}))}});
       if(error)throw new Error(error.message||"Erreur pendant l’analyse.");
       if(!data?.ok||!Array.isArray(data.products)||!data.products.length)throw new Error(data?.error||"Aucun produit n’a été reconnu.");
       renderReview(data.products);
