@@ -1682,3 +1682,36 @@ body.admin-embedded-pad .toast{bottom:18px}
 .admin-table-pad-window .atlas-pos-admin-catalog .atlas-pos-main-categories{
  gap:6px!important;
 }
+
+/* Panier Pad/Admin — lignes d'articles lisibles avec attribution */
+.employee-order-card .employee-order-line{
+ display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;
+ grid-template-rows:auto auto!important;align-items:start!important;gap:4px 8px!important;
+ min-width:0!important;overflow:visible!important;
+}
+.employee-order-card .employee-order-line>.employee-order-info{grid-column:1!important;grid-row:1!important;min-width:0!important}
+.employee-order-card .employee-order-line>.employee-order-subtotal{grid-column:2!important;grid-row:1!important;align-self:start!important;white-space:nowrap!important}
+.employee-order-card .employee-order-line>.employee-order-person-assignment{
+ grid-column:1/-1!important;grid-row:2!important;display:flex!important;flex-wrap:wrap!important;
+ align-items:center!important;gap:5px 8px!important;min-width:0!important;width:100%!important;
+}
+.employee-order-card .employee-order-assignment-label{
+ display:block!important;flex:1 1 100%!important;min-width:0!important;
+ margin:0!important;font-size:11px!important;line-height:1.25!important;
+ color:#aeb8ca!important;overflow-wrap:anywhere!important;
+}
+.employee-order-card .employee-order-line .employee-order-person-assignment>.employee-order-person-select,
+.employee-order-card .employee-order-line .employee-order-person-assignment>.small-button,
+.employee-order-card .employee-order-line>.employee-order-quantity-controls{display:none!important}
+.employee-order-card.is-expanded .employee-order-line .employee-order-person-assignment>.employee-order-person-select{
+ display:block!important;flex:1 1 130px!important;min-width:0!important;max-width:100%!important;
+}
+.employee-order-card.is-expanded .employee-order-line .employee-order-person-assignment>.small-button{
+ display:inline-flex!important;flex:0 1 auto!important;min-width:0!important;max-width:100%!important;
+ white-space:normal!important;font-size:11px!important;padding:6px 9px!important;
+}
+.employee-order-card.is-expanded .employee-order-line>.employee-order-quantity-controls{
+ display:flex!important;grid-column:1/-1!important;grid-row:3!important;
+ justify-content:flex-end!important;flex-wrap:wrap!important;min-width:0!important;
+}
+.employee-order-card.is-expanded .employee-order-line{grid-template-rows:auto auto auto!important}
