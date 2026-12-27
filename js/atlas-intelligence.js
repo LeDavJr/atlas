@@ -17,7 +17,15 @@
     const body=document.createElement("div");
     body.className="intelligence-message-body";
     body.textContent=escapeText(message.content);
-    if(message.proposal?.type==="employee_schedule"){
+    if(message.proposal?.type==="wine_pairings_batch"){
+      const p=message.proposal;const panel=document.createElement("div");panel.className="intelligence-action-proposal";
+      const heading=document.createElement("strong");heading.textContent="Accords mets-vins proposés · "+p.proposals.length+" vin(s)";panel.appendChild(heading);
+      (p.proposals||[]).forEach(item=>{const line=document.createElement("div");line.className="intelligence-proposal-day";const name=document.createElement("b");name.textContent=item.productName;const values=document.createElement("span");values.textContent=(item.pairings||[]).map(id=>({aperitif:"🥂 Apéritif",seafood:"🦪 Fruits de mer",fish:"🐟 Poissons",white_meat:"🍗 Viandes blanches",red_meat:"🥩 Viandes rouges",charcuterie:"🥓 Charcuterie",cheese:"🧀 Fromages",vegetables:"🥗 Légumes",dessert:"🍰 Desserts",spicy:"🌶️ Plats épicés"}[id]||id)).join(" · ");line.append(name,values);panel.appendChild(line);});
+      if(p.failures?.length){const warning=document.createElement("small");warning.className="intelligence-delivery-warning";warning.textContent="Non analysés : "+p.failures.map(x=>x.productName).join(", ");panel.appendChild(warning);}
+      const warning=document.createElement("small");warning.textContent="Aucun accord n’est encore enregistré. Vérifie les propositions avant de les appliquer. Les accords définis manuellement sont protégés.";panel.appendChild(warning);
+      const button=document.createElement("button");button.type="button";button.className="primary intelligence-confirm-action";button.textContent="Valider les accords pour ces "+p.proposals.length+" vins";button.addEventListener("click",()=>confirmWineBatchProposal(p,button));panel.appendChild(button);
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary-button";cancel.textContent="Annuler";cancel.addEventListener("click",()=>{const m=messages.find(item=>item.proposal===p);if(m)m.proposal=null;renderMessages();persistConversation();});panel.appendChild(cancel);body.appendChild(panel);
+    } else if(message.proposal?.type==="employee_schedule"){
       const proposal=message.proposal; const names=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
       const panel=document.createElement("div");panel.className="intelligence-action-proposal";
       const heading=document.createElement("strong");heading.textContent="Planning proposé · "+proposal.employeeName;panel.appendChild(heading);
@@ -117,6 +125,9 @@
     catch(error){button.disabled=false;button.textContent="Réessayer";messages.push({role:"assistant",content:"Échec de l’opération : "+(error.message||"erreur inconnue")+". La modification n’est pas considérée comme enregistrée.",created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();}
   }
   async function confirmStockProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.applyStockAdjustment?.(p.productId,p.nextQuantity,p.currentQuantity),r=>"Stock mis à jour pour "+r.productName+" : "+r.quantity+" "+r.unit+".","Confirmer le stock de "+p.productName+" à "+p.nextQuantity+" "+p.unit+" ?");}
+  async function confirmWineBatchProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasWinePairings?.apply?.(p),r=>"Accords mets-vins enregistrés pour "+r.count+" vins : "+r.names.join(", ")+". Les catalogues Admin et Pad seront synchronisés.","Appliquer les accords proposés pour "+p.proposals.length+" vins ? Les accords manuels seront conservés.");}
+  function receiveWineBatchProposal(batch,content){messages.push({role:"assistant",content:content||"Voici les accords proposés pour les vins disponibles. Vérifie-les avant validation.",proposal:batch,created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();persistConversation();}
+  window.addEventListener("atlas-wine-batch-proposal",event=>receiveWineBatchProposal(event.detail));
   async function confirmProductProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.createStockProducts?.(p),r=>r.products.length+" produit(s) créé(s) dans "+r.categoryName+" : "+r.products.map(item=>item.name+" ("+item.quantity+" "+item.unit+")").join(", ")+".","Créer "+p.products.length+" produit(s) dans « "+p.categoryName+" » ?");}
   async function confirmMenuProposal(p,button){return finishActionProposal(p,button,()=>window.AtlasIntelligenceActions?.createStockMenu?.(p),r=>"Menu « "+r.name+" » créé dans le catalogue ATLAS à "+Number(r.price).toFixed(2).replace(".",",")+" € avec "+r.steps+" catégorie(s) de choix.","Créer le menu « "+p.name+" » à "+Number(p.price).toFixed(2).replace(".",",")+" € dans ATLAS ?");}
   async function confirmDeliveryProposal(p,button){
@@ -219,6 +230,12 @@
     messages=messages.slice(-MAX_MESSAGES);renderMessages();setBusy(true);
     try{
       await persistConversation();
+      if(/\b(tous|toutes|l’ensemble|ensemble)\b/i.test(content)&&/\b(vins?|vin\s+disponibles?)\b/i.test(content)&&/\b(accords?|pictogrammes?|associer|attribuer|analyser|checker|vérifier|verifier)\b/i.test(content)){
+        const batch=await window.AtlasWinePairings?.analyzeAvailable?.();
+        if(!batch)throw new Error("Le module d’analyse groupée des vins n’est pas disponible.");
+        receiveWineBatchProposal(batch,"J’ai analysé les vins actuellement disponibles. Voici mes propositions d’accords et de pictogrammes. Vérifie-les avant de les appliquer.");
+        setBusy(false);if(speakReply)speakVoice("J’ai terminé l’analyse des vins disponibles. Les propositions attendent ta validation.");return "Propositions d’accords prêtes à vérifier."; 
+      }
       const requestBody={restaurantId:context.restaurantId,command:content,messages:messages.slice(-6).map(item=>({role:item.role,content:item.content.slice(0,1200)}))};
       let {data,error}=await client.functions.invoke("atlas-intelligence",{body:requestBody});
       if(error){
