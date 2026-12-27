@@ -3788,7 +3788,7 @@ function openStockScreenshotImport(){
         if(!category){skipped++;return;}
         const raw=x.source;
         const isSpecial=isLinkedDoseCategory(category)||isCocktailCategory(category);
-        const priceValue=x.price.value===""?0:Number(x.price.value);
+        const priceValue=x.price.value===""?null:Number(x.price.value);
         const quantityValue=x.quantity.value===""?0:Number(x.quantity.value);
         const productData={id:makeId(),categoryId:category.id,name:productName,price:priceValue,quantity:isSpecial?0:quantityValue,unit:x.unit.value.trim()||"unité",recipeIngredients:[],categoryOptionGroupIds:[...(category.optionGroupIds||[])],appellation:"",grapeVariety:"",vintage:"",bottleVolumeCl:null,servingVolumeCl:null,wineSourceProductId:null,stockSourceBottleProductId:null,updatedAt:new Date().toISOString(),importedFromScreenshot:true,importNeedsReview:x.price.value===""||x.quantity.value===""||Number(raw.confidence)<0.85};
         stockProductsData.push(productData);existing.push(productName.toLocaleLowerCase("fr-FR"));added++;
@@ -3923,7 +3923,7 @@ function openBulkStockCategoryModal(categoryId) {
     const unique=[];const duplicates=[];
     names.forEach(name=>{const key=name.toLocaleLowerCase("fr-FR");if(seen.has(key)){duplicates.push(name);return;}seen.add(key);unique.push(name);});
     if(!unique.length){alert("Tous ces articles existent déjà dans cette sous-catégorie.");return;}
-    unique.forEach(name=>stockProductsData.push({id:makeId(),categoryId:category.id,name,price:0,quantity:0,unit:"unité",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()}));
+    unique.forEach(name=>stockProductsData.push({id:makeId(),categoryId:category.id,name,price:null,purchasePriceHT:null,quantity:0,unit:"unité",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()}));
     editingStockProductId=null;saveData();overlay.remove();renderStock();
     alert(unique.length+" article(s) ajouté(s). Vous pouvez maintenant compléter leurs prix et quantités."+(duplicates.length?" "+duplicates.length+" doublon(s) ignoré(s).":""));
   };
