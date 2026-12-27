@@ -3145,40 +3145,23 @@ function renderEmployeeOrderCart(session){
   const people=tablePeople(session);
   let total=0;
   if(!session.items.length)cart.appendChild(makeNode("p","employee-order-empty","Aucun article sélectionné. Les produits ajoutés apparaîtront ici."));
+  const groupedLines=new Map();
   session.items.forEach((line,lineIndex)=>{
+    const optionKey=JSON.stringify((line.options||[]).map(option=>[option.groupId||"",option.id||option.name,Number(option.price)||0]).sort());
+    const key=JSON.stringify([line.productId||line.name,line.name,line.type||"",Number(line.price)||0,optionKey,line.cuisson||"",line.note||"",line.dispatchStatus||"",JSON.stringify(line.menuSelections||[])]);
+    const amount=((Number(line.price)||0)+(line.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0))*(Number(line.quantity)||0);
+    const group=groupedLines.get(key)||{line,lineIndex,quantity:0,subtotal:0};
+    group.quantity+=Number(line.quantity)||0;group.subtotal+=amount;group.sourceLines.push?.(line);groupedLines.set(key,group);
+  });
+  groupedLines.forEach(({line,lineIndex,quantity,subtotal})=>{
     const row=makeNode("div","cart-line employee-order-line");
     const info=makeNode("div","employee-order-info");
-    info.append(makeNode("strong","",line.name+" × "+line.quantity+((line.options||[]).length?" · Option : "+line.options.map(option=>option.name).join(", "):" · Sans option")),
-      makeNode("small","",line.cuisson?"Cuisson : "+line.cuisson:(Number(line.type==="menu"?(line.menuBasePrice??Math.max(0,(Number(line.price)||0)-(Number(line.menuSupplementTotal)||0))):line.price)||0).toFixed(2)+" € / unité"));
-    if(line.cuisson)info.appendChild(makeNode("small","",(Number(line.price)||0).toFixed(2)+" € / unité"));
-    const optionPrice=(line.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0);
-    const subtotal=((Number(line.price)||0)+optionPrice)*line.quantity;
-    total+=subtotal;
-    if((line.options||[]).length)info.appendChild(makeNode("small","employee-order-options-label","Option : "+(line.options||[]).map(option=>option.name).join(" · ")));
-    if(line.note)info.appendChild(makeNode("small","employee-order-note","Note : "+line.note));
-    if(line.type==="menu"){
-      const menuDetails=makeNode("div","employee-menu-component-list");(line.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(item=>{const optionTotal=(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0);const optionLabel=(item.options||[]).map(option=>option.name+(Number(option.price)>0?" (+"+Number(option.price).toFixed(2)+" €)":"")).join(", ");const detail=makeNode("small","employee-menu-component","- "+item.name+(Number(item.supplement)>0?" · +"+Number(item.supplement).toFixed(2)+" €":"")+(optionLabel?" · "+optionLabel:""));menuDetails.appendChild(detail);});info.appendChild(menuDetails);
-      row.title="Menu composé";
-    }else{
-      row.title="Appuie pour modifier les options";
-      row.addEventListener("click",()=>openProductOptions(line.productId,lineIndex));
-    }
-    const quantityControls=makeNode("div","employee-order-quantity-controls");
-    if(line.type==="menu"){
-      quantityControls.appendChild(makeButton("Retirer",()=>removeEmployeeMenuLine(session.id,lineIndex),"small-button"));
-    }else{
-    const minus=makeButton("−",()=>adjustEmployeeOrderLine(session.id,lineIndex,-1),"employee-order-quantity-button");
-    const plus=makeButton("+",()=>adjustEmployeeOrderLine(session.id,lineIndex,1),"employee-order-quantity-button");
-    [minus,plus].forEach(button=>button.addEventListener("click",event=>event.stopPropagation()));
-    quantityControls.append(minus,makeNode("strong","employee-order-quantity-value",String(line.quantity)),plus);
-    }
-    const linePersonSelect=document.createElement("select");linePersonSelect.className="atlas-payment-person-select employee-order-person-select";linePersonSelect.appendChild(new Option("Non attribué",""));people.forEach(person=>linePersonSelect.appendChild(new Option(person.name,person.id)));linePersonSelect.value=line.personId||"";linePersonSelect.disabled=Array.isArray(line.sharePersonIds)&&line.sharePersonIds.length>1;linePersonSelect.setAttribute("aria-label","Attribuer "+line.name+" à une personne");linePersonSelect.addEventListener("change",event=>{event.stopPropagation();line.personId=linePersonSelect.value||"";line.sharePersonIds=[];saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});linePersonSelect.addEventListener("click",event=>event.stopPropagation());const shareButton=makeButton((line.sharePersonIds||[]).length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":"À partager entre…",()=>{openEmployeeSharePicker(session,line,ids=>{line.sharePersonIds=ids;line.personId="";saveEmployeeState({flush:true});refreshEmployeeOrderCart(session);});},"small-button");shareButton.addEventListener("click",event=>event.stopPropagation());
-    if(line.type!=="menu"){const waitButton=makeButton(line.dispatchStatus==="waiting"?"Renvoyer":"Mettre en attente",()=>setEmployeeDraftWaiting(session.id,lineIndex,line.dispatchStatus!=="waiting"),"small-button");waitButton.addEventListener("click",event=>event.stopPropagation());quantityControls.appendChild(waitButton);}
-    if(line.dispatchStatus==="waiting"){row.classList.add("employee-order-line-waiting");info.appendChild(makeNode("small","employee-order-note","EN ATTENTE · visible sur les écrans concernés"));}
-    const assignment=makeNode("div","employee-order-person-assignment");
-    assignment.append(makeNode("small","",line.sharePersonIds?.length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":(line.personId?"Attribué à P"+(people.findIndex(person=>String(person.id)===String(line.personId))+1):"Non attribué")));
-    assignment.append(linePersonSelect,shareButton);
-    row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"),assignment,quantityControls);
+    info.appendChild(makeNode("strong","",line.name+" × "+quantity));
+    if((line.options||[]).length)info.appendChild(makeNode("small","employee-order-options-label","Option : "+line.options.map(option=>option.name).join(" · ")));
+    if(line.cuisson)info.appendChild(makeNode("small","","Cuisson : "+line.cuisson));
+    if(line.dispatchStatus==="waiting")info.appendChild(makeNode("small","employee-order-note","EN ATTENTE"));
+    row.append(info,makeNode("strong","employee-order-subtotal",subtotal.toFixed(2)+" €"));
+    if(line.type!=="menu")row.addEventListener("click",()=>openProductOptions(line.productId,lineIndex));
     cart.appendChild(row);
   });
   headingTotal.textContent=total.toFixed(2).replace(".",",")+" €";
@@ -4033,6 +4016,7 @@ function renderActiveService(host,session){
   const assignmentChoices=makeNode("div","atlas-person-assignment-choices");
   [["","Non attribué"],...tablePeople(session).map((person,index)=>[String(person.id),"P"+(index+1)])].forEach(([id,label])=>{
     const choice=makeButton(label,()=>{session.activePersonId=id;assignmentChoices.querySelectorAll("button").forEach(button=>button.classList.toggle("is-active",button.dataset.personId===id));saveEmployeeState({flush:true});},"atlas-person-choice"+(String(session.activePersonId||"")===id?" is-active":""));
+    if(id){let holdTimer=null,suppressClick=false;choice.addEventListener("pointerdown",event=>{if(event.button!==undefined&&event.button!==0)return;holdTimer=setTimeout(()=>{suppressClick=true;const person=tablePeople(session).find(item=>String(item.id)===id);if(person)padDialog(session,person,tablePeople(session).findIndex(item=>String(item.id)===id));},550);});["pointerup","pointerleave","pointercancel"].forEach(type=>choice.addEventListener(type,()=>{clearTimeout(holdTimer);holdTimer=null;}));choice.addEventListener("click",event=>{if(suppressClick){event.preventDefault();event.stopImmediatePropagation();suppressClick=false;}},true);choice.addEventListener("contextmenu",event=>event.preventDefault());}
     choice.dataset.personId=id;assignmentChoices.appendChild(choice);
   });
   assignmentBar.appendChild(assignmentChoices);host.appendChild(assignmentBar);
