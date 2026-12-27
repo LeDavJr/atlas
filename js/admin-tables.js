@@ -97,17 +97,14 @@ function adminDialog(s,p,person,index){
   if(!line||line.menuChild)return;
   const allocations=Array.isArray(line.shareAllocations)?line.shareAllocations:[];
   const matching=allocations.filter(a=>a&&Array.isArray(a.personIds)&&a.personIds.map(String).includes(String(person.id))&&Number(a.quantity)>0);
-  if(matching.length){
-   matching.forEach(a=>assigned.push({...line,quantity:Math.max(0,Math.floor(Number(a.quantity)||0))}));
-   return;
-  }
+  if(matching.length)matching.forEach(a=>assigned.push({...line,quantity:Math.max(0,Math.floor(Number(a.quantity)||0))}));
   if(String(line.personId||"")===String(person.id)){
-   const sharedQty=allocations.reduce((n,a)=>n+(a&&Array.isArray(a.personIds)&&a.personIds.map(String).includes(String(person.id))?Math.max(0,Math.floor(Number(a.quantity)||0)):0),0);
    const freeQty=Math.max(0,Math.floor(Number(line.quantity)||0)-allocations.reduce((n,a)=>n+Math.max(0,Math.floor(Number(a?.quantity)||0)),0));
    if(freeQty)assigned.push({...line,quantity:freeQty});
-   else if(!allocations.length)assigned.push(line);
+   else if(!allocations.length&&!matching.length)assigned.push(line);
    return;
   }
+  if(matching.length)return;
   if(Array.isArray(line.sharePersonIds)&&line.sharePersonIds.map(String).includes(String(person.id))&&!allocations.length)assigned.push(line);
  });
  const overlay=document.createElement("div"),modal=document.createElement("section");overlay.className="product-options-overlay admin-table-product-options-overlay";modal.className="product-options-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
