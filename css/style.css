@@ -4532,3 +4532,56 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
  min-height:29px!important;height:29px!important;padding:4px 10px!important;
  font-size:11px!important;line-height:1!important;border-radius:9px!important;
 }
+
+/* Actions Addition/Paiement en haut à droite du bandeau de table */
+#employeeApp.employee-table-open #employeeContent>.service-session-heading,
+.admin-table-pad-window .admin-table-window-body>.service-session-heading{
+ display:grid!important;
+ grid-template-columns:40px minmax(0,1fr) auto!important;
+ grid-template-rows:auto!important;
+ align-items:center!important;gap:6px 9px!important;
+}
+#employeeApp.employee-table-open .service-session-heading>.atlas-table-back,
+.admin-table-pad-window .service-session-heading>.atlas-table-back{
+ grid-column:1!important;grid-row:1!important;
+}
+#employeeApp.employee-table-open .service-session-heading>.service-session-title,
+.admin-table-pad-window .service-session-heading>.service-session-title{
+ grid-column:2!important;grid-row:1!important;min-width:0!important;
+}
+#employeeApp.employee-table-open .service-session-heading>.atlas-table-actions,
+.admin-table-pad-window .service-session-heading>.atlas-table-actions{
+ grid-column:3!important;grid-row:1!important;
+ display:flex!important;flex-wrap:nowrap!important;align-items:center!important;
+ justify-content:flex-end!important;gap:5px!important;
+ width:auto!important;min-width:0!important;margin:0!important;padding:0!important;
+ border:0!important;background:transparent!important;overflow:visible!important;
+}
+#employeeApp.employee-table-open .atlas-table-actions>*,
+.admin-table-pad-window .atlas-table-actions>*{
+ flex:0 0 auto!important;min-width:0!important;width:auto!important;
+ min-height:34px!important;height:34px!important;padding:6px 9px!important;
+ margin:0!important;border-radius:9px!important;font-size:11px!important;
+ font-weight:800!important;white-space:nowrap!important;
+}
+#employeeApp.employee-table-open .service-session-heading>.atlas-table-actions .button-danger,
+.admin-table-pad-window .service-session-heading>.atlas-table-actions .button-danger{display:none!important}
+@media(max-width:520px){
+ #employeeApp.employee-table-open #employeeContent>.service-session-heading,
+ .admin-table-pad-window .admin-table-window-body>.service-session-heading{
+  grid-template-columns:36px minmax(0,1fr) auto!important;
+  grid-template-rows:auto!important;gap:5px 7px!important;
+  padding:9px 10px!important;
+ }
+ #employeeApp.employee-table-open .service-session-heading>.atlas-table-back,
+ .admin-table-pad-window .service-session-heading>.atlas-table-back{
+  width:36px!important;height:36px!important;min-height:36px!important;
+ }
+ #employeeApp.employee-table-open .service-session-heading>.atlas-table-actions,
+ .admin-table-pad-window .service-session-heading>.atlas-table-actions{gap:4px!important}
+ #employeeApp.employee-table-open .atlas-table-actions>*,
+ .admin-table-pad-window .atlas-table-actions>*{
+  min-height:32px!important;height:32px!important;padding:5px 7px!important;
+  font-size:10px!important;
+ }
+}
