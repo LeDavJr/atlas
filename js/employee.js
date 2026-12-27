@@ -3201,13 +3201,29 @@ function getTablePaymentData(session){
   return session.paymentData;
 }
 function padDialog(session,person,index){
- const assigned=(session.items||[]).filter(line=>String(line.personId||"")===String(person.id)||(Array.isArray(line.sharePersonIds)&&line.sharePersonIds.map(String).includes(String(person.id))));
+ // Afficher les articles du panier et ceux déjà envoyés, comme dans le détail de paiement.
+ const sources=[...(Array.isArray(session.items)?session.items:[]),...getPadOrdersForSession(session).filter(order=>!order.cancelled&&!order.cancelledAt&&!order.voidedAt).flatMap(order=>(Array.isArray(order.items)?order.items:[]))];
+ const assigned=[];
+ sources.forEach(line=>{
+  if(!line||line.menuChild)return;
+  const allocations=Array.isArray(line.shareAllocations)?line.shareAllocations:[];
+  const matching=allocations.filter(a=>a&&Array.isArray(a.personIds)&&a.personIds.map(String).includes(String(person.id))&&Number(a.quantity)>0);
+  if(matching.length)matching.forEach(a=>assigned.push({...line,quantity:Math.max(0,Math.floor(Number(a.quantity)||0))}));
+  if(String(line.personId||"")===String(person.id)){
+   const freeQty=Math.max(0,Math.floor(Number(line.quantity)||0)-allocations.reduce((n,a)=>n+Math.max(0,Math.floor(Number(a?.quantity)||0)),0));
+   if(freeQty)assigned.push({...line,quantity:freeQty});
+   else if(!allocations.length&&!matching.length)assigned.push(line);
+   return;
+  }
+  if(matching.length)return;
+  if(Array.isArray(line.sharePersonIds)&&line.sharePersonIds.map(String).includes(String(person.id))&&!allocations.length)assigned.push(line);
+ });
  const overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");
  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(makeNode("p","kicker","RÉPARTITION DES ARTICLES"),makeNode("h2","","Articles de P"+(index+1)));
  const list=makeNode("div","product-option-choices-list");
  if(!assigned.length)list.appendChild(makeNode("p","product-help","Aucun article attribué à cette personne."));
- assigned.forEach(line=>list.appendChild(makeNode("div","cart-line",line.name+" × "+line.quantity)));
+ assigned.forEach(line=>list.appendChild(makeNode("div","cart-line",(line.name||"Article")+" × "+line.quantity+((line.options||[]).length?" · "+line.options.map(option=>option.name).join(", "):""))));
  const actions=makeNode("div","product-options-actions");actions.appendChild(makeButton("Fermer",()=>overlay.remove(),"button button-primary"));
  modal.append(list,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
