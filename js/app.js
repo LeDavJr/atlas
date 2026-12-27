@@ -4321,12 +4321,18 @@ function renderStockProductRow(product) {
   const price = document.createElement("div");
   price.className = "stock-product-price";
   const unitPrice = document.createElement("strong");
-  unitPrice.textContent = formatStockNumber(product.price) + " € / " + (product.unit || "unité");
-  const total = document.createElement("small");
-  total.textContent = "Valeur : " + formatStockNumber(
-    (Number(product.price) || 0) * (Number(product.quantity) || 0)
-  ) + " €";
-  price.append(unitPrice, total);
+  const priceParts = [];
+  if (product.purchasePriceHT !== null && product.purchasePriceHT !== undefined && product.purchasePriceHT !== "") {
+    const purchase = document.createElement("small");
+    purchase.textContent = "Achat HT : " + formatStockNumber(product.purchasePriceHT) + " €";
+    priceParts.push(purchase);
+  }
+  if (product.price !== null && product.price !== undefined && product.price !== "") {
+    unitPrice.textContent = "Vente : " + formatStockNumber(product.price) + " € / " + (product.unit || "unité");
+    priceParts.unshift(unitPrice);
+  }
+  if (priceParts.length) price.append(...priceParts);
+  else { const unset=document.createElement("small"); unset.textContent="Prix non renseignés"; price.append(unset); }
 
   const actions = document.createElement("div");
   actions.className = "stock-product-actions";
@@ -4377,7 +4383,8 @@ function renderStockProductEditor(product) {
   title.textContent = "Modifier le produit";
   editor.appendChild(title);
   editor.appendChild(stockField("Nom du produit", "name", product.name));
-  editor.appendChild(stockField("Prix unitaire (€)", "price", product.price, "number", "0.01"));
+  editor.appendChild(stockField("Prix d’achat HT (€) · facultatif", "purchasePriceHT", product.purchasePriceHT ?? "", "number", "0.01"));
+  editor.appendChild(stockField("Prix de vente (€) · facultatif", "price", product.price ?? "", "number", "0.01"));
   editor.appendChild(stockField("Quantité en stock", "quantity", product.quantity, "number", "0.01"));
   editor.appendChild(stockField("Unité (kg, L, bouteille, carton…)", "unit", product.unit || "unité"));
   const productCategoryForWine=stockCategoriesData.find(item=>item.id===product.categoryId);
@@ -4467,17 +4474,20 @@ function renderStockProductEditor(product) {
   save.addEventListener("click", () => {
     const name = editor.querySelector('[data-stock-field="name"]').value.trim();
     const priceRaw = editor.querySelector('[data-stock-field="price"]').value.trim();
+    const purchasePriceRaw = editor.querySelector('[data-stock-field="purchasePriceHT"]').value.trim();
+    const price = priceRaw === "" ? null : Number(priceRaw);
+    const purchasePriceHT = purchasePriceRaw === "" ? null : Number(purchasePriceRaw);
     const quantityRaw = editor.querySelector('[data-stock-field="quantity"]').value.trim();
-    const price = Number(priceRaw);
     const quantity = Number(quantityRaw);
     const unit = editor.querySelector('[data-stock-field="unit"]').value.trim() || "unité";
     const categoryId = editor.querySelector('[data-stock-field="categoryId"]').value;
     const originalCategoryForValidation=stockCategoriesData.find(item=>item.id===product.categoryId);
     const isLinkedDose=isLinkedDoseCategory(originalCategoryForValidation),isCocktailProduct=isCocktailCategory(originalCategoryForValidation);
-    if (!name || priceRaw === "" || (!(isLinkedDose||isCocktailProduct) && quantityRaw === "") ||
-        !Number.isFinite(price) || price < 0 ||
-        (!(isLinkedDose||isCocktailProduct) && (!Number.isFinite(quantity) || quantity < 0))) {
-      alert("Vérifiez le nom, le prix et la quantité du produit.");
+    if (!name ||
+        (priceRaw !== "" && (!Number.isFinite(price) || price < 0)) ||
+        (purchasePriceRaw !== "" && (!Number.isFinite(purchasePriceHT) || purchasePriceHT < 0)) ||
+        (!(isLinkedDose||isCocktailProduct) && (quantityRaw === "" || !Number.isFinite(quantity) || quantity < 0))) {
+      alert("Vérifiez le nom et la quantité. Les prix sont facultatifs, mais doivent être positifs lorsqu’ils sont renseignés.");
       return;
     }
     const originalCategory = stockCategoriesData.find(item => item.id === product.categoryId);
@@ -4503,7 +4513,7 @@ function renderStockProductEditor(product) {
     if(isLinkedDoseCategory(category)&&(!Number.isFinite(Number(linkedDoseBottle?.bottleVolumeCl))||Number(linkedDoseBottle.bottleVolumeCl)<=0)){alert("Renseignez d’abord la contenance de la bouteille de référence.");return;}
     const recipeIngredients=isCocktailCategory(category)?readCocktailRecipe(cocktailRecipeEditor||editor):[];
     if(isCocktailCategory(category)&&(!recipeIngredients.length||recipeIngredients.some(x=>!stockProductsData.some(p=>String(p.id)===String(x.productId))||!Number.isFinite(x.quantity)||x.quantity<=0))){alert("Ajoutez au moins un ingrédient avec une quantité valide à la recette du cocktail.");return;}
-    Object.assign(product,{name,price,quantity:(isLinkedDoseCategory(category)||isCocktailCategory(category))?0:quantity,recipeIngredients:isCocktailCategory(category)?recipeIngredients:[],unit,categoryId,optionGroupIds,bottleVolumeCl:(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isLinkedDoseCategory(category)?servingVolumeCl:null,wineSourceProductId:isWineGlassCategory(category)?wineSourceProductId:null,stockSourceBottleProductId:isAlcoholDoseCategory(category)?stockSourceBottleProductId:null,appellation:editor.querySelector('[data-stock-field="appellation"]')?.value.trim()||"",grapeVariety:editor.querySelector('[data-stock-field="grapeVariety"]')?.value.trim()||"",vintage:editor.querySelector('[data-stock-field="vintage"]')?.value.trim()||"",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()});
+    Object.assign(product,{name,price,purchasePriceHT,quantity:(isLinkedDoseCategory(category)||isCocktailCategory(category))?0:quantity,recipeIngredients:isCocktailCategory(category)?recipeIngredients:[],unit,categoryId,optionGroupIds,bottleVolumeCl:(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isLinkedDoseCategory(category)?servingVolumeCl:null,wineSourceProductId:isWineGlassCategory(category)?wineSourceProductId:null,stockSourceBottleProductId:isAlcoholDoseCategory(category)?stockSourceBottleProductId:null,appellation:editor.querySelector('[data-stock-field="appellation"]')?.value.trim()||"",grapeVariety:editor.querySelector('[data-stock-field="grapeVariety"]')?.value.trim()||"",vintage:editor.querySelector('[data-stock-field="vintage"]')?.value.trim()||"",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()});
     if(isWineStockProduct(product)){product.winePairings=manualWinePairings;product.winePairingsSource="manual";product.winePairingsAnalyzedAt=new Date().toISOString();}
     editingStockProductId=null;saveData();renderStock();
   });
@@ -4617,7 +4627,8 @@ function openStockProductModal(categoryId) {
     return input;
   };
   const nameInput = makeField("Nom du produit", "text", "Ex. Coca-Cola, tomates, farine…");
-  const priceInput = makeField("Prix unitaire (€)", "number", "Ex. 1,20");
+  const purchasePriceInput = makeField("Prix d’achat HT (€) · facultatif", "number", "Ex. 0,85");
+  const priceInput = makeField("Prix de vente (€) · facultatif", "number", "Ex. 2,50");
   const quantityInput = makeField("Quantité en stock", "number", "Ex. 24");
   const linkedGlass=isLinkedDoseCategory(category),cocktailProduct=isCocktailCategory(category);
   if(linkedGlass||cocktailProduct){quantityInput.parentElement.hidden=true;quantityInput.value="0";}
@@ -4657,6 +4668,7 @@ function openStockProductModal(categoryId) {
     const saved = addStockProduct(category.id, {
       name: nameInput.value,
       price: priceInput.value,
+      purchasePriceHT: purchasePriceInput.value,
       quantity: (linkedGlass||cocktailProduct) ? "0" : quantityInput.value,
       unit: unitInput.value,
       servingVolumeCl: servingVolumeInput.value,
@@ -4695,12 +4707,16 @@ function addStockProduct(categoryIdOverride = null, values = null) {
   const linkedGlassCategory=stockCategoriesData.find(item=>item.id===categoryId);
   const isLinkedWineGlass=isLinkedDoseCategory(linkedGlassCategory);
   const isCocktail=isCocktailCategory(linkedGlassCategory);
-  if (!name || priceRaw === "" ||
-      (!(isLinkedWineGlass||isCocktail) && (quantityRaw === "" || !Number.isFinite(quantity) || quantity < 0)) ||
-      !Number.isFinite(price) || price < 0) {
+  const purchasePriceRaw = String(values?.purchasePriceHT ?? "").trim();
+  const purchasePrice = purchasePriceRaw === "" ? null : Number(purchasePriceRaw);
+  const salePrice = priceRaw === "" ? null : Number(priceRaw);
+  if (!name ||
+      (priceRaw !== "" && (!Number.isFinite(salePrice) || salePrice < 0)) ||
+      (purchasePriceRaw !== "" && (!Number.isFinite(purchasePrice) || purchasePrice < 0)) ||
+      (!(isLinkedWineGlass||isCocktail) && (quantityRaw === "" || !Number.isFinite(quantity) || quantity < 0))) {
     alert(isLinkedWineGlass||isCocktail
-      ? "Saisissez un nom et un prix valides."
-      : "Saisissez un nom, un prix et une quantité valides.");
+      ? "Saisissez un nom valide et vérifiez les prix renseignés."
+      : "Saisissez un nom et une quantité valides. Les prix sont facultatifs.");
     return false;
   }
   const category = stockCategoriesData.find(item => item.id === categoryId);
@@ -4720,7 +4736,7 @@ function addStockProduct(categoryIdOverride = null, values = null) {
   const linkedDoseBottle=isAlcoholDoseCategory(category)?stockProductsData.find(item=>String(item.id)===stockSourceBottleProductId&&isAlcoholBottleCategory(stockCategoriesData.find(c=>c.id===item.categoryId))):sourceBottle;
   if(isAlcoholDoseCategory(category)&&!linkedDoseBottle){alert("Sélectionnez la bouteille d’alcool associée.");return false;}
   if(isLinkedDoseCategory(category)&&(!Number.isFinite(Number(linkedDoseBottle?.bottleVolumeCl))||Number(linkedDoseBottle.bottleVolumeCl)<=0)){alert("Renseignez d’abord la contenance de la bouteille de référence.");return false;}
-  const product = {id:makeId(),categoryId,name,price,quantity:(isLinkedDoseCategory(category)||isCocktailCategory(category))?0:quantity,unit,recipeIngredients:isCocktailCategory(category)?recipeIngredients:[],categoryOptionGroupIds:[...(category.optionGroupIds||[])],appellation:String(values?.appellation||"").trim(),grapeVariety:String(values?.grapeVariety||"").trim(),vintage:String(values?.vintage||"").trim(),bottleVolumeCl:(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isLinkedDoseCategory(category)?servingVolumeCl:null,wineSourceProductId:isWineGlassCategory(category)?String(values?.wineSourceProductId||"")||null:null,stockSourceBottleProductId:isAlcoholDoseCategory(category)?stockSourceBottleProductId:null,updatedAt:new Date().toISOString()};
+  const product = {id:makeId(),categoryId,name,price:salePrice,purchasePriceHT:purchasePrice,quantity:(isLinkedDoseCategory(category)||isCocktailCategory(category))?0:quantity,unit,recipeIngredients:isCocktailCategory(category)?recipeIngredients:[],categoryOptionGroupIds:[...(category.optionGroupIds||[])],appellation:String(values?.appellation||"").trim(),grapeVariety:String(values?.grapeVariety||"").trim(),vintage:String(values?.vintage||"").trim(),bottleVolumeCl:(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:isLinkedDoseCategory(category)?servingVolumeCl:null,wineSourceProductId:isWineGlassCategory(category)?String(values?.wineSourceProductId||"")||null:null,stockSourceBottleProductId:isAlcoholDoseCategory(category)?stockSourceBottleProductId:null,updatedAt:new Date().toISOString()};
   stockProductsData.push(product);
   ["stockProductName", "stockProductPrice", "stockProductQuantity"].forEach(id => {
     if (el(id)) el(id).value = "";
