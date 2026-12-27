@@ -4515,10 +4515,14 @@ function addStockProduct(categoryIdOverride = null, values = null) {
     alert("Créez ou sélectionnez d'abord une catégorie.");
     return false;
   }
-  if (!name || priceRaw === "" || quantityRaw === "" ||
-      !Number.isFinite(price) || price < 0 ||
-      !Number.isFinite(quantity) || quantity < 0) {
-    alert("Saisissez un nom, un prix et une quantité valides.");
+  const linkedGlassCategory=stockCategoriesData.find(item=>item.id===categoryId);
+  const isLinkedWineGlass=isWineGlassCategory(linkedGlassCategory);
+  if (!name || priceRaw === "" ||
+      (!isLinkedWineGlass && (quantityRaw === "" || !Number.isFinite(quantity) || quantity < 0)) ||
+      !Number.isFinite(price) || price < 0) {
+    alert(isLinkedWineGlass
+      ? "Saisissez un nom et un prix valides."
+      : "Saisissez un nom, un prix et une quantité valides.");
     return false;
   }
   const category = stockCategoriesData.find(item => item.id === categoryId);
