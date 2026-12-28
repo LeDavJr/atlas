@@ -3648,7 +3648,7 @@ function openStockFieldSettings(level,id){
     const note=document.createElement("span");
     note.textContent=item.stockFieldVisibility&&typeof item.stockFieldVisibility==="object"?(level==="product"?"Cet article possède ses propres réglages.":"Cette sous-catégorie possède ses propres réglages."):(level==="product"?"Cet article hérite de « "+(parent?.name||"sa sous-catégorie")+" ».":"Cette sous-catégorie hérite actuellement de « "+(parent?.name||"la catégorie principale")+" ».");
     const reset=document.createElement("button");reset.type="button";reset.className="stock-secondary-button";
-    reset.textContent=level==="product"?"Hériter de la sous-catégorie":"Hériter de la catégorie";
+    reset.textContent=level==="product"?"Hériter de la sous-catégorie":item.parentCategoryId?"Hériter du niveau supérieur":"Hériter de la catégorie";
     reset.disabled=!(item.stockFieldVisibility&&typeof item.stockFieldVisibility==="object");
     reset.addEventListener("click",()=>{delete item.stockFieldVisibility;saveData();overlay.remove();renderStock();});
     inheritance.append(note,reset);modal.append(inheritance);
@@ -4109,6 +4109,11 @@ function renderNestedStockCategory(category){
   const rename=document.createElement("button");rename.type="button";rename.className="stock-secondary-button";rename.textContent="Renommer";rename.onclick=()=>renameStockCategory(category.id);
   const remove=document.createElement("button");remove.type="button";remove.className="danger-button stock-secondary-button";remove.textContent="Supprimer";remove.onclick=()=>deleteStockCategory(category.id);
   actions.append(catalog,vatLabel,rename,remove);content.append(actions);
+  const optionField=document.createElement("fieldset");optionField.className="stock-option-associations stock-nested-option-associations";
+  const optionLegend=document.createElement("legend");optionLegend.textContent="Options pour cette catégorie";optionField.append(optionLegend);
+  if(optionGroupsData.length){optionGroupsData.forEach(group=>{const label=document.createElement("label");label.className="stock-option-association";const check=document.createElement("input");check.type="checkbox";check.checked=(category.optionGroupIds||[]).includes(group.id);check.onchange=()=>{const ids=new Set(category.optionGroupIds||[]);if(check.checked)ids.add(group.id);else ids.delete(group.id);category.optionGroupIds=[...ids];stockProductsData.filter(product=>String(product.categoryId)===String(category.id)).forEach(product=>{product.categoryOptionGroupIds=[...category.optionGroupIds];});saveData();};const text=document.createElement("span");text.textContent=group.name+(group.required?" · obligatoire":" · facultatif");label.append(check,text);optionField.append(label);});}
+  else{const hint=document.createElement("small");hint.textContent="Crée d’abord un groupe dans « Options & suppléments ».";optionField.append(hint);}
+  content.append(optionField);
   const children=stockCategoriesData.filter(item=>String(item.parentCategoryId)===String(category.id));
   if(children.length){const childWrap=document.createElement("div");childWrap.className="stock-nested-category-children";children.forEach(child=>childWrap.appendChild(renderNestedStockCategory(child)));content.append(childWrap);}
   const products=stockProductsData.filter(product=>String(product.categoryId)===String(category.id));
