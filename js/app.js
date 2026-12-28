@@ -3594,11 +3594,11 @@ function getStockFieldVisibility(item,parent=null){
   return own&&typeof own==="object"?{...defaultStockFieldVisibility(),...inherited,...own}:{...defaultStockFieldVisibility(),...inherited};
 }
 function openStockFieldSettings(level,id){
-  const collection=level==="area"?stockAreasData:stockCategoriesData;
+  const collection=level==="area"?stockAreasData:level==="category"?stockCategoriesData:stockProductsData;
   const item=collection.find(entry=>String(entry.id)===String(id));
   if(!item)return;
-  const parent=level==="category"?stockAreasData.find(entry=>String(entry.id)===String(item.area)):null;
-  const inherited=level==="category"?getStockFieldVisibility(parent):defaultStockFieldVisibility();
+  const parent=level==="category"?stockAreasData.find(entry=>String(entry.id)===String(item.area)):level==="product"?stockCategoriesData.find(entry=>String(entry.id)===String(item.categoryId)):null;
+  const inherited=level==="category"?getStockFieldVisibility(parent):level==="product"?getStockFieldVisibility(parent,stockAreasData.find(entry=>String(entry.id)===String(parent?.area))):defaultStockFieldVisibility();
   const current=getStockFieldVisibility(item,parent);
   const overlay=document.createElement("div");
   overlay.className="edit-overlay stock-field-settings-overlay";
@@ -3609,16 +3609,16 @@ function openStockFieldSettings(level,id){
   const heading=document.createElement("div");const title=document.createElement("h2");
   title.textContent="Paramètres · "+item.name;
   const subtitle=document.createElement("p");
-  subtitle.textContent=level==="area"?"Choisissez les paramètres proposés par défaut à toutes les sous-catégories héritées.":"Choisissez les paramètres visibles dans cette sous-catégorie.";
+  subtitle.textContent=level==="area"?"Choisissez les paramètres proposés par défaut à toutes les sous-catégories héritées.":level==="category"?"Choisissez les paramètres visibles dans cette sous-catégorie.":"Choisissez les paramètres visibles uniquement pour cet article.";
   heading.append(title,subtitle);
   const close=document.createElement("button");close.type="button";close.className="stock-secondary-button";close.textContent="Fermer";close.addEventListener("click",()=>overlay.remove());
   header.append(heading,close);modal.append(header);
-  if(level==="category"){
+  if(level==="category"||level==="product"){
     const inheritance=document.createElement("div");inheritance.className="stock-field-inheritance";
     const note=document.createElement("span");
-    note.textContent=item.stockFieldVisibility&&typeof item.stockFieldVisibility==="object"?"Cette sous-catégorie possède ses propres réglages.":"Cette sous-catégorie hérite actuellement de « "+(parent?.name||"la catégorie principale")+" ».";
+    note.textContent=item.stockFieldVisibility&&typeof item.stockFieldVisibility==="object"?(level==="product"?"Cet article possède ses propres réglages.":"Cette sous-catégorie possède ses propres réglages."):(level==="product"?"Cet article hérite de « "+(parent?.name||"sa sous-catégorie")+" ».":"Cette sous-catégorie hérite actuellement de « "+(parent?.name||"la catégorie principale")+" ».");
     const reset=document.createElement("button");reset.type="button";reset.className="stock-secondary-button";
-    reset.textContent="Hériter de la catégorie";
+    reset.textContent=level==="product"?"Hériter de la sous-catégorie":"Hériter de la catégorie";
     reset.disabled=!(item.stockFieldVisibility&&typeof item.stockFieldVisibility==="object");
     reset.addEventListener("click",()=>{delete item.stockFieldVisibility;saveData();overlay.remove();renderStock();});
     inheritance.append(note,reset);modal.append(inheritance);
@@ -4433,7 +4433,7 @@ function renderStockProductRow(product) {
   quantity.className = "stock-product-quantity";
   const productCategory=stockCategoriesData.find(category=>String(category.id)===String(product.categoryId));
   const productArea=stockAreasData.find(area=>String(area.id)===String(productCategory?.area));
-  const fieldVisibility=getStockFieldVisibility(productCategory,productArea);
+  const fieldVisibility=getStockFieldVisibility(product,productCategory||productArea);
   if(isWineGlassCategory(productCategory)){
     const bottle=getWinePairingSource(product),bottleVolume=Number(bottle?.bottleVolumeCl)||0,serving=Number(product.servingVolumeCl)||0;
     const available=bottle&&bottleVolume>0&&serving>0?Math.floor(((Number(bottle.quantity)||0)*bottleVolume+1e-9)/serving):0;
@@ -4495,12 +4495,19 @@ function renderStockProductRow(product) {
     });
     actions.appendChild(pair);
   }
+  const settings = document.createElement("button");
+  settings.type = "button";
+  settings.className = "stock-field-settings-button";
+  settings.textContent = "⚙";
+  settings.title = "Paramètres d’affichage de "+product.name;
+  settings.setAttribute("aria-label","Paramètres d’affichage de "+product.name);
+  settings.addEventListener("click",()=>openStockFieldSettings("product",product.id));
   const remove = document.createElement("button");
   remove.type = "button";
   remove.className = "danger-button stock-secondary-button";
   remove.textContent = "Supprimer";
   remove.addEventListener("click", () => deleteStockProduct(product.id));
-  actions.append(edit, remove);
+  actions.append(edit, settings, remove);
   row.append(info, price, actions);
   return row;
 }
@@ -4601,7 +4608,7 @@ function renderStockProductEditor(product) {
   }
   editor.appendChild(groupsWrap);
 
-  applyStockFieldVisibility(editor,productCategoryForWine);
+  applyStockFieldVisibility(editor,product);
   const actions = document.createElement("div");
   actions.className = "stock-editor-actions";
   const save = document.createElement("button");
