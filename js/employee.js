@@ -4042,16 +4042,26 @@ async function voidTablePayment(session,transactionId,state){
   renderTablePaymentModal(getEmployeeSessionById(session.id)||session,state);
 }
 
+function getEmployeeStockCategoryParent(category){
+  if(!category)return null;
+  if(category.parentCategoryId)return (employeeState.stockCategories||[]).find(item=>String(item.id)===String(category.parentCategoryId))||null;
+  return (employeeState.stockAreas||[]).find(item=>String(item.id)===String(category.area))||null;
+}
+function getEmployeeStockCategoryPath(category){
+  const path=[];let current=category;const seen=new Set();
+  while(current&&!seen.has(String(current.id))){seen.add(String(current.id));path.unshift(current);current=current.parentCategoryId?(employeeState.stockCategories||[]).find(item=>String(item.id)===String(current.parentCategoryId)):null;}
+  return path;
+}
 function getEmployeeStockFieldVisibility(item,parentVisibility={}){
   return {...parentVisibility,...(item?.stockFieldVisibility&&typeof item.stockFieldVisibility==="object"?item.stockFieldVisibility:{})};
 }
 function getEmployeeProductCatalogVisibility(product){
   const category=(employeeState.stockCategories||[]).find(item=>String(item.id)===String(product?.categoryId));
   const area=(employeeState.stockAreas||[]).find(item=>String(item.id)===String(category?.area));
-  const areaVisibility=getEmployeeStockFieldVisibility(area);
-  const categoryVisibility=getEmployeeStockFieldVisibility(category,areaVisibility);
-  const productVisibility=getEmployeeStockFieldVisibility(product,categoryVisibility);
-  return area?.catalogVisible!==false&&category?.catalogVisible!==false&&product?.catalogVisible!==false&&productVisibility.catalogVisible!==false;
+  const path=getEmployeeStockCategoryPath(category);let visibility=getEmployeeStockFieldVisibility(area);
+  for(const entry of path)visibility=getEmployeeStockFieldVisibility(entry,visibility);
+  const productVisibility=getEmployeeStockFieldVisibility(product,visibility);
+  return area?.catalogVisible!==false&&path.every(entry=>entry.catalogVisible!==false)&&product?.catalogVisible!==false&&productVisibility.catalogVisible!==false;
 }
 function renderActiveService(host,session){
   if(!session||typeof session!=="object")throw new Error("La session de table est absente ou invalide.");
@@ -4089,10 +4099,11 @@ function renderActiveService(host,session){
 
   const areas=(employeeState.stockAreas||[]).filter(area=>area.catalogVisible!==false&&getEmployeeStockFieldVisibility(area).catalogVisible!==false);
   const visibleAreaIds=new Set(areas.map(area=>String(area.id)));
-  const cats=(employeeState.stockCategories||[]).filter(category=>category.catalogVisible!==false&&visibleAreaIds.has(String(category.area))&&getEmployeeStockFieldVisibility(category,getEmployeeStockFieldVisibility(areas.find(area=>String(area.id)===String(category.area)))).catalogVisible!==false);
+  const allCats=(employeeState.stockCategories||[]).filter(category=>visibleAreaIds.has(String(category.area))&&getEmployeeProductCatalogVisibility({categoryId:category.id,catalogVisible:true}));
+  const cats=allCats;
   if(selectedStockArea&&selectedStockArea!=="__menus__"&&!areas.some(area=>String(area.id)===String(selectedStockArea))){selectedStockArea=null;selectedCategoryId=null;}
   if(!selectedStockArea&&areas.length)selectedStockArea=areas[0].id;
-  if(selectedStockArea!=="__menus__"){const available=cats.filter(category=>String(category.area)===String(selectedStockArea));if(!available.some(category=>String(category.id)===String(selectedCategoryId)))selectedCategoryId=available[0]?.id||null;}
+  if(selectedStockArea!=="__menus__"){const available=cats.filter(category=>String(category.area)===String(selectedStockArea)&&!category.parentCategoryId);if(!available.some(category=>String(category.id)===String(selectedCategoryId))&&!cats.some(category=>String(category.id)===String(selectedCategoryId)&&String(category.area)===String(selectedStockArea)))selectedCategoryId=available[0]?.id||null;}
   const assignmentBar=makeNode("section","card atlas-person-assignment");
   assignmentBar.append(makeNode("strong","","Articles pour"));
   const assignmentChoices=makeNode("div","atlas-person-assignment-choices");
@@ -4105,21 +4116,31 @@ function renderActiveService(host,session){
   const areaSection=makeNode("section","card service-catalogue atlas-pos-navigation-window");
   const areaWindow=makeNode("div","atlas-pos-main-window");
   const areaBar=makeNode("nav","atlas-pos-main-categories");areaBar.setAttribute("aria-label","Catalogues");
-  areas.forEach(area=>{const b=makeButton(area.name,()=>{selectedStockArea=area.id;selectedCategoryId=(cats.find(c=>String(c.area)===String(area.id))||{}).id||null;showEmployeeView("service");saveEmployeeState();},"atlas-pos-main-category"+(String(selectedStockArea)===String(area.id)?" is-active":""));areaBar.appendChild(b);});
+  areas.forEach(area=>{const b=makeButton(area.name,()=>{selectedStockArea=area.id;selectedCategoryId=(cats.find(c=>String(c.area)===String(area.id)&&!c.parentCategoryId)||{}).id||null;showEmployeeView("service");saveEmployeeState();},"atlas-pos-main-category"+(String(selectedStockArea)===String(area.id)?" is-active":""));areaBar.appendChild(b);});
   areaBar.appendChild(makeButton("Menus",()=>{selectedStockArea="__menus__";selectedCategoryId=null;showEmployeeView("service");},"atlas-pos-main-category"+(selectedStockArea==="__menus__"?" is-active":"")));
   areaWindow.appendChild(areaBar);areaSection.appendChild(areaWindow);
   const categoryWindow=makeNode("div","atlas-pos-category-window");
   const subBar=makeNode("nav","atlas-pos-subcategories");subBar.setAttribute("aria-label","Catégories");
   if(selectedStockArea==="__menus__"){const menus=(employeeState.stockMenus||[]).filter(menu=>menu.active!==false&&isEmployeeMenuAvailableNow(menu));menus.forEach(menu=>subBar.appendChild(makeButton(menu.name+" · "+Number(menu.price||0).toFixed(2)+" €",()=>openEmployeeMenuSelection(menu.id),"atlas-pos-subcategory")));if(!menus.length)subBar.appendChild(makeNode("span","empty-state","Aucun menu disponible."));}
-  else{const available=cats.filter(category=>String(category.area)===String(selectedStockArea));available.forEach(category=>{const count=(employeeState.stockProducts||[]).filter(product=>String(product.categoryId)===String(category.id)).length;subBar.appendChild(makeButton(category.name+" · "+count,()=>{selectedCategoryId=category.id;showEmployeeView("service");saveEmployeeState();},"atlas-pos-subcategory"+(String(selectedCategoryId)===String(category.id)?" is-active":"")));});if(!available.length)subBar.appendChild(makeNode("span","empty-state","Aucune catégorie."));}
+  else{
+    const roots=cats.filter(category=>String(category.area)===String(selectedStockArea)&&!category.parentCategoryId);
+    roots.forEach(category=>{const count=(employeeState.stockProducts||[]).filter(product=>String(product.categoryId)===String(category.id)).length,children=cats.filter(child=>String(child.parentCategoryId)===String(category.id)).length;subBar.appendChild(makeButton(category.name+(children?" ▸":"")+(count?" · "+count:""),()=>{selectedCategoryId=category.id;showEmployeeView("service");saveEmployeeState();},"atlas-pos-subcategory"+(String(selectedCategoryId)===String(category.id)?" is-active":"")));});
+    const selected=cats.find(category=>String(category.id)===String(selectedCategoryId));
+    if(selected?.parentCategoryId){const parent=cats.find(category=>String(category.id)===String(selected.parentCategoryId));if(parent)subBar.appendChild(makeButton("‹ "+parent.name,()=>{selectedCategoryId=parent.id;showEmployeeView("service");saveEmployeeState();},"atlas-pos-subcategory atlas-pos-category-back"));}
+    const children=selected?cats.filter(category=>String(category.parentCategoryId)===String(selected.id)):[];
+    children.forEach(category=>{const count=(employeeState.stockProducts||[]).filter(product=>String(product.categoryId)===String(category.id)).length,hasChildren=cats.some(child=>String(child.parentCategoryId)===String(category.id));subBar.appendChild(makeButton("› "+category.name+(hasChildren?" ▸":"")+(count?" · "+count:""),()=>{selectedCategoryId=category.id;showEmployeeView("service");saveEmployeeState();},"atlas-pos-subcategory atlas-pos-nested-subcategory"+(String(selectedCategoryId)===String(category.id)?" is-active":"")));});
+    if(!roots.length)subBar.appendChild(makeNode("span","empty-state","Aucune catégorie."));
+  }
   categoryWindow.appendChild(subBar);areaSection.appendChild(categoryWindow);
   const productsPane=makeNode("section","card atlas-pos-products-window");
   const productsContent=makeNode("div","atlas-pos-products");
   if(selectedStockArea==="__menus__")productsContent.appendChild(makeNode("p","product-help","Sélectionne un menu dans la rangée ci-dessus."));
-  else if(selectedCategoryId){const category=cats.find(item=>String(item.id)===String(selectedCategoryId));productsContent.appendChild(makeNode("h3","atlas-pos-category-title",category?.name||"Articles"));
+  else if(selectedCategoryId){const category=cats.find(item=>String(item.id)===String(selectedCategoryId));const categoryPath=getEmployeeStockCategoryPath(category);productsContent.appendChild(makeNode("h3","atlas-pos-category-title",categoryPath.map(item=>item.name).join(" › ")||"Articles"));
+    const children=cats.filter(item=>String(item.parentCategoryId)===String(selectedCategoryId));
+    if(children.length){const childGrid=makeNode("div","atlas-pos-subcategory-cards");children.forEach(child=>{const count=(employeeState.stockProducts||[]).filter(product=>String(product.categoryId)===String(child.id)).length;const childButton=makeButton(child.name+(count?" · "+count:"")+"  ›",()=>{selectedCategoryId=child.id;showEmployeeView("service");saveEmployeeState();},"atlas-pos-child-category");childGrid.appendChild(childButton);});productsContent.appendChild(childGrid);}
     const products=employeeState.stockProducts.filter(product=>String(product.categoryId)===String(selectedCategoryId)&&getEmployeeProductCatalogVisibility(product));
     const grid=makeNode("div","product-grid");
-    if(!products.length)grid.appendChild(makeNode("div","empty-state","Aucun produit dans cette catégorie."));
+    if(!products.length&&!children.length)grid.appendChild(makeNode("div","empty-state","Aucun produit dans cette catégorie."));
     products.forEach(product=>{
       const qty=Number(product.quantity)||0;
       const cls=qty>=15?"product-rose":qty>=10?"product-violet":qty>0?"product-red":"product-black product-unavailable";
@@ -4566,7 +4587,9 @@ function removeEmployeeOrderLine(sessionId,index){
 function getEmployeeOrderStations(product){
   const categoryId=String(product?.categoryId||"");
   const screens=Array.isArray(employeeState?.productionScreens)?employeeState.productionScreens:[];
-  const assigned=screens.filter(screen=>(screen.categoryIds||[]).map(String).includes(categoryId)).map(screen=>String(screen.id));
+  const selectedCategory=(employeeState.stockCategories||[]).find(item=>String(item.id)===categoryId);
+  const categoryPath=getEmployeeStockCategoryPath(selectedCategory);
+  const assigned=screens.filter(screen=>(screen.categoryIds||[]).map(String).some(id=>id===categoryId||categoryPath.some(entry=>String(entry.id)===id))).map(screen=>String(screen.id));
   if(Array.isArray(employeeState.productionScreens))return assigned;
   const category=employeeState.stockCategories.find(item=>String(item.id)===categoryId);
   const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
