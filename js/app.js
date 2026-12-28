@@ -4066,12 +4066,60 @@ function openBulkStockCategoryModal(categoryId) {
   document.body.append(overlay);requestAnimationFrame(()=>textarea.focus());
 }
 
+function addNestedStockCategory(parentId){
+  const parent=stockCategoriesData.find(item=>String(item.id)===String(parentId));if(!parent)return;
+  document.querySelector(".stock-nested-category-overlay")?.remove();
+  const overlay=document.createElement("div");overlay.className="edit-overlay stock-nested-category-overlay";
+  const modal=document.createElement("section");modal.className="panel-card edit-modal stock-nested-category-modal";modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+  const title=document.createElement("h2");title.textContent="Ajouter une sous-catégorie";
+  const help=document.createElement("p");help.textContent="Elle sera rangée dans « "+getStockCategoryPath(parent).map(item=>item.name).join(" › ")+" ».";
+  const label=document.createElement("label");label.className="stock-edit-field";label.textContent="Nom de la sous-catégorie";
+  const input=document.createElement("input");input.type="text";input.placeholder="Ex. Sirops, Sans alcool, Aromatisés…";input.maxLength=60;label.append(input);
+  const hint=document.createElement("small");hint.textContent="Tu pourras ensuite ajouter des articles vendables directement ici, ou créer d’autres sous-catégories.";
+  const actions=document.createElement("div");actions.className="stock-field-settings-actions";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="stock-secondary-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();
+  const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Créer la sous-catégorie";
+  const submit=()=>{const name=input.value.trim();if(!name){input.focus();return;}const duplicate=stockCategoriesData.some(item=>String(item.parentCategoryId||"")===String(parent.id)&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));if(duplicate){alert("Une sous-catégorie porte déjà ce nom ici.");return;}const category={id:makeId(),area:parent.area,parentCategoryId:String(parent.id),name,catalogVisible:true};stockCategoriesData.push(category);expandedStockCategoryIds.add(String(parent.id));expandedStockCategoryIds.add(String(category.id));saveData();overlay.remove();renderStock();};
+  save.onclick=submit;input.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();submit();}});
+  actions.append(cancel,save);modal.append(title,help,label,hint,actions);overlay.append(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.append(overlay);requestAnimationFrame(()=>input.focus());
+}
+function renderNestedStockCategory(category){
+  const card=document.createElement("section");card.className="stock-nested-category-card";
+  const heading=document.createElement("div");heading.className="stock-nested-category-heading";
+  const title=document.createElement("strong");title.textContent=category.name;
+  const count=stockProductsData.filter(product=>String(product.categoryId)===String(category.id)).length;
+  const childCount=stockCategoriesData.filter(item=>String(item.parentCategoryId)===String(category.id)).length;
+  const meta=document.createElement("small");meta.textContent=count+" article(s)"+(childCount?" · "+childCount+" sous-catégorie(s)":"");
+  const tools=document.createElement("div");tools.className="stock-nested-category-tools";
+  const gear=document.createElement("button");gear.type="button";gear.className="stock-field-settings-button";gear.textContent="⚙";gear.title="Paramètres de "+category.name;gear.onclick=()=>openStockFieldSettings("category",category.id);
+  const add=document.createElement("button");add.type="button";add.className="stock-category-add-button";add.textContent="+";add.title="Ajouter un article vendable";add.onclick=()=>openStockProductModal(category.id);
+  const addChild=document.createElement("button");addChild.type="button";addChild.className="stock-secondary-button stock-nested-add-child";addChild.textContent="+ Sous-catégorie";addChild.onclick=()=>addNestedStockCategory(category.id);
+  const toggle=document.createElement("button");toggle.type="button";toggle.className="stock-category-collapse-toggle";toggle.innerHTML='<svg class="stock-category-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>';
+  const expanded=expandedStockCategoryIds.has(String(category.id));toggle.classList.toggle("is-expanded",expanded);toggle.setAttribute("aria-expanded",String(expanded));toggle.setAttribute("aria-label",expanded?"Replier":"Déplier");toggle.onclick=()=>{if(expandedStockCategoryIds.has(String(category.id)))expandedStockCategoryIds.delete(String(category.id));else expandedStockCategoryIds.add(String(category.id));renderStock();};
+  tools.append(gear,add,addChild,toggle);heading.append(title,meta,tools);card.append(heading);
+  const content=document.createElement("div");content.className="stock-nested-category-content";content.hidden=!expanded;card.append(content);
+  const actions=document.createElement("div");actions.className="stock-category-actions stock-nested-category-actions";
+  const catalog=document.createElement("label");catalog.className="stock-catalog-visibility";const visible=document.createElement("input");visible.type="checkbox";visible.checked=category.catalogVisible!==false;visible.onchange=()=>{category.catalogVisible=visible.checked;saveData();};catalog.append(visible,document.createTextNode("Afficher au catalogue"));catalog.dataset.stockConfigField="catalogVisible";
+  const vatLabel=document.createElement("label");vatLabel.className="stock-vat-field";vatLabel.textContent="TVA";
+  const vat=document.createElement("select");vat.className="stock-vat-select";vat.innerHTML='<option value="">Hériter du niveau supérieur</option><option value="5.5">5,5 %</option><option value="10">10 %</option><option value="20">20 %</option>';vat.value=category.vatRate==null?"":String(category.vatRate);vat.onchange=()=>updateStockVat("category",category.id,vat.value);
+  const effective=document.createElement("small");effective.className="stock-vat-effective";const rate=getStockVat(category);effective.textContent=rate==null?"TVA effective : non définie":"TVA effective : "+String(rate).replace(".",",")+" %";vatLabel.append(vat,effective);
+  const rename=document.createElement("button");rename.type="button";rename.className="stock-secondary-button";rename.textContent="Renommer";rename.onclick=()=>renameStockCategory(category.id);
+  const remove=document.createElement("button");remove.type="button";remove.className="danger-button stock-secondary-button";remove.textContent="Supprimer";remove.onclick=()=>deleteStockCategory(category.id);
+  actions.append(catalog,vatLabel,rename,remove);content.append(actions);
+  const children=stockCategoriesData.filter(item=>String(item.parentCategoryId)===String(category.id));
+  if(children.length){const childWrap=document.createElement("div");childWrap.className="stock-nested-category-children";children.forEach(child=>childWrap.appendChild(renderNestedStockCategory(child)));content.append(childWrap);}
+  const products=stockProductsData.filter(product=>String(product.categoryId)===String(category.id));
+  if(products.length){const list=document.createElement("div");list.className="stock-nested-category-products";products.forEach(product=>list.appendChild(product.id===editingStockProductId?renderStockProductEditor(product):renderStockProductRow(product)));content.append(list);}
+  else if(!children.length){const empty=document.createElement("p");empty.className="stock-category-empty";empty.textContent="Aucun article ni sous-catégorie. Ajoute un article vendable ou crée un niveau inférieur.";content.append(empty);}
+  applyStockFieldVisibility(card,category);return card;
+}
 function renderStock() {
   const container = el("stockCategoryList");
   const categorySelect = el("stockProductCategory");
   if (!container || !categorySelect) return;
 
-  const areaCategories = stockCategoriesData.filter(category => category.area === stockActiveArea);
+  const areaCategoriesAll=stockCategoriesData.filter(category=>String(category.area)===String(stockActiveArea));
+  const areaCategories=areaCategoriesAll.filter(category=>!category.parentCategoryId);
   renderStockAreaTabs();
   let searchWrap = document.getElementById("stockProductSearchWrap");
   if (!searchWrap) {
@@ -4161,10 +4209,9 @@ function renderStock() {
 
   const previousCategory = categorySelect.value;
   categorySelect.innerHTML = "";
-  stockCategoriesData.forEach(category => {
-    const option = document.createElement("option");
-    option.value = category.id;
-    option.textContent = category.name;
+  stockCategoriesData.filter(category=>String(category.area)===String(stockActiveArea)).forEach(category=>{
+    const option=document.createElement("option");option.value=category.id;
+    option.textContent=getStockCategoryPath(category).map((item,index)=>index?"  › "+item.name:item.name).join("");
     categorySelect.appendChild(option);
   });
   if (stockCategoriesData.some(category => category.id === previousCategory)) {
@@ -4180,13 +4227,12 @@ function renderStock() {
     categorySelect.appendChild(option);
   }
 
-  const areaProducts = stockProductsData.filter(product =>
-    areaCategories.some(category => category.id === product.categoryId)
-  );
+  const areaCategoryIds=new Set(areaCategoriesAll.map(category=>String(category.id)));
+  const areaProducts=stockProductsData.filter(product=>areaCategoryIds.has(String(product.categoryId)));
   const totalValue = areaProducts.reduce((total, product) =>
     total + (Number(product.price) || 0) * (Number(product.quantity) || 0), 0
   );
-  if (el("stockCategoryCount")) el("stockCategoryCount").textContent = String(areaCategories.length);
+  if (el("stockCategoryCount")) el("stockCategoryCount").textContent = String(areaCategoriesAll.length);
   if (el("stockProductCount")) el("stockProductCount").textContent = String(areaProducts.length);
   if (el("stockValue")) el("stockValue").textContent = formatStockNumber(totalValue) + " €";
 
@@ -4238,6 +4284,7 @@ function renderStock() {
     addMany.title = "Ajouter plusieurs articles dans " + category.name;
     addMany.addEventListener("click", () => openBulkStockCategoryModal(category.id));
     categoryTools.appendChild(addMany);
+    const addNested=document.createElement("button");addNested.type="button";addNested.className="stock-secondary-button stock-nested-add-child";addNested.textContent="+ Sous-catégorie";addNested.title="Créer un niveau sous "+category.name;addNested.addEventListener("click",()=>addNestedStockCategory(category.id));categoryTools.appendChild(addNested);
     const categoryExpanded=searchQuery||expandedStockCategoryIds.has(String(category.id));
     const collapseToggle=document.createElement("button");
     collapseToggle.type="button";
@@ -4312,6 +4359,8 @@ function renderStock() {
     categoryContent.hidden=!categoryExpanded;
     card.appendChild(categoryContent);
 
+    const nestedChildren=stockCategoriesData.filter(item=>String(item.parentCategoryId)===String(category.id));
+    if(nestedChildren.length){const nestedWrap=document.createElement("div");nestedWrap.className="stock-nested-category-children stock-root-nested-children";nestedChildren.forEach(child=>nestedWrap.appendChild(renderNestedStockCategory(child)));categoryContent.appendChild(nestedWrap);}
     const categoryGroups = document.createElement("fieldset");
     categoryGroups.className = "stock-option-associations stock-category-option-associations";
     const categoryGroupsLegend = document.createElement("legend");
