@@ -4436,7 +4436,7 @@ function renderStockProductRow(product) {
   quantity.className = "stock-product-quantity";
   const productCategory=stockCategoriesData.find(category=>String(category.id)===String(product.categoryId));
   const productArea=stockAreasData.find(area=>String(area.id)===String(productCategory?.area));
-  const fieldVisibility=getStockFieldVisibility(product,productCategory||productArea);
+  const fieldVisibility=getStockFieldVisibility(product,{stockFieldVisibility:getStockFieldVisibility(productCategory,productArea)});
   if(isWineGlassCategory(productCategory)){
     const bottle=getWinePairingSource(product),bottleVolume=Number(bottle?.bottleVolumeCl)||0,serving=Number(product.servingVolumeCl)||0;
     const available=bottle&&bottleVolume>0&&serving>0?Math.floor(((Number(bottle.quantity)||0)*bottleVolume+1e-9)/serving):0;
