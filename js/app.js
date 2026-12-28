@@ -4649,7 +4649,7 @@ function renderStockProductEditor(product) {
   const cocktailRecipeEditor=isCocktailCategory(productCategoryForWine)?renderCocktailRecipeEditor(editor,product.recipeIngredients||[]):null;
   if(cocktailRecipeEditor)cocktailRecipeEditor.dataset.stockConfigField="recipeIngredients";
   if(isWineBottleCategory(productCategoryForWine)||/bouteille/i.test(String(product.unit||""))){editor.appendChild(stockField("Contenance d’une bouteille (cl)","bottleVolumeCl",product.bottleVolumeCl??"", "number","0.1"));}
-  if(isWineGlassCategory(productCategoryForWine)){editor.appendChild(stockField("Contenance d’un verre (cl)","servingVolumeCl",product.servingVolumeCl??"", "number","0.1"));appendWineSourceSelector(editor,product.wineSourceProductId||"");editor.querySelector('[data-stock-field="quantity"]').closest("label").hidden=true;}else{appendDoseBottleSelector(editor,product.stockSourceBottleProductId||"");if(product.stockSourceBottleProductId)editor.querySelector('[data-stock-field="quantity"]').closest("label").hidden=true;}
+  if(isWineGlassCategory(productCategoryForWine)){editor.appendChild(stockField("Contenance d’un verre (cl)","servingVolumeCl",product.servingVolumeCl??"", "number","0.1"));appendWineSourceSelector(editor,product.wineSourceProductId||"");editor.querySelector('[data-stock-field="quantity"]').closest("label").hidden=true;}else{const servingField=stockField("Contenance consommée par dose (cl)","servingVolumeCl",product.servingVolumeCl??"", "number","0.1");editor.appendChild(servingField);const bottleSelect=appendDoseBottleSelector(editor,product.stockSourceBottleProductId||"");const refreshBottleFields=()=>{const linked=Boolean(bottleSelect.value);servingField.hidden=!linked;editor.querySelector('[data-stock-field="quantity"]').closest("label").hidden=linked||isCocktailCategory(productCategoryForWine);};bottleSelect.addEventListener("change",refreshBottleFields);refreshBottleFields();}
   if(!isKegCategory(productCategoryForWine)&&isBarStockCategory(productCategoryForWine))appendKegSourceSelector(editor,product.stockSourceKegProductId||"",product.stockSourceKegProductId?product.servingVolumeCl:"");
   if(isWineStockProduct(product)){
     editor.appendChild(stockField("Appellation (facultatif)","appellation",product.appellation||""));
@@ -4726,7 +4726,7 @@ function renderStockProductEditor(product) {
   }
   editor.appendChild(groupsWrap);
 
-  applyStockFieldVisibility(editor,product);
+  applyStockFieldVisibility(editor,product);if(!isWineGlassCategory(productCategoryForWine)&&!product.stockSourceBottleProductId){const serving=editor.querySelector('[data-stock-field="servingVolumeCl"]')?.closest("label");if(serving)serving.hidden=true;}
   const actions = document.createElement("div");
   actions.className = "stock-editor-actions";
   const save = document.createElement("button");
@@ -4919,7 +4919,7 @@ function openStockProductModal(categoryId) {
   if(!isKegCategory(category)&&isBarStockCategory(category))appendKegSourceSelector(form);
   const recipeEditor=isCocktailCategory(category)?renderCocktailRecipeEditor(form,[]):null;
   if(recipeEditor)recipeEditor.dataset.stockConfigField="recipeIngredients";
-  applyStockFieldVisibility(form,category);
+  applyStockFieldVisibility(form,category);if(!isWineGlassCategory(category)&&!form.querySelector('[data-stock-field="stockSourceBottleProductId"]')?.value)servingVolumeLabel.hidden=true;
 
   const actions = document.createElement("div");
   actions.className = "stock-product-modal-actions";
