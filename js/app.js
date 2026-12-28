@@ -4448,14 +4448,22 @@ function renderOptionGroupsManager(){
   });
   card.appendChild(optionList);
   const optionForm=document.createElement("div");optionForm.className="stock-option-add-form";
-  const optionName=document.createElement("input");optionName.placeholder="Nouvelle option · ex. Sirop grenadine";
-  const price=document.createElement("input");price.type="number";price.min="0";price.step="0.01";price.value="0";price.placeholder="Prix €";
-  const stock=document.createElement("select");stock.innerHTML='<option value="">Sans déduction de stock</option>';
-  stockProductsData.forEach(product=>{const opt=document.createElement("option");opt.value=product.id;opt.textContent=product.name+" · "+(product.unit||"unité");stock.appendChild(opt);});
-  const consumption=document.createElement("input");consumption.type="number";consumption.min="0.001";consumption.step="0.001";consumption.value="1";consumption.title="Quantité de stock consommée par supplément";
+  const stock=document.createElement("select");stock.className="stock-option-stock-product";
+  stock.innerHTML='<option value="">Option libre · sans article de stock</option>';
+  stockProductsData.forEach(product=>{const category=stockCategoriesData.find(entry=>String(entry.id)===String(product.categoryId));const area=stockAreasData.find(entry=>String(entry.id)===String(category?.area));const opt=document.createElement("option");opt.value=product.id;opt.textContent=(area?.name?area.name+" · ":"")+(category?.name?category.name+" · ":"")+product.name+" ("+(product.unit||"unité")+")";stock.appendChild(opt);});
+  const optionName=document.createElement("input");optionName.placeholder="Nom de l’option · ex. Sirop grenadine";
+  const price=document.createElement("input");price.type="number";price.min="0";price.step="0.01";price.value="0";price.placeholder="Supplément facturé (€) · facultatif";price.title="Prix indépendant du prix de l’article de stock. 0 € par défaut.";
+  const consumption=document.createElement("input");consumption.type="number";consumption.min="0.001";consumption.step="0.001";consumption.value="1";consumption.title="Quantité de l’article de stock à déduire à chaque choix";
+  stock.addEventListener("change",()=>{const selected=stockProductsData.find(product=>String(product.id)===String(stock.value));if(selected){optionName.value=selected.name;optionName.dataset.fromStock="true";if(!price.dataset.touched)price.value="0";}else{delete optionName.dataset.fromStock;optionName.value="";}});
+  optionName.addEventListener("input",()=>{delete optionName.dataset.fromStock;});
+  price.addEventListener("input",()=>{price.dataset.touched="true";});
   const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Ajouter l’option";
-  save.addEventListener("click",()=>{const n=optionName.value.trim();const p=Number(price.value);const q=Number(consumption.value);if(!n||price.value===""||!Number.isFinite(p)||p<0||!Number.isFinite(q)||q<=0){alert("Renseigne un nom et un prix valides.");return;}group.options=Array.isArray(group.options)?group.options:[];group.options.push({id:makeId(),name:n,price:p,stockProductId:stock.value||null,stockQuantity:q});saveData();renderStock();});
-  optionForm.append(optionName,price,stock,consumption,save);card.appendChild(optionForm);host.appendChild(card);
+  save.addEventListener("click",()=>{const n=optionName.value.trim();const p=price.value.trim()===""?0:Number(price.value);const q=Number(consumption.value);if(!n||!Number.isFinite(p)||p<0||!Number.isFinite(q)||q<=0){alert("Renseigne un nom, un supplément valide et une quantité à déduire supérieure à zéro.");return;}const linkedProduct=stockProductsData.find(product=>String(product.id)===String(stock.value));if(stock.value&&!linkedProduct){alert("L’article de stock sélectionné n’existe plus.");return;}group.options=Array.isArray(group.options)?group.options:[];group.options.push({id:makeId(),name:n,price:p,stockProductId:linkedProduct?String(linkedProduct.id):null,stockQuantity:q});saveData();renderStock();});
+  const nameLabel=document.createElement("label");nameLabel.className="stock-option-form-label";nameLabel.textContent="Article proposé";nameLabel.append(stock);
+  const priceLabel=document.createElement("label");priceLabel.className="stock-option-form-label";priceLabel.textContent="Supplément éventuel (indépendant du prix stock)";priceLabel.append(price);
+  const quantityLabel=document.createElement("label");quantityLabel.className="stock-option-form-label";quantityLabel.textContent="Quantité à déduire à chaque choix";quantityLabel.append(consumption);
+  const itemNameLabel=document.createElement("label");itemNameLabel.className="stock-option-form-label";itemNameLabel.textContent="Nom affiché sur le Pad";itemNameLabel.append(optionName);
+  optionForm.append(nameLabel,itemNameLabel,priceLabel,quantityLabel,save);card.appendChild(optionForm);host.appendChild(card);
 }
 function renderStockProductRow(product) {
   const row = document.createElement("div");
