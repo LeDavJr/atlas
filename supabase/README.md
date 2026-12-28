@@ -78,34 +78,39 @@ The Admin analytics module is a separate frontend feature (`js/analytics.js`, `c
 
 ### Data semantics
 
-- Sales reports currently use normalized `service_orders` and `service_order_items`.
-- The reported amount is the value of ordered line items (`quantity * unit_price`), not cash received.
-- Payment transactions and cash closings remain in the existing `restaurant_app_state.payload.cashRegister` snapshot. They are not yet a normalized payment ledger, so Analytics deliberately does not claim to report settled revenue, payment-method breakdowns, or historical VAT.
-- The current project database contains no normalized service orders or order items. Reports will therefore initially show empty/zero results until operational data is recorded.
+- Sales reports use normalized `service_orders` and `service_order_items`. Their amount is the value of ordered line items (`quantity * unit_price`), not cash received.
+- Real cash payments are normalized into `restaurant_analytics_payments`. The idempotent importer reads transaction IDs from the existing `restaurant_app_state.payload.cashRegister.closings[].transactions` and the current cycle. The existing cash snapshot remains the source of truth; Analytics adds a searchable, deduplicated ledger without deleting or changing the snapshot.
+- The payment report separates gross amount received, explicit tips, and net sales (amount less explicitly recorded tips). The payment method and timestamp are preserved from the cash transaction.
+- New normalized order lines snapshot their VAT rate and calculated VAT at insertion. The trigger resolves product/category VAT from the current legacy stock catalogue, including inherited parent-category rates. If a legacy product name/category match is ambiguous, no rate is guessed.
+- Old order lines without a historical VAT rate remain marked as unknown. The report never reconstructs past VAT using today's product rate.
+- Discounts are stored as a line snapshot field; the current UI/report does not yet expose a complete discount/refund accounting workflow.
 
-### Tables and permissions
+### Reports, filters and exports
+
+- Reports: overview, orders trend, product sales, sales by employee, stock movements, reservations, actual cash payments, and historical VAT.
+- Server-side filters support employee, product and service. Service buckets currently use the restaurant timezone: lunch 10:00–14:59, dinner 17:00–23:59, and other hours.
+- Custom reports are saved per user in `restaurant_analytics_custom_reports`, including the selected report, date range and filters. They do not create or alter operational data.
+- CSV export remains available. XLSX uses SheetJS and PDF uses jsPDF; exports are audited through `restaurant_analytics_audit` and require the export permission.
+- Alia's `atlas-intelligence` Edge Function now receives trusted Analytics aggregates for financial questions: the last 30 days of cash transactions, ordered-item value, and VAT coverage. The Edge Function verifies the active owner membership before reading or importing financial data. The existing Alexa-linked authentication path is retained.
+
+### Tables, permissions and RPCs
 
 - `restaurant_analytics_preferences`: per-user hidden reports, favorites, and display order.
 - `restaurant_user_permissions`: explicit per-user permission grants.
 - `restaurant_analytics_settings`: restaurant-level analytics settings.
 - `restaurant_analytics_audit`: report-view and export audit trail.
+- `restaurant_analytics_payments`: deduplicated cash transactions imported from the existing cash snapshot.
+- `restaurant_analytics_custom_reports`: per-user saved report definitions.
+- `service_order_items` now has nullable historical VAT and discount snapshot columns. Existing rows are not retroactively assigned a tax rate.
+- `private.has_analytics_permission` checks active restaurant membership and explicit grants. Owners retain full access. Other users receive no Analytics access until the owner grants the relevant permissions. Permission administration is owner-only.
+- Report, payment-import and tax RPCs run as the calling user (`SECURITY INVOKER`) and rely on tenant RLS policies. Date ranges are limited to 731 days.
 
-The private helper `private.has_analytics_permission` checks active restaurant membership and explicit grants. Owners retain full access. Other users receive no Analytics access until the owner grants the relevant permissions. Permission administration is owner-only; a non-owner cannot grant themselves permission-management rights.
+### Verification and known limits
 
-### Reports currently implemented
+- Supabase migrations were applied additively to `atlas-dev`.
+- Cash snapshot import was tested against the existing development data: 4 unique payment transactions were imported, totaling 6,135 cents (61.35 €), with 0 cents of explicit tips.
+- The development database currently has no normalized service orders or order items, so sales and VAT reports currently return empty/zero results until those operational records are written.
+- The VAT snapshot trigger resolves from the legacy catalogue by normalized product mapping or a unique exact product/category name match. If neither is reliable, the rate remains unknown by design.
+- Alia's Analytics context is limited to a rolling 30-day window; detailed arbitrary-period natural-language queries are not yet exposed as a dedicated Alia tool.
+- No browser-based visual smoke test has been completed. The code is prepared for GitHub Pages, but the live Pages deployment still needs to be checked in a browser.
 
-- Overview
-- Orders trend
-- Product sales
-- Sales by employee
-- Stock movements
-- Reservations
-
-The report RPCs validate the restaurant, date range (maximum 731 days), report identifier, and permission. They run as the calling user (`SECURITY INVOKER`) and rely on the existing tenant RLS policies. CSV export is permission-checked server-side and audited.
-
-### Known follow-up work
-
-- Normalize payment transactions and closure records before reporting cash received or payment-method totals.
-- Persist historical VAT, discount, refund, and cancellation snapshots on sale lines before adding tax/accounting reports.
-- Add XLSX/PDF report generation and richer visualizations after the underlying financial model is complete.
-- Add a dedicated automated test suite for permission boundaries and report calculations.
