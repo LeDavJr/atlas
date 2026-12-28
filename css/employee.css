@@ -1731,3 +1731,8 @@ body.admin-embedded-pad .toast{bottom:18px}
  border-bottom:1px solid rgba(148,163,184,.28)!important;
  box-shadow:0 7px 10px rgba(17,19,31,.96)!important;
 }
+
+
+/* Navigation hiérarchique des catégories du catalogue Pad */
+.atlas-pos-nested-subcategory{border-style:dashed!important}
+.atlas-pos-category-back{font-weight:700}
