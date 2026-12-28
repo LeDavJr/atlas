@@ -4545,11 +4545,11 @@ function renderStockProductEditor(product) {
   title.className = "stock-editor-title";
   title.textContent = "Modifier le produit";
   editor.appendChild(title);
+  const editingKegCategory=isKegCategory(stockCategoriesData.find(item=>item.id===product.categoryId));
   editor.appendChild(stockField("Nom du produit", "name", product.name));
   editor.appendChild(stockField("Prix d’achat HT (€) · facultatif", "purchasePriceHT", product.purchasePriceHT ?? "", "number", "0.01"));
   editor.appendChild(stockField("Prix de vente (€) · facultatif", "price", product.price ?? "", "number", "0.01"));
   editor.appendChild(stockField(editingKegCategory?"Nombre de fûts en stock":"Quantité en stock", "quantity", editingKegCategory?Math.ceil(Math.max(0,Number(product.quantity)||0)-1e-9):product.quantity, "number", editingKegCategory?"1":"0.01"));
-  const editingKegCategory=isKegCategory(stockCategoriesData.find(item=>item.id===product.categoryId));
   editor.appendChild(stockField("Unité (kg, L, bouteille, carton…)", "unit", editingKegCategory?"fût":product.unit || "unité"));
   if(editingKegCategory)editor.appendChild(stockField("Quantité en L/fût","kegVolumeL",product.kegVolumeL??"","number","0.1"));
   const productCategoryForWine=stockCategoriesData.find(item=>item.id===product.categoryId);
