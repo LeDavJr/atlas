@@ -37,6 +37,7 @@ let optionGroupsMenuOpen = false;
 let expandedOptionGroupId = null;
 let stockActiveArea = "salle";
 let stockActiveCategoryId = "all";
+let expandedStockCategoryIds = new Set();
 let editingStockProductId = null;
 let floorPlansData = { interior: [], terrace: [] };
 let floorPlanRoomsData = [
@@ -4208,6 +4209,20 @@ function renderStock() {
     addMany.title = "Ajouter plusieurs articles dans " + category.name;
     addMany.addEventListener("click", () => openBulkStockCategoryModal(category.id));
     titleGroup.appendChild(addMany);
+    const categoryExpanded=searchQuery||expandedStockCategoryIds.has(String(category.id));
+    const collapseToggle=document.createElement("button");
+    collapseToggle.type="button";
+    collapseToggle.className="stock-category-collapse-toggle";
+    collapseToggle.textContent=categoryExpanded?"⌃":"⌄";
+    collapseToggle.title=categoryExpanded?"Replier la sous-catégorie":"Déplier la sous-catégorie";
+    collapseToggle.setAttribute("aria-label",collapseToggle.title);
+    collapseToggle.setAttribute("aria-expanded",String(categoryExpanded));
+    collapseToggle.addEventListener("click",()=>{
+      if(expandedStockCategoryIds.has(String(category.id)))expandedStockCategoryIds.delete(String(category.id));
+      else expandedStockCategoryIds.add(String(category.id));
+      renderStock();
+    });
+    titleGroup.appendChild(collapseToggle);
     if (searchQuery) {
       const area = stockAreasData.find(item => item.id === category.area);
       if (area) { const areaLabel = document.createElement("small"); areaLabel.className = "stock-search-area-label"; areaLabel.textContent = area.name; titleGroup.appendChild(areaLabel); }
@@ -4261,6 +4276,10 @@ function renderStock() {
     actions.append(rename, remove);
     heading.append(titleGroup, actions);
     card.appendChild(heading);
+    const categoryContent=document.createElement("div");
+    categoryContent.className="stock-category-content";
+    categoryContent.hidden=!categoryExpanded;
+    card.appendChild(categoryContent);
 
     const categoryGroups = document.createElement("fieldset");
     categoryGroups.className = "stock-option-associations stock-category-option-associations";
@@ -4311,16 +4330,16 @@ function renderStock() {
       categoryGroupsMenu.appendChild(hint);
     }
     categoryGroups.append(categoryGroupsToggle, categoryGroupsMenu);
-    card.appendChild(categoryGroups);
+    categoryContent.appendChild(categoryGroups);
 
     if (!products.length) {
       const empty = document.createElement("p");
       empty.className = "stock-category-empty";
       empty.textContent = "Aucun produit dans cette catégorie.";
-      card.appendChild(empty);
+      categoryContent.appendChild(empty);
     } else {
       products.forEach(product => {
-        card.appendChild(product.id === editingStockProductId
+        categoryContent.appendChild(product.id === editingStockProductId
           ? renderStockProductEditor(product)
           : renderStockProductRow(product));
       });
