@@ -3586,8 +3586,6 @@ const STOCK_FIELD_SETTINGS = [
   { id:"grapeVariety", label:"Cépage", group:"Préparations et informations spécifiques" },
   { id:"vintage", label:"Millésime", group:"Préparations et informations spécifiques" },
   { id:"winePairings", label:"Accords mets-vins", group:"Préparations et informations spécifiques" },
-  { id:"alertThreshold", label:"Seuil d’alerte de stock", group:"Gestion du stock" },
-  { id:"supplier", label:"Fournisseur", group:"Gestion du stock" }
 ];
 function defaultStockFieldVisibility(){return Object.fromEntries(STOCK_FIELD_SETTINGS.map(field=>[field.id,true]));}
 function getStockFieldVisibility(item,parent=null){
@@ -3712,6 +3710,7 @@ function renderStockAreaTabs() {
     settings.addEventListener("click",()=>openStockFieldSettings("area",area.id));
     vat.dataset.stockConfigField="vatRate";
     group.append(button, catalogLabel, vat, settings, remove);
+    applyStockFieldVisibility(group,area);
     container.appendChild(group);
   });
 }
@@ -4326,6 +4325,7 @@ function renderStock() {
       });
     }
     container.appendChild(card);
+    applyStockFieldVisibility(card,category);
   });
   if (searchQuery && !visibleProductCount) {
     const empty = document.createElement("div"); empty.className = "stock-empty-state";
@@ -4766,24 +4766,32 @@ function openStockProductModal(categoryId) {
     return input;
   };
   const nameInput = makeField("Nom du produit", "text", "Ex. Coca-Cola, tomates, farine…");
+  nameInput.parentElement.dataset.stockConfigField="name";
   const purchasePriceInput = makeField("Prix d’achat HT (€) · facultatif", "number", "Ex. 0,85");
+  purchasePriceInput.parentElement.dataset.stockConfigField="purchasePriceHT";
   const priceInput = makeField("Prix de vente (€) · facultatif", "number", "Ex. 2,50");
+  priceInput.parentElement.dataset.stockConfigField="price";
   const isKegStockProduct=isKegCategory(category);
   const quantityInput = makeField(isKegStockProduct?"Nombre de fûts en stock":"Quantité en stock", "number", isKegStockProduct?"Ex. 2":"Ex. 24");
+  quantityInput.parentElement.dataset.stockConfigField="quantity";
   if(isKegStockProduct)quantityInput.step="1";
   const linkedGlass=isLinkedDoseCategory(category),cocktailProduct=isCocktailCategory(category);
   if(linkedGlass||cocktailProduct){quantityInput.parentElement.hidden=true;quantityInput.value="0";}
   const unitInput = makeField("Unité", "text", "Ex. bouteille, kg, L, carton…", isKegStockProduct?"fût":isAlcoholDoseCategory(category)?"dose":linkedGlass?"verre":"unité");
+  unitInput.parentElement.dataset.stockConfigField="unit";
   if(isKegStockProduct){unitInput.value="fût";unitInput.disabled=true;}
-  const kegVolumeLabel=document.createElement("label");kegVolumeLabel.className="stock-edit-field";kegVolumeLabel.textContent="Quantité en L/fût";
+  const kegVolumeLabel=document.createElement("label");kegVolumeLabel.className="stock-edit-field";kegVolumeLabel.dataset.stockConfigField="kegVolumeL";kegVolumeLabel.textContent="Quantité en L/fût";
   const kegVolumeInput=document.createElement("input");kegVolumeInput.type="number";kegVolumeInput.min="0.1";kegVolumeInput.step="0.1";kegVolumeInput.placeholder="Ex. 20";kegVolumeInput.dataset.stockField="kegVolumeL";kegVolumeLabel.appendChild(kegVolumeInput);kegVolumeLabel.hidden=!isKegStockProduct;form.appendChild(kegVolumeLabel);
-  const servingVolumeLabel=document.createElement("label");servingVolumeLabel.className="stock-edit-field";servingVolumeLabel.textContent=isAlcoholDoseCategory(category)?"Contenance d’une dose (cl)":"Contenance d’un verre (cl)";
+  const servingVolumeLabel=document.createElement("label");servingVolumeLabel.className="stock-edit-field";servingVolumeLabel.dataset.stockConfigField="servingVolumeCl";servingVolumeLabel.textContent=isAlcoholDoseCategory(category)?"Contenance d’une dose (cl)":"Contenance d’un verre (cl)";
   const servingVolumeInput=document.createElement("input");servingVolumeInput.type="number";servingVolumeInput.min="0.1";servingVolumeInput.step="0.1";servingVolumeInput.placeholder="Ex. 12,5";servingVolumeInput.dataset.stockField="servingVolumeCl";servingVolumeLabel.appendChild(servingVolumeInput);servingVolumeLabel.hidden=!linkedGlass;form.appendChild(servingVolumeLabel);
-  const bottleVolumeLabel=document.createElement("label");bottleVolumeLabel.className="stock-edit-field";bottleVolumeLabel.textContent="Contenance d’une bouteille (cl)";const bottleVolumeInput=document.createElement("input");bottleVolumeInput.type="number";bottleVolumeInput.min="0";bottleVolumeInput.step="0.1";bottleVolumeInput.placeholder="Ex. 75 pour 75 cl";bottleVolumeInput.dataset.stockField="bottleVolumeCl";bottleVolumeLabel.appendChild(bottleVolumeInput);bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unitInput.value));form.insertBefore(bottleVolumeLabel,unitInput.parentElement.nextSibling);unitInput.addEventListener("input",()=>{bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unitInput.value));});
+  const bottleVolumeLabel=document.createElement("label");bottleVolumeLabel.className="stock-edit-field";bottleVolumeLabel.dataset.stockConfigField="bottleVolumeCl";bottleVolumeLabel.textContent="Contenance d’une bouteille (cl)";const bottleVolumeInput=document.createElement("input");bottleVolumeInput.type="number";bottleVolumeInput.min="0";bottleVolumeInput.step="0.1";bottleVolumeInput.placeholder="Ex. 75 pour 75 cl";bottleVolumeInput.dataset.stockField="bottleVolumeCl";bottleVolumeLabel.appendChild(bottleVolumeInput);bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unitInput.value));form.insertBefore(bottleVolumeLabel,unitInput.parentElement.nextSibling);unitInput.addEventListener("input",()=>{bottleVolumeLabel.hidden=!(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unitInput.value));});
   const wineFields = isWineBottleCategory(category) ? [makeField("Appellation (facultatif)", "text", "Ex. Chablis Premier Cru"),makeField("Cépage (facultatif)", "text", "Ex. Chardonnay"),makeField("Millésime (facultatif)", "text", "Ex. 2023")] : [];
+  ["appellation","grapeVariety","vintage"].forEach((key,index)=>{if(wineFields[index])wineFields[index].parentElement.dataset.stockConfigField=key;});
   if(isWineGlassCategory(category))appendWineSourceSelector(form);else if(isAlcoholDoseCategory(category))appendDoseBottleSelector(form);
   if(!isKegCategory(category)&&isBarStockCategory(category))appendKegSourceSelector(form);
   const recipeEditor=isCocktailCategory(category)?renderCocktailRecipeEditor(form,[]):null;
+  if(recipeEditor)recipeEditor.dataset.stockConfigField="recipeIngredients";
+  applyStockFieldVisibility(form,category);
 
   const actions = document.createElement("div");
   actions.className = "stock-product-modal-actions";
