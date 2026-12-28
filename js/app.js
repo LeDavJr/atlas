@@ -4581,6 +4581,7 @@ function renderStockProductEditor(product) {
       choice.className="stock-option-association";
       const check=document.createElement("input");
       check.type="checkbox";check.value=id;check.checked=selectedPairings.has(id);check.dataset.winePairing=id;
+      check.addEventListener("change",()=>{product.winePairings=Array.from(pairingBox.querySelectorAll("[data-wine-pairing]:checked")).map(input=>input.value);product.winePairingsSource="manual";product.winePairingsAnalyzedAt=new Date().toISOString();saveData();});
       const text=document.createElement("span");text.textContent=label;
       choice.append(check,text);pairingBox.appendChild(choice);
     });
