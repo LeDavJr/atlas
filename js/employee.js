@@ -933,7 +933,7 @@ async function initializeEmployee(){
   }else if(kioskAuthenticated){
     showEmployeeApp();
     showToast("Bonjour "+(employeeState.employee?.firstName||"")+" !");
-  }else if(employeeKioskRestaurantId){
+  }else if(employeeKioskRestaurantId&&!shortInviteId){
     // Sur le lien commun, le seul sas autorisé est l'écran collaborateur (photo 2).
     // L'écran personnel « Espace sécurisé » ne doit jamais être utilisé ici.
     showAuthScreen("kiosk");
