@@ -17,8 +17,7 @@
     ["analytics.stock", "Voir les mouvements de stock"],
     ["analytics.reservations", "Voir les réservations"],
     ["analytics.export", "Exporter les rapports"],
-    ["analytics.configure", "Personnaliser les rapports du restaurant"],
-    ["analytics.permissions.manage", "Gérer les accès des utilisateurs"]
+    ["analytics.configure", "Personnaliser les rapports du restaurant"]
   ];
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
@@ -27,6 +26,8 @@
   let preferences = { hidden_reports: [], favorite_reports: [], report_order: [] };
   let members = [];
   let activeMember = "";
+  let currentPermissions = new Set();
+  let isRestaurantOwner = false;
   let lastResult = null;
   let initialized = false;
 
@@ -62,7 +63,7 @@
   function visibleReports() {
     const hidden = new Set(preferences.hidden_reports || []);
     const order = preferences.report_order || [];
-    return REPORTS.filter(report => !hidden.has(report.id)).sort((a,b) => {
+    return REPORTS.filter(report => !hidden.has(report.id) && (isRestaurantOwner || (currentPermissions.has("analytics.access") && currentPermissions.has(report.permission)))).sort((a,b) => {
       const ai = order.indexOf(a.id), bi = order.indexOf(b.id);
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
     });
@@ -132,6 +133,10 @@
     const api = client(), ctx = context(), report = reportById(currentReport);
     if (!api || !ctx?.restaurantId) return status("Connexion cloud indisponible.", true);
     if (!report) return status("Rapport introuvable.", true);
+    if (!isRestaurantOwner && (!currentPermissions.has("analytics.access") || !currentPermissions.has(report.permission))) {
+      $("analyticsReportResult").innerHTML = '<div class="analytics-empty">Tu ne disposes pas des autorisations nécessaires pour consulter ce rapport.</div>';
+      return status("Accès non autorisé à ce rapport.", true);
+    }
     status("Calcul du rapport…");
     $("analyticsReportResult").innerHTML = '<div class="analytics-loading">Chargement des données…</div>';
     try {
@@ -158,6 +163,14 @@
       .eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).maybeSingle();
     if (error) throw error;
     if (data) preferences = data;
+    const { data: membership, error: membershipError } = await api.from("restaurant_members").select("roles")
+      .eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).maybeSingle();
+    if (membershipError) throw membershipError;
+    isRestaurantOwner = (membership?.roles || []).includes("owner");
+    const { data: grants, error: grantsError } = await api.from("restaurant_user_permissions").select("permissions")
+      .eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).maybeSingle();
+    if (grantsError) throw grantsError;
+    currentPermissions = new Set(grants?.permissions || []);
   }
   async function savePreferences() {
     const api = client(), ctx = context();
@@ -184,8 +197,7 @@
     const { data: ownPermissions, error: ownError } = await api.from("restaurant_user_permissions").select("permissions")
       .eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).maybeSingle();
     if (ownError) return;
-    const isOwner = (await api.from("restaurant_members").select("roles").eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).maybeSingle()).data?.roles?.includes("owner");
-    const canManage = isOwner || (ownPermissions?.permissions || []).includes("analytics.permissions.manage");
+    const canManage = isRestaurantOwner;
     if (!canManage) { panel.hidden = true; return; }
     panel.hidden = false;
     const { data, error } = await api.from("restaurant_members").select("id,user_id,roles,status")
@@ -222,11 +234,7 @@
   async function exportCsv() {
     const api = client(), ctx = context(), report = reportById(currentReport);
     if (!lastResult || !report) return;
-    const { data: member, error: memberError } = await api.from("restaurant_user_permissions").select("permissions")
-      .eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).maybeSingle();
-    if (memberError) throw memberError;
-    const roles = (await api.from("restaurant_members").select("roles").eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).maybeSingle()).data?.roles || [];
-    if (!roles.includes("owner") && !(member?.permissions || []).includes("analytics.export")) throw new Error("Tu n'as pas l'autorisation d'exporter les rapports.");
+    if (!isRestaurantOwner && !currentPermissions.has("analytics.export")) throw new Error("Export non autorisé.");
     const dates = period();
     const { error } = await api.rpc("atlas_analytics_log_export", {
       p_restaurant_id:ctx.restaurantId,
@@ -254,6 +262,9 @@
       await loadPreferences();
       setDefaultDates();
       renderCatalog();
+      $("analyticsExport").disabled = !isRestaurantOwner && !currentPermissions.has("analytics.export");
+      const available = visibleReports();
+      if (available.length && !available.some(report => report.id === currentReport)) currentReport = available[0].id;
       await loadAccessManager();
       await loadReport();
     } catch (error) {
