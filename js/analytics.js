@@ -28,29 +28,40 @@
   let activeMember = "";
   let currentPermissions = new Set();
   let isRestaurantOwner = false;
+  let restaurantTimezone = "Europe/Paris";
   let lastResult = null;
   let initialized = false;
 
   function cloud() { return window.AtlasCloud?.isReady() ? window.AtlasCloud : null; }
   function context() { return cloud()?.getContext() || null; }
   function client() { return cloud()?.getClient() || null; }
+  function zonedMidnight(dateText) {
+    const [year,month,day] = dateText.split("-").map(Number);
+    const guess = Date.UTC(year,month-1,day,0,0,0);
+    const formatter = new Intl.DateTimeFormat("en-GB",{timeZone:restaurantTimezone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+    const parts = Object.fromEntries(formatter.formatToParts(new Date(guess)).map(part => [part.type,part.value]));
+    const represented = Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day),Number(parts.hour),Number(parts.minute),Number(parts.second));
+    return new Date(guess - (represented - guess));
+  }
   function period() {
     const from = $("analyticsFrom")?.value;
     const to = $("analyticsTo")?.value;
     if (!from || !to) throw new Error("Choisis une date de début et une date de fin.");
-    const start = new Date(from + "T00:00:00");
-    const end = new Date(to + "T00:00:00");
-    end.setDate(end.getDate() + 1);
+    const start = zonedMidnight(from);
+    const endDate = new Date(to + "T00:00:00Z");
+    endDate.setUTCDate(endDate.getUTCDate() + 1);
+    const endText = [endDate.getUTCFullYear(),String(endDate.getUTCMonth()+1).padStart(2,"0"),String(endDate.getUTCDate()).padStart(2,"0")].join("-");
+    const end = zonedMidnight(endText);
     if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) throw new Error("La période sélectionnée est invalide.");
     if (end - start > 731 * 86400000) throw new Error("La période ne peut pas dépasser deux ans.");
     return { start: start.toISOString(), end: end.toISOString() };
   }
   function setDefaultDates() {
-    const now = new Date();
-    const first = new Date(now.getFullYear(), now.getMonth(), 1);
-    const fmt = date => [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
-    if ($("analyticsFrom") && !$("analyticsFrom").value) $("analyticsFrom").value = fmt(first);
-    if ($("analyticsTo") && !$("analyticsTo").value) $("analyticsTo").value = fmt(now);
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:restaurantTimezone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(part => [part.type,part.value]));
+    const today = [parts.year,parts.month,parts.day].join("-");
+    const first = [parts.year,parts.month,"01"].join("-");
+    if ($("analyticsFrom") && !$("analyticsFrom").value) $("analyticsFrom").value = first;
+    if ($("analyticsTo") && !$("analyticsTo").value) $("analyticsTo").value = today;
   }
   function status(message, error = false) {
     const node = $("analyticsStatus");
@@ -171,6 +182,9 @@
       .eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).maybeSingle();
     if (grantsError) throw grantsError;
     currentPermissions = new Set(grants?.permissions || []);
+    const { data: restaurant, error: restaurantError } = await api.from("restaurants").select("timezone").eq("id",ctx.restaurantId).maybeSingle();
+    if (restaurantError) throw restaurantError;
+    restaurantTimezone = restaurant?.timezone || "Europe/Paris";
   }
   async function savePreferences() {
     const api = client(), ctx = context();
@@ -266,7 +280,11 @@
       const available = visibleReports();
       if (available.length && !available.some(report => report.id === currentReport)) currentReport = available[0].id;
       await loadAccessManager();
-      await loadReport();
+      if (available.length) await loadReport();
+      else {
+        $("analyticsReportResult").innerHTML = '<div class="analytics-empty">Aucun rapport disponible. Demande au propriétaire de configurer tes autorisations ou réactive un rapport dans tes préférences.</div>';
+        status("Aucun rapport accessible.",true);
+      }
     } catch (error) {
       status(error.message || "Impossible d'initialiser l'analyse.",true);
     }
