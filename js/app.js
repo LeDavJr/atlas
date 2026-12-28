@@ -227,7 +227,7 @@ function loadData() {
     if (!stockAreasData.length) stockAreasData = defaultStockAreas();
     stockCategoriesData = Array.isArray(saved.stockCategories)
       ? saved.stockCategories.filter(item => item && item.id && item.name && item.area)
-          .map(item => ({ ...item, area: String(item.area) }))
+          .map(item => ({ ...item, area: String(item.area), parentCategoryId: item.parentCategoryId ? String(item.parentCategoryId) : null }))
       : defaultStockCategories();
     stockCategoriesData.forEach(category => {
       if (!stockAreasData.some(area => area.id === category.area)) {
@@ -3590,16 +3590,31 @@ const STOCK_FIELD_SETTINGS = [
 ];
 function defaultStockFieldVisibility(){return Object.fromEntries(STOCK_FIELD_SETTINGS.map(field=>[field.id,true]));}
 function getStockFieldVisibility(item,parent=null){
-  const inherited=parent?.stockFieldVisibility&&typeof parent.stockFieldVisibility==="object"?parent.stockFieldVisibility:defaultStockFieldVisibility();
+  let inherited=parent?.stockFieldVisibility&&typeof parent.stockFieldVisibility==="object"?parent.stockFieldVisibility:defaultStockFieldVisibility();
   const own=item?.stockFieldVisibility;
   return own&&typeof own==="object"?{...defaultStockFieldVisibility(),...inherited,...own}:{...defaultStockFieldVisibility(),...inherited};
+}
+function getStockCategoryParent(category){
+  if(!category)return null;
+  if(category.parentCategoryId){return stockCategoriesData.find(entry=>String(entry.id)===String(category.parentCategoryId))||null;}
+  return stockAreasData.find(entry=>String(entry.id)===String(category.area))||null;
+}
+function getStockCategoryPath(category){
+  const path=[];let current=category;const seen=new Set();
+  while(current&&!seen.has(String(current.id))){seen.add(String(current.id));path.unshift(current);current=current.parentCategoryId?stockCategoriesData.find(entry=>String(entry.id)===String(current.parentCategoryId)):null;}
+  return path;
+}
+function getStockCategoryDescendantIds(categoryId){
+  const ids=new Set([String(categoryId)]);let changed=true;
+  while(changed){changed=false;stockCategoriesData.forEach(category=>{if(category.parentCategoryId&&ids.has(String(category.parentCategoryId))&&!ids.has(String(category.id))){ids.add(String(category.id));changed=true;}});}
+  return ids;
 }
 function openStockFieldSettings(level,id){
   const collection=level==="area"?stockAreasData:level==="category"?stockCategoriesData:stockProductsData;
   const item=collection.find(entry=>String(entry.id)===String(id));
   if(!item)return;
-  const parent=level==="category"?stockAreasData.find(entry=>String(entry.id)===String(item.area)):level==="product"?stockCategoriesData.find(entry=>String(entry.id)===String(item.categoryId)):null;
-  const inherited=level==="category"?getStockFieldVisibility(parent):level==="product"?getStockFieldVisibility(parent,stockAreasData.find(entry=>String(entry.id)===String(parent?.area))):defaultStockFieldVisibility();
+  const parent=level==="category"?getStockCategoryParent(item):level==="product"?stockCategoriesData.find(entry=>String(entry.id)===String(item.categoryId)):null;
+  const inherited=level==="category"?(item.parentCategoryId?getStockFieldVisibility(parent,getStockCategoryParent(parent)):getStockFieldVisibility(parent)):level==="product"?getStockFieldVisibility(parent,getStockCategoryParent(parent)):defaultStockFieldVisibility();
   const current=level==="product"?getStockFieldVisibility(item,{stockFieldVisibility:inherited}):getStockFieldVisibility(item,parent);
   const overlay=document.createElement("div");
   overlay.className="edit-overlay stock-field-settings-overlay";
@@ -3667,8 +3682,8 @@ function applyStockFieldVisibility(host,item){
   if(!host||!item)return;
   const isProduct=!!item.categoryId;
   const category=isProduct?stockCategoriesData.find(entry=>String(entry.id)===String(item.categoryId)):item;
-  const area=stockAreasData.find(entry=>String(entry.id)===String(category?.area));
-  const inherited=getStockFieldVisibility(category,area);
+  const parent=category?.parentCategoryId?getStockCategoryParent(category):stockAreasData.find(entry=>String(entry.id)===String(category?.area));
+  const inherited=getStockFieldVisibility(category,parent);
   const visibility=isProduct?getStockFieldVisibility(item,{stockFieldVisibility:inherited}):inherited;
   host.querySelectorAll("[data-stock-field]").forEach(field=>{
     const key=field.dataset.stockField;
@@ -3789,9 +3804,10 @@ async function updateStockVat(level, id, rawValue) {
 }
 function getStockVat(category) {
   if (!category) return null;
-  if (category.vatRate != null && Number.isFinite(Number(category.vatRate))) return Number(category.vatRate);
-  const area = stockAreasData.find(entry => entry.id === category.area);
-  return area?.vatRate != null && Number.isFinite(Number(area.vatRate)) ? Number(area.vatRate) : null;
+  let current=category;const seen=new Set();
+  while(current&&!seen.has(String(current.id))){seen.add(String(current.id));if(current.vatRate!=null&&Number.isFinite(Number(current.vatRate)))return Number(current.vatRate);current=current.parentCategoryId?stockCategoriesData.find(entry=>String(entry.id)===String(current.parentCategoryId)):null;}
+  const area=stockAreasData.find(entry=>String(entry.id)===String(category.area));
+  return area?.vatRate!=null&&Number.isFinite(Number(area.vatRate))?Number(area.vatRate):null;
 }
 
 function formatStockNumber(value) {
@@ -4750,10 +4766,7 @@ function renameStockCategory(categoryId) {
     alert("Le nom de la catégorie ne peut pas être vide.");
     return;
   }
-  const duplicate = stockCategoriesData.some(item =>
-    item.id !== categoryId && item.area === category.area &&
-    item.name.toLocaleLowerCase("fr-FR") === name.toLocaleLowerCase("fr-FR")
-  );
+  const duplicate=stockCategoriesData.some(item=>String(item.id)!==String(categoryId)&&String(item.area)===String(category.area)&&String(item.parentCategoryId||"")===String(category.parentCategoryId||"")&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));
   if (duplicate) {
     alert("Une catégorie porte déjà ce nom.");
     return;
@@ -4766,13 +4779,13 @@ function renameStockCategory(categoryId) {
 function deleteStockCategory(categoryId) {
   const category = stockCategoriesData.find(item => item.id === categoryId);
   if (!category) return;
-  const count = stockProductsData.filter(product => product.categoryId === categoryId).length;
-  const warning = count
-    ? " Cette suppression supprimera également les " + count + " produit(s) qu'elle contient."
-    : "";
-  if (!confirm("Supprimer la catégorie « " + category.name + " » ?" + warning)) return;
-  stockCategoriesData = stockCategoriesData.filter(item => item.id !== categoryId);
-  stockProductsData = stockProductsData.filter(product => product.categoryId !== categoryId);
+  const ids=getStockCategoryDescendantIds(categoryId);
+  const count=stockProductsData.filter(product=>ids.has(String(product.categoryId))).length;
+  const nested=Math.max(0,ids.size-1);
+  const warning=(nested?" "+nested+" sous-catégorie(s) imbriquée(s) et ":" ")+count+" produit(s) seront également supprimés.";
+  if(!confirm("Supprimer la catégorie « "+category.name+" » ?"+warning))return;
+  stockCategoriesData=stockCategoriesData.filter(item=>!ids.has(String(item.id)));
+  stockProductsData=stockProductsData.filter(product=>!ids.has(String(product.categoryId)));
   editingStockProductId = null;
   saveData();
   renderStock();
