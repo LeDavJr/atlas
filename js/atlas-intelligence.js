@@ -231,8 +231,10 @@
       if(/\b(tous|toutes|l’ensemble|ensemble)\b/i.test(content)&&/\b(vins?|vin\s+disponibles?)\b/i.test(content)&&/\b(accords?|pictogrammes?|associer|attribuer|analyser|checker|vérifier|verifier)\b/i.test(content)){
         const batch=await window.AtlasWinePairings?.analyzeAvailable?.();
         if(!batch)throw new Error("Le module d’analyse groupée des vins n’est pas disponible.");
-        receiveWineBatchProposal(batch,"J’ai analysé les vins actuellement disponibles. Voici mes propositions d’accords et de pictogrammes. Vérifie-les avant de les appliquer.");
-        setBusy(false);if(speakReply)speakVoice("J’ai terminé l’analyse des vins disponibles. Les propositions attendent ta validation.");return "Propositions d’accords prêtes à vérifier."; 
+        const saved=await window.AtlasWinePairings?.apply?.(batch);
+        if(!saved)throw new Error("Alia n’a pas confirmé l’enregistrement des accords.");
+        receiveWineBatchProposal({...batch,applied:true,appliedCount:saved.count,appliedNames:saved.names});
+        setBusy(false);if(speakReply)speakVoice("J’ai terminé l’analyse et enregistré automatiquement les accords pour "+saved.count+" vins.");return "Accords enregistrés automatiquement pour "+saved.count+" vins."; 
       }
       const requestBody={restaurantId:context.restaurantId,command:content,messages:messages.slice(-6).map(item=>({role:item.role,content:item.content.slice(0,1200)}))};
       let {data,error}=await client.functions.invoke("atlas-intelligence",{body:requestBody});
