@@ -336,6 +336,79 @@ Deno.serve(async (req: Request) => {
     }
     const restaurant = await admin.from("restaurants").select("name,timezone").eq("id", restaurantId).maybeSingle();
     const relevantContext = compactRelevantContext(state.payload || {}, latestUserMessage);
+    const analyticsIntent = /\\b(caisse|encaissement|encaissements|paiement|paiements|reglement|reglements|cloture|clotures|pourboire|pourboires|chiffre d affaires|\\bca\\b|ventes|vente|tva|taxe|recettes|rentabilite|performance)\\b/i.test(latestUserMessage);
+    if (analyticsIntent) {
+      // The Edge Function has already authenticated the caller and verified active owner membership.
+      // Import only the immutable transaction snapshots that the existing cash register recorded.
+      const cashRegister = state.payload?.cashRegister || {};
+      const closingList = Array.isArray(cashRegister.closings) ? cashRegister.closings : [];
+      const paymentSnapshots = [
+        ...closingList.flatMap((closing:any) => (Array.isArray(closing?.transactions) ? closing.transactions : []).map((tx:any) => ({ closingId:String(closing?.id || ""), tx }))),
+        ...(Array.isArray(cashRegister.currentCycle?.transactions) ? cashRegister.currentCycle.transactions.map((tx:any) => ({ closingId:String(cashRegister.currentCycle?.id || "cycle-open"), tx })) : [])
+      ];
+      const paymentRows = paymentSnapshots.filter((x:any) => x.tx?.id && Number.isFinite(Number(x.tx.amountCents)) && Number(x.tx.amountCents) >= 0)
+        .map((x:any) => ({
+          restaurant_id:restaurantId, transaction_id:String(x.tx.id), closing_id:x.closingId || null,
+          paid_at:Number.isFinite(Date.parse(String(x.tx.createdAt || ""))) ? new Date(x.tx.createdAt).toISOString() : new Date().toISOString(),
+          table_name:x.tx.tableName == null ? null : String(x.tx.tableName),
+          payment_method:String(x.tx.method || "unknown"),
+          amount_cents:Math.round(Number(x.tx.amountCents)),
+          tip_cents:Math.min(Math.round(Number(x.tx.amountCents)),Math.max(0,Math.round(Number(x.tx.tipCents || 0)))),
+          source:"cash_register_snapshot",raw_transaction:x.tx
+        }));
+      if (paymentRows.length) {
+        const { error: paymentSyncError } = await admin.from("restaurant_analytics_payments")
+          .upsert(paymentRows,{onConflict:"restaurant_id,transaction_id"});
+        if (paymentSyncError) console.error("Alia Analytics payment sync failed:",paymentSyncError.message);
+      }
+      const periodStart = new Date(Date.now() - 30 * 86400000).toISOString();
+      const { data: payments, error: paymentReadError } = await admin.from("restaurant_analytics_payments")
+        .select("payment_method,amount_cents,tip_cents,paid_at").eq("restaurant_id",restaurantId)
+        .gte("paid_at",periodStart).order("paid_at",{ascending:false}).limit(3000);
+      if (paymentReadError) throw paymentReadError;
+      const paymentSummary = (payments || []).reduce((acc:any,row:any) => {
+        acc.count += 1; acc.collectedCents += Number(row.amount_cents || 0);
+        acc.tipsCents += Number(row.tip_cents || 0);
+        const method=String(row.payment_method || "unknown");
+        acc.byMethod[method]=(acc.byMethod[method] || 0) + Number(row.amount_cents || 0);
+        return acc;
+      },{count:0,collectedCents:0,tipsCents:0,byMethod:{} as Record<string,number>});
+      const { data: orders, error: ordersError } = await admin.from("service_orders")
+        .select("id,status,server_name_snapshot,server_user_id,created_at,sent_at")
+        .eq("restaurant_id",restaurantId).gte("created_at",periodStart).limit(3000);
+      if (ordersError) throw ordersError;
+      const orderIds=(orders || []).filter((x:any)=>!["cancelled","canceled","annule","annulee","void","deleted"].includes(String(x.status||"").toLowerCase())).map((x:any)=>x.id);
+      let orderItems:any[]=[];
+      if(orderIds.length){
+        const {data:itemRows,error:itemError}=await admin.from("service_order_items")
+          .select("order_id,quantity,unit_price,vat_rate_snapshot,vat_amount_snapshot,name_snapshot")
+          .eq("restaurant_id",restaurantId).in("order_id",orderIds).limit(10000);
+        if(itemError)throw itemError;orderItems=itemRows||[];
+      }
+      const orderAmount=orderItems.reduce((sum:number,item:any)=>sum+Number(item.quantity||0)*Number(item.unit_price||0),0);
+      const knownTax=orderItems.filter((item:any)=>item.vat_rate_snapshot!==null && item.vat_rate_snapshot!==undefined);
+      const unknownTax=orderItems.length-knownTax.length;
+      const vatAmount=knownTax.reduce((sum:number,item:any)=>{
+        const net=Number(item.quantity||0)*Number(item.unit_price||0);
+        const tax=item.vat_amount_snapshot!==null && item.vat_amount_snapshot!==undefined
+          ? Number(item.vat_amount_snapshot) : net*Number(item.vat_rate_snapshot||0)/(100+Number(item.vat_rate_snapshot||0));
+        return sum+tax;
+      },0);
+      relevantContext.analytics = {
+        period:"30 derniers jours glissants",
+        payments:{count:paymentSummary.count,collected_eur:Number((paymentSummary.collectedCents/100).toFixed(2)),
+          tips_eur:Number((paymentSummary.tipsCents/100).toFixed(2)),
+          net_sales_eur:Number(((paymentSummary.collectedCents-paymentSummary.tipsCents)/100).toFixed(2)),
+          by_method_eur:Object.fromEntries(Object.entries(paymentSummary.byMethod).map(([k,v])=>[k,Number((Number(v)/100).toFixed(2))]))},
+        orders:{count:orderIds.length,ordered_items_value_eur:Number(orderAmount.toFixed(2))},
+        vat:{lines_with_historical_rate:knownTax.length,lines_without_historical_rate:unknownTax,
+          vat_amount_eur:Number(vatAmount.toFixed(2)),warning:unknownTax ? "TVA partielle : certaines lignes n'ont pas de taux historique enregistré." : null},
+        definitions:["Encaissements issus des transactions de caisse synchronisées, pas des montants de commande.",
+          "Ventes nettes = montant des transactions moins les pourboires explicitement identifiés.",
+          "Valeur des articles commandés calculée depuis service_order_items, distincte des encaissements.",
+          "TVA calculée uniquement sur les lignes avec taux historique enregistré."]
+      };
+    }
     const system = [
       "Tu es Alia, l’assistante intelligente intégrée au logiciel de gestion de restaurant ATLAS.",
       "Réponds en français, avec un ton professionnel, naturel, direct et utile.",
@@ -348,6 +421,7 @@ Deno.serve(async (req: Request) => {
       "Pour créer un menu ou une formule, utilise propose_menu_creation. Compose les choix à partir des produits ou sous-catégories existants. Un menu comporte un nom, un prix et une ou plusieurs catégories de choix avec min/max et choix inclus ou en supplément. Attends toujours la validation explicite. Les disponibilités sont facultatives : si l’utilisateur précise des jours et heures, renseigne les sept jours (0=lundi à 6=dimanche) et toutes les plages ; sinon enabled=false.",
       "Pour un planning employé, utilise propose_employee_schedule. Les 7 éléments de days sont dans l’ordre lundi à dimanche. Utilise HH:MM. Ne prétends jamais que le planning est enregistré avant confirmation cloud.",
       "Toute modification proposée doit être présentée avec un récapitulatif clair et attendre la validation explicite de l’utilisateur.",
+      "Pour les analyses financières, utilise d'abord le bloc analytics fourni par le moteur ATLAS. Distingue toujours encaissements réels, valeur des articles commandés et pourboires. La TVA historique n'est fiable que pour les lignes dont le taux historique est enregistré ; ne reconstitue jamais les anciennes lignes à partir du taux actuel.",
       "N'invente jamais de stock, réservation, employé, horaire, chiffre ou résultat. Si une donnée manque, dis-le.",
       "Ne révèle jamais les PIN, hash, tokens, clés, données d'authentification, coordonnées personnelles des clients ni informations internes non nécessaires.",
       "Pour toute question nécessitant une information publique actuelle ou externe (météo, actualités, réglementation, taux de TVA en vigueur, prix du marché, fournisseurs, comparatifs, horaires ou coordonnées publiques), utilise la recherche web si disponible lorsque les données locales ATLAS ne peuvent pas répondre. Ne lance jamais une recherche web pour retrouver une donnée privée du restaurant (stock, ventes, commandes, employés, réservations) : si elle manque localement, explique-le et demande une précision. Distingue les faits publics des données du restaurant.",
