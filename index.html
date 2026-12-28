@@ -7,7 +7,7 @@
   <title>Atlas — Restaurant Management</title>
   <link rel="stylesheet" href="css/style.css?v=122">
   <link rel="stylesheet" href="css/intelligence.css?v=8">
-  <link rel="stylesheet" href="css/analytics.css?v=1">
+  <link rel="stylesheet" href="css/analytics.css?v=2">
 </head>
 <body>
   <div class="app-shell">
@@ -257,17 +257,29 @@
         <section id="analyticsSection" class="section analytics-section">
           <div class="page-heading">
             <div><span class="eyebrow">PILOTAGE DU RESTAURANT</span><h1>Analyse de données</h1><p>Explore les indicateurs et les rapports de ton établissement.</p></div>
-            <div class="analytics-header-actions"><button type="button" class="secondary-button" id="analyticsSettings">Personnaliser</button><button type="button" class="secondary-button" id="analyticsExport">Exporter CSV</button></div>
+            <div class="analytics-header-actions"><button type="button" class="secondary-button" id="analyticsSettings">Personnaliser</button><button type="button" class="secondary-button" id="analyticsExport">CSV</button><button type="button" class="secondary-button" id="analyticsExportXlsx">Excel</button><button type="button" class="secondary-button" id="analyticsExportPdf">PDF</button></div>
           </div>
           <div id="analyticsStatus" class="analytics-status" role="status" aria-live="polite" hidden></div>
           <div class="panel-card analytics-toolbar">
             <label>Du <input type="date" id="analyticsFrom"></label><label>Au <input type="date" id="analyticsTo"></label>
+            <label>Employé <select id="analyticsEmployeeFilter"><option value="">Tous les employés</option></select></label>
+            <label>Produit <select id="analyticsProductFilter"><option value="">Tous les produits</option></select></label>
+            <label>Service <select id="analyticsServiceFilter"><option value="">Tous les services</option><option value="midi">Midi</option><option value="soir">Soir</option><option value="autre">Autre</option></select></label>
             <button type="button" class="primary" id="analyticsRefresh">Actualiser le rapport</button><button type="button" class="secondary-button" id="analyticsFavoriteCurrent">☆ Favori</button>
           </div>
           <div class="analytics-layout">
             <aside class="analytics-catalog" id="analyticsReportCatalog" aria-label="Catalogue des rapports"><div class="analytics-loading">Chargement des rapports…</div></aside>
             <section class="panel-card analytics-results" id="analyticsReportResult" aria-live="polite"><div class="analytics-loading">Connexion aux données du restaurant…</div></section>
           </div>
+          <section class="panel-card analytics-custom-builder" id="analyticsCustomBuilder">
+            <div class="page-heading"><div><span class="eyebrow">OUTIL DE CRÉATION</span><h2>Mes rapports personnalisés</h2><p>Enregistre un rapport avec sa période et ses filtres pour le retrouver rapidement.</p></div></div>
+            <div class="analytics-custom-controls">
+              <label>Nom du rapport<input id="analyticsCustomName" maxlength="80" placeholder="Ex. Ventes du midi par serveur"></label>
+              <label>Rapport de départ<select id="analyticsCustomReport"><option value="overview">Synthèse générale</option><option value="orders_trend">Évolution des commandes</option><option value="products">Ventes par produit</option><option value="employee_sales">Ventes par employé</option><option value="stock_movements">Mouvements de stock</option><option value="reservations">Réservations</option><option value="cash_report">Encaissements réels</option><option value="tax_report">Historique de TVA</option></select></label>
+              <button type="button" class="primary" id="analyticsSaveCustom">Enregistrer ce rapport</button>
+            </div>
+            <div class="analytics-custom-controls"><label>Rapports enregistrés<select id="analyticsSavedReports"><option value="">Chargement…</option></select></label><button type="button" class="secondary-button" id="analyticsLoadCustom">Ouvrir le rapport</button></div>
+          </section>
           <section class="panel-card analytics-preferences" id="analyticsPreferencesPanel" hidden>
             <div class="page-heading"><div><span class="eyebrow">MES PRÉFÉRENCES</span><h2>Rapports visibles</h2><p>Masquer un rapport ne supprime ni ses données ni sa fonction.</p></div></div>
             <div class="analytics-permission-list" id="analyticsVisibilityList"></div><div class="analytics-actions"><button type="button" class="primary" id="analyticsSavePreferences">Enregistrer mes préférences</button></div>
@@ -820,6 +832,7 @@
   <script src="js/admin-tables.js?v=135" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
   <script src="js/atlas-intelligence.js?v=18" defer></script>
-  <script src="js/analytics.js?v=1" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <script src="js/analytics.js?v=2" defer></script>
 </body>
 </html>
