@@ -4751,7 +4751,7 @@ function renderStockProductEditor(product) {
         (editingKegCategory&&(!Number.isFinite(kegVolumeL)||kegVolumeL<=0||!Number.isInteger(quantity))) ||
         (priceRaw !== "" && (!Number.isFinite(price) || price < 0)) ||
         (purchasePriceRaw !== "" && (!Number.isFinite(purchasePriceHT) || purchasePriceHT < 0)) ||
-        (!(isLinkedDose||isCocktailProduct) && (quantityRaw === "" || !Number.isFinite(quantity) || quantity < 0))) {
+        (!(isLinkedDose||isCocktailProduct||Boolean(editor.querySelector('[data-stock-field="stockSourceBottleProductId"]')?.value)) && (quantityRaw === "" || !Number.isFinite(quantity) || quantity < 0))) {
       alert("Vérifiez le nom et la quantité. Les prix sont facultatifs, mais doivent être positifs lorsqu’ils sont renseignés.");
       return;
     }
