@@ -3711,7 +3711,6 @@ function renderStockAreaTabs() {
     settings.textContent="⚙";settings.title="Paramètres des champs de "+area.name;
     settings.setAttribute("aria-label","Paramètres des champs de "+area.name);
     settings.addEventListener("click",()=>openStockFieldSettings("area",area.id));
-    vat.dataset.stockConfigField="vatRate";
     group.append(button, catalogLabel, vat, settings, remove);
     applyStockFieldVisibility(group,area);
     container.appendChild(group);
@@ -4247,7 +4246,6 @@ function renderStock() {
     const vatHint = document.createElement("small");
     vatHint.className = "stock-vat-effective";
     vatHint.textContent = effectiveVat == null ? "TVA effective : non définie" : "TVA effective : " + String(effectiveVat).replace(".", ",") + " %";
-    vatLabel.dataset.stockConfigField="vatRate";
     vatLabel.append(vatSelect, vatHint);
     actions.appendChild(vatLabel);
     const rename = document.createElement("button");
