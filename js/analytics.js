@@ -82,6 +82,11 @@
       renderCatalog();
       loadReport();
     }));
+    host.querySelectorAll(".analytics-report-favorite").forEach(star => star.addEventListener("click", event => {
+      event.stopPropagation();
+      const id = star.closest("[data-report]")?.dataset.report;
+      if (id) toggleFavorite(id);
+    }));
   }
   function renderRows(rows, reportId) {
     if (!Array.isArray(rows) || !rows.length) return '<div class="analytics-empty">Aucune donnée disponible pour cette période.</div>';
@@ -223,9 +228,11 @@
     const roles = (await api.from("restaurant_members").select("roles").eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).maybeSingle()).data?.roles || [];
     if (!roles.includes("owner") && !(member?.permissions || []).includes("analytics.export")) throw new Error("Tu n'as pas l'autorisation d'exporter les rapports.");
     const dates = period();
-    const { error } = await api.from("restaurant_analytics_audit").insert({
-      restaurant_id:ctx.restaurantId,user_id:ctx.userId,event_type:"report_export",
-      report_id:report.id,period_start:dates.start,period_end:dates.end
+    const { error } = await api.rpc("atlas_analytics_log_export", {
+      p_restaurant_id:ctx.restaurantId,
+      p_report_id:report.id,
+      p_period_start:dates.start,
+      p_period_end:dates.end
     });
     if (error) throw error;
     const rows = currentReport === "overview" ? [lastResult] : (lastResult.rows || []);
