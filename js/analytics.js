@@ -123,7 +123,9 @@
       columns.map(key => '<th>' + esc(labels[key] || key) + '</th>').join("") +
       '</tr></thead><tbody>' + rows.map(row => '<tr>' + columns.map(key => {
         let value = row[key];
-        if (key === "ordered_items_amount") value = euro(value);
+        if (key === "ordered_items_amount" || key === "amount_including_tax" || key === "vat_amount") value = euro(value);
+        else if (key === "amount_cents" || key === "tip_cents" || key === "net_sales_cents") value = euro(Number(value || 0) / 100);
+        else if (key === "paid_at") value = new Date(value).toLocaleString("fr-FR");
         else if (key === "day" || key === "booking_day") value = new Date(value + "T00:00:00").toLocaleDateString("fr-FR");
         else if (typeof value === "number") value = Number(value).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
         return '<td>' + esc(value ?? "—") + '</td>';
