@@ -317,14 +317,20 @@
   }
   async function loadFilterOptions() {
     const api=client(),ctx=context(); if(!api||!ctx?.restaurantId)return;
-    const [orders,products]=await Promise.all([
-      api.from("service_orders").select("server_user_id,server_name_snapshot").eq("restaurant_id",ctx.restaurantId).not("server_user_id","is",null).limit(500),
-      api.from("stock_products").select("id,name").eq("restaurant_id",ctx.restaurantId).order("name").limit(500)
-    ]);
-    const employees=orders.error?[]:[...new Map((orders.data||[]).map(x=>[x.server_user_id,x])).values()];
-    const productRows=products.error?[]:(products.data||[]);
-    $("analyticsEmployeeFilter").innerHTML='<option value="">Tous les employés</option>'+employees.map(x=>'<option value="'+esc(x.server_user_id)+'">'+esc(x.server_name_snapshot||x.server_user_id.slice(0,8))+'</option>').join("");
-    $("analyticsProductFilter").innerHTML='<option value="">Tous les produits</option>'+productRows.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
+    const {data:state,error}=await api.from("restaurant_app_state").select("payload")
+      .eq("restaurant_id",ctx.restaurantId).maybeSingle();
+    if(error)throw error;
+    const payload=state?.payload||{};
+    const employeeRows=Array.isArray(payload.employees)?payload.employees:[];
+    const productRows=Array.isArray(payload.stockProducts)?payload.stockProducts:[];
+    const employees=[...new Map(employeeRows.filter(x=>x?.id).map(x=>[String(x.id),x])).values()];
+    $("analyticsEmployeeFilter").innerHTML='<option value="">Tous les employés</option>'+employees.map(x=>{
+      const name=[x.firstName,x.lastName].filter(Boolean).join(" ").trim()||"Employé";
+      return '<option value="'+esc(x.id)+'">'+esc(name)+'</option>';
+    }).join("");
+    $("analyticsProductFilter").innerHTML='<option value="">Tous les produits</option>'+productRows.filter(x=>x?.id).map(x=>
+      '<option value="'+esc(x.id)+'">'+esc(x.name||"Produit sans nom")+'</option>'
+    ).join("");
   }
   async function loadCustomReports() {
     const api=client(),ctx=context(),select=$("analyticsSavedReports");if(!api||!ctx?.restaurantId||!select)return;
