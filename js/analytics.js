@@ -83,6 +83,26 @@
       return (ai < 0 ? 999 : ai) - (bi < 0 ? 999 : bi);
     });
   }
+  function updateFilterVisibility(reportId = currentReport) {
+    const support = {
+      overview: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
+      orders_trend: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
+      products: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
+      employee_sales: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
+      stock_movements: ["analyticsProductFilter"],
+      reservations: ["analyticsServiceFilter"],
+      cash_report: [],
+      tax_report: []
+    };
+    const active = new Set(support[reportId] || []);
+    ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"].forEach(id => {
+      const field = $(id);
+      if (!field) return;
+      const label = field.closest("label");
+      if (label) label.hidden = !active.has(id);
+      if (!active.has(id)) field.value = "";
+    });
+  }
   function renderCatalog() {
     const host = $("analyticsReportCatalog");
     if (!host) return;
@@ -93,8 +113,10 @@
         <span class="analytics-report-copy"><small>${esc(report.category)}</small><strong>${esc(report.title)}</strong><span>${esc(report.description)}</span></span>
         <span class="analytics-report-favorite" aria-label="${favorites.has(report.id) ? "Favori" : "Non favori"}">${favorites.has(report.id) ? "★" : "☆"}</span>
       </button>`).join("") || '<p class="analytics-empty">Aucun rapport visible. Modifie tes préférences.</p>';
+    updateFilterVisibility();
     host.querySelectorAll("[data-report]").forEach(button => button.addEventListener("click", () => {
       currentReport = button.dataset.report;
+      updateFilterVisibility();
       renderCatalog();
       loadReport();
     }));
@@ -313,13 +335,17 @@
   async function saveCustomReport() {
     const api=client(),ctx=context(),name=$("analyticsCustomName")?.value.trim();
     if(!name||name.length<2)throw new Error("Donne un nom de deux caractères minimum au rapport.");
-    const definition={report_id:$("analyticsCustomReport")?.value||currentReport,employee_id:$("analyticsEmployeeFilter")?.value||null,product_id:$("analyticsProductFilter")?.value||null,service:$("analyticsServiceFilter")?.value||null,date_from:$("analyticsFrom")?.value||null,date_to:$("analyticsTo")?.value||null};
+    const selectedReport=$("analyticsCustomReport")?.value||currentReport;
+    const support={overview:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],orders_trend:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],products:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],employee_sales:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],stock_movements:["analyticsProductFilter"],reservations:["analyticsServiceFilter"],cash_report:[],tax_report:[]};
+    const active=new Set(support[selectedReport]||[]);
+    const definition={report_id:selectedReport,employee_id:active.has("analyticsEmployeeFilter")?($("analyticsEmployeeFilter")?.value||null):null,product_id:active.has("analyticsProductFilter")?($("analyticsProductFilter")?.value||null):null,service:active.has("analyticsServiceFilter")?($("analyticsServiceFilter")?.value||null):null,date_from:$("analyticsFrom")?.value||null,date_to:$("analyticsTo")?.value||null};
     const {error}=await api.from("restaurant_analytics_custom_reports").insert({restaurant_id:ctx.restaurantId,user_id:ctx.userId,name,definition});
     if(error)throw error;$("analyticsCustomName").value="";await loadCustomReports();status("Rapport personnalisé enregistré.");
   }
   async function loadSavedCustomReport() {
     const item=($("analyticsSavedReports")?._reports||[]).find(x=>x.id===$("analyticsSavedReports").value);if(!item)return;
     const d=item.definition||{};currentReport=reportById(d.report_id)?d.report_id:"overview";
+    updateFilterVisibility();
     if($("analyticsEmployeeFilter"))$("analyticsEmployeeFilter").value=d.employee_id||"";
     if($("analyticsProductFilter"))$("analyticsProductFilter").value=d.product_id||"";
     if($("analyticsServiceFilter"))$("analyticsServiceFilter").value=d.service||"";
@@ -404,6 +430,7 @@
     ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"].forEach(id => $(id)?.addEventListener("change",loadReport));
     $("analyticsSaveCustom")?.addEventListener("click",()=>saveCustomReport().catch(error=>status(error.message,true)));
     $("analyticsLoadCustom")?.addEventListener("click",()=>loadSavedCustomReport().catch(error=>status(error.message,true)));
+    $("analyticsCustomReport")?.addEventListener("change",event=>updateFilterVisibility(event.target.value));
     $("analyticsExportXlsx")?.addEventListener("click",()=>exportXlsx().catch(error=>status(error.message,true)));
     $("analyticsExportPdf")?.addEventListener("click",()=>exportPdf().catch(error=>status(error.message,true)));
     $("analyticsExport")?.addEventListener("click",() => exportCsv().catch(error => status(error.message,true)));
