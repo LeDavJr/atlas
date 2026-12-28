@@ -4305,15 +4305,16 @@ function renderStock() {
     titleLine.appendChild(collapseToggle);
     if (searchQuery) {
       const area = stockAreasData.find(item => item.id === category.area);
-      if (area) { const areaLabel = document.createElement("small"); areaLabel.className = "stock-search-area-label"; areaLabel.textContent = area.name; categoryTools.appendChild(areaLabel); }
+      if(area){const areaLabel=document.createElement("small");areaLabel.className="stock-search-area-label";areaLabel.textContent=area.name+" · "+getStockCategoryPath(category).map(item=>item.name).join(" › ");categoryTools.appendChild(areaLabel);}
     }
     const allCategoryProducts = stockProductsData.filter(product => product.categoryId === category.id);
     const categoryMatches = searchQuery && normalizeStockSearch(category.name).includes(searchQuery);
     const products = allCategoryProducts.filter(product => !searchQuery || categoryMatches || normalizeStockSearch(product.name).includes(searchQuery));
     if (searchQuery && !products.length) return;
     visibleProductCount += products.length;
-    const count = document.createElement("small");
-    count.textContent = products.length + (products.length > 1 ? " produits" : " produit");
+    const count=document.createElement("small");
+    if(searchQuery)count.textContent=products.length+(products.length>1?" produits":" produit");
+    else{const descendantIds=getStockCategoryDescendantIds(category.id);const totalProducts=stockProductsData.filter(product=>descendantIds.has(String(product.categoryId))).length;const nestedCount=Math.max(0,descendantIds.size-1);count.textContent=totalProducts+(totalProducts>1?" produits":" produit")+(nestedCount?" · "+nestedCount+" sous-catégorie(s)":"");}
     categoryTools.appendChild(count);
     titleGroup.appendChild(categoryTools);
 
