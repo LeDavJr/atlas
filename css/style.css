@@ -5211,3 +5211,9 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-product-modal [hidden] {
   display: none !important;
 }
+
+
+.stock-field-settings-vat{display:grid;gap:9px;padding:13px 15px;margin:12px 0;border:1px solid var(--border);border-radius:12px;background:var(--surface-2)}
+.stock-field-settings-vat label{font-weight:650;color:var(--text)}
+.stock-field-settings-vat .stock-vat-select{width:100%;max-width:100%;min-height:44px}
+.stock-field-settings-vat small{color:var(--muted);line-height:1.45}
