@@ -5201,3 +5201,10 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 #stockSection .stock-screenshot-import-modal button[hidden] {
   display: none !important;
 }
+
+
+/* Respecte les paramètres d'affichage des champs dans les fiches de stock. */
+.stock-product-editor [hidden],
+.stock-product-modal [hidden] {
+  display: none !important;
+}
