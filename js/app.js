@@ -3578,7 +3578,7 @@ const STOCK_FIELD_SETTINGS = [
   { id:"kegVolumeL", label:"Quantité en L/fût", group:"Contenants et volumes" },
   { id:"bottleVolumeCl", label:"Contenance d’une bouteille (cl)", group:"Contenants et volumes" },
   { id:"servingVolumeCl", label:"Contenance d’un verre ou d’une dose (cl)", group:"Contenants et volumes" },
-  { id:"stockSourceKegProductId", label:"Fût associé à une bière pression", group:"Liaisons de stock" },
+  { id:"stockSourceKegProductId", label:"Fût associé à une boisson pression/tireuse", group:"Liaisons de stock" },
   { id:"stockSourceBottleProductId", label:"Bouteille d’alcool associée à une dose", group:"Liaisons de stock" },
   { id:"wineSourceProductId", label:"Bouteille de référence des accords mets-vins", group:"Liaisons de stock" },
   { id:"recipeIngredients", label:"Recette et ingrédients d’un cocktail", group:"Préparations et informations spécifiques" },
@@ -4924,7 +4924,7 @@ function isKegCategory(category){return /f[uû]ts?/i.test(String(category?.name|
 function isBarStockCategory(category){const area=stockAreasData.find(item=>String(item.id)===String(category?.area));return /bar/i.test(String(area?.name||area?.id||category?.area||""));}
 function isKegProduct(product){return Boolean(product&&isKegCategory(stockCategoriesData.find(item=>String(item.id)===String(product.categoryId))));}
 function appendKegSourceSelector(host,selectedId="",servingVolume=""){
- const label=document.createElement("label");label.className="stock-edit-field";label.textContent="Fût associé · facultatif";
+ const label=document.createElement("label");label.className="stock-edit-field";label.textContent="Fût associé à la boisson pression/tireuse · facultatif";
  const select=document.createElement("select");select.dataset.stockField="stockSourceKegProductId";
  const empty=document.createElement("option");empty.value="";empty.textContent="Aucun fût associé";select.appendChild(empty);
  stockProductsData.filter(isKegProduct).forEach(keg=>{const option=document.createElement("option");option.value=String(keg.id);option.textContent=keg.name+" · "+Number(keg.quantity||0)+" "+(keg.unit||"L");select.appendChild(option);});
