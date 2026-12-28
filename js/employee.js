@@ -4137,8 +4137,10 @@ function renderActiveService(host,session){
   if(selectedStockArea==="__menus__")productsContent.appendChild(makeNode("p","product-help","Sélectionne un menu dans la rangée ci-dessus."));
   else if(selectedCategoryId){const category=cats.find(item=>String(item.id)===String(selectedCategoryId));const categoryPath=getEmployeeStockCategoryPath(category);productsContent.appendChild(makeNode("h3","atlas-pos-category-title",categoryPath.map(item=>item.name).join(" › ")||"Articles"));
     const products=employeeState.stockProducts.filter(product=>String(product.categoryId)===String(selectedCategoryId)&&getEmployeeProductCatalogVisibility(product));
+    const nestedCategories=cats.filter(child=>String(child.parentCategoryId)===String(selectedCategoryId));
     const grid=makeNode("div","product-grid");
-    if(!products.length&&!children.length)grid.appendChild(makeNode("div","empty-state","Aucun produit dans cette catégorie."));
+    if(!products.length&&!nestedCategories.length)grid.appendChild(makeNode("div","empty-state","Aucun produit dans cette catégorie."));
+    nestedCategories.forEach(child=>{const tile=makeButton("",()=>{selectedCategoryId=child.id;showEmployeeView("service");saveEmployeeState();},"product-button product-category-tile");tile.type="button";tile.setAttribute("aria-label","Ouvrir la sous-catégorie "+child.name);tile.append(makeNode("strong","",child.name),makeNode("small","","Voir les articles"));grid.appendChild(tile);});
     products.forEach(product=>{
       const qty=Number(product.quantity)||0;
       const cls=qty>=15?"product-rose":qty>=10?"product-violet":qty>0?"product-red":"product-black product-unavailable";
