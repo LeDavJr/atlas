@@ -4080,9 +4080,13 @@ function renderStock() {
       wineBatchButton.disabled = true;
       wineBatchButton.textContent = "Analyse des vins en cours…";
       try {
-        const result = await window.AtlasWinePairings?.analyzeAvailable?.();
-        if (!result) throw new Error("Le module d’analyse groupée n’est pas disponible.");
-        window.dispatchEvent(new CustomEvent("atlas-wine-batch-proposal", { detail: result }));
+        const batch = await window.AtlasWinePairings?.analyzeAvailable?.();
+        if (!batch) throw new Error("Le module d’analyse groupée n’est pas disponible.");
+        const saved = await window.AtlasWinePairings?.apply?.(batch);
+        if (!saved) throw new Error("Alia n’a pas confirmé l’enregistrement des accords.");
+        window.dispatchEvent(new CustomEvent("atlas-wine-batch-proposal", {
+          detail: { ...batch, applied: true, appliedCount: saved.count, appliedNames: saved.names }
+        }));
       } catch (error) {
         alert(error.message || "Impossible d’analyser les vins.");
       } finally {
