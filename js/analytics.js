@@ -299,10 +299,10 @@
       api.from("service_orders").select("server_user_id,server_name_snapshot").eq("restaurant_id",ctx.restaurantId).not("server_user_id","is",null).limit(500),
       api.from("stock_products").select("id,name").eq("restaurant_id",ctx.restaurantId).order("name").limit(500)
     ]);
-    if(orders.error)throw orders.error;if(products.error)throw products.error;
-    const employees=[...new Map((orders.data||[]).map(x=>[x.server_user_id,x])).values()];
+    const employees=orders.error?[]:[...new Map((orders.data||[]).map(x=>[x.server_user_id,x])).values()];
+    const productRows=products.error?[]:(products.data||[]);
     $("analyticsEmployeeFilter").innerHTML='<option value="">Tous les employés</option>'+employees.map(x=>'<option value="'+esc(x.server_user_id)+'">'+esc(x.server_name_snapshot||x.server_user_id.slice(0,8))+'</option>').join("");
-    $("analyticsProductFilter").innerHTML='<option value="">Tous les produits</option>'+(products.data||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
+    $("analyticsProductFilter").innerHTML='<option value="">Tous les produits</option>'+productRows.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
   }
   async function loadCustomReports() {
     const api=client(),ctx=context(),select=$("analyticsSavedReports");if(!api||!ctx?.restaurantId||!select)return;
@@ -349,7 +349,7 @@
     const doc=new JsPDF({orientation:"landscape",unit:"mm",format:"a4"}),dates=period(),title=reportById(currentReport)?.title||"Rapport";
     doc.setFontSize(18);doc.text("ATLAS — "+title,14,16);doc.setFontSize(9);doc.text("Période : "+dates.start.slice(0,10)+" au "+dates.end.slice(0,10),14,23);
     const keys=[...new Set(rows.flatMap(row=>Object.keys(row)))].slice(0,8),width=260/Math.max(1,keys.length);let y=33;
-    const draw=(vals,bold=false)=>{doc.setFont(undefined,bold?"bold":"normal");vals.forEach((v,i)=>doc.text(doc.splitTextToSize(String(v??"—"),width-3)[0]||"",14+i*width,y));y+=7;if(y>190){doc.addPage();y=18;}};
+    const draw=(vals,bold=false)=>{doc.setFont("helvetica",bold?"bold":"normal");vals.forEach((v,i)=>doc.text(doc.splitTextToSize(String(v??"—"),width-3)[0]||"",14+i*width,y));y+=7;if(y>190){doc.addPage();y=18;}};
     draw(keys,true);rows.forEach(row=>draw(keys.map(k=>row[k])));doc.save("atlas-"+currentReport+"-"+dates.start.slice(0,10)+".pdf");status("PDF généré.");
   }
   async function exportCsv() {
