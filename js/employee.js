@@ -973,62 +973,62 @@ async function initializeEmployee(){
     });
   });
 }
+let employeePinSetupInProgress=false;
 async function createEmployeePin(event){
   event.preventDefault();
-  const pin=byId("newPin").value;
-  const confirmPin=byId("confirmPin").value;
+  if(employeePinSetupInProgress)return;
+  const pin=String(byId("newPin")?.value||"").replace(/[^0-9]/g,"").slice(0,4);
+  const confirmPin=String(byId("confirmPin")?.value||"").replace(/[^0-9]/g,"").slice(0,4);
   const error=byId("pinSetupError");
-  if(!/^\d{4}$/.test(pin)){error.textContent="Le code doit contenir exactement 4 chiffres.";return;}
-  if(pin!==confirmPin){error.textContent="Les deux codes ne correspondent pas.";return;}
-  const pinHash=await hashPin(pin);
-  if(window.AtlasCloud?.registerEmployeePinHash){
-    try{await window.AtlasCloud.registerEmployeePinHash(pinHash);employeeCloudPinConfigured=true;}
-    catch(error){error.textContent=error.message||"Impossible d’enregistrer le code pour la pointeuse.";return;}
-  }
-  employeeState.pinHash=pinHash;
-  employeeState.isLocked=true;
-  saveEmployeeState();
-  employeeKioskRestaurantId=employeeKioskRestaurantId||window.AtlasCloud?.getEmployeeRestaurantId?.()||"";
-  // Construire l'écran de confirmation en JavaScript aussi : certains navigateurs
-  // peuvent encore servir l'ancien employee.html sans le nouveau bloc HTML.
-  const setupScreen=byId("setupScreen");
-  const setupForm=byId("pinSetupForm");
-  let successCard=byId("pinSetupSuccess");
-  if(!successCard&&setupScreen){
-    successCard=document.createElement("div");
-    successCard.id="pinSetupSuccess";
-    successCard.className="auth-card";
-    const logo=document.createElement("div");logo.className="employee-logo";logo.textContent="A";
-    const eyebrow=document.createElement("p");eyebrow.className="eyebrow";eyebrow.textContent="ATLAS · PREMIÈRE CONNEXION";
-    const title=document.createElement("h1");title.textContent="Ton code est créé !";
-    const description=document.createElement("p");description.className="auth-subtitle";description.textContent="Ton code personnel a bien été enregistré. Tu peux maintenant accéder à ton PAD.";
-    const status=document.createElement("p");status.id="pinSetupSuccessError";status.className="auth-error";status.setAttribute("aria-live","polite");
-    const button=document.createElement("button");button.id="pinSetupSuccessButton";button.type="button";button.className="button button-primary";button.textContent="Accéder au PAD";
-    successCard.append(logo,eyebrow,title,description,status,button);
-    setupScreen.appendChild(successCard);
-  }
-  if(setupForm)setupForm.hidden=true;
-  if(successCard)successCard.hidden=false;
-  let successButton=byId("pinSetupSuccessButton");
-  if(!successButton&&successCard){
-    successButton=document.createElement("button");
-    successButton.id="pinSetupSuccessButton";successButton.type="button";
-    successButton.className="button button-primary";successButton.textContent="Accéder au PAD";
-    successCard.appendChild(successButton);
-  }
-  successButton?.addEventListener("click",()=>{
-    const status=byId("pinSetupSuccessError")||byId("pinSetupError");
+  const submitButton=byId("pinSetupForm")?.querySelector('button[type="submit"]');
+  if(error)error.textContent="";
+  if(pin.length!==4){if(error)error.textContent="Le code doit contenir exactement 4 chiffres.";byId("newPin")?.focus();return;}
+  if(confirmPin.length!==4){if(error)error.textContent="Confirme ton code avec 4 chiffres.";byId("confirmPin")?.focus();return;}
+  if(pin!==confirmPin){if(error)error.textContent="Les deux codes ne correspondent pas.";byId("confirmPin")?.focus();return;}
+  employeePinSetupInProgress=true;
+  if(submitButton){submitButton.disabled=true;submitButton.textContent="Enregistrement du code…";}
+  try{
+    const pinHash=await hashPin(pin);
+    if(!/^[a-f0-9]{64}$/i.test(pinHash))throw new Error("Impossible de sécuriser le code sur cet appareil. Mets Safari à jour puis réessaie.");
+    if(!window.AtlasCloud?.registerEmployeePinHash)throw new Error("La connexion sécurisée au cloud n'est pas disponible. Actualise la page puis réessaie.");
+    const result=await window.AtlasCloud.registerEmployeePinHash(pinHash);
+    if(!result?.saved)throw new Error("Le cloud n'a pas confirmé l'enregistrement du code. Réessaie.");
+    employeeCloudPinConfigured=true;
+    employeeState.pinHash=pinHash;
+    employeeState.isLocked=true;
+    saveEmployeeState({syncShared:false});
     employeeKioskRestaurantId=employeeKioskRestaurantId||window.AtlasCloud?.getEmployeeRestaurantId?.()||"";
-    if(!employeeKioskRestaurantId){
-      if(status)status.textContent="Le lien commun PAD n'a pas été récupéré. Actualise la page puis réessaie.";
-      return;
+    const setupScreen=byId("setupScreen");
+    const setupForm=byId("pinSetupForm");
+    let successCard=byId("pinSetupSuccess");
+    if(!successCard&&setupScreen){
+      successCard=document.createElement("div");
+      successCard.id="pinSetupSuccess";successCard.className="auth-card";
+      const logo=document.createElement("div");logo.className="employee-logo";logo.textContent="A";
+      const eyebrow=document.createElement("p");eyebrow.className="eyebrow";eyebrow.textContent="ATLAS · PREMIÈRE CONNEXION";
+      const title=document.createElement("h1");title.textContent="Ton code est créé !";
+      const description=document.createElement("p");description.className="auth-subtitle";description.textContent="Ton code personnel a bien été enregistré. Tu peux maintenant accéder à ton PAD.";
+      const status=document.createElement("p");status.id="pinSetupSuccessError";status.className="auth-error";status.setAttribute("aria-live","polite");
+      const button=document.createElement("button");button.id="pinSetupSuccessButton";button.type="button";button.className="button button-primary";button.textContent="Accéder au PAD";
+      successCard.append(logo,eyebrow,title,description,status,button);setupScreen.appendChild(successCard);
     }
-    try{
-      sessionStorage.removeItem("atlasEmployeeAccessTokenV1");
-      sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");
-    }catch(storageError){}
-    location.href=location.pathname+"?pad=140#kiosk="+encodeURIComponent(employeeKioskRestaurantId);
-  },{once:true});
+    if(setupForm)setupForm.hidden=true;
+    if(successCard)successCard.hidden=false;
+    const successButton=byId("pinSetupSuccessButton");
+    successButton?.addEventListener("click",()=>{
+      const status=byId("pinSetupSuccessError")||byId("pinSetupError");
+      employeeKioskRestaurantId=employeeKioskRestaurantId||window.AtlasCloud?.getEmployeeRestaurantId?.()||"";
+      if(!employeeKioskRestaurantId){if(status)status.textContent="Le lien commun PAD n'a pas été récupéré. Actualise la page puis réessaie.";return;}
+      try{sessionStorage.removeItem("atlasEmployeeAccessTokenV1");sessionStorage.removeItem("atlasKioskVerifiedInviteIdV1");}catch(storageError){}
+      location.href=location.pathname+"?pad=140#kiosk="+encodeURIComponent(employeeKioskRestaurantId);
+    },{once:true});
+  }catch(failure){
+    console.error("Création du PIN employé impossible :",failure);
+    if(error)error.textContent=failure?.message||"Impossible d'enregistrer le code. Vérifie ta connexion puis réessaie.";
+  }finally{
+    employeePinSetupInProgress=false;
+    if(submitButton){submitButton.disabled=false;submitButton.textContent="Créer mon code et continuer";}
+  }
 }
 async function handleKioskPinSubmit(event){
   event?.preventDefault();
