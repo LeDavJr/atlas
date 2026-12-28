@@ -4432,31 +4432,37 @@ function renderStockProductRow(product) {
   const quantity = document.createElement("span");
   quantity.className = "stock-product-quantity";
   const productCategory=stockCategoriesData.find(category=>String(category.id)===String(product.categoryId));
+  const productArea=stockAreasData.find(area=>String(area.id)===String(productCategory?.area));
+  const fieldVisibility=getStockFieldVisibility(productCategory,productArea);
   if(isWineGlassCategory(productCategory)){
     const bottle=getWinePairingSource(product),bottleVolume=Number(bottle?.bottleVolumeCl)||0,serving=Number(product.servingVolumeCl)||0;
     const available=bottle&&bottleVolume>0&&serving>0?Math.floor(((Number(bottle.quantity)||0)*bottleVolume+1e-9)/serving):0;
-    quantity.textContent="Disponible : "+available+(isAlcoholDoseCategory(productCategory)?" doses":" verres")+" · "+formatStockNumber(serving)+(isAlcoholDoseCategory(productCategory)?" cl/dose":" cl/verre");
+    quantity.textContent=fieldVisibility.quantity===false?"":"Disponible : "+available+(isAlcoholDoseCategory(productCategory)?" doses":" verres")+(fieldVisibility.servingVolumeCl===false?"":" · "+formatStockNumber(serving)+(isAlcoholDoseCategory(productCategory)?" cl/dose":" cl/verre"));
   }else if(isKegCategory(productCategory)){
     const remainingL=(Number(product.quantity)||0)*(Number(product.kegVolumeL)||0),count=Math.ceil(Math.max(0,Number(product.quantity)||0)-1e-9);
-    quantity.textContent="Disponible : "+count+" fût(s) · "+formatStockNumber(remainingL)+" L restants ("+formatStockNumber(product.kegVolumeL)+" L/fût)";
-  }else quantity.textContent = "Quantité : " + formatStockNumber(product.quantity) + " " + (product.unit || "unité");
-  info.append(name, quantity);
+    const details=[];
+    if(fieldVisibility.quantity!==false)details.push("Disponible : "+count+" fût(s)");
+    if(fieldVisibility.kegVolumeL!==false)details.push(formatStockNumber(remainingL)+" L restants ("+formatStockNumber(product.kegVolumeL)+" L/fût)");
+    quantity.textContent=details.join(" · ");
+  }else quantity.textContent = fieldVisibility.quantity===false?"":"Quantité : " + formatStockNumber(product.quantity) + " " + (product.unit || "unité");
+  info.append(name);
+  if(quantity.textContent)info.append(quantity);
 
   const price = document.createElement("div");
   price.className = "stock-product-price";
   const unitPrice = document.createElement("strong");
   const priceParts = [];
-  if (product.purchasePriceHT !== null && product.purchasePriceHT !== undefined && product.purchasePriceHT !== "") {
+  if (fieldVisibility.purchasePriceHT!==false && product.purchasePriceHT !== null && product.purchasePriceHT !== undefined && product.purchasePriceHT !== "") {
     const purchase = document.createElement("small");
     purchase.textContent = "Achat HT : " + formatStockNumber(product.purchasePriceHT) + " €";
     priceParts.push(purchase);
   }
-  if (product.price !== null && product.price !== undefined && product.price !== "") {
+  if (fieldVisibility.price!==false && product.price !== null && product.price !== undefined && product.price !== "") {
     unitPrice.textContent = "Vente : " + formatStockNumber(product.price) + " € / " + (product.unit || "unité");
     priceParts.unshift(unitPrice);
   }
   if (priceParts.length) price.append(...priceParts);
-  else { const unset=document.createElement("small"); unset.textContent="Prix non renseignés"; price.append(unset); }
+  else if(fieldVisibility.price!==false||fieldVisibility.purchasePriceHT!==false){ const unset=document.createElement("small"); unset.textContent="Prix non renseignés"; price.append(unset); }
 
   const actions = document.createElement("div");
   actions.className = "stock-product-actions";
