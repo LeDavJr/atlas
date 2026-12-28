@@ -3590,9 +3590,12 @@ const STOCK_FIELD_SETTINGS = [
 ];
 function defaultStockFieldVisibility(){return Object.fromEntries(STOCK_FIELD_SETTINGS.map(field=>[field.id,true]));}
 function getStockFieldVisibility(item,parent=null){
-  let inherited=parent?.stockFieldVisibility&&typeof parent.stockFieldVisibility==="object"?parent.stockFieldVisibility:defaultStockFieldVisibility();
-  const own=item?.stockFieldVisibility;
-  return own&&typeof own==="object"?{...defaultStockFieldVisibility(),...inherited,...own}:{...defaultStockFieldVisibility(),...inherited};
+  let inherited=defaultStockFieldVisibility();
+  if(parent){
+    const isCategoryParent=parent.id&&stockCategoriesData.some(entry=>String(entry.id)===String(parent.id));
+    inherited=isCategoryParent?getStockFieldVisibility(parent,getStockCategoryParent(parent)):{...inherited,...(parent.stockFieldVisibility&&typeof parent.stockFieldVisibility==="object"?parent.stockFieldVisibility:{})};
+  }
+  return {...inherited,...(item?.stockFieldVisibility&&typeof item.stockFieldVisibility==="object"?item.stockFieldVisibility:{})};
 }
 function getStockCategoryParent(category){
   if(!category)return null;
@@ -3614,7 +3617,7 @@ function openStockFieldSettings(level,id){
   const item=collection.find(entry=>String(entry.id)===String(id));
   if(!item)return;
   const parent=level==="category"?getStockCategoryParent(item):level==="product"?stockCategoriesData.find(entry=>String(entry.id)===String(item.categoryId)):null;
-  const inherited=level==="category"?(item.parentCategoryId?getStockFieldVisibility(parent,getStockCategoryParent(parent)):getStockFieldVisibility(parent)):level==="product"?getStockFieldVisibility(parent,getStockCategoryParent(parent)):defaultStockFieldVisibility();
+  const inherited=level==="category"?getStockFieldVisibility(parent,item.parentCategoryId?getStockCategoryParent(parent):null):level==="product"?getStockFieldVisibility(parent,getStockCategoryParent(parent)):defaultStockFieldVisibility();
   const current=level==="product"?getStockFieldVisibility(item,{stockFieldVisibility:inherited}):getStockFieldVisibility(item,parent);
   const overlay=document.createElement("div");
   overlay.className="edit-overlay stock-field-settings-overlay";
@@ -4079,7 +4082,7 @@ function addNestedStockCategory(parentId){
   const actions=document.createElement("div");actions.className="stock-field-settings-actions";
   const cancel=document.createElement("button");cancel.type="button";cancel.className="stock-secondary-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();
   const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Créer la sous-catégorie";
-  const submit=()=>{const name=input.value.trim();if(!name){input.focus();return;}const duplicate=stockCategoriesData.some(item=>String(item.parentCategoryId||"")===String(parent.id)&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));if(duplicate){alert("Une sous-catégorie porte déjà ce nom ici.");return;}const category={id:makeId(),area:parent.area,parentCategoryId:String(parent.id),name,catalogVisible:true};stockCategoriesData.push(category);expandedStockCategoryIds.add(String(parent.id));expandedStockCategoryIds.add(String(category.id));saveData();overlay.remove();renderStock();};
+  const submit=()=>{const name=input.value.trim();if(!name){input.focus();return;}const duplicate=stockCategoriesData.some(item=>String(item.parentCategoryId||"")===String(parent.id)&&item.name.toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));if(duplicate){alert("Une sous-catégorie porte déjà ce nom ici.");return;}const category={id:makeId(),area:parent.area,parentCategoryId:String(parent.id),name,catalogVisible:true};stockCategoriesData.push(category);getStockCategoryPath(parent).forEach(entry=>expandedStockCategoryIds.add(String(entry.id)));expandedStockCategoryIds.add(String(category.id));saveData();overlay.remove();renderStock();};
   save.onclick=submit;input.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();submit();}});
   actions.append(cancel,save);modal.append(title,help,label,hint,actions);overlay.append(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.append(overlay);requestAnimationFrame(()=>input.focus());
 }
@@ -4359,7 +4362,7 @@ function renderStock() {
     categoryContent.hidden=!categoryExpanded;
     card.appendChild(categoryContent);
 
-    const nestedChildren=stockCategoriesData.filter(item=>String(item.parentCategoryId)===String(category.id));
+    const nestedChildren=searchQuery?[]:stockCategoriesData.filter(item=>String(item.parentCategoryId)===String(category.id));
     if(nestedChildren.length){const nestedWrap=document.createElement("div");nestedWrap.className="stock-nested-category-children stock-root-nested-children";nestedChildren.forEach(child=>nestedWrap.appendChild(renderNestedStockCategory(child)));categoryContent.appendChild(nestedWrap);}
     const categoryGroups = document.createElement("fieldset");
     categoryGroups.className = "stock-option-associations stock-category-option-associations";
@@ -4688,10 +4691,9 @@ function renderStockProductEditor(product) {
   const productCategory = stockCategoriesData.find(category => category.id === product.categoryId);
   const productAreaId = productCategory?.area || stockActiveArea;
   categorySelect.innerHTML = "";
-  stockCategoriesData.filter(category => category.area === productAreaId).forEach(category => {
-    const option = document.createElement("option");
-    option.value = category.id;
-    option.textContent = category.name;
+  stockCategoriesData.filter(category=>String(category.area)===String(productAreaId)).forEach(category=>{
+    const option=document.createElement("option");option.value=category.id;
+    option.textContent=getStockCategoryPath(category).map((item,index)=>index?"  › "+item.name:item.name).join("");
     categorySelect.appendChild(option);
   });
   categorySelect.value = product.categoryId;
