@@ -7,7 +7,9 @@
     { id: "products", title: "Ventes par produit", category: "Ventes", description: "Quantités et valeur des articles par produit et catégorie.", permission: "analytics.sales", icon: "▦" },
     { id: "employee_sales", title: "Ventes par employé", category: "Équipe", description: "Commandes et valeur des articles attribuées à chaque employé.", permission: "analytics.sales.employee", icon: "♙" },
     { id: "stock_movements", title: "Mouvements de stock", category: "Stocks", description: "Mouvements nets et motifs enregistrés pour chaque produit.", permission: "analytics.stock", icon: "▤" },
-    { id: "reservations", title: "Réservations", category: "Réservations", description: "Réservations et couverts attendus sur la période.", permission: "analytics.reservations", icon: "▣" }
+    { id: "reservations", title: "Réservations", category: "Réservations", description: "Réservations et couverts attendus sur la période.", permission: "analytics.reservations", icon: "▣" },
+    { id: "cash_report", title: "Encaissements réels", category: "Finance", description: "Transactions réellement enregistrées par la caisse et pourboires.", permission: "analytics.cash", icon: "€" },
+    { id: "tax_report", title: "Historique de TVA", category: "Finance", description: "TVA calculée à partir des taux conservés au moment de la vente.", permission: "analytics.tax", icon: "%" }
   ];
   const ACCESS = [
     ["analytics.access", "Accéder au module Analyse"],
@@ -16,7 +18,10 @@
     ["analytics.sales.employee", "Voir les ventes par employé"],
     ["analytics.stock", "Voir les mouvements de stock"],
     ["analytics.reservations", "Voir les réservations"],
-    ["analytics.export", "Exporter les rapports"]
+    ["analytics.export", "Exporter les rapports"],
+    ["analytics.cash", "Voir les encaissements réels"],
+    ["analytics.tax", "Voir l'historique de TVA"],
+    ["analytics.custom_reports", "Créer et gérer ses rapports personnalisés"]
   ];
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
@@ -104,16 +109,23 @@
     const columns = Object.keys(rows[0]);
     const labels = {
       day: "Date", orders_count: "Commandes", ordered_items_amount: "Articles commandés",
-      product_name: "Produit", category_name: "Catégorie", quantity: "Quantité",
-      employee_name: "Employé", movement_count: "Mouvements", reason: "Motif",
+      product_name: "Produit", product_id: "ID produit", category_name: "Catégorie", quantity: "Quantité",
+      employee_name: "Employé", server_user_id: "ID employé", movement_count: "Mouvements", reason: "Motif",
       net_quantity_change: "Variation nette", booking_day: "Date", status: "Statut",
-      reservations_count: "Réservations", guests_count: "Couverts"
+      reservations_count: "Réservations", guests_count: "Couverts",
+      transaction_id: "Transaction", paid_at: "Date d'encaissement", table_name: "Table",
+      payment_method: "Moyen de paiement", amount_cents: "Montant encaissé (centimes)",
+      tip_cents: "Pourboire (centimes)", net_sales_cents: "Ventes nettes (centimes)",
+      vat_rate_snapshot: "Taux TVA (%)", amount_including_tax: "Montant TTC", vat_amount: "TVA",
+      line_count: "Lignes de vente"
     };
     return '<div class="analytics-table-wrap"><table class="analytics-table"><thead><tr>' +
       columns.map(key => '<th>' + esc(labels[key] || key) + '</th>').join("") +
       '</tr></thead><tbody>' + rows.map(row => '<tr>' + columns.map(key => {
         let value = row[key];
-        if (key === "ordered_items_amount") value = euro(value);
+        if (key === "ordered_items_amount" || key === "amount_including_tax" || key === "vat_amount") value = euro(value);
+        else if (key === "amount_cents" || key === "tip_cents" || key === "net_sales_cents") value = euro(Number(value || 0) / 100);
+        else if (key === "paid_at") value = new Date(value).toLocaleString("fr-FR");
         else if (key === "day" || key === "booking_day") value = new Date(value + "T00:00:00").toLocaleDateString("fr-FR");
         else if (typeof value === "number") value = Number(value).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
         return '<td>' + esc(value ?? "—") + '</td>';
@@ -146,6 +158,20 @@
         <p class="analytics-disclaimer">La valeur des articles commandés n'est pas le total des paiements encaissés. Les paiements et clôtures restent dans le système de caisse actuel.</p>`;
       return;
     }
+    if (currentReport === "cash_report") {
+      const amount = cents => euro(Number(cents || 0) / 100);
+      host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">FINANCE</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${Number(data.payment_count || 0)} paiement(s)</span></div>
+        <div class="analytics-kpis"><article><small>Montant encaissé</small><strong>${amount(data.gross_collected_cents)}</strong></article><article><small>Ventes hors pourboires</small><strong>${amount(data.net_sales_cents)}</strong></article><article><small>Pourboires</small><strong>${amount(data.tips_cents)}</strong></article><article><small>Transactions</small><strong>${Number(data.payment_count || 0)}</strong></article></div>
+        <h3>Répartition par moyen de paiement</h3>${renderRows(data.by_method || [],currentReport)}<h3>Dernières transactions</h3>${renderRows(data.rows || [],currentReport)}
+        <p class="analytics-disclaimer">Transactions enregistrées dans les clôtures de caisse. Les pourboires identifiés sont isolés des ventes nettes. La caisse d'origine reste inchangée.</p>`;
+      return;
+    }
+    if (currentReport === "tax_report") {
+      host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">FINANCE</span><h2>${esc(title)}</h2></div></div>
+        <div class="analytics-kpis"><article><small>Lignes avec taux conservé</small><strong>${Number(data.known_lines || 0)}</strong></article><article><small>Lignes sans taux historique</small><strong>${Number(data.unknown_lines || 0)}</strong></article></div>
+        ${renderRows(data.rows || [],currentReport)}<p class="analytics-disclaimer">La TVA n'est calculée que sur les lignes dont le taux historique est enregistré. Les anciennes lignes sans taux ne sont pas reconstituées à partir du taux actuel.</p>`;
+      return;
+    }
     const rows = data.rows || [];
     let chart = "";
     if (currentReport === "orders_trend") chart = renderBars(rows,"day","ordered_items_amount");
@@ -166,13 +192,21 @@
     $("analyticsReportResult").innerHTML = '<div class="analytics-loading">Chargement des données…</div>';
     try {
       const dates = period();
-      const { data, error } = await api.rpc("atlas_analytics_get_report", {
-        p_restaurant_id: ctx.restaurantId,
-        p_report_id: report.id,
-        p_period_start: dates.start,
-        p_period_end: dates.end,
-        p_limit: 50
-      });
+      let data, error;
+      if (currentReport === "cash_report") {
+        const synced = await api.rpc("atlas_analytics_sync_cash_snapshot", { p_restaurant_id: ctx.restaurantId });
+        if (synced.error) throw synced.error;
+        ({ data, error } = await api.rpc("atlas_analytics_get_cash_report", { p_restaurant_id: ctx.restaurantId, p_period_start: dates.start, p_period_end: dates.end }));
+      } else if (currentReport === "tax_report") {
+        ({ data, error } = await api.rpc("atlas_analytics_get_tax_report", { p_restaurant_id: ctx.restaurantId, p_period_start: dates.start, p_period_end: dates.end }));
+      } else {
+        ({ data, error } = await api.rpc("atlas_analytics_get_filtered_report", {
+          p_restaurant_id: ctx.restaurantId, p_report_id: report.id, p_period_start: dates.start, p_period_end: dates.end, p_limit: 100,
+          p_employee_id: $("analyticsEmployeeFilter")?.value || null,
+          p_product_id: $("analyticsProductFilter")?.value || null,
+          p_service: $("analyticsServiceFilter")?.value || null
+        }));
+      }
       if (error) throw error;
       renderReport(data || {});
       status("");
@@ -259,6 +293,65 @@
     status("Autorisations enregistrées.");
     await loadAccessManager();
   }
+  async function loadFilterOptions() {
+    const api=client(),ctx=context(); if(!api||!ctx?.restaurantId)return;
+    const [orders,products]=await Promise.all([
+      api.from("service_orders").select("server_user_id,server_name_snapshot").eq("restaurant_id",ctx.restaurantId).not("server_user_id","is",null).limit(500),
+      api.from("stock_products").select("id,name").eq("restaurant_id",ctx.restaurantId).order("name").limit(500)
+    ]);
+    if(orders.error)throw orders.error;if(products.error)throw products.error;
+    const employees=[...new Map((orders.data||[]).map(x=>[x.server_user_id,x])).values()];
+    $("analyticsEmployeeFilter").innerHTML='<option value="">Tous les employés</option>'+employees.map(x=>'<option value="'+esc(x.server_user_id)+'">'+esc(x.server_name_snapshot||x.server_user_id.slice(0,8))+'</option>').join("");
+    $("analyticsProductFilter").innerHTML='<option value="">Tous les produits</option>'+(products.data||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");
+  }
+  async function loadCustomReports() {
+    const api=client(),ctx=context(),select=$("analyticsSavedReports");if(!api||!ctx?.restaurantId||!select)return;
+    const {data,error}=await api.from("restaurant_analytics_custom_reports").select("id,name,definition,updated_at").eq("restaurant_id",ctx.restaurantId).eq("user_id",ctx.userId).order("updated_at",{ascending:false});
+    if(error)throw error;
+    select.innerHTML='<option value="">Choisir un rapport enregistré…</option>'+(data||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join("");select._reports=data||[];
+  }
+  async function saveCustomReport() {
+    const api=client(),ctx=context(),name=$("analyticsCustomName")?.value.trim();
+    if(!name||name.length<2)throw new Error("Donne un nom de deux caractères minimum au rapport.");
+    const definition={report_id:$("analyticsCustomReport")?.value||currentReport,employee_id:$("analyticsEmployeeFilter")?.value||null,product_id:$("analyticsProductFilter")?.value||null,service:$("analyticsServiceFilter")?.value||null,date_from:$("analyticsFrom")?.value||null,date_to:$("analyticsTo")?.value||null};
+    const {error}=await api.from("restaurant_analytics_custom_reports").insert({restaurant_id:ctx.restaurantId,user_id:ctx.userId,name,definition});
+    if(error)throw error;$("analyticsCustomName").value="";await loadCustomReports();status("Rapport personnalisé enregistré.");
+  }
+  async function loadSavedCustomReport() {
+    const item=($("analyticsSavedReports")?._reports||[]).find(x=>x.id===$("analyticsSavedReports").value);if(!item)return;
+    const d=item.definition||{};currentReport=reportById(d.report_id)?d.report_id:"overview";
+    if($("analyticsEmployeeFilter"))$("analyticsEmployeeFilter").value=d.employee_id||"";
+    if($("analyticsProductFilter"))$("analyticsProductFilter").value=d.product_id||"";
+    if($("analyticsServiceFilter"))$("analyticsServiceFilter").value=d.service||"";
+    if(d.date_from)$("analyticsFrom").value=d.date_from;if(d.date_to)$("analyticsTo").value=d.date_to;
+    renderCatalog();await loadReport();
+  }
+  function exportRows() {
+    if(!lastResult)throw new Error("Charge d'abord un rapport.");
+    if(!isRestaurantOwner&&!currentPermissions.has("analytics.export"))throw new Error("Export non autorisé.");
+    return currentReport==="overview"?[Object.fromEntries(Object.entries(lastResult).filter(([k])=>!["rows","report_id","period_start","period_end"].includes(k)))]:lastResult.rows||[];
+  }
+  async function authorizeExport() {
+    const api=client(),ctx=context(),dates=period();
+    const {error}=await api.rpc("atlas_analytics_log_export",{p_restaurant_id:ctx.restaurantId,p_report_id:currentReport,p_period_start:dates.start,p_period_end:dates.end});
+    if(error)throw error;
+  }
+  async function exportXlsx() {
+    const rows=exportRows();if(!rows.length)throw new Error("Aucune donnée à exporter.");await authorizeExport();
+    if(!window.XLSX)throw new Error("Le moteur Excel n'est pas chargé. Recharge la page.");
+    const keys=[...new Set(rows.flatMap(row=>Object.keys(row)))],sheet=window.XLSX.utils.aoa_to_sheet([keys,...rows.map(row=>keys.map(k=>row[k]??""))]);
+    const book=window.XLSX.utils.book_new();window.XLSX.utils.book_append_sheet(book,sheet,"ATLAS Analytics");
+    const dates=period();window.XLSX.writeFile(book,"atlas-"+currentReport+"-"+dates.start.slice(0,10)+".xlsx");status("Fichier Excel généré.");
+  }
+  async function exportPdf() {
+    const rows=exportRows();if(!rows.length)throw new Error("Aucune donnée à exporter.");await authorizeExport();
+    const JsPDF=window.jspdf?.jsPDF;if(!JsPDF)throw new Error("Le moteur PDF n'est pas chargé. Recharge la page.");
+    const doc=new JsPDF({orientation:"landscape",unit:"mm",format:"a4"}),dates=period(),title=reportById(currentReport)?.title||"Rapport";
+    doc.setFontSize(18);doc.text("ATLAS — "+title,14,16);doc.setFontSize(9);doc.text("Période : "+dates.start.slice(0,10)+" au "+dates.end.slice(0,10),14,23);
+    const keys=[...new Set(rows.flatMap(row=>Object.keys(row)))].slice(0,8),width=260/Math.max(1,keys.length);let y=33;
+    const draw=(vals,bold=false)=>{doc.setFont(undefined,bold?"bold":"normal");vals.forEach((v,i)=>doc.text(doc.splitTextToSize(String(v??"—"),width-3)[0]||"",14+i*width,y));y+=7;if(y>190){doc.addPage();y=18;}};
+    draw(keys,true);rows.forEach(row=>draw(keys.map(k=>row[k])));doc.save("atlas-"+currentReport+"-"+dates.start.slice(0,10)+".pdf");status("PDF généré.");
+  }
   async function exportCsv() {
     const api = client(), ctx = context(), report = reportById(currentReport);
     if (!lastResult || !report) return;
@@ -289,6 +382,9 @@
     try {
       await loadPreferences();
       setDefaultDates();
+      await loadFilterOptions();
+      await loadCustomReports();
+      if ($("analyticsCustomBuilder")) $("analyticsCustomBuilder").hidden = !isRestaurantOwner && !currentPermissions.has("analytics.custom_reports");
       renderCatalog();
       $("analyticsExport").disabled = !isRestaurantOwner && !currentPermissions.has("analytics.export");
       const available = visibleReports();
@@ -305,6 +401,11 @@
   }
   function bind() {
     $("analyticsRefresh")?.addEventListener("click",loadReport);
+    ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"].forEach(id => $(id)?.addEventListener("change",loadReport));
+    $("analyticsSaveCustom")?.addEventListener("click",()=>saveCustomReport().catch(error=>status(error.message,true)));
+    $("analyticsLoadCustom")?.addEventListener("click",()=>loadSavedCustomReport().catch(error=>status(error.message,true)));
+    $("analyticsExportXlsx")?.addEventListener("click",()=>exportXlsx().catch(error=>status(error.message,true)));
+    $("analyticsExportPdf")?.addEventListener("click",()=>exportPdf().catch(error=>status(error.message,true)));
     $("analyticsExport")?.addEventListener("click",() => exportCsv().catch(error => status(error.message,true)));
     $("analyticsMemberSelect")?.addEventListener("change",async event => { activeMember = event.target.value; try { await renderMemberPermissions(); } catch(error) { status(error.message,true); }});
     $("analyticsSavePermissions")?.addEventListener("click",() => saveMemberPermissions().catch(error => status(error.message,true)));
@@ -344,5 +445,5 @@
     });
   }
   document.addEventListener("DOMContentLoaded",() => { bind(); initialize(); });
-  window.AtlasAnalytics = { initialize, loadReport, reports: REPORTS };
+  window.AtlasAnalytics = { initialize, loadReport, reports: REPORTS, exportXlsx, exportPdf };
 })();
