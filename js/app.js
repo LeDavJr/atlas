@@ -4222,7 +4222,8 @@ function renderStock() {
     const collapseToggle=document.createElement("button");
     collapseToggle.type="button";
     collapseToggle.className="stock-category-collapse-toggle";
-    collapseToggle.textContent=categoryExpanded?"⌃":"⌄";
+    collapseToggle.innerHTML='<svg class="stock-category-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>';
+    collapseToggle.classList.toggle("is-expanded",Boolean(categoryExpanded));
     collapseToggle.title=categoryExpanded?"Replier la sous-catégorie":"Déplier la sous-catégorie";
     collapseToggle.setAttribute("aria-label",collapseToggle.title);
     collapseToggle.setAttribute("aria-expanded",String(categoryExpanded));
