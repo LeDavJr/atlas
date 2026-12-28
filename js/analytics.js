@@ -384,6 +384,7 @@
       setDefaultDates();
       await loadFilterOptions();
       await loadCustomReports();
+      if ($("analyticsCustomBuilder")) $("analyticsCustomBuilder").hidden = !isRestaurantOwner && !currentPermissions.has("analytics.custom_reports");
       renderCatalog();
       $("analyticsExport").disabled = !isRestaurantOwner && !currentPermissions.has("analytics.export");
       const available = visibleReports();
