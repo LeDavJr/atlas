@@ -621,10 +621,27 @@ function updateDashboardCovers(){
     .forEach(session=>addOpen(session.tableName,session.guests,"pad"));
   // Les tickets ouverts ne servent qu'à retrouver une table si sa session PAD
   // n'est pas disponible (ex. commande saisie directement dans l'administration).
+  // Un ticket PAD peut rester archivé comme "non fermé" après la clôture de sa session :
+  // on l'ignore si une session terminée correspond, sauf si le ticket est plus récent
+  // (réouverture ultérieure de la même table depuis Admin).
+  const completedById=new Map(completed.map(session=>[String(session?.id||""),session]));
+  const completedByTable=new Map();
+  completed.forEach(session=>{
+    const key=normalizeTableName(session?.tableName);
+    if(!key)return;
+    const previous=completedByTable.get(key);
+    if(!previous||new Date(session.closedAt||0)>new Date(previous.closedAt||0))completedByTable.set(key,session);
+  });
   serviceOrdersData.filter(order=>!order.closed)
     .forEach(order=>{
       const key=normalizeTableName(order.tableName);
       if(!key||openByTable.has(key))return;
+      const completedSession=(order.employeeSessionId&&completedById.get(String(order.employeeSessionId)))||completedByTable.get(key);
+      if(completedSession){
+        const orderDate=new Date(order.createdAt||order.openedAt||order.updatedAt||0);
+        const closedDate=new Date(completedSession.closedAt||0);
+        if(!Number.isFinite(orderDate.getTime())||!Number.isFinite(closedDate.getTime())||orderDate<=closedDate)return;
+      }
       addOpen(order.tableName,order.guests,"order");
     });
 
