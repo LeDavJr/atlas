@@ -3565,6 +3565,110 @@ function openStockMenusManager(){
   overlay.addEventListener("click",event=>{if(event.target===overlay)close();});
   document.body.append(overlay);
 }
+const STOCK_FIELD_SETTINGS = [
+  { id:"name", label:"Nom du produit", group:"Informations générales" },
+  { id:"quantity", label:"Quantité en stock", group:"Informations générales" },
+  { id:"unit", label:"Unité de stock", group:"Informations générales" },
+  { id:"purchasePriceHT", label:"Prix d’achat HT", group:"Prix et fiscalité" },
+  { id:"price", label:"Prix de vente", group:"Prix et fiscalité" },
+  { id:"vatRate", label:"TVA", group:"Prix et fiscalité" },
+  { id:"catalogVisible", label:"Affichage au catalogue", group:"Catalogue et options" },
+  { id:"categoryOptionGroupIds", label:"Options communes à la catégorie", group:"Catalogue et options" },
+  { id:"optionGroupIds", label:"Options de l’article sur le Pad", group:"Catalogue et options" },
+  { id:"kegVolumeL", label:"Quantité en L/fût", group:"Contenants et volumes" },
+  { id:"bottleVolumeCl", label:"Contenance d’une bouteille (cl)", group:"Contenants et volumes" },
+  { id:"servingVolumeCl", label:"Contenance d’un verre ou d’une dose (cl)", group:"Contenants et volumes" },
+  { id:"stockSourceKegProductId", label:"Fût associé à une bière pression", group:"Liaisons de stock" },
+  { id:"stockSourceBottleProductId", label:"Bouteille d’alcool associée à une dose", group:"Liaisons de stock" },
+  { id:"wineSourceProductId", label:"Bouteille de référence des accords mets-vins", group:"Liaisons de stock" },
+  { id:"recipeIngredients", label:"Recette et ingrédients d’un cocktail", group:"Préparations et informations spécifiques" },
+  { id:"appellation", label:"Appellation du vin", group:"Préparations et informations spécifiques" },
+  { id:"grapeVariety", label:"Cépage", group:"Préparations et informations spécifiques" },
+  { id:"vintage", label:"Millésime", group:"Préparations et informations spécifiques" },
+  { id:"winePairings", label:"Accords mets-vins", group:"Préparations et informations spécifiques" },
+  { id:"alertThreshold", label:"Seuil d’alerte de stock", group:"Gestion du stock" },
+  { id:"supplier", label:"Fournisseur", group:"Gestion du stock" }
+];
+function defaultStockFieldVisibility(){return Object.fromEntries(STOCK_FIELD_SETTINGS.map(field=>[field.id,true]));}
+function getStockFieldVisibility(item,parent=null){
+  const inherited=parent?.stockFieldVisibility&&typeof parent.stockFieldVisibility==="object"?parent.stockFieldVisibility:defaultStockFieldVisibility();
+  const own=item?.stockFieldVisibility;
+  return own&&typeof own==="object"?{...defaultStockFieldVisibility(),...inherited,...own}:{...defaultStockFieldVisibility(),...inherited};
+}
+function openStockFieldSettings(level,id){
+  const collection=level==="area"?stockAreasData:stockCategoriesData;
+  const item=collection.find(entry=>String(entry.id)===String(id));
+  if(!item)return;
+  const parent=level==="category"?stockAreasData.find(entry=>String(entry.id)===String(item.area)):null;
+  const inherited=level==="category"?getStockFieldVisibility(parent):defaultStockFieldVisibility();
+  const current=getStockFieldVisibility(item,parent);
+  const overlay=document.createElement("div");
+  overlay.className="edit-overlay stock-field-settings-overlay";
+  const modal=document.createElement("section");
+  modal.className="panel-card edit-modal stock-field-settings-modal";
+  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+  const header=document.createElement("header");header.className="stock-field-settings-header";
+  const heading=document.createElement("div");const title=document.createElement("h2");
+  title.textContent="Paramètres · "+item.name;
+  const subtitle=document.createElement("p");
+  subtitle.textContent=level==="area"?"Choisissez les paramètres proposés par défaut à toutes les sous-catégories héritées.":"Choisissez les paramètres visibles dans cette sous-catégorie.";
+  heading.append(title,subtitle);
+  const close=document.createElement("button");close.type="button";close.className="stock-secondary-button";close.textContent="Fermer";close.addEventListener("click",()=>overlay.remove());
+  header.append(heading,close);modal.append(header);
+  if(level==="category"){
+    const inheritance=document.createElement("div");inheritance.className="stock-field-inheritance";
+    const note=document.createElement("span");
+    note.textContent=item.stockFieldVisibility&&typeof item.stockFieldVisibility==="object"?"Cette sous-catégorie possède ses propres réglages.":"Cette sous-catégorie hérite actuellement de « "+(parent?.name||"la catégorie principale")+" ».";
+    const reset=document.createElement("button");reset.type="button";reset.className="stock-secondary-button";
+    reset.textContent="Hériter de la catégorie";
+    reset.disabled=!(item.stockFieldVisibility&&typeof item.stockFieldVisibility==="object");
+    reset.addEventListener("click",()=>{delete item.stockFieldVisibility;saveData();overlay.remove();renderStock();});
+    inheritance.append(note,reset);modal.append(inheritance);
+  }
+  const description=document.createElement("p");description.className="stock-field-settings-help";
+  description.textContent="Décochez un paramètre pour le masquer dans les fiches et les affichages concernés. Ses données et son fonctionnement sont conservés.";
+  modal.append(description);
+  const checks={};
+  const groups=[...new Set(STOCK_FIELD_SETTINGS.map(field=>field.group))];
+  groups.forEach(groupName=>{
+    const fieldset=document.createElement("fieldset");fieldset.className="stock-field-settings-group";
+    const legend=document.createElement("legend");legend.textContent=groupName;fieldset.append(legend);
+    STOCK_FIELD_SETTINGS.filter(field=>field.group===groupName).forEach(field=>{
+      const label=document.createElement("label");label.className="stock-field-settings-choice";
+      const input=document.createElement("input");input.type="checkbox";input.checked=current[field.id]!==false;
+      checks[field.id]=input;
+      const text=document.createElement("span");text.textContent=field.label;
+      label.append(input,text);fieldset.append(label);
+    });
+    modal.append(fieldset);
+  });
+  const footer=document.createElement("div");footer.className="stock-field-settings-actions";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="stock-secondary-button";cancel.textContent="Annuler";cancel.addEventListener("click",()=>overlay.remove());
+  const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Enregistrer les paramètres";
+  save.addEventListener("click",()=>{
+    item.stockFieldVisibility=Object.fromEntries(STOCK_FIELD_SETTINGS.map(field=>[field.id,checks[field.id].checked]));
+    saveData();overlay.remove();renderStock();
+  });
+  footer.append(cancel,save);modal.append(footer);overlay.append(modal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  document.body.append(overlay);
+}
+function applyStockFieldVisibility(host,category){
+  if(!host||!category)return;
+  const area=stockAreasData.find(entry=>String(entry.id)===String(category.area));
+  const visibility=getStockFieldVisibility(category,area);
+  host.querySelectorAll("[data-stock-field]").forEach(field=>{
+    const key=field.dataset.stockField;
+    if(!Object.prototype.hasOwnProperty.call(visibility,key))return;
+    const wrapper=field.closest("label")||field.closest("fieldset")||field.parentElement;
+    if(wrapper)wrapper.hidden=visibility[key]===false;
+  });
+  host.querySelectorAll("[data-stock-config-field]").forEach(node=>{
+    const key=node.dataset.stockConfigField;
+    if(Object.prototype.hasOwnProperty.call(visibility,key))node.hidden=visibility[key]===false;
+  });
+}
+
 function renderStockAreaTabs() {
   const container = el("stockAreaTabs");
   if (!container) return;
@@ -3600,7 +3704,14 @@ function renderStockAreaTabs() {
     remove.title = "Retirer l'espace " + area.name;
     remove.setAttribute("aria-label", "Retirer l'espace " + area.name);
     remove.addEventListener("click", () => deleteStockArea(area.id));
-    group.append(button, catalogLabel, vat, remove);
+    catalogLabel.dataset.stockConfigField="catalogVisible";
+    const settings=document.createElement("button");
+    settings.type="button";settings.className="stock-field-settings-button";
+    settings.textContent="⚙";settings.title="Paramètres des champs de "+area.name;
+    settings.setAttribute("aria-label","Paramètres des champs de "+area.name);
+    settings.addEventListener("click",()=>openStockFieldSettings("area",area.id));
+    vat.dataset.stockConfigField="vatRate";
+    group.append(button, catalogLabel, vat, settings, remove);
     container.appendChild(group);
   });
 }
@@ -3686,6 +3797,7 @@ function formatStockNumber(value) {
 function stockField(labelText, fieldName, value, type = "text", step = "") {
   const label = document.createElement("label");
   label.className = "stock-edit-field";
+  label.dataset.stockConfigField=fieldName;
   label.textContent = labelText;
   const input = document.createElement("input");
   input.type = type;
@@ -4074,6 +4186,12 @@ function renderStock() {
     const title = document.createElement("h3");
     title.textContent = category.name;
     titleGroup.appendChild(title);
+    const categorySettings=document.createElement("button");
+    categorySettings.type="button";categorySettings.className="stock-field-settings-button stock-category-field-settings-button";
+    categorySettings.textContent="⚙";categorySettings.title="Paramètres des champs de "+category.name;
+    categorySettings.setAttribute("aria-label","Paramètres des champs de "+category.name);
+    categorySettings.addEventListener("click",()=>openStockFieldSettings("category",category.id));
+    titleGroup.appendChild(categorySettings);
     const addProduct = document.createElement("button");
     addProduct.type = "button";
     addProduct.className = "stock-category-add-button";
@@ -4111,6 +4229,7 @@ function renderStock() {
     catalogCheck.checked=category.catalogVisible!==false;
     catalogCheck.setAttribute("aria-label","Afficher "+category.name+" dans le catalogue des tables");
     catalogCheck.addEventListener("change",()=>{category.catalogVisible=catalogCheck.checked;saveData();});
+    catalogLabel.dataset.stockConfigField="catalogVisible";
     catalogLabel.append(catalogCheck,document.createTextNode("Afficher au catalogue"));
     actions.appendChild(catalogLabel);
     const vatLabel = document.createElement("label");
@@ -4126,6 +4245,7 @@ function renderStock() {
     const vatHint = document.createElement("small");
     vatHint.className = "stock-vat-effective";
     vatHint.textContent = effectiveVat == null ? "TVA effective : non définie" : "TVA effective : " + String(effectiveVat).replace(".", ",") + " %";
+    vatLabel.dataset.stockConfigField="vatRate";
     vatLabel.append(vatSelect, vatHint);
     actions.appendChild(vatLabel);
     const rename = document.createElement("button");
@@ -4147,6 +4267,7 @@ function renderStock() {
     const categoryGroupsLegend = document.createElement("legend");
     categoryGroupsLegend.textContent = "Options pour toute la catégorie";
     categoryGroups.appendChild(categoryGroupsLegend);
+    categoryGroups.dataset.stockConfigField="categoryOptionGroupIds";
     const categoryGroupsToggle = document.createElement("button");
     categoryGroupsToggle.type = "button";
     categoryGroupsToggle.className = "stock-category-options-toggle";
@@ -4395,6 +4516,7 @@ function renderStockProductEditor(product) {
   const productCategoryForWine=stockCategoriesData.find(item=>item.id===product.categoryId);
   if(isCocktailCategory(productCategoryForWine))editor.querySelector('[data-stock-field="quantity"]').closest("label").hidden=true;
   const cocktailRecipeEditor=isCocktailCategory(productCategoryForWine)?renderCocktailRecipeEditor(editor,product.recipeIngredients||[]):null;
+  if(cocktailRecipeEditor)cocktailRecipeEditor.dataset.stockConfigField="recipeIngredients";
   if(isWineBottleCategory(productCategoryForWine)||/bouteille/i.test(String(product.unit||""))){editor.appendChild(stockField("Contenance d’une bouteille (cl)","bottleVolumeCl",product.bottleVolumeCl??"", "number","0.1"));}
   if(isWineGlassCategory(productCategoryForWine)){editor.appendChild(stockField("Contenance d’un verre (cl)","servingVolumeCl",product.servingVolumeCl??"", "number","0.1"));appendWineSourceSelector(editor,product.wineSourceProductId||"");editor.querySelector('[data-stock-field="quantity"]').closest("label").hidden=true;}
   if(!isKegCategory(productCategoryForWine)&&isBarStockCategory(productCategoryForWine))appendKegSourceSelector(editor,product.stockSourceKegProductId||"",product.stockSourceKegProductId?product.servingVolumeCl:"");
@@ -4409,6 +4531,7 @@ function renderStockProductEditor(product) {
       ["dessert","🍰 Desserts"],["spicy","🌶️ Plats épicés"]
     ];
     const pairingBox=document.createElement("fieldset");
+    pairingBox.dataset.stockConfigField="winePairings";
     pairingBox.className="stock-option-associations";
     const pairingLegend=document.createElement("legend");
     pairingLegend.textContent="Accords mets-vins · choix manuel";
@@ -4453,6 +4576,7 @@ function renderStockProductEditor(product) {
   editor.appendChild(categoryLabel);
 
   const groupsWrap = document.createElement("fieldset");
+  groupsWrap.dataset.stockConfigField="optionGroupIds";
   groupsWrap.className = "stock-option-associations";
   const groupsLegend = document.createElement("legend");
   groupsLegend.textContent = "Options disponibles sur le Pad";
@@ -4471,6 +4595,7 @@ function renderStockProductEditor(product) {
   }
   editor.appendChild(groupsWrap);
 
+  applyStockFieldVisibility(editor,productCategoryForWine);
   const actions = document.createElement("div");
   actions.className = "stock-editor-actions";
   const save = document.createElement("button");
