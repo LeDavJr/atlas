@@ -3599,7 +3599,7 @@ function openStockFieldSettings(level,id){
   if(!item)return;
   const parent=level==="category"?stockAreasData.find(entry=>String(entry.id)===String(item.area)):level==="product"?stockCategoriesData.find(entry=>String(entry.id)===String(item.categoryId)):null;
   const inherited=level==="category"?getStockFieldVisibility(parent):level==="product"?getStockFieldVisibility(parent,stockAreasData.find(entry=>String(entry.id)===String(parent?.area))):defaultStockFieldVisibility();
-  const current=getStockFieldVisibility(item,parent);
+  const current=level==="product"?getStockFieldVisibility(item,{stockFieldVisibility:inherited}):getStockFieldVisibility(item,parent);
   const overlay=document.createElement("div");
   overlay.className="edit-overlay stock-field-settings-overlay";
   const modal=document.createElement("section");
@@ -3651,10 +3651,13 @@ function openStockFieldSettings(level,id){
   overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
   document.body.append(overlay);
 }
-function applyStockFieldVisibility(host,category){
-  if(!host||!category)return;
-  const area=stockAreasData.find(entry=>String(entry.id)===String(category.area));
-  const visibility=getStockFieldVisibility(category,area);
+function applyStockFieldVisibility(host,item){
+  if(!host||!item)return;
+  const isProduct=!!item.categoryId;
+  const category=isProduct?stockCategoriesData.find(entry=>String(entry.id)===String(item.categoryId)):item;
+  const area=stockAreasData.find(entry=>String(entry.id)===String(category?.area));
+  const inherited=getStockFieldVisibility(category,area);
+  const visibility=isProduct?getStockFieldVisibility(item,{stockFieldVisibility:inherited}):inherited;
   host.querySelectorAll("[data-stock-field]").forEach(field=>{
     const key=field.dataset.stockField;
     if(!Object.prototype.hasOwnProperty.call(visibility,key))return;
