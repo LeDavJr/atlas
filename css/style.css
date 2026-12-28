@@ -2798,6 +2798,7 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 
 .product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 
+.product-category-tile{background:linear-gradient(145deg,#596171,#424957)!important;border:1px solid #737d8e!important;color:#fff!important;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:8px;cursor:pointer}.product-category-tile strong{font-size:13px!important;font-weight:850;line-height:1.25}.product-category-tile small{font-size:10px!important;font-weight:700;opacity:.9}
 .product-button{min-height:92px;padding:13px 10px;border:1px solid transparent;border-radius:13px;color:white;text-align:left;box-shadow:0 5px 15px #0002}
 
 .product-button strong{display:block;font-size:13px}
