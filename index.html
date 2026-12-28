@@ -7,6 +7,7 @@
   <title>Atlas — Restaurant Management</title>
   <link rel="stylesheet" href="css/style.css?v=122">
   <link rel="stylesheet" href="css/intelligence.css?v=8">
+  <link rel="stylesheet" href="css/analytics.css?v=1">
 </head>
 <body>
   <div class="app-shell">
@@ -34,6 +35,7 @@
         <button onclick="showSection('pointageSection',this)"><span>◷</span>Pointeuse</button>
         <button onclick="showSection('messagesSection',this)"><span>✉</span>Messages</button>
         <button onclick="showSection('teamSection',this)"><span>♙</span>Équipe</button>
+        <button class="analytics-nav-button" onclick="showSection('analyticsSection',this)"><span>▥</span>Analyse de données</button>
         <button class="intelligence-nav-button" onclick="showSection('intelligenceSection',this)"><span>✦</span>Alia</button>
       </nav>
 
@@ -245,8 +247,37 @@
               <button onclick="showSection('requestsSection',document.querySelectorAll('nav button')[6])">↗ Demandes clients</button>
               <button onclick="showSection('reservationsSection',document.querySelectorAll('nav button')[5])">▣ Réservations</button>
               <button onclick="showSection('planningSection',document.querySelectorAll('nav button')[7])">▦ Planning</button>
+              <button onclick="showSection('analyticsSection',document.querySelector('.analytics-nav-button'))">▥ Analyse de données</button>
             </div>
           </div>
+        </section>
+
+
+        <!-- ATLAS ANALYTICS -->
+        <section id="analyticsSection" class="section analytics-section">
+          <div class="page-heading">
+            <div><span class="eyebrow">PILOTAGE DU RESTAURANT</span><h1>Analyse de données</h1><p>Explore les indicateurs et les rapports de ton établissement.</p></div>
+            <div class="analytics-header-actions"><button type="button" class="secondary-button" id="analyticsSettings">Personnaliser</button><button type="button" class="secondary-button" id="analyticsExport">Exporter CSV</button></div>
+          </div>
+          <div id="analyticsStatus" class="analytics-status" role="status" aria-live="polite" hidden></div>
+          <div class="panel-card analytics-toolbar">
+            <label>Du <input type="date" id="analyticsFrom"></label><label>Au <input type="date" id="analyticsTo"></label>
+            <button type="button" class="primary" id="analyticsRefresh">Actualiser le rapport</button><button type="button" class="secondary-button" id="analyticsFavoriteCurrent">☆ Favori</button>
+          </div>
+          <div class="analytics-layout">
+            <aside class="analytics-catalog" id="analyticsReportCatalog" aria-label="Catalogue des rapports"><div class="analytics-loading">Chargement des rapports…</div></aside>
+            <section class="panel-card analytics-results" id="analyticsReportResult" aria-live="polite"><div class="analytics-loading">Connexion aux données du restaurant…</div></section>
+          </div>
+          <section class="panel-card analytics-preferences" id="analyticsPreferencesPanel" hidden>
+            <div class="page-heading"><div><span class="eyebrow">MES PRÉFÉRENCES</span><h2>Rapports visibles</h2><p>Masquer un rapport ne supprime ni ses données ni sa fonction.</p></div></div>
+            <div class="analytics-permission-list" id="analyticsVisibilityList"></div><div class="analytics-actions"><button type="button" class="primary" id="analyticsSavePreferences">Enregistrer mes préférences</button></div>
+          </section>
+          <section class="panel-card analytics-access" id="analyticsAccessPanel" hidden>
+            <div class="page-heading"><div><span class="eyebrow">ADMINISTRATION</span><h2>Permissions d’analyse</h2><p>Attribue les accès individuellement aux membres du restaurant.</p></div></div>
+            <label for="analyticsMemberSelect">Membre du restaurant</label><select id="analyticsMemberSelect"></select>
+            <div class="analytics-permission-list" id="analyticsPermissionList"></div><div class="analytics-actions"><button type="button" class="primary" id="analyticsSavePermissions">Enregistrer les autorisations</button></div>
+          </section>
+          <p class="analytics-disclaimer">Les montants des rapports de ventes représentent la valeur des articles commandés. Ils ne remplacent pas les encaissements ni les rapports de clôture de caisse.</p>
         </section>
 
         <!-- COMMANDES -->
@@ -789,5 +820,6 @@
   <script src="js/admin-tables.js?v=135" defer></script>
   <script src="js/cash-closing.js?v=5" defer></script>
   <script src="js/atlas-intelligence.js?v=18" defer></script>
+  <script src="js/analytics.js?v=1" defer></script>
 </body>
 </html>
