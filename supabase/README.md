@@ -80,7 +80,7 @@ The Admin analytics module is a separate frontend feature (`js/analytics.js`, `c
 
 - Sales reports use normalized `service_orders` and `service_order_items`. Their amount is the value of ordered line items (`quantity * unit_price`), not cash received.
 - Real cash payments are normalized into `restaurant_analytics_payments`. The idempotent importer reads transaction IDs from the existing `restaurant_app_state.payload.cashRegister.closings[].transactions` and the current cycle. The existing cash snapshot remains the source of truth; Analytics adds a searchable, deduplicated ledger without deleting or changing the snapshot.
-- The payment report separates gross amount received, explicit tips, and net sales (amount less explicitly recorded tips). The payment method and timestamp are preserved from the cash transaction.
+- The payment report separates settled sales (`amountCents`), explicit card tips, and total received (settled sales plus tips). The cash register's `amountCents` already excludes card tips; tips must never be subtracted a second time. The payment method and timestamp are preserved from the cash transaction.
 - New normalized order lines snapshot their VAT rate and calculated VAT at insertion. The trigger resolves product/category VAT from the current legacy stock catalogue, including inherited parent-category rates. If a legacy product name/category match is ambiguous, no rate is guessed.
 - Old order lines without a historical VAT rate remain marked as unknown. The report never reconstructs past VAT using today's product rate.
 - Discounts are stored as a line snapshot field; the current UI/report does not yet expose a complete discount/refund accounting workflow.

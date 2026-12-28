@@ -115,7 +115,7 @@
       reservations_count: "Réservations", guests_count: "Couverts",
       transaction_id: "Transaction", paid_at: "Date d'encaissement", table_name: "Table",
       payment_method: "Moyen de paiement", amount_cents: "Montant encaissé (centimes)",
-      tip_cents: "Pourboire (centimes)", net_sales_cents: "Ventes nettes (centimes)",
+      tip_cents: "Pourboire (centimes)", net_sales_cents: "Ventes réglées (centimes)", gross_collected_cents: "Total encaissé (centimes)",
       vat_rate_snapshot: "Taux TVA (%)", amount_including_tax: "Montant TTC", vat_amount: "TVA",
       line_count: "Lignes de vente"
     };
@@ -124,7 +124,7 @@
       '</tr></thead><tbody>' + rows.map(row => '<tr>' + columns.map(key => {
         let value = row[key];
         if (key === "ordered_items_amount" || key === "amount_including_tax" || key === "vat_amount") value = euro(value);
-        else if (key === "amount_cents" || key === "tip_cents" || key === "net_sales_cents") value = euro(Number(value || 0) / 100);
+        else if (key === "amount_cents" || key === "tip_cents" || key === "net_sales_cents" || key === "gross_collected_cents") value = euro(Number(value || 0) / 100);
         else if (key === "paid_at") value = new Date(value).toLocaleString("fr-FR");
         else if (key === "day" || key === "booking_day") value = new Date(value + "T00:00:00").toLocaleDateString("fr-FR");
         else if (typeof value === "number") value = Number(value).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
@@ -161,7 +161,7 @@
     if (currentReport === "cash_report") {
       const amount = cents => euro(Number(cents || 0) / 100);
       host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">FINANCE</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${Number(data.payment_count || 0)} paiement(s)</span></div>
-        <div class="analytics-kpis"><article><small>Montant encaissé</small><strong>${amount(data.gross_collected_cents)}</strong></article><article><small>Ventes hors pourboires</small><strong>${amount(data.net_sales_cents)}</strong></article><article><small>Pourboires</small><strong>${amount(data.tips_cents)}</strong></article><article><small>Transactions</small><strong>${Number(data.payment_count || 0)}</strong></article></div>
+        <div class="analytics-kpis"><article><small>Total encaissé, pourboires compris</small><strong>${amount(data.gross_collected_cents)}</strong></article><article><small>Ventes réglées</small><strong>${amount(data.net_sales_cents)}</strong></article><article><small>Pourboires CB</small><strong>${amount(data.tips_cents)}</strong></article><article><small>Transactions</small><strong>${Number(data.payment_count || 0)}</strong></article></div>
         <h3>Répartition par moyen de paiement</h3>${renderRows(data.by_method || [],currentReport)}<h3>Dernières transactions</h3>${renderRows(data.rows || [],currentReport)}
         <p class="analytics-disclaimer">Transactions enregistrées dans les clôtures de caisse. Les pourboires identifiés sont isolés des ventes nettes. La caisse d'origine reste inchangée.</p>`;
       return;
