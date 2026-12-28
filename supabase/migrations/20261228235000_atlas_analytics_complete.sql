@@ -167,7 +167,7 @@ create or replace function public.atlas_analytics_get_tax_report(
 declare v_result jsonb;
 begin
   if (select auth.uid()) is null or not private.has_analytics_permission(p_restaurant_id,'analytics.tax') then
-    raise exception 'Accès à l'analyse TVA refusé.' using errcode='42501';
+    raise exception 'Accès à l''analyse TVA refusé.' using errcode='42501';
   end if;
   if p_period_start is null or p_period_end is null or p_period_end<=p_period_start
      or p_period_end-p_period_start>interval '731 days' then
