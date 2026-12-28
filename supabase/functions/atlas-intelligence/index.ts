@@ -336,7 +336,7 @@ Deno.serve(async (req: Request) => {
     }
     const restaurant = await admin.from("restaurants").select("name,timezone").eq("id", restaurantId).maybeSingle();
     const relevantContext = compactRelevantContext(state.payload || {}, latestUserMessage);
-    const analyticsIntent = /\b(caisse|encaissement|encaissements|paiement|paiements|reglement|reglements|cloture|clotures|pourboire|pourboires|chiffre d affaires|\bca\b|ventes|vente|tva|taxe|recettes|rentabilite|performance)\b/i.test(latestUserMessage);
+    const analyticsIntent = /\b(caisse|encaissement|encaissements|paiement|paiements|reglement|reglements|cloture|clotures|pourboire|pourboires|chiffre.{0,4}affaires|\bca\b|ventes|vente|tva|taxe|recettes|rentabilite|performance)\b/i.test(latestUserMessage);
     if (analyticsIntent) {
       // The Edge Function has already authenticated the caller and verified active owner membership.
       // Import only the immutable transaction snapshots that the existing cash register recorded.
