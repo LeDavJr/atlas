@@ -5217,3 +5217,32 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-field-settings-vat label{font-weight:650;color:var(--text)}
 .stock-field-settings-vat .stock-vat-select{width:100%;max-width:100%;min-height:44px}
 .stock-field-settings-vat small{color:var(--muted);line-height:1.45}
+
+
+/* Nested stock categories */
+.stock-nested-category-children{display:grid;gap:12px;margin:14px 0 4px;padding-left:14px;border-left:2px solid var(--border,#303b50)}
+.stock-nested-category-card{min-width:0;border:1px solid var(--border,#303b50);border-radius:14px;background:var(--surface-2,#182131);overflow:hidden}
+.stock-nested-category-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 12px}
+.stock-nested-category-heading>strong{font-size:15px;min-width:0}
+.stock-nested-category-heading>small{color:var(--muted,#96a1b4);font-size:12px}
+.stock-nested-category-tools{display:flex;align-items:center;gap:7px;margin-left:auto;flex-wrap:wrap}
+.stock-nested-category-tools .stock-category-add-button{width:36px;height:36px;min-width:36px;padding:0}
+.stock-nested-add-child{white-space:nowrap;min-height:36px;padding:7px 10px;font-size:12px}
+.stock-nested-category-content{padding:0 12px 12px}
+.stock-nested-category-content[hidden]{display:none}
+.stock-nested-category-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--border,#303b50);border-bottom:1px solid var(--border,#303b50)}
+.stock-nested-category-actions .stock-vat-field{display:grid;gap:5px}
+.stock-nested-category-products{display:grid;gap:8px;margin-top:12px}
+.stock-nested-category-modal{width:min(520px,calc(100vw - 28px));display:grid;gap:14px}
+.stock-nested-category-modal h2,.stock-nested-category-modal p{margin:0}
+.stock-nested-category-modal .stock-edit-field{display:grid;gap:7px}
+.stock-nested-category-modal .stock-edit-field input{width:100%;min-height:48px}
+@media(max-width:600px){
+ .stock-nested-category-children{padding-left:9px;gap:9px}
+ .stock-nested-category-heading{gap:7px;padding:10px}
+ .stock-nested-category-tools{width:100%;margin-left:0}
+ .stock-nested-category-actions{align-items:flex-start}
+ .stock-nested-category-actions .stock-vat-field{width:100%}
+}
+.atlas-pos-nested-subcategory{border-style:dashed!important}
+.atlas-pos-category-back{font-weight:700}
