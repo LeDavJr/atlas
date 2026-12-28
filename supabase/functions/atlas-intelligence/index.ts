@@ -398,13 +398,14 @@ Deno.serve(async (req: Request) => {
         period:"30 derniers jours glissants",
         payments:{count:paymentSummary.count,collected_eur:Number((paymentSummary.collectedCents/100).toFixed(2)),
           tips_eur:Number((paymentSummary.tipsCents/100).toFixed(2)),
-          net_sales_eur:Number(((paymentSummary.collectedCents-paymentSummary.tipsCents)/100).toFixed(2)),
+          net_sales_eur:Number((paymentSummary.collectedCents/100).toFixed(2)),
+          total_received_eur:Number(((paymentSummary.collectedCents+paymentSummary.tipsCents)/100).toFixed(2)),
           by_method_eur:Object.fromEntries(Object.entries(paymentSummary.byMethod).map(([k,v])=>[k,Number((Number(v)/100).toFixed(2))]))},
         orders:{count:orderIds.length,ordered_items_value_eur:Number(orderAmount.toFixed(2))},
         vat:{lines_with_historical_rate:knownTax.length,lines_without_historical_rate:unknownTax,
           vat_amount_eur:Number(vatAmount.toFixed(2)),warning:unknownTax ? "TVA partielle : certaines lignes n'ont pas de taux historique enregistré." : null},
         definitions:["Encaissements issus des transactions de caisse synchronisées, pas des montants de commande.",
-          "Ventes nettes = montant des transactions moins les pourboires explicitement identifiés.",
+          "Dans la caisse ATLAS, amountCents est le montant réglé pour la vente et exclut déjà le pourboire CB ; ne le soustrais jamais une seconde fois. Présente les ventes réglées et les pourboires séparément, et calcule le total perçu comme ventes réglées + pourboires.",
           "Valeur des articles commandés calculée depuis service_order_items, distincte des encaissements.",
           "TVA calculée uniquement sur les lignes avec taux historique enregistré."]
       };
