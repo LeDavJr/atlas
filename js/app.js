@@ -3614,6 +3614,17 @@ function openStockFieldSettings(level,id){
   heading.append(title,subtitle);
   const close=document.createElement("button");close.type="button";close.className="stock-secondary-button";close.textContent="Fermer";close.addEventListener("click",()=>overlay.remove());
   header.append(heading,close);modal.append(header);
+  if(level==="area"){
+    const vatSection=document.createElement("div");vatSection.className="stock-field-settings-vat";
+    const vatLabel=document.createElement("label");vatLabel.textContent="TVA par défaut de l'espace · "+item.name;
+    const vatSelect=document.createElement("select");vatSelect.className="stock-vat-select stock-area-vat";
+    vatSelect.setAttribute("aria-label","TVA par défaut de "+item.name);
+    vatSelect.innerHTML='<option value="">TVA non définie</option><option value="5.5">5,5 %</option><option value="10">10 %</option><option value="20">20 %</option>';
+    vatSelect.value=item.vatRate==null?"":String(item.vatRate);
+    vatSelect.addEventListener("change",()=>updateStockVat("area",item.id,vatSelect.value));
+    const vatHelp=document.createElement("small");vatHelp.textContent="Ce taux sera proposé par défaut aux sous-catégories qui héritent de cet espace. Un taux défini directement sur une sous-catégorie reste prioritaire.";
+    vatSection.append(vatLabel,vatSelect,vatHelp);modal.append(vatSection);
+  }
   if(level==="category"||level==="product"){
     const inheritance=document.createElement("div");inheritance.className="stock-field-inheritance";
     const note=document.createElement("span");
@@ -3692,13 +3703,6 @@ function renderStockAreaTabs() {
     catalogCheck.setAttribute("aria-label","Afficher "+area.name+" dans le catalogue des tables");
     catalogCheck.addEventListener("change",()=>{area.catalogVisible=catalogCheck.checked;saveData();});
     catalogLabel.append(catalogCheck,document.createTextNode("Catalogue"));
-    const vat = document.createElement("select");
-    vat.className = "stock-vat-select stock-area-vat";
-    vat.setAttribute("aria-label", "TVA par défaut de " + area.name);
-    vat.title = "TVA par défaut pour les sous-catégories";
-    vat.innerHTML = '<option value="">TVA non définie</option><option value="5.5">5,5 %</option><option value="10">10 %</option><option value="20">20 %</option>';
-    vat.value = area.vatRate == null ? "" : String(area.vatRate);
-    vat.addEventListener("change", () => updateStockVat("area", area.id, vat.value));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "stock-area-remove";
@@ -3712,7 +3716,7 @@ function renderStockAreaTabs() {
     settings.textContent="⚙";settings.title="Paramètres des champs de "+area.name;
     settings.setAttribute("aria-label","Paramètres des champs de "+area.name);
     settings.addEventListener("click",()=>openStockFieldSettings("area",area.id));
-    group.append(button, catalogLabel, vat, settings, remove);
+    group.append(button, catalogLabel, settings, remove);
     applyStockFieldVisibility(group,area);
     container.appendChild(group);
   });
