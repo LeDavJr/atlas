@@ -2241,12 +2241,12 @@ body.pointage-standalone #pointageSection .pointage-weekly-card {
 .stock-option-group-top small{color:var(--muted,#9aa4b2)}
 .stock-option-list{display:grid;gap:6px;margin-top:10px}
 .stock-option-row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;padding:7px 0;border-top:1px solid var(--border,#30394a)}
-.stock-option-add-form{grid-template-columns:minmax(120px,2fr) minmax(75px,.7fr) minmax(130px,1.3fr) minmax(75px,.7fr) auto}
+.stock-option-add-form{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.stock-option-form-label{display:grid;gap:6px;min-width:0;color:var(--muted,#9aa4b2);font-size:12px;font-weight:600}.stock-option-form-label input,.stock-option-form-label select{min-height:42px}.stock-option-add-form>button{align-self:end;min-height:42px}
 .stock-option-associations{border:1px solid var(--border,#30394a);border-radius:10px;padding:10px;margin:12px 0}
 .stock-option-associations legend{font-weight:700;padding:0 5px}
 .stock-option-association{display:flex;align-items:center;gap:8px;padding:5px 0}
 .stock-option-association input{width:auto}
-@media(max-width:600px){.stock-option-add-form{grid-template-columns:1fr 1fr}.stock-option-add-form input:first-child,.stock-option-add-form select{grid-column:1/-1}.stock-option-add-form button{grid-column:1/-1}}
+@media(max-width:600px){.stock-option-add-form{grid-template-columns:1fr}.stock-option-add-form>button{grid-column:1/-1}}
 
 
 /* Menu compact des groupes d’options par catégorie */
