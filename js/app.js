@@ -4187,13 +4187,18 @@ function renderStock() {
     titleGroup.className = "stock-category-title";
     const title = document.createElement("h3");
     title.textContent = category.name;
-    titleGroup.appendChild(title);
+    const titleLine=document.createElement("div");
+    titleLine.className="stock-category-title-line";
+    titleLine.appendChild(title);
+    titleGroup.appendChild(titleLine);
+    const categoryTools=document.createElement("div");
+    categoryTools.className="stock-category-tools";
     const categorySettings=document.createElement("button");
     categorySettings.type="button";categorySettings.className="stock-field-settings-button stock-category-field-settings-button";
     categorySettings.textContent="⚙";categorySettings.title="Paramètres des champs de "+category.name;
     categorySettings.setAttribute("aria-label","Paramètres des champs de "+category.name);
     categorySettings.addEventListener("click",()=>openStockFieldSettings("category",category.id));
-    titleGroup.appendChild(categorySettings);
+    categoryTools.appendChild(categorySettings);
     const addProduct = document.createElement("button");
     addProduct.type = "button";
     addProduct.className = "stock-category-add-button";
@@ -4201,14 +4206,14 @@ function renderStock() {
     addProduct.title = "Ajouter un produit dans " + category.name;
     addProduct.setAttribute("aria-label", "Ajouter un produit dans " + category.name);
     addProduct.addEventListener("click", () => openStockProductModal(category.id));
-    titleGroup.appendChild(addProduct);
+    categoryTools.appendChild(addProduct);
     const addMany = document.createElement("button");
     addMany.type = "button";
     addMany.className = "stock-category-bulk-button";
     addMany.textContent = "Ajouter une liste";
     addMany.title = "Ajouter plusieurs articles dans " + category.name;
     addMany.addEventListener("click", () => openBulkStockCategoryModal(category.id));
-    titleGroup.appendChild(addMany);
+    categoryTools.appendChild(addMany);
     const categoryExpanded=searchQuery||expandedStockCategoryIds.has(String(category.id));
     const collapseToggle=document.createElement("button");
     collapseToggle.type="button";
@@ -4222,10 +4227,10 @@ function renderStock() {
       else expandedStockCategoryIds.add(String(category.id));
       renderStock();
     });
-    titleGroup.appendChild(collapseToggle);
+    titleLine.appendChild(collapseToggle);
     if (searchQuery) {
       const area = stockAreasData.find(item => item.id === category.area);
-      if (area) { const areaLabel = document.createElement("small"); areaLabel.className = "stock-search-area-label"; areaLabel.textContent = area.name; titleGroup.appendChild(areaLabel); }
+      if (area) { const areaLabel = document.createElement("small"); areaLabel.className = "stock-search-area-label"; areaLabel.textContent = area.name; categoryTools.appendChild(areaLabel); }
     }
     const allCategoryProducts = stockProductsData.filter(product => product.categoryId === category.id);
     const categoryMatches = searchQuery && normalizeStockSearch(category.name).includes(searchQuery);
@@ -4234,7 +4239,8 @@ function renderStock() {
     visibleProductCount += products.length;
     const count = document.createElement("small");
     count.textContent = products.length + (products.length > 1 ? " produits" : " produit");
-    titleGroup.appendChild(count);
+    categoryTools.appendChild(count);
+    titleGroup.appendChild(categoryTools);
 
     const actions = document.createElement("div");
     actions.className = "stock-category-actions";
