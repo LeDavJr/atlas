@@ -71,3 +71,41 @@ La fonction Edge `employee-pad-sync` vérifie le token court à chaque chargemen
 - invitation supprimée : le PAD reçoit un statut révoqué et quitte l'espace collaborateur.
 
 Le mode hors service continue à autoriser la prise de réservations, mais pas la prise de commande, l'occupation des tables ni la gestion des stocks.
+
+## ATLAS Analytics
+
+The Admin analytics module is a separate frontend feature (`js/analytics.js`, `css/analytics.css`) integrated into the existing Admin navigation. It does not replace `AtlasCloud`, `app.js`, the employee PAD, or the cash-closing workflow.
+
+### Data semantics
+
+- Sales reports currently use normalized `service_orders` and `service_order_items`.
+- The reported amount is the value of ordered line items (`quantity * unit_price`), not cash received.
+- Payment transactions and cash closings remain in the existing `restaurant_app_state.payload.cashRegister` snapshot. They are not yet a normalized payment ledger, so Analytics deliberately does not claim to report settled revenue, payment-method breakdowns, or historical VAT.
+- The current project database contains no normalized service orders or order items. Reports will therefore initially show empty/zero results until operational data is recorded.
+
+### Tables and permissions
+
+- `restaurant_analytics_preferences`: per-user hidden reports, favorites, and display order.
+- `restaurant_user_permissions`: explicit per-user permission grants.
+- `restaurant_analytics_settings`: restaurant-level analytics settings.
+- `restaurant_analytics_audit`: report-view and export audit trail.
+
+The private helper `private.has_analytics_permission` checks active restaurant membership and explicit grants. Owners retain full access. Other users receive no Analytics access until the owner grants the relevant permissions. Permission administration is owner-only; a non-owner cannot grant themselves permission-management rights.
+
+### Reports currently implemented
+
+- Overview
+- Orders trend
+- Product sales
+- Sales by employee
+- Stock movements
+- Reservations
+
+The report RPCs validate the restaurant, date range (maximum 731 days), report identifier, and permission. They run as the calling user (`SECURITY INVOKER`) and rely on the existing tenant RLS policies. CSV export is permission-checked server-side and audited.
+
+### Known follow-up work
+
+- Normalize payment transactions and closure records before reporting cash received or payment-method totals.
+- Persist historical VAT, discount, refund, and cancellation snapshots on sale lines before adding tax/accounting reports.
+- Add XLSX/PDF report generation and richer visualizations after the underlying financial model is complete.
+- Add a dedicated automated test suite for permission boundaries and report calculations.
