@@ -16,8 +16,7 @@
     ["analytics.sales.employee", "Voir les ventes par employé"],
     ["analytics.stock", "Voir les mouvements de stock"],
     ["analytics.reservations", "Voir les réservations"],
-    ["analytics.export", "Exporter les rapports"],
-    ["analytics.configure", "Personnaliser les rapports du restaurant"]
+    ["analytics.export", "Exporter les rapports"]
   ];
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[char]));
@@ -120,6 +119,16 @@
         return '<td>' + esc(value ?? "—") + '</td>';
       }).join("") + '</tr>').join("") + '</tbody></table></div>';
   }
+
+  function renderBars(rows, labelKey, valueKey) {
+    if (!Array.isArray(rows) || !rows.length) return "";
+    const max = Math.max(1, ...rows.map(row => Number(row[valueKey]) || 0));
+    return '<div class="analytics-bars">' + rows.slice(0,10).map(row => {
+      const value = Number(row[valueKey]) || 0;
+      const width = Math.max(0, Math.min(100, value / max * 100));
+      return '<div class="analytics-bar-row"><div class="analytics-bar-label"><span>' + esc(row[labelKey] ?? "—") + '</span><strong>' + esc(valueKey === "ordered_items_amount" ? euro(value) : value.toLocaleString("fr-FR")) + '</strong></div><div class="analytics-bar-track"><span style="width:' + width + '%"></span></div></div>';
+    }).join("") + '</div>';
+  }
   function renderReport(data) {
     lastResult = data;
     const host = $("analyticsReportResult");
@@ -138,7 +147,12 @@
       return;
     }
     const rows = data.rows || [];
-    host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${renderRows(rows,currentReport)}`;
+    let chart = "";
+    if (currentReport === "orders_trend") chart = renderBars(rows,"day","ordered_items_amount");
+    if (currentReport === "products") chart = renderBars(rows,"product_name","ordered_items_amount");
+    if (currentReport === "employee_sales") chart = renderBars(rows,"employee_name","ordered_items_amount");
+    if (currentReport === "stock_movements") chart = renderBars(rows,"product_name","movement_count");
+    host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${chart}${renderRows(rows,currentReport)}`;
   }
   async function loadReport() {
     const api = client(), ctx = context(), report = reportById(currentReport);
@@ -306,8 +320,14 @@
     });
     $("analyticsSavePreferences")?.addEventListener("click",async () => {
       preferences.hidden_reports = [...$("analyticsVisibilityList").querySelectorAll("[data-visible]:not(:checked)")].map(input => input.dataset.visible);
-      try { await savePreferences(); $("analyticsPreferencesPanel").hidden = true; status("Préférences enregistrées."); }
-      catch(error) { status(error.message,true); }
+      try {
+        await savePreferences();
+        $("analyticsPreferencesPanel").hidden = true;
+        const available = visibleReports();
+        if (available.length && !available.some(report => report.id === currentReport)) { currentReport = available[0].id; await loadReport(); }
+        else if (!available.length) $("analyticsReportResult").innerHTML = '<div class="analytics-empty">Aucun rapport visible. Réactive au moins un rapport.</div>';
+        status("Préférences enregistrées.");
+      } catch(error) { status(error.message,true); }
     });
     $("analyticsReportCatalog")?.addEventListener("contextmenu",event => {
       const card = event.target.closest("[data-report]");
