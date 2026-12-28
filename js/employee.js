@@ -4136,8 +4136,6 @@ function renderActiveService(host,session){
   const productsContent=makeNode("div","atlas-pos-products");
   if(selectedStockArea==="__menus__")productsContent.appendChild(makeNode("p","product-help","Sélectionne un menu dans la rangée ci-dessus."));
   else if(selectedCategoryId){const category=cats.find(item=>String(item.id)===String(selectedCategoryId));const categoryPath=getEmployeeStockCategoryPath(category);productsContent.appendChild(makeNode("h3","atlas-pos-category-title",categoryPath.map(item=>item.name).join(" › ")||"Articles"));
-    const children=cats.filter(item=>String(item.parentCategoryId)===String(selectedCategoryId));
-    if(children.length){const childGrid=makeNode("div","atlas-pos-subcategory-cards");children.forEach(child=>{const count=(employeeState.stockProducts||[]).filter(product=>String(product.categoryId)===String(child.id)).length;const childButton=makeButton(child.name+(count?" · "+count:"")+"  ›",()=>{selectedCategoryId=child.id;showEmployeeView("service");saveEmployeeState();},"atlas-pos-child-category");childGrid.appendChild(childButton);});productsContent.appendChild(childGrid);}
     const products=employeeState.stockProducts.filter(product=>String(product.categoryId)===String(selectedCategoryId)&&getEmployeeProductCatalogVisibility(product));
     const grid=makeNode("div","product-grid");
     if(!products.length&&!children.length)grid.appendChild(makeNode("div","empty-state","Aucun produit dans cette catégorie."));
@@ -4322,11 +4320,11 @@ async function saveEmployeeTableField(event){
 }
 
 function getEmployeeProductOptionGroupIds(product){
-  const category=employeeState.stockCategories.find(item=>item.id===product?.categoryId);
-  const categoryIds=Array.isArray(category?.optionGroupIds)?category.optionGroupIds:[];
+  const category=(employeeState.stockCategories||[]).find(item=>String(item.id)===String(product?.categoryId));
+  const inherited=getEmployeeStockCategoryPath(category).flatMap(item=>Array.isArray(item.optionGroupIds)?item.optionGroupIds:[]);
   const mirroredCategoryIds=Array.isArray(product?.categoryOptionGroupIds)?product.categoryOptionGroupIds:[];
   const productIds=Array.isArray(product?.optionGroupIds)?product.optionGroupIds:[];
-  return Array.from(new Set([...categoryIds,...mirroredCategoryIds,...productIds]));
+  return Array.from(new Set([...inherited,...mirroredCategoryIds,...productIds]));
 }
 
 function selectEmployeeStockProduct(productId){
