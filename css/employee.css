@@ -1735,7 +1735,7 @@ body.admin-embedded-pad .toast{bottom:18px}
 
 /* Navigation hiérarchique des catégories du catalogue Pad */
 .atlas-pos-nested-subcategory{border-style:dashed!important}
-.product-category-tile{background:linear-gradient(145deg,#34466d,#25314b)!important;border:1px solid #718ee8!important;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:8px;cursor:pointer;}
+.product-category-tile{background:linear-gradient(145deg,#596171,#424957)!important;border:1px solid #737d8e!important;color:#fff!important;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:8px;cursor:pointer;}
 .product-category-tile strong{font-size:13px!important;font-weight:850;line-height:1.25;}
 .product-category-tile small{font-size:10px!important;font-weight:700;opacity:.9;}
 .atlas-pos-category-back{font-weight:700}
