@@ -102,6 +102,7 @@
   function updateFilterVisibility(reportId = currentReport) {
     const support = {
       overview: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
+      overview_simple: [],
       orders_trend: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
       products: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
       employee_sales: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
@@ -399,7 +400,7 @@
     const api=client(),ctx=context(),name=$("analyticsCustomName")?.value.trim();
     if(!name||name.length<2)throw new Error("Donne un nom de deux caractères minimum au rapport.");
     const selectedReport=$("analyticsCustomReport")?.value||currentReport;
-    const support={overview:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],orders_trend:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],products:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],employee_sales:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],stock_movements:["analyticsProductFilter"],reservations:["analyticsServiceFilter"],cash_report:[],revenue_summary:[],payments_employee:[],tax_report:[],product_sales_summary:[],product_sales_employee:[],options_sales_summary:[],options_sales_employee:[],payment_cancellations:[],product_cancellations:[],order_cancellations:[],discounts_summary:[],discounts_external:[],discounts_internal:[],offers_summary:[],losses:[],production_time:[]};
+    const support={overview:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],overview_simple:[],orders_trend:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],products:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],employee_sales:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],stock_movements:["analyticsProductFilter"],reservations:["analyticsServiceFilter"],cash_report:[],revenue_summary:[],payments_employee:[],tax_report:[],product_sales_summary:[],product_sales_employee:[],options_sales_summary:[],options_sales_employee:[],payment_cancellations:[],product_cancellations:[],order_cancellations:[],discounts_summary:[],discounts_external:[],discounts_internal:[],offers_summary:[],losses:[],production_time:[]};
     const active=new Set(support[selectedReport]||[]);
     const definition={report_id:selectedReport,employee_id:active.has("analyticsEmployeeFilter")?($("analyticsEmployeeFilter")?.value||null):null,product_id:active.has("analyticsProductFilter")?($("analyticsProductFilter")?.value||null):null,service:active.has("analyticsServiceFilter")?($("analyticsServiceFilter")?.value||null):null,date_from:$("analyticsFrom")?.value||null,date_to:$("analyticsTo")?.value||null};
     const {error}=await api.from("restaurant_analytics_custom_reports").insert({restaurant_id:ctx.restaurantId,user_id:ctx.userId,name,definition});
