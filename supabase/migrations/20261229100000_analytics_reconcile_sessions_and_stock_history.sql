@@ -250,8 +250,7 @@ BEGIN
   VALUES(p_restaurant_id,(SELECT auth.uid()),'report_view',p_report_id,p_period_start,p_period_end);
   RETURN coalesce(v_result,'{}'::jsonb);
 END;
-$function$
-
+$function$;
 REVOKE ALL ON FUNCTION public.atlas_analytics_get_filtered_report(uuid,text,timestamptz,timestamptz,integer,text,text,text) FROM public,anon;
 GRANT EXECUTE ON FUNCTION public.atlas_analytics_get_filtered_report(uuid,text,timestamptz,timestamptz,integer,text,text,text) TO authenticated;
 CREATE OR REPLACE FUNCTION public.atlas_analytics_get_tax_report(p_restaurant_id uuid, p_period_start timestamp with time zone, p_period_end timestamp with time zone)
@@ -329,8 +328,7 @@ BEGIN
   END IF;
   RETURN coalesce(v_result,'{}'::jsonb);
 END;
-$function$
-
+$function$;
 REVOKE ALL ON FUNCTION public.atlas_analytics_get_tax_report(uuid,timestamptz,timestamptz) FROM public,anon;
 GRANT EXECUTE ON FUNCTION public.atlas_analytics_get_tax_report(uuid,timestamptz,timestamptz) TO authenticated;
 CREATE OR REPLACE FUNCTION public.atlas_analytics_get_cash_report(
