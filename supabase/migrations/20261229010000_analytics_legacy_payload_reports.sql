@@ -1,372 +1,275 @@
--- Complete Analytics legacy-payload fallback for reports whose normalized tables are not populated.
--- Never estimate historical VAT from today's category/product settings.
-create or replace function public.atlas_analytics_get_filtered_report(
-  p_restaurant_id uuid,p_report_id text,p_period_start timestamptz,p_period_end timestamptz,
-  p_limit integer default 50,p_employee_id text default null,p_product_id text default null,p_service text default null
-) returns jsonb language plpgsql security invoker set search_path = '' as $$
-declare
-  v_permission text;
+-- Analytics reports now read legacy restaurant_app_state payloads when normalized rows are absent.
+-- Historical VAT is deliberately left unknown when no sale-time snapshot exists.
+ALTER FUNCTION public.atlas_analytics_get_filtered_report(uuid,text,timestamptz,timestamptz,integer,text,text,text)
+  RENAME TO atlas_analytics_get_filtered_report_normalized;
+CREATE OR REPLACE FUNCTION public.atlas_analytics_get_filtered_report(p_restaurant_id uuid, p_report_id text, p_period_start timestamp with time zone, p_period_end timestamp with time zone, p_limit integer DEFAULT 50, p_employee_id text DEFAULT NULL::text, p_product_id text DEFAULT NULL::text, p_service text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+DECLARE
   v_timezone text;
   v_limit integer := greatest(1,least(coalesce(p_limit,50),100));
   v_result jsonb;
-begin
-  if (select auth.uid()) is null then raise exception 'Authentification requise.' using errcode='42501'; end if;
-  if p_restaurant_id is null or p_period_start is null or p_period_end is null or p_period_end<=p_period_start
-    or p_period_end-p_period_start>interval '731 days' then raise exception 'Période invalide.' using errcode='22023'; end if;
-  v_permission := case p_report_id when 'overview' then 'analytics.overview'
-    when 'orders_trend' then 'analytics.sales' when 'products' then 'analytics.sales'
-    when 'employee_sales' then 'analytics.sales.employee' when 'stock_movements' then 'analytics.stock'
-    when 'reservations' then 'analytics.reservations' else null end;
-  if v_permission is null or not private.has_analytics_permission(p_restaurant_id,'analytics.access')
-    or not private.has_analytics_permission(p_restaurant_id,v_permission) then
-    raise exception 'Accès refusé à ce rapport.' using errcode='42501'; end if;
-  if p_service is not null and p_service not in ('midi','soir','autre') then raise exception 'Filtre service invalide.' using errcode='22023'; end if;
-  select timezone into v_timezone from public.restaurants where id=p_restaurant_id;
-  if v_timezone is null then raise exception 'Restaurant introuvable.' using errcode='22023'; end if;
+BEGIN
+  IF (SELECT auth.uid()) IS NULL THEN RAISE EXCEPTION 'Authentification requise.' USING ERRCODE='42501'; END IF;
+  IF p_restaurant_id IS NULL OR p_period_start IS NULL OR p_period_end IS NULL OR p_period_end<=p_period_start
+     OR p_period_end-p_period_start>interval '731 days' THEN
+    RAISE EXCEPTION 'Période invalide.' USING ERRCODE='22023';
+  END IF;
+  IF NOT private.has_analytics_permission(p_restaurant_id,'analytics.access') OR NOT private.has_analytics_permission(
+    p_restaurant_id,CASE p_report_id WHEN 'overview' THEN 'analytics.overview'
+      WHEN 'orders_trend' THEN 'analytics.sales' WHEN 'products' THEN 'analytics.sales'
+      WHEN 'employee_sales' THEN 'analytics.sales.employee' WHEN 'stock_movements' THEN 'analytics.stock'
+      WHEN 'reservations' THEN 'analytics.reservations' ELSE 'invalid' END
+  ) THEN RAISE EXCEPTION 'Accès refusé à ce rapport.' USING ERRCODE='42501'; END IF;
+  IF p_service IS NOT NULL AND p_service NOT IN ('midi','soir','autre') THEN RAISE EXCEPTION 'Filtre service invalide.' USING ERRCODE='22023'; END IF;
+  SELECT timezone INTO v_timezone FROM public.restaurants WHERE id=p_restaurant_id;
+  IF v_timezone IS NULL THEN RAISE EXCEPTION 'Restaurant introuvable.' USING ERRCODE='22023'; END IF;
 
-  if p_report_id='overview' then
-    if exists (select 1 from public.service_orders so where so.restaurant_id=p_restaurant_id) then
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'orders_count',count(distinct so.id),'ordered_items_amount',coalesce(sum(i.quantity*i.unit_price),0),
-        'items_count',coalesce(sum(i.quantity),0),'employees_count',count(distinct so.server_user_id),
-        'currency',(select currency from public.restaurants where id=p_restaurant_id),
-        'amount_semantics','ordered_items_not_cash_received')
-      into v_result from public.service_orders so left join public.service_order_items i
-        on i.order_id=so.id and i.restaurant_id=so.restaurant_id
-      where so.restaurant_id=p_restaurant_id and coalesce(so.sent_at,so.created_at)>=p_period_start
-        and coalesce(so.sent_at,so.created_at)<p_period_end
-        and lower(coalesce(so.status,'')) not in ('cancelled','canceled','annule','annulee','void','deleted')
-        and (p_employee_id is null or so.server_user_id::text=p_employee_id)
-        and (p_product_id is null or i.product_id::text=p_product_id)
-        and (p_service is null or case when extract(hour from (coalesce(so.sent_at,so.created_at) at time zone v_timezone)) between 10 and 14 then 'midi'
-          when extract(hour from (coalesce(so.sent_at,so.created_at) at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service);
-    else
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'orders_count',count(distinct coalesce(o->>'id',md5(o::text))),
-        'ordered_items_amount',coalesce(sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)*greatest(coalesce(nullif(i->>'price','')::numeric,0),0)),0),
-        'items_count',coalesce(sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)),0),
-        'employees_count',count(distinct coalesce(emp.employee_id,nullif(trim(o->>'employeeName'),''))),
-        'currency',(select currency from public.restaurants where id=p_restaurant_id),
-        'amount_semantics','ordered_items_not_cash_received','source','restaurant_app_state.serviceOrders')
-      into v_result
-      from public.restaurant_app_state state
-      cross join lateral jsonb_array_elements(case when jsonb_typeof(state.payload->'serviceOrders')='array' then state.payload->'serviceOrders' else '[]'::jsonb end) o
-      left join lateral jsonb_array_elements(case when jsonb_typeof(o->'items')='array' then o->'items' else '[]'::jsonb end) i on true
-      left join lateral (
-        select e->>'id' as employee_id
-        from jsonb_array_elements(case when jsonb_typeof(state.payload->'employees')='array' then state.payload->'employees' else '[]'::jsonb end) e
-        where lower(trim(concat_ws(' ',nullif(trim(e->>'firstName'),''),nullif(trim(e->>'lastName'),''))))=lower(trim(coalesce(o->>'employeeName','')))
-        limit 1
-      ) emp on true
-      where state.restaurant_id=p_restaurant_id
-        and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)>=p_period_start
-        and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)<p_period_end
-        and lower(coalesce(o->>'status','')) not in ('cancelled','canceled','annule','annulee','void','deleted')
-        and (p_employee_id is null or coalesce(emp.employee_id,nullif(trim(o->>'employeeName'),''),'unassigned')=p_employee_id)
-        and (p_product_id is null or i->>'productId'=p_product_id)
-        and (p_service is null or case when extract(hour from (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) at time zone v_timezone)) between 10 and 14 then 'midi'
-          when extract(hour from (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service);
-    end if;
+  -- Normalized data takes precedence as soon as it exists.
+  IF (p_report_id IN ('overview','orders_trend','products','employee_sales')
+        AND EXISTS (SELECT 1 FROM public.service_orders so WHERE so.restaurant_id=p_restaurant_id))
+     OR (p_report_id='reservations' AND EXISTS (SELECT 1 FROM public.reservations r WHERE r.restaurant_id=p_restaurant_id))
+     OR (p_report_id='stock_movements' AND EXISTS (SELECT 1 FROM public.stock_movements sm WHERE sm.restaurant_id=p_restaurant_id)) THEN
+    RETURN public.atlas_analytics_get_filtered_report_normalized(
+      p_restaurant_id,p_report_id,p_period_start,p_period_end,v_limit,p_employee_id,p_product_id,p_service
+    );
+  END IF;
 
-  elsif p_report_id='orders_trend' then
-    if exists (select 1 from public.service_orders so where so.restaurant_id=p_restaurant_id) then
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.day),'[]'::jsonb),'amount_semantics','ordered_items_not_cash_received')
-      into v_result from (
-        select (coalesce(so.sent_at,so.created_at) at time zone v_timezone)::date as day,
-          count(distinct so.id) as orders_count,coalesce(sum(i.quantity*i.unit_price),0) as ordered_items_amount
-        from public.service_orders so left join public.service_order_items i on i.order_id=so.id and i.restaurant_id=so.restaurant_id
-        where so.restaurant_id=p_restaurant_id and coalesce(so.sent_at,so.created_at)>=p_period_start and coalesce(so.sent_at,so.created_at)<p_period_end
-          and lower(coalesce(so.status,'')) not in ('cancelled','canceled','annule','annulee','void','deleted')
-          and (p_employee_id is null or so.server_user_id::text=p_employee_id) and (p_product_id is null or i.product_id::text=p_product_id)
-          and (p_service is null or case when extract(hour from (coalesce(so.sent_at,so.created_at) at time zone v_timezone)) between 10 and 14 then 'midi'
-            when extract(hour from (coalesce(so.sent_at,so.created_at) at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service)
-        group by 1 order by 1
-      ) x;
-    else
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.day),'[]'::jsonb),
-        'amount_semantics','ordered_items_not_cash_received','source','restaurant_app_state.serviceOrders')
-      into v_result from (
-        select (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) at time zone v_timezone)::date as day,
-          count(distinct coalesce(o->>'id',md5(o::text))) as orders_count,
-          coalesce(sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)*greatest(coalesce(nullif(i->>'price','')::numeric,0),0)),0) as ordered_items_amount
-        from public.restaurant_app_state state
-        cross join lateral jsonb_array_elements(case when jsonb_typeof(state.payload->'serviceOrders')='array' then state.payload->'serviceOrders' else '[]'::jsonb end) o
-        left join lateral jsonb_array_elements(case when jsonb_typeof(o->'items')='array' then o->'items' else '[]'::jsonb end) i on true
-        left join lateral (
-          select e->>'id' as employee_id
-          from jsonb_array_elements(case when jsonb_typeof(state.payload->'employees')='array' then state.payload->'employees' else '[]'::jsonb end) e
-          where lower(trim(concat_ws(' ',nullif(trim(e->>'firstName'),''),nullif(trim(e->>'lastName'),''))))=lower(trim(coalesce(o->>'employeeName','')))
-          limit 1
-        ) emp on true
-        where state.restaurant_id=p_restaurant_id
-          and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)>=p_period_start
-          and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)<p_period_end
-          and lower(coalesce(o->>'status','')) not in ('cancelled','canceled','annule','annulee','void','deleted')
-          and (p_employee_id is null or coalesce(emp.employee_id,nullif(trim(o->>'employeeName'),''),'unassigned')=p_employee_id)
-          and (p_product_id is null or i->>'productId'=p_product_id)
-          and (p_service is null or case when extract(hour from (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) at time zone v_timezone)) between 10 and 14 then 'midi'
-            when extract(hour from (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service)
-        group by 1
-      ) x;
-    end if;
+  IF p_report_id='overview' THEN
+    WITH legacy_orders AS (
+      SELECT o,coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) AS ordered_at,
+        coalesce(emp.employee_id,nullif(trim(o->>'employeeName'),''),'unassigned') AS employee_id
+      FROM public.restaurant_app_state state
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'serviceOrders')='array' THEN state.payload->'serviceOrders' ELSE '[]'::jsonb END) o
+      LEFT JOIN LATERAL (
+        SELECT e->>'id' AS employee_id
+        FROM jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'employees')='array' THEN state.payload->'employees' ELSE '[]'::jsonb END) e
+        WHERE lower(trim(concat_ws(' ',nullif(trim(e->>'firstName'),''),nullif(trim(e->>'lastName'),''))))=lower(trim(coalesce(o->>'employeeName','')))
+        LIMIT 1
+      ) emp ON true
+      WHERE state.restaurant_id=p_restaurant_id
+    ), filtered AS (
+      SELECT * FROM legacy_orders
+      WHERE ordered_at>=p_period_start AND ordered_at<p_period_end
+        AND lower(coalesce(o->>'status','')) NOT IN ('cancelled','canceled','annule','annulee','void','deleted')
+        AND (p_employee_id IS NULL OR employee_id=p_employee_id)
+        AND (p_service IS NULL OR CASE WHEN extract(hour FROM (ordered_at AT TIME ZONE v_timezone)) BETWEEN 10 AND 14 THEN 'midi'
+          WHEN extract(hour FROM (ordered_at AT TIME ZONE v_timezone)) BETWEEN 17 AND 23 THEN 'soir' ELSE 'autre' END=p_service)
+    ), lines AS (
+      SELECT f.*,i
+      FROM filtered f
+      LEFT JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(f.o->'items')='array' THEN f.o->'items' ELSE '[]'::jsonb END) i
+        ON p_product_id IS NULL OR i->>'productId'=p_product_id
+      WHERE p_product_id IS NULL OR i->>'productId'=p_product_id
+    )
+    SELECT jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
+      'orders_count',count(DISTINCT coalesce(o->>'id',md5(o::text))),
+      'ordered_items_amount',coalesce(sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)*greatest(coalesce(nullif(i->>'price','')::numeric,0),0)),0),
+      'items_count',coalesce(sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)),0),
+      'employees_count',count(DISTINCT employee_id),'currency',(SELECT currency FROM public.restaurants WHERE id=p_restaurant_id),
+      'amount_semantics','ordered_items_not_cash_received','source','restaurant_app_state.serviceOrders')
+    INTO v_result FROM lines;
 
-  elsif p_report_id='products' then
-    if exists (select 1 from public.service_order_items i where i.restaurant_id=p_restaurant_id) then
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.ordered_items_amount desc),'[]'::jsonb),'amount_semantics','ordered_items_not_cash_received')
-      into v_result from (
-        select i.product_id::text as product_id,coalesce(i.name_snapshot,'Article sans nom') as product_name,
-          coalesce(i.category_name_snapshot,'Sans catégorie') as category_name,sum(i.quantity) as quantity,
-          sum(i.quantity*i.unit_price) as ordered_items_amount
-        from public.service_order_items i join public.service_orders so on so.id=i.order_id and so.restaurant_id=i.restaurant_id
-        where i.restaurant_id=p_restaurant_id and coalesce(so.sent_at,so.created_at)>=p_period_start and coalesce(so.sent_at,so.created_at)<p_period_end
-          and lower(coalesce(so.status,'')) not in ('cancelled','canceled','annule','annulee','void','deleted')
-          and (p_employee_id is null or so.server_user_id::text=p_employee_id) and (p_product_id is null or i.product_id::text=p_product_id)
-          and (p_service is null or case when extract(hour from (coalesce(so.sent_at,so.created_at) at time zone v_timezone)) between 10 and 14 then 'midi'
-            when extract(hour from (coalesce(so.sent_at,so.created_at) at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service)
-        group by i.product_id,i.name_snapshot,i.category_name_snapshot order by 5 desc limit v_limit
-      ) x;
-    else
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.ordered_items_amount desc),'[]'::jsonb),
-        'amount_semantics','ordered_items_not_cash_received','source','restaurant_app_state.serviceOrders')
-      into v_result from (
-        select i->>'productId' as product_id,coalesce(nullif(i->>'name',''),'Article sans nom') as product_name,
-          coalesce(nullif(i->>'categoryName',''),'Sans catégorie') as category_name,
-          sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)) as quantity,
-          sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)*greatest(coalesce(nullif(i->>'price','')::numeric,0),0)) as ordered_items_amount
-        from public.restaurant_app_state state
-        cross join lateral jsonb_array_elements(case when jsonb_typeof(state.payload->'serviceOrders')='array' then state.payload->'serviceOrders' else '[]'::jsonb end) o
-        cross join lateral jsonb_array_elements(case when jsonb_typeof(o->'items')='array' then o->'items' else '[]'::jsonb end) i
-        left join lateral (
-          select e->>'id' as employee_id
-          from jsonb_array_elements(case when jsonb_typeof(state.payload->'employees')='array' then state.payload->'employees' else '[]'::jsonb end) e
-          where lower(trim(concat_ws(' ',nullif(trim(e->>'firstName'),''),nullif(trim(e->>'lastName'),''))))=lower(trim(coalesce(o->>'employeeName','')))
-          limit 1
-        ) emp on true
-        where state.restaurant_id=p_restaurant_id
-          and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)>=p_period_start
-          and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)<p_period_end
-          and lower(coalesce(o->>'status','')) not in ('cancelled','canceled','annule','annulee','void','deleted')
-          and (p_employee_id is null or coalesce(emp.employee_id,nullif(trim(o->>'employeeName'),''),'unassigned')=p_employee_id)
-          and (p_product_id is null or i->>'productId'=p_product_id)
-          and (p_service is null or case when extract(hour from (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) at time zone v_timezone)) between 10 and 14 then 'midi'
-            when extract(hour from (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service)
-        group by i->>'productId',i->>'name',i->>'categoryName'
-        order by 5 desc limit v_limit
-      ) x;
-    end if;
-
-  elsif p_report_id='employee_sales' then
-    if exists (select 1 from public.service_orders so where so.restaurant_id=p_restaurant_id) then
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.ordered_items_amount desc),'[]'::jsonb),'amount_semantics','ordered_items_not_cash_received')
-      into v_result from (
-        select so.server_user_id::text as server_user_id,coalesce(so.server_name_snapshot,'Non attribué') as employee_name,
-          count(distinct so.id) as orders_count,coalesce(sum(i.quantity*i.unit_price),0) as ordered_items_amount
-        from public.service_orders so left join public.service_order_items i on i.order_id=so.id and i.restaurant_id=so.restaurant_id
-        where so.restaurant_id=p_restaurant_id and coalesce(so.sent_at,so.created_at)>=p_period_start and coalesce(so.sent_at,so.created_at)<p_period_end
-          and lower(coalesce(so.status,'')) not in ('cancelled','canceled','annule','annulee','void','deleted')
-          and (p_employee_id is null or so.server_user_id::text=p_employee_id) and (p_product_id is null or i.product_id::text=p_product_id)
-          and (p_service is null or case when extract(hour from (coalesce(so.sent_at,so.created_at) at time zone v_timezone)) between 10 and 14 then 'midi'
-            when extract(hour from (coalesce(so.sent_at,so.created_at) at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service)
-        group by so.server_user_id,so.server_name_snapshot order by 4 desc limit v_limit
-      ) x;
-    else
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.ordered_items_amount desc),'[]'::jsonb),
-        'amount_semantics','ordered_items_not_cash_received','source','restaurant_app_state.serviceOrders')
-      into v_result
-      from (
-        select
-          coalesce(emp.employee_id, nullif(trim(o->>'employeeName'),''), 'unassigned') as server_user_id,
-          coalesce(nullif(trim(o->>'employeeName'),''),'Non attribué') as employee_name,
-          count(distinct coalesce(o->>'id', md5(o::text))) as orders_count,
-          coalesce(sum(
-            case when jsonb_typeof(i)='object'
-              then greatest(coalesce((i->>'quantity')::numeric,0),0) * greatest(coalesce((i->>'price')::numeric,0),0)
-              else 0 end
-          ),0) as ordered_items_amount
-        from public.restaurant_app_state state
-        cross join lateral jsonb_array_elements(
-          case when jsonb_typeof(state.payload->'serviceOrders')='array'
-            then state.payload->'serviceOrders' else '[]'::jsonb end
-        ) o
-        left join lateral jsonb_array_elements(
-          case when jsonb_typeof(o->'items')='array' then o->'items' else '[]'::jsonb end
-        ) i on true
-        left join lateral (
-          select e->>'id' as employee_id
-          from jsonb_array_elements(
-            case when jsonb_typeof(state.payload->'employees')='array'
-              then state.payload->'employees' else '[]'::jsonb end
-          ) e
-          where lower(trim(concat_ws(' ',nullif(trim(e->>'firstName'),''),nullif(trim(e->>'lastName'),''))))
-            = lower(trim(coalesce(o->>'employeeName','')))
-          limit 1
-        ) emp on true
-        where state.restaurant_id=p_restaurant_id
-          and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)>=p_period_start
-          and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)<p_period_end
-          and lower(coalesce(o->>'status','')) not in ('cancelled','canceled','annule','annulee','void','deleted')
-          and (p_employee_id is null or coalesce(emp.employee_id,nullif(trim(o->>'employeeName'),''),'unassigned')=p_employee_id)
-          and (p_product_id is null or i->>'productId'=p_product_id)
-          and (p_service is null or case
-            when extract(hour from (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) at time zone v_timezone)) between 10 and 14 then 'midi'
-            when extract(hour from (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) at time zone v_timezone)) between 17 and 23 then 'soir'
-            else 'autre' end=p_service)
-        group by 1,2
-        order by 4 desc
-        limit v_limit
-      ) x;
-    end if;
-
-  elsif p_report_id='stock_movements' then
-    select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-      'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.movement_count desc),'[]'::jsonb))
-    into v_result from (
-      select coalesce(sp.name,'Produit supprimé') as product_name,coalesce(sm.reason,'Non précisé') as reason,
-        count(*) as movement_count,sum(sm.quantity_change) as net_quantity_change
-      from public.stock_movements sm left join public.stock_products sp on sp.id=sm.product_id and sp.restaurant_id=sm.restaurant_id
-      where sm.restaurant_id=p_restaurant_id and sm.created_at>=p_period_start and sm.created_at<p_period_end
-        and (p_product_id is null or sm.product_id::text=p_product_id)
-      group by 1,2 order by 3 desc limit v_limit
+  ELSIF p_report_id='orders_trend' THEN
+    WITH legacy_lines AS (
+      SELECT (coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) AT TIME ZONE v_timezone)::date AS day,
+        coalesce(nullif(i->>'quantity','')::numeric,0) AS quantity,coalesce(nullif(i->>'price','')::numeric,0) AS price,
+        o,i,coalesce(emp.employee_id,nullif(trim(o->>'employeeName'),''),'unassigned') AS employee_id,
+        coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) AS ordered_at
+      FROM public.restaurant_app_state state
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'serviceOrders')='array' THEN state.payload->'serviceOrders' ELSE '[]'::jsonb END) o
+      LEFT JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(o->'items')='array' THEN o->'items' ELSE '[]'::jsonb END) i ON true
+      LEFT JOIN LATERAL (
+        SELECT e->>'id' AS employee_id FROM jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'employees')='array' THEN state.payload->'employees' ELSE '[]'::jsonb END) e
+        WHERE lower(trim(concat_ws(' ',nullif(trim(e->>'firstName'),''),nullif(trim(e->>'lastName'),''))))=lower(trim(coalesce(o->>'employeeName',''))) LIMIT 1
+      ) emp ON true
+      WHERE state.restaurant_id=p_restaurant_id
+    ), filtered AS (
+      SELECT * FROM legacy_lines
+      WHERE ordered_at>=p_period_start AND ordered_at<p_period_end
+        AND lower(coalesce(o->>'status','')) NOT IN ('cancelled','canceled','annule','annulee','void','deleted')
+        AND (p_employee_id IS NULL OR employee_id=p_employee_id)
+        AND (p_product_id IS NULL OR i->>'productId'=p_product_id)
+        AND (p_service IS NULL OR CASE WHEN extract(hour FROM (ordered_at AT TIME ZONE v_timezone)) BETWEEN 10 AND 14 THEN 'midi'
+          WHEN extract(hour FROM (ordered_at AT TIME ZONE v_timezone)) BETWEEN 17 AND 23 THEN 'soir' ELSE 'autre' END=p_service)
+    )
+    SELECT jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
+      'rows',coalesce(jsonb_agg(jsonb_build_object('day',day,'orders_count',orders_count,'ordered_items_amount',ordered_items_amount) ORDER BY day),'[]'::jsonb),
+      'amount_semantics','ordered_items_not_cash_received','source','restaurant_app_state.serviceOrders')
+    INTO v_result FROM (
+      SELECT day,count(DISTINCT coalesce(o->>'id',md5(o::text))) AS orders_count,sum(quantity*price) AS ordered_items_amount
+      FROM filtered GROUP BY day
     ) x;
 
-  elsif p_report_id='reservations' then
-    if exists (select 1 from public.reservations r where r.restaurant_id=p_restaurant_id) then
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'reservations_count',count(*),'guests_count',coalesce(sum(r.guests),0),
-        'rows',coalesce((select jsonb_agg(to_jsonb(y) order by y.booking_day) from (
-          select (r2.booking_at at time zone v_timezone)::date as booking_day,coalesce(r2.status,'Non précisé') as status,
-            count(*) as reservations_count,sum(r2.guests) as guests_count
-          from public.reservations r2 where r2.restaurant_id=p_restaurant_id and r2.booking_at>=p_period_start and r2.booking_at<p_period_end
-            and (p_service is null or case when extract(hour from (r2.booking_at at time zone v_timezone)) between 10 and 14 then 'midi'
-              when extract(hour from (r2.booking_at at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service)
-          group by 1,2
-        ) y),'[]'::jsonb))
-      into v_result from public.reservations r
-      where r.restaurant_id=p_restaurant_id and r.booking_at>=p_period_start and r.booking_at<p_period_end
-        and (p_service is null or case when extract(hour from (r.booking_at at time zone v_timezone)) between 10 and 14 then 'midi'
-          when extract(hour from (r.booking_at at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service);
-    else
-      with reservation_rows as (
-        select
-          case when coalesce(r->>'date','') ~ '(Z|[+-][0-9]{2}:[0-9]{2})
-  end if;
-  insert into public.restaurant_analytics_audit(restaurant_id,user_id,event_type,report_id,period_start,period_end)
-  values(p_restaurant_id,(select auth.uid()),'report_view',p_report_id,p_period_start,p_period_end);
-  return coalesce(v_result,'{}'::jsonb);
-end;
-$$;
-            then (r->>'date')::timestamptz
-            else ((r->>'date')::timestamp at time zone v_timezone) end as booking_at,
-          coalesce(nullif(r->>'status',''),'Non précisé') as status,
-          greatest(coalesce(nullif(r->>'guests','')::integer,0),0) as guests
-        from public.restaurant_app_state state
-        cross join lateral jsonb_array_elements(case when jsonb_typeof(state.payload->'reservations')='array' then state.payload->'reservations' else '[]'::jsonb end) r
-        where state.restaurant_id=p_restaurant_id
-      )
-      select jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
-        'reservations_count',count(*),'guests_count',coalesce(sum(guests),0),
-        'rows',coalesce((select jsonb_agg(to_jsonb(y) order by y.booking_day,y.status) from (
-          select (booking_at at time zone v_timezone)::date as booking_day,status,
-            count(*) as reservations_count,sum(guests) as guests_count
-          from reservation_rows
-          where booking_at>=p_period_start and booking_at<p_period_end
-            and (p_service is null or case when extract(hour from (booking_at at time zone v_timezone)) between 10 and 14 then 'midi'
-              when extract(hour from (booking_at at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service)
-          group by 1,2
-        ) y),'[]'::jsonb),'source','restaurant_app_state.reservations')
-      into v_result from reservation_rows
-      where booking_at>=p_period_start and booking_at<p_period_end
-        and (p_service is null or case when extract(hour from (booking_at at time zone v_timezone)) between 10 and 14 then 'midi'
-          when extract(hour from (booking_at at time zone v_timezone)) between 17 and 23 then 'soir' else 'autre' end=p_service);
-    end if;
-  end if;
-  insert into public.restaurant_analytics_audit(restaurant_id,user_id,event_type,report_id,period_start,period_end)
-  values(p_restaurant_id,(select auth.uid()),'report_view',p_report_id,p_period_start,p_period_end);
-  return coalesce(v_result,'{}'::jsonb);
-end;
-$$;
+  ELSIF p_report_id='products' THEN
+    WITH legacy_lines AS (
+      SELECT o,i,(coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)) AS ordered_at,
+        coalesce(nullif(i->>'productId',''),'unknown') AS product_id,coalesce(nullif(i->>'name',''),'Article sans nom') AS product_name,
+        coalesce(nullif(i->>'categoryName',''),'Sans catégorie') AS category_name,
+        greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0) AS quantity,
+        greatest(coalesce(nullif(i->>'price','')::numeric,0),0) AS price,
+        coalesce(emp.employee_id,nullif(trim(o->>'employeeName'),''),'unassigned') AS employee_id
+      FROM public.restaurant_app_state state
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'serviceOrders')='array' THEN state.payload->'serviceOrders' ELSE '[]'::jsonb END) o
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(o->'items')='array' THEN o->'items' ELSE '[]'::jsonb END) i
+      LEFT JOIN LATERAL (
+        SELECT e->>'id' AS employee_id FROM jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'employees')='array' THEN state.payload->'employees' ELSE '[]'::jsonb END) e
+        WHERE lower(trim(concat_ws(' ',nullif(trim(e->>'firstName'),''),nullif(trim(e->>'lastName'),''))))=lower(trim(coalesce(o->>'employeeName',''))) LIMIT 1
+      ) emp ON true
+      WHERE state.restaurant_id=p_restaurant_id
+    ), filtered AS (
+      SELECT * FROM legacy_lines
+      WHERE ordered_at>=p_period_start AND ordered_at<p_period_end
+        AND lower(coalesce(o->>'status','')) NOT IN ('cancelled','canceled','annule','annulee','void','deleted')
+        AND (p_employee_id IS NULL OR employee_id=p_employee_id)
+        AND (p_product_id IS NULL OR product_id=p_product_id)
+        AND (p_service IS NULL OR CASE WHEN extract(hour FROM (ordered_at AT TIME ZONE v_timezone)) BETWEEN 10 AND 14 THEN 'midi'
+          WHEN extract(hour FROM (ordered_at AT TIME ZONE v_timezone)) BETWEEN 17 AND 23 THEN 'soir' ELSE 'autre' END=p_service)
+    )
+    SELECT jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
+      'rows',coalesce(jsonb_agg(jsonb_build_object('product_id',product_id,'product_name',product_name,'category_name',category_name,
+        'quantity',quantity,'ordered_items_amount',quantity*price) ORDER BY quantity*price DESC),'[]'::jsonb),
+      'amount_semantics','ordered_items_not_cash_received','source','restaurant_app_state.serviceOrders')
+    INTO v_result FROM (
+      SELECT product_id,product_name,category_name,sum(quantity) AS quantity,
+        CASE WHEN sum(quantity)=0 THEN 0 ELSE sum(quantity*price)/sum(quantity) END AS price,
+        sum(quantity*price) AS ordered_items_amount
+      FROM filtered GROUP BY product_id,product_name,category_name ORDER BY 5 DESC LIMIT v_limit
+    ) x;
+
+  ELSIF p_report_id='employee_sales' THEN
+    WITH legacy_lines AS (
+      SELECT o,i,coalesce(nullif(trim(o->>'employeeName'),''),'Non attribué') AS employee_name,
+        coalesce(emp.employee_id,nullif(trim(o->>'employeeName'),''),'unassigned') AS employee_id,
+        coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz) AS ordered_at,
+        greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0) AS quantity,
+        greatest(coalesce(nullif(i->>'price','')::numeric,0),0) AS price
+      FROM public.restaurant_app_state state
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'serviceOrders')='array' THEN state.payload->'serviceOrders' ELSE '[]'::jsonb END) o
+      LEFT JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(o->'items')='array' THEN o->'items' ELSE '[]'::jsonb END) i ON true
+      LEFT JOIN LATERAL (
+        SELECT e->>'id' AS employee_id FROM jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'employees')='array' THEN state.payload->'employees' ELSE '[]'::jsonb END) e
+        WHERE lower(trim(concat_ws(' ',nullif(trim(e->>'firstName'),''),nullif(trim(e->>'lastName'),''))))=lower(trim(coalesce(o->>'employeeName',''))) LIMIT 1
+      ) emp ON true
+      WHERE state.restaurant_id=p_restaurant_id
+    ), filtered AS (
+      SELECT * FROM legacy_lines
+      WHERE ordered_at>=p_period_start AND ordered_at<p_period_end
+        AND lower(coalesce(o->>'status','')) NOT IN ('cancelled','canceled','annule','annulee','void','deleted')
+        AND (p_employee_id IS NULL OR employee_id=p_employee_id)
+        AND (p_product_id IS NULL OR i->>'productId'=p_product_id)
+        AND (p_service IS NULL OR CASE WHEN extract(hour FROM (ordered_at AT TIME ZONE v_timezone)) BETWEEN 10 AND 14 THEN 'midi'
+          WHEN extract(hour FROM (ordered_at AT TIME ZONE v_timezone)) BETWEEN 17 AND 23 THEN 'soir' ELSE 'autre' END=p_service)
+    )
+    SELECT jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
+      'rows',coalesce(jsonb_agg(jsonb_build_object('server_user_id',employee_id,'employee_name',employee_name,
+        'orders_count',orders_count,'ordered_items_amount',ordered_items_amount) ORDER BY ordered_items_amount DESC),'[]'::jsonb),
+      'amount_semantics','ordered_items_not_cash_received','source','restaurant_app_state.serviceOrders')
+    INTO v_result FROM (
+      SELECT employee_id,employee_name,count(DISTINCT coalesce(o->>'id',md5(o::text))) AS orders_count,
+        sum(quantity*price) AS ordered_items_amount
+      FROM filtered GROUP BY employee_id,employee_name ORDER BY 4 DESC LIMIT v_limit
+    ) x;
+
+  ELSIF p_report_id='stock_movements' THEN
+    v_result := jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
+      'rows','[]'::jsonb,'source','public.stock_movements','notice','Aucun mouvement de stock historique n''est enregistré pour cette période.');
+
+  ELSIF p_report_id='reservations' THEN
+    WITH reservation_rows AS (
+      SELECT
+        CASE WHEN coalesce(r->>'date','') ~ '(Z|[+-][0-9]{2}:[0-9]{2})$'
+          THEN (r->>'date')::timestamptz
+          ELSE ((r->>'date')::timestamp AT TIME ZONE v_timezone) END AS booking_at,
+        coalesce(nullif(r->>'status',''),'Non précisé') AS status,
+        greatest(coalesce(nullif(r->>'guests','')::integer,0),0) AS guests
+      FROM public.restaurant_app_state state
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'reservations')='array' THEN state.payload->'reservations' ELSE '[]'::jsonb END) r
+      WHERE state.restaurant_id=p_restaurant_id
+    ), filtered AS (
+      SELECT * FROM reservation_rows
+      WHERE booking_at>=p_period_start AND booking_at<p_period_end
+        AND (p_service IS NULL OR CASE WHEN extract(hour FROM (booking_at AT TIME ZONE v_timezone)) BETWEEN 10 AND 14 THEN 'midi'
+          WHEN extract(hour FROM (booking_at AT TIME ZONE v_timezone)) BETWEEN 17 AND 23 THEN 'soir' ELSE 'autre' END=p_service)
+    )
+    SELECT jsonb_build_object('report_id',p_report_id,'period_start',p_period_start,'period_end',p_period_end,
+      'reservations_count',count(*),'guests_count',coalesce(sum(guests),0),
+      'rows',coalesce((SELECT jsonb_agg(to_jsonb(y) ORDER BY y.booking_day,y.status) FROM (
+        SELECT (booking_at AT TIME ZONE v_timezone)::date AS booking_day,status,count(*) AS reservations_count,sum(guests) AS guests_count
+        FROM filtered GROUP BY 1,2
+      ) y),'[]'::jsonb),'source','restaurant_app_state.reservations')
+    INTO v_result FROM filtered;
+  ELSE
+    RAISE EXCEPTION 'Rapport inconnu.' USING ERRCODE='22023';
+  END IF;
+
+  INSERT INTO public.restaurant_analytics_audit(restaurant_id,user_id,event_type,report_id,period_start,period_end)
+  VALUES(p_restaurant_id,(SELECT auth.uid()),'report_view',p_report_id,p_period_start,p_period_end);
+  RETURN coalesce(v_result,'{}'::jsonb);
+END;
+$function$
+
 REVOKE ALL ON FUNCTION public.atlas_analytics_get_filtered_report(uuid,text,timestamptz,timestamptz,integer,text,text,text) FROM public,anon;
 GRANT EXECUTE ON FUNCTION public.atlas_analytics_get_filtered_report(uuid,text,timestamptz,timestamptz,integer,text,text,text) TO authenticated;
-
-CREATE OR REPLACE FUNCTION public.atlas_analytics_get_tax_report(
-  p_restaurant_id uuid,p_period_start timestamptz,p_period_end timestamptz
-) RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path = '' AS $$
-DECLARE
-  v_result jsonb;
-  v_normalized_count bigint;
+REVOKE ALL ON FUNCTION public.atlas_analytics_get_filtered_report_normalized(uuid,text,timestamptz,timestamptz,integer,text,text,text) FROM public,anon;
+GRANT EXECUTE ON FUNCTION public.atlas_analytics_get_filtered_report_normalized(uuid,text,timestamptz,timestamptz,integer,text,text,text) TO authenticated;
+CREATE OR REPLACE FUNCTION public.atlas_analytics_get_tax_report(p_restaurant_id uuid, p_period_start timestamp with time zone, p_period_end timestamp with time zone)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+DECLARE v_result jsonb; v_normalized_count bigint;
 BEGIN
   IF (SELECT auth.uid()) IS NULL OR NOT private.has_analytics_permission(p_restaurant_id,'analytics.tax') THEN
     RAISE EXCEPTION 'Accès à l''analyse TVA refusé.' USING ERRCODE='42501';
   END IF;
   IF p_period_start IS NULL OR p_period_end IS NULL OR p_period_end<=p_period_start
-     OR p_period_end-p_period_start>interval '731 days' THEN
-    RAISE EXCEPTION 'Période invalide.' USING ERRCODE='22023';
-  END IF;
-  SELECT count(*) INTO v_normalized_count
-  FROM public.service_order_items i
+     OR p_period_end-p_period_start>interval '731 days' THEN RAISE EXCEPTION 'Période invalide.' USING ERRCODE='22023'; END IF;
+  SELECT count(*) INTO v_normalized_count FROM public.service_order_items i
   JOIN public.service_orders so ON so.id=i.order_id AND so.restaurant_id=i.restaurant_id
-  WHERE i.restaurant_id=p_restaurant_id
-    AND coalesce(so.sent_at,so.created_at)>=p_period_start AND coalesce(so.sent_at,so.created_at)<p_period_end
+  WHERE i.restaurant_id=p_restaurant_id AND coalesce(so.sent_at,so.created_at)>=p_period_start
+    AND coalesce(so.sent_at,so.created_at)<p_period_end
     AND lower(coalesce(so.status,'')) NOT IN ('cancelled','canceled','annule','annulee','void','deleted');
   IF v_normalized_count>0 THEN
-    SELECT jsonb_build_object(
-      'known_lines',count(*) FILTER (WHERE i.vat_rate_snapshot IS NOT NULL),
+    SELECT jsonb_build_object('known_lines',count(*) FILTER (WHERE i.vat_rate_snapshot IS NOT NULL),
       'unknown_lines',count(*) FILTER (WHERE i.vat_rate_snapshot IS NULL),
-      'rows',coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.vat_rate_snapshot),'[]'::jsonb)
-    ) INTO v_result
-    FROM (
-      SELECT i.vat_rate_snapshot,
-        sum(i.quantity*i.unit_price-i.discount_amount_snapshot) AS amount_including_tax,
-        sum(coalesce(i.vat_amount_snapshot,
-          CASE WHEN i.vat_rate_snapshot IS NOT NULL THEN
-            (i.quantity*i.unit_price-i.discount_amount_snapshot)*i.vat_rate_snapshot/(100+i.vat_rate_snapshot)
-          ELSE NULL END)) AS vat_amount,
+      'rows',coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.vat_rate_snapshot),'[]'::jsonb))
+    INTO v_result FROM (
+      SELECT i.vat_rate_snapshot,sum(i.quantity*i.unit_price-i.discount_amount_snapshot) AS amount_including_tax,
+        sum(coalesce(i.vat_amount_snapshot,CASE WHEN i.vat_rate_snapshot IS NOT NULL THEN
+          (i.quantity*i.unit_price-i.discount_amount_snapshot)*i.vat_rate_snapshot/(100+i.vat_rate_snapshot) ELSE NULL END)) AS vat_amount,
         count(*) AS line_count
-      FROM public.service_order_items i
-      JOIN public.service_orders so ON so.id=i.order_id AND so.restaurant_id=i.restaurant_id
-      WHERE i.restaurant_id=p_restaurant_id
-        AND coalesce(so.sent_at,so.created_at)>=p_period_start AND coalesce(so.sent_at,so.created_at)<p_period_end
+      FROM public.service_order_items i JOIN public.service_orders so ON so.id=i.order_id AND so.restaurant_id=i.restaurant_id
+      WHERE i.restaurant_id=p_restaurant_id AND coalesce(so.sent_at,so.created_at)>=p_period_start
+        AND coalesce(so.sent_at,so.created_at)<p_period_end
         AND lower(coalesce(so.status,'')) NOT IN ('cancelled','canceled','annule','annulee','void','deleted')
       GROUP BY i.vat_rate_snapshot
     ) x;
   ELSE
     WITH legacy_lines AS (
-      SELECT
-        greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0) AS quantity,
+      SELECT greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0) AS quantity,
         greatest(coalesce(nullif(i->>'price','')::numeric,0),0) AS unit_price
       FROM public.restaurant_app_state state
-      CROSS JOIN LATERAL jsonb_array_elements(
-        CASE WHEN jsonb_typeof(state.payload->'serviceOrders')='array' THEN state.payload->'serviceOrders' ELSE '[]'::jsonb END
-      ) o
-      CROSS JOIN LATERAL jsonb_array_elements(
-        CASE WHEN jsonb_typeof(o->'items')='array' THEN o->'items' ELSE '[]'::jsonb END
-      ) i
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(state.payload->'serviceOrders')='array' THEN state.payload->'serviceOrders' ELSE '[]'::jsonb END) o
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(o->'items')='array' THEN o->'items' ELSE '[]'::jsonb END) i
       WHERE state.restaurant_id=p_restaurant_id
         AND coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)>=p_period_start
         AND coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)<p_period_end
         AND lower(coalesce(o->>'status','')) NOT IN ('cancelled','canceled','annule','annulee','void','deleted')
     )
-    SELECT jsonb_build_object(
-      'known_lines',0,
-      'unknown_lines',count(*),
+    SELECT jsonb_build_object('known_lines',0,'unknown_lines',count(*),
       'rows',CASE WHEN count(*)=0 THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object(
-        'vat_rate_snapshot',NULL,
-        'amount_including_tax',sum(quantity*unit_price),
-        'vat_amount',NULL,
-        'line_count',count(*)
+        'vat_rate_snapshot',NULL,'amount_including_tax',sum(quantity*unit_price),'vat_amount',NULL,'line_count',count(*)
       )) END,
       'source','restaurant_app_state.serviceOrders',
-      'vat_notice','Taux historiques absents des anciennes lignes : TVA non reconstituée.'
-    ) INTO v_result FROM legacy_lines;
+      'vat_notice','Les anciennes lignes ne contiennent pas le taux historique : TVA non reconstituée.')
+    INTO v_result FROM legacy_lines;
   END IF;
   RETURN coalesce(v_result,'{}'::jsonb);
 END;
-$$;
+$function$
+
 REVOKE ALL ON FUNCTION public.atlas_analytics_get_tax_report(uuid,timestamptz,timestamptz) FROM public,anon;
 GRANT EXECUTE ON FUNCTION public.atlas_analytics_get_tax_report(uuid,timestamptz,timestamptz) TO authenticated;
