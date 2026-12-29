@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827"><title>Fidélité · ATLAS</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1422;--panel:#172235;--line:#2b3a51;--text:#f2f5fb;--muted:#9aa9bd;--blue:#6c8cff;--green:#41c99a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1b2b47 0,#0d1422 52%);color:var(--text);font:16px/1.5 system-ui,-apple-system,sans-serif;min-height:100vh}
+main{width:min(100% - 28px,560px);margin:0 auto;padding:28px 0 56px}.brand{display:flex;align-items:center;gap:12px;margin:12px 0 30px}.logo{width:48px;height:48px;border-radius:15px;background:linear-gradient(145deg,#7895ff,#4968d9);display:grid;place-items:center;font-size:27px;font-weight:900}.brand small{display:block;color:var(--muted);letter-spacing:.18em;font-weight:800;font-size:11px}.brand strong{font-size:21px;letter-spacing:.12em}
+h1{font-size:32px;line-height:1.15;margin:6px 0 8px;letter-spacing:-.04em}h2{font-size:21px;margin:0 0 14px}.muted{color:var(--muted)}.card{background:rgba(23,34,53,.94);border:1px solid var(--line);border-radius:22px;padding:22px;margin:18px 0;box-shadow:0 14px 35px #0002}
+.switch{display:flex;background:#0d1728;border:1px solid var(--line);padding:4px;border-radius:14px;gap:4px;margin:22px 0}.switch button{flex:1;background:transparent;color:var(--muted);border:0;border-radius:10px;padding:12px;font-weight:700}.switch button.active{background:#26395d;color:white}
+form{display:grid;gap:13px}label{display:grid;gap:6px;color:#c3cede;font-size:13px;font-weight:700}input{width:100%;border:1px solid #35445c;background:#101b2c;color:white;border-radius:12px;padding:14px;font:inherit;min-height:50px;outline:none}input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #6c8cff22}
+button.primary{border:0;border-radius:13px;background:linear-gradient(135deg,#6e8eff,#4e6de0);color:white;padding:15px 18px;font:700 16px system-ui;min-height:52px;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.notice{padding:13px 15px;border:1px solid var(--line);border-radius:12px;color:var(--muted);margin:14px 0}.notice.error{border-color:#a33b4a;color:#ffc2c8}.notice.success{border-color:#267d66;color:#9be6cc}.fine{font-size:12px;color:var(--muted);margin:12px 0 0}.hidden{display:none!important}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stat{background:#101b2c;border:1px solid var(--line);border-radius:16px;padding:16px}.stat strong{font-size:30px;display:block}.stat span{font-size:12px;color:var(--muted)}
+.qr{background:white;border-radius:18px;padding:16px;width:max-content;max-width:100%;margin:16px auto}.qr canvas,.qr img{display:block;max-width:100%;height:auto}.entry{padding:12px 0;border-bottom:1px solid var(--line)}.entry:last-child{border:0}.entry small{color:var(--muted)}.topline{display:flex;align-items:center;justify-content:space-between;gap:12px}.logout{border:1px solid var(--line);background:transparent;color:var(--text);padding:9px 13px;border-radius:10px}
+@media(min-width:520px){main{padding-top:46px}.card{padding:26px}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body><main>
+<header class="brand"><div class="logo">A</div><div><small>ESPACE CLIENT</small><strong>ATLAS FIDÉLITÉ</strong></div></header>
+<section id="authView">
+<div class="muted" id="restaurantEyebrow">PROGRAMME FIDÉLITÉ</div><h1 id="restaurantName">Bienvenue</h1><p class="muted">Retrouve tes points, tes récompenses et ton QR code personnel.</p>
+<div class="switch"><button id="showRegister" class="active" type="button">Créer mon compte</button><button id="showLogin" type="button">Me connecter</button></div>
+<div class="card">
+<form id="registerForm">
+<label>Prénom<input name="first_name" autocomplete="given-name" maxlength="80" required></label>
+<label>Nom<input name="last_name" autocomplete="family-name" maxlength="80" required></label>
+<label>Date de naissance<input name="birth_date" type="date" autocomplete="bday" required></label>
+<label>Numéro de téléphone<input name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="06 12 34 56 78" required></label>
+<label>Adresse e-mail<input name="email" type="email" autocomplete="email" required></label>
+<label>Mot de passe<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+<label>Confirmer le mot de passe<input name="password_confirm" type="password" autocomplete="new-password" minlength="8" required></label>
+<label style="display:flex;grid-template-columns:20px 1fr;align-items:start;gap:10px;font-weight:500"><input name="marketing" type="checkbox" style="width:18px;min-height:18px;margin:2px 0">J'accepte de recevoir les actualités et offres du restaurant (facultatif).</label>
+<button class="primary" type="submit">Créer mon compte</button>
+</form>
+<form id="loginForm" class="hidden">
+<label>Téléphone ou adresse e-mail<input name="identifier" autocomplete="username" required></label>
+<label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>
+<button class="primary" type="submit">Me connecter</button>
+</form>
+<div id="authMessage" class="notice hidden" role="status"></div>
+<p class="fine">En créant ton compte, tu rejoins le programme fidélité de ce restaurant. La vérification par SMS et e-mail est désactivée pendant la phase de test.</p>
+</div></section>
+<section id="accountView" class="hidden">
+<div class="topline"><div><div class="muted">TON ESPACE FIDÉLITÉ</div><h1 id="helloName">Bonjour</h1></div><button class="logout" id="logout">Déconnexion</button></div>
+<div class="card"><div class="muted">TON SOLDE</div><div style="font-size:54px;font-weight:850;letter-spacing:-.05em"><span id="points">0</span> <span style="font-size:20px">points</span></div><p class="muted" id="pointsRule">Cumule des points à chaque passage.</p><div id="tiers"></div></div>
+<div class="card"><h2>Mon QR code personnel</h2><p class="muted">Présente-le à l'équipe lors de ton passage pour retrouver ton compte.</p><div id="qrCode" class="qr"></div><p class="fine" style="text-align:center">Ce QR code est personnel. Ne le partage pas.</p></div>
+<div class="card"><h2>Mes récompenses</h2><div id="rewards" class="muted">Aucune récompense pour le moment.</div></div>
+<div class="card"><h2>Mon historique</h2><div id="history" class="muted">Aucune opération pour le moment.</div></div>
+<div class="fine" id="profileMessage"></div>
+</section>
+</main><script src="js/client-loyalty.js?v=1" defer></script></body></html>
