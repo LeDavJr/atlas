@@ -170,8 +170,13 @@ function writeEmployeeSharedToAtlas(options={}){
   shared.restaurantPhone=employeeState.restaurantPhone||"";
   const avatarKey=getEmployeeAvatarKey();
   if(!shared.employeeAvatars||typeof shared.employeeAvatars!=="object"||Array.isArray(shared.employeeAvatars))shared.employeeAvatars={};
-  if(avatarKey&&employeeState.avatarDataUrl)shared.employeeAvatars[avatarKey]=employeeState.avatarDataUrl;
-  else if(avatarKey)shared.employeeAvatars[avatarKey]="";
+  if(avatarKey&&employeeState.avatarDataUrl){
+    // Never let an incompletely loaded local session erase a cloud avatar.
+    shared.employeeAvatars[avatarKey]=employeeState.avatarDataUrl;
+  }else if(avatarKey&&options.avatarRemoved===true){
+    // Only an explicit user deletion may clear the shared avatar.
+    shared.employeeAvatars[avatarKey]="";
+  }
 
   if(options.serviceOrder){
     if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
@@ -693,7 +698,7 @@ function removeProfilePhoto(){
   if(!confirm("Supprimer la photo de profil ?"))return;
   const previous=employeeState.avatarDataUrl;
   employeeState.avatarDataUrl="";
-  if(!saveEmployeeState()){
+  if(!saveEmployeeState({avatarRemoved:true})){
     employeeState.avatarDataUrl=previous;
     return;
   }
