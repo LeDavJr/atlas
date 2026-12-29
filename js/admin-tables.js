@@ -129,7 +129,8 @@ function write(p,stockReason="ajustement",employeeName=""){
   const before=oldStock.get(String(product.id));if(!before)return;
   const delta=Number(product.quantity||0)-Number(before.quantity||0);
   if(!Number.isFinite(delta)||Math.abs(delta)<0.0000001)return;
-  changes.push({id:"stock-movement-"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(3)),unit:String(product.unit||before.unit||"unité"),reason:String(stockReason||"ajustement"),createdAt:at,employeeName:String(employeeName||"Administration"),source:"admin"});
+  const resolvedReason=stockReason==="consommation_commande"&&delta>0?"retour_commande":String(stockReason||"ajustement");
+  changes.push({id:"stock-movement-"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(3)),unit:String(product.unit||before.unit||"unité"),reason:resolvedReason,createdAt:at,employeeName:String(employeeName||"Administration"),source:"admin"});
  });
  p.stockMovements=[...movements,...changes].slice(-5000);
  p.employeePadSessions={...(p.employeePadSessions||{}),activeTables:Object.values(map).flatMap(x=>Array.isArray(x?.activeTables)?x.activeTables:[]),completedOrders:Object.values(map).flatMap(x=>Array.isArray(x?.completedOrders)?x.completedOrders:[]),updatedAt:at};
