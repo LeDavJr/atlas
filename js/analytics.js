@@ -105,7 +105,10 @@
       stock_movements: ["analyticsProductFilter"],
       reservations: ["analyticsServiceFilter"],
       cash_report: [],
-      tax_report: [],\n      product_sales_summary: [], product_sales_employee: [], options_sales_summary: [], options_sales_employee: [],\n      payment_cancellations: [], product_cancellations: [], order_cancellations: [], discounts_summary: [],\n      discounts_external: [], discounts_internal: [], offers_summary: [], losses: [], production_time: []
+      tax_report: [],
+      product_sales_summary: [], product_sales_employee: [], options_sales_summary: [], options_sales_employee: [],
+      payment_cancellations: [], product_cancellations: [], order_cancellations: [], discounts_summary: [],
+      discounts_external: [], discounts_internal: [], offers_summary: [], losses: [], production_time: []
     };
     const active = new Set(support[reportId] || []);
     ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"].forEach(id => {
