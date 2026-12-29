@@ -1,7 +1,13 @@
 -- Analytics reports now read legacy restaurant_app_state payloads when normalized rows are absent.
 -- Historical VAT is deliberately left unknown when no sale-time snapshot exists.
-ALTER FUNCTION public.atlas_analytics_get_filtered_report(uuid,text,timestamptz,timestamptz,integer,text,text,text)
-  RENAME TO atlas_analytics_get_filtered_report_normalized;
+DO $migration$
+BEGIN
+  IF to_regprocedure('public.atlas_analytics_get_filtered_report_normalized(uuid,text,timestamptz,timestamptz,integer,text,text,text)') IS NULL THEN
+    ALTER FUNCTION public.atlas_analytics_get_filtered_report(uuid,text,timestamptz,timestamptz,integer,text,text,text)
+      RENAME TO atlas_analytics_get_filtered_report_normalized;
+  END IF;
+END;
+$migration$;
 CREATE OR REPLACE FUNCTION public.atlas_analytics_get_filtered_report(p_restaurant_id uuid, p_report_id text, p_period_start timestamp with time zone, p_period_end timestamp with time zone, p_limit integer DEFAULT 50, p_employee_id text DEFAULT NULL::text, p_product_id text DEFAULT NULL::text, p_service text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
