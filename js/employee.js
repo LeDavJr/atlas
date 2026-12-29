@@ -1545,7 +1545,7 @@ function openEmployeeStockLossModal(preselectedProductId=""){
     if(!window.AtlasCloud?.isReady()){showToast("Connexion cloud indisponible. Reconnecte le PAD avant de déclarer une perte.");return;}
     const name=[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ").trim()||"Employé";
     const now=new Date().toISOString();
-    selection.needs.forEach(([id,needed])=>{
+    selection.needs.forEach((needed,id)=>{
       const stock=employeeState.stockProducts.find(item=>String(item.id)===id);
       stock.quantity=Number((Number(stock.quantity||0)-needed).toFixed(6));stock.updatedAt=now;
       employeeState.stockMovements.push({
