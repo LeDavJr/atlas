@@ -535,7 +535,9 @@
   function bind() {
     $("analyticsRefresh")?.addEventListener("click",() => { openReportModal(); loadReport(); });
     window.addEventListener("keydown", event => { if (event.key === "Escape" && !$("analyticsReportModal")?.hidden) closeReportModal(); });
-    ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"].forEach(id => $(id)?.addEventListener("change",loadReport));
+    ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"].forEach(id => $(id)?.addEventListener("change",() => {
+      if (!$("analyticsReportModal")?.hidden) loadReport();
+    }));
     $("analyticsSaveCustom")?.addEventListener("click",()=>saveCustomReport().catch(error=>status(error.message,true)));
     $("analyticsLoadCustom")?.addEventListener("click",()=>loadSavedCustomReport().catch(error=>status(error.message,true)));
     $("analyticsCustomReport")?.addEventListener("change",event=>updateFilterVisibility(event.target.value));
@@ -560,7 +562,7 @@
         await savePreferences();
         $("analyticsPreferencesPanel").hidden = true;
         const available = visibleReports();
-        if (available.length && !available.some(report => report.id === currentReport)) { currentReport = available[0].id; await loadReport(); }
+        if (available.length && !available.some(report => report.id === currentReport)) { currentReport = available[0].id; renderCatalog(); if (!$("analyticsReportModal")?.hidden) await loadReport(); }
         else if (!available.length) $("analyticsReportResult").innerHTML = '<div class="analytics-empty">Aucun rapport visible. Réactive au moins un rapport.</div>';
         status("Préférences enregistrées.");
       } catch(error) { status(error.message,true); }
