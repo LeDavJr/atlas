@@ -3762,16 +3762,26 @@ function renderTablePaymentModal(session,state={}){
       const cents=paymentCents(String(answer).replace(",","."));
       const current=getTablePaymentTotals(session);
       if(!Number.isInteger(cents)||cents<=0||cents>current.subtotalCents-current.discountCents){alert("Montant de remise invalide.");return;}
-      data.discountCents=(Number(data.discountCents)||0)+cents;data.notes.push({type:"remise",amountCents:cents,createdAt:new Date().toISOString(),by:employeeState.employee?.firstName||"Équipe"});
+      data.discountCents=(Number(data.discountCents)||0)+cents;data.notes.push({type:"remise",scope:"internal",amountCents:cents,createdAt:new Date().toISOString(),by:employeeState.employee?.firstName||"Équipe"});
       saveEmployeeState({flush:true});renderTablePaymentModal(session,{mode:"adjust"});
     },"button button-primary"));
+    actions.append(makeButton("Remise partenaire / fidélité",()=>{
+      if(data.transactions.some(tx=>!tx.voidedAt)){alert("Les remises doivent être appliquées avant le premier encaissement.");return;}
+      const answer=prompt("Montant de la remise partenaire en euros :", "0,00");if(answer===null)return;
+      const cents=paymentCents(String(answer).replace(",","."));
+      const current=getTablePaymentTotals(session);
+      if(!Number.isInteger(cents)||cents<=0||cents>current.subtotalCents-current.discountCents){alert("Montant de remise invalide.");return;}
+      data.discountCents=(Number(data.discountCents)||0)+cents;
+      data.notes.push({type:"remise",scope:"external",amountCents:cents,createdAt:new Date().toISOString(),by:employeeState.employee?.firstName||"Équipe"});
+      saveEmployeeState({flush:true});renderTablePaymentModal(session,{mode:"adjust"});
+    },"button button-secondary"));
     actions.append(makeButton("Offrir un montant",()=>{
       if(data.transactions.some(tx=>!tx.voidedAt)){alert("Les offres doivent être enregistrées avant le premier encaissement.");return;}
       const answer=prompt("Montant offert en euros :", "0,00");if(answer===null)return;
       const cents=paymentCents(String(answer).replace(",","."));
       const current=getTablePaymentTotals(session);
       if(!Number.isInteger(cents)||cents<=0||cents>current.subtotalCents-current.discountCents){alert("Montant offert invalide.");return;}
-      data.discountCents=(Number(data.discountCents)||0)+cents;data.notes.push({type:"offert",amountCents:cents,createdAt:new Date().toISOString()});
+      data.discountCents=(Number(data.discountCents)||0)+cents;data.notes.push({type:"offert",scope:"internal",amountCents:cents,createdAt:new Date().toISOString(),by:employeeState.employee?.firstName||"Équipe"});
       saveEmployeeState({flush:true});renderTablePaymentModal(session,{mode:"adjust"});
     },"button button-primary"));
     actions.append(makeButton("Ajouter une note",()=>{
