@@ -149,6 +149,7 @@
         else if (key === "amount_cents" || key === "tip_cents" || key === "net_sales_cents" || key === "gross_collected_cents") value = euro(Number(value || 0) / 100);
         else if (key === "paid_at" || key === "created_at") value = new Date(value).toLocaleString("fr-FR");
         else if (key === "quantity_change") value = (Number(value)>0?"+":"") + Number(value||0).toLocaleString("fr-FR",{maximumFractionDigits:3});
+        else if (key === "reason") value = ({livraison:"Livraison",ajustement:"Ajustement",consommation_commande:"Consommation sur commande",retour_commande:"Retour de commande"})[String(value)] || value;
         else if (key === "day" || key === "booking_day") value = new Date(value + "T00:00:00").toLocaleDateString("fr-FR");
         else if (typeof value === "number") value = Number(value).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
         return '<td>' + esc(value ?? "—") + '</td>';
