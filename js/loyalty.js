@@ -118,7 +118,7 @@ function showCustomerQr(token,name){
 function bind(){
  $("loyaltyAddTier")?.addEventListener("click",()=>{settings.reward_tiers=[...(settings.reward_tiers||[]),{points:100,reward_cents:500}];renderTiers(settings.reward_tiers);});
  $("loyaltySaveSettings")?.addEventListener("click",()=>saveSettings().catch(e=>status(friendlyError(e),true)));
- $("loyaltyAddCustomer")?.addEventListener("click",()=>{try{openCustomerModal();}catch(e){status(friendlyError(e),true);}});
+ $("loyaltyAddCustomer")?.addEventListener("click",async()=>{const button=$("loyaltyAddCustomer");if(button){button.disabled=true;button.textContent="Connexion…";}try{if(!client||!brandId){await load();}if(!client||!brandId)throw new Error("Impossible d'initialiser la connexion fidélité. Recharge la page puis réessaie.");openCustomerModal();}catch(e){status(friendlyError(e),true);}finally{if(button){button.disabled=false;button.textContent="+ Ajouter un client";}}});
  $("loyaltySearch")?.addEventListener("input",renderCustomers);
 }
 document.addEventListener("DOMContentLoaded",()=>{
