@@ -2,7 +2,9 @@
   "use strict";
 
   const REPORTS = [
-    { id: "overview", title: "Synthèse générale", category: "Activité", description: "Commandes, montant des articles commandés et équipe mobilisée.", permission: "analytics.overview", icon: "◫" },
+    { id: "overview", title: "Synthèse globale", category: "Vue d'ensemble", description: "Synthèse globale de tous les chiffres.", permission: "analytics.overview", icon: "◫" },
+    { id: "overview_simple", title: "Synthèse simple", category: "Vue d'ensemble", description: "Les indicateurs essentiels en un coup d'œil.", permission: "analytics.overview", icon: "▤" },
+    { id: "revenue_summary", title: "Chiffre d'affaires - Synthèse", category: "CA distribution", description: "Synthèse du chiffre d'affaires réellement encaissé.", permission: "analytics.cash", icon: "€" },
     { id: "orders_trend", title: "Évolution des commandes", category: "Ventes", description: "Volume quotidien et valeur des articles commandés.", permission: "analytics.sales", icon: "↗" },
     { id: "products", title: "Ventes par produit", category: "Ventes", description: "Quantités et valeur des articles par produit et catégorie.", permission: "analytics.sales", icon: "▦" },
     { id: "employee_sales", title: "Ventes par employé", category: "Équipe", description: "Commandes et valeur des articles attribuées à chaque employé.", permission: "analytics.sales.employee", icon: "♙" },
@@ -105,7 +107,7 @@
       employee_sales: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
       stock_movements: ["analyticsProductFilter"],
       reservations: ["analyticsServiceFilter"],
-      cash_report: [], payments_employee: [],
+      cash_report: [], revenue_summary: [], payments_employee: [],
       tax_report: [],
       product_sales_summary: [], product_sales_employee: [], options_sales_summary: [], options_sales_employee: [],
       payment_cancellations: [], product_cancellations: [], order_cancellations: [], discounts_summary: [],
@@ -200,7 +202,14 @@
     const host = $("analyticsReportResult");
     if (!host) return;
     const title = reportById(currentReport)?.title || "Rapport";
-    if (currentReport === "overview") {
+    if (currentReport === "overview" || currentReport === "overview_simple") {
+      if (currentReport === "overview_simple") {
+        host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">VUE D'ENSEMBLE</span><h2>${esc(title)}</h2></div></div>
+          <div class="analytics-kpis"><article><small>Commandes</small><strong>${Number(data.orders_count||0).toLocaleString("fr-FR")}</strong></article>
+          <article><small>Valeur commandée</small><strong>${euro(data.ordered_items_amount)}</strong></article>
+          <article><small>Articles</small><strong>${Number(data.items_count||0).toLocaleString("fr-FR",{maximumFractionDigits:2})}</strong></article></div>`;
+        return;
+      }
       host.innerHTML = `
         <div class="analytics-result-heading"><div><span class="eyebrow">RAPPORT</span><h2>${esc(title)}</h2></div><span class="analytics-period-label">${new Date(data.period_start).toLocaleDateString("fr-FR")} – ${new Date(new Date(data.period_end).getTime()-1).toLocaleDateString("fr-FR")}</span></div>
         <div class="analytics-kpis">
@@ -212,7 +221,7 @@
         <p class="analytics-disclaimer">La valeur des articles commandés n'est pas le total des paiements encaissés. Les paiements et clôtures restent dans le système de caisse actuel.</p>`;
       return;
     }
-    if (currentReport === "cash_report") {
+    if (currentReport === "cash_report" || currentReport === "revenue_summary") {
       const amount = cents => euro(Number(cents || 0) / 100);
       host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">FINANCE</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${Number(data.payment_count || 0)} paiement(s)</span></div>
         <div class="analytics-kpis"><article><small>Total encaissé, pourboires compris</small><strong>${amount(data.gross_collected_cents)}</strong></article><article><small>Ventes réglées</small><strong>${amount(data.net_sales_cents)}</strong></article><article><small>Pourboires CB</small><strong>${amount(data.tips_cents)}</strong></article><article><small>Transactions</small><strong>${Number(data.payment_count || 0)}</strong></article></div>
@@ -271,7 +280,7 @@
         ({ data, error } = await api.rpc("atlas_analytics_get_payments_by_employee", { p_restaurant_id: ctx.restaurantId, p_period_start: dates.start, p_period_end: dates.end, p_limit: 500 }));
       } else {
         ({ data, error } = await api.rpc("atlas_analytics_get_filtered_report", {
-          p_restaurant_id: ctx.restaurantId, p_report_id: report.id, p_period_start: dates.start, p_period_end: dates.end, p_limit: 100,
+          p_restaurant_id: ctx.restaurantId, p_report_id: currentReport === "overview_simple" ? "overview" : report.id, p_period_start: dates.start, p_period_end: dates.end, p_limit: 100,
           p_employee_id: $("analyticsEmployeeFilter")?.value || null,
           p_product_id: $("analyticsProductFilter")?.value || null,
           p_service: $("analyticsServiceFilter")?.value || null
@@ -390,7 +399,7 @@
     const api=client(),ctx=context(),name=$("analyticsCustomName")?.value.trim();
     if(!name||name.length<2)throw new Error("Donne un nom de deux caractères minimum au rapport.");
     const selectedReport=$("analyticsCustomReport")?.value||currentReport;
-    const support={overview:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],orders_trend:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],products:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],employee_sales:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],stock_movements:["analyticsProductFilter"],reservations:["analyticsServiceFilter"],cash_report:[],payments_employee:[],tax_report:[],product_sales_summary:[],product_sales_employee:[],options_sales_summary:[],options_sales_employee:[],payment_cancellations:[],product_cancellations:[],order_cancellations:[],discounts_summary:[],discounts_external:[],discounts_internal:[],offers_summary:[],losses:[],production_time:[]};
+    const support={overview:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],orders_trend:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],products:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],employee_sales:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],stock_movements:["analyticsProductFilter"],reservations:["analyticsServiceFilter"],cash_report:[],revenue_summary:[],payments_employee:[],tax_report:[],product_sales_summary:[],product_sales_employee:[],options_sales_summary:[],options_sales_employee:[],payment_cancellations:[],product_cancellations:[],order_cancellations:[],discounts_summary:[],discounts_external:[],discounts_internal:[],offers_summary:[],losses:[],production_time:[]};
     const active=new Set(support[selectedReport]||[]);
     const definition={report_id:selectedReport,employee_id:active.has("analyticsEmployeeFilter")?($("analyticsEmployeeFilter")?.value||null):null,product_id:active.has("analyticsProductFilter")?($("analyticsProductFilter")?.value||null):null,service:active.has("analyticsServiceFilter")?($("analyticsServiceFilter")?.value||null):null,date_from:$("analyticsFrom")?.value||null,date_to:$("analyticsTo")?.value||null};
     const {error}=await api.from("restaurant_analytics_custom_reports").insert({restaurant_id:ctx.restaurantId,user_id:ctx.userId,name,definition});
@@ -409,7 +418,7 @@
   function exportRows() {
     if(!lastResult)throw new Error("Charge d'abord un rapport.");
     if(!isRestaurantOwner&&!currentPermissions.has("analytics.export"))throw new Error("Export non autorisé.");
-    return currentReport==="overview"?[Object.fromEntries(Object.entries(lastResult).filter(([k])=>!["rows","report_id","period_start","period_end"].includes(k)))]:lastResult.rows||[];
+    return ["overview","overview_simple"].includes(currentReport)?[Object.fromEntries(Object.entries(lastResult).filter(([k])=>!["rows","report_id","period_start","period_end"].includes(k)))]:lastResult.rows||[];
   }
   async function authorizeExport() {
     const api=client(),ctx=context(),dates=period();
