@@ -123,6 +123,43 @@
       if (!active.has(id)) field.value = "";
     });
   }
+  function ensureReportModal() {
+    let modal = $("analyticsReportModal");
+    if (modal) return modal;
+    const host = $("analyticsReportResult");
+    if (!host) return null;
+    modal = document.createElement("div");
+    modal.id = "analyticsReportModal";
+    modal.className = "analytics-modal-overlay";
+    modal.hidden = true;
+    modal.innerHTML = `
+      <section class="analytics-modal-panel" role="dialog" aria-modal="true" aria-labelledby="analyticsModalTitle">
+        <header class="analytics-modal-header">
+          <div><span class="eyebrow">RAPPORT DÉTAILLÉ</span><h2 id="analyticsModalTitle">Rapport</h2></div>
+          <button type="button" class="analytics-modal-close" id="analyticsModalClose" aria-label="Fermer le rapport">×</button>
+        </header>
+        <div class="analytics-modal-content" id="analyticsModalContent"></div>
+      </section>`;
+    document.body.appendChild(modal);
+    $("analyticsModalContent").appendChild(host);
+    $("analyticsModalClose").addEventListener("click", closeReportModal);
+    modal.addEventListener("click", event => { if (event.target === modal) closeReportModal(); });
+    return modal;
+  }
+  function openReportModal() {
+    const modal = ensureReportModal();
+    if (!modal) return;
+    $("analyticsModalTitle").textContent = reportById(currentReport)?.title || "Rapport";
+    modal.hidden = false;
+    document.body.classList.add("analytics-modal-open");
+    $("analyticsModalClose")?.focus();
+  }
+  function closeReportModal() {
+    const modal = $("analyticsReportModal");
+    if (!modal) return;
+    modal.hidden = true;
+    document.body.classList.remove("analytics-modal-open");
+  }
   function renderCatalog() {
     const host = $("analyticsReportCatalog");
     if (!host) return;
@@ -147,6 +184,7 @@
       currentReport = button.dataset.report;
       updateFilterVisibility();
       renderCatalog();
+      openReportModal();
       loadReport();
     }));
     host.querySelectorAll(".analytics-report-favorite").forEach(star => star.addEventListener("click", event => {
@@ -260,6 +298,8 @@
   }
   async function loadReport() {
     const api = client(), ctx = context(), report = reportById(currentReport);
+    if (!$("analyticsReportModal") || $("analyticsReportModal").hidden) openReportModal();
+    if ($("analyticsModalTitle")) $("analyticsModalTitle").textContent = report?.title || "Rapport";
     if (!api || !ctx?.restaurantId) return status("Connexion cloud indisponible.", true);
     if (!report) return status("Rapport introuvable.", true);
     if (!isRestaurantOwner && (!currentPermissions.has("analytics.access") || !currentPermissions.has(report.permission))) {
@@ -416,7 +456,7 @@
     if($("analyticsProductFilter"))$("analyticsProductFilter").value=d.product_id||"";
     if($("analyticsServiceFilter"))$("analyticsServiceFilter").value=d.service||"";
     if(d.date_from)$("analyticsFrom").value=d.date_from;if(d.date_to)$("analyticsTo").value=d.date_to;
-    renderCatalog();await loadReport();
+    renderCatalog();openReportModal();await loadReport();
   }
   function exportRows() {
     if(!lastResult)throw new Error("Charge d'abord un rapport.");
@@ -482,7 +522,8 @@
       const available = visibleReports();
       if (available.length && !available.some(report => report.id === currentReport)) currentReport = available[0].id;
       await loadAccessManager();
-      if (available.length) await loadReport();
+      ensureReportModal();
+      if (available.length) $("analyticsReportResult").innerHTML = '<div class="analytics-empty">Sélectionne un rapport pour afficher ses informations dans cette fenêtre.</div>';
       else {
         $("analyticsReportResult").innerHTML = '<div class="analytics-empty">Aucun rapport disponible. Demande au propriétaire de configurer tes autorisations ou réactive un rapport dans tes préférences.</div>';
         status("Aucun rapport accessible.",true);
@@ -492,8 +533,11 @@
     }
   }
   function bind() {
-    $("analyticsRefresh")?.addEventListener("click",loadReport);
-    ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"].forEach(id => $(id)?.addEventListener("change",loadReport));
+    $("analyticsRefresh")?.addEventListener("click",() => { openReportModal(); loadReport(); });
+    window.addEventListener("keydown", event => { if (event.key === "Escape" && !$("analyticsReportModal")?.hidden) closeReportModal(); });
+    ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"].forEach(id => $(id)?.addEventListener("change",() => {
+      if (!$("analyticsReportModal")?.hidden) loadReport();
+    }));
     $("analyticsSaveCustom")?.addEventListener("click",()=>saveCustomReport().catch(error=>status(error.message,true)));
     $("analyticsLoadCustom")?.addEventListener("click",()=>loadSavedCustomReport().catch(error=>status(error.message,true)));
     $("analyticsCustomReport")?.addEventListener("change",event=>updateFilterVisibility(event.target.value));
@@ -518,7 +562,7 @@
         await savePreferences();
         $("analyticsPreferencesPanel").hidden = true;
         const available = visibleReports();
-        if (available.length && !available.some(report => report.id === currentReport)) { currentReport = available[0].id; await loadReport(); }
+        if (available.length && !available.some(report => report.id === currentReport)) { currentReport = available[0].id; renderCatalog(); if (!$("analyticsReportModal")?.hidden) await loadReport(); }
         else if (!available.length) $("analyticsReportResult").innerHTML = '<div class="analytics-empty">Aucun rapport visible. Réactive au moins un rapport.</div>';
         status("Préférences enregistrées.");
       } catch(error) { status(error.message,true); }
@@ -532,9 +576,10 @@
     $("analyticsFavoriteCurrent")?.addEventListener("click",() => toggleFavorite(currentReport));
     window.addEventListener("atlasadmin:section-changed",event => {
       if (event.detail?.id === "analyticsSection") initialize();
+      else closeReportModal();
     });
     window.addEventListener("atlascloud:state",() => {
-      if ($("analyticsSection")?.classList.contains("active")) loadReport();
+      if ($("analyticsSection")?.classList.contains("active") && $("analyticsReportModal") && !$("analyticsReportModal").hidden) loadReport();
     });
   }
   document.addEventListener("DOMContentLoaded",() => { bind(); initialize(); });
