@@ -135,8 +135,8 @@
     modal.innerHTML = `
       <section class="analytics-modal-panel" role="dialog" aria-modal="true" aria-labelledby="analyticsModalTitle">
         <header class="analytics-modal-header">
-          <div><span class="eyebrow">RAPPORT DÉTAILLÉ</span><h2 id="analyticsModalTitle">Rapport</h2></div>
           <button type="button" class="analytics-modal-close" id="analyticsModalClose" aria-label="Fermer le rapport">×</button>
+          <div><span class="eyebrow">RAPPORT DÉTAILLÉ</span><h2 id="analyticsModalTitle">Rapport</h2></div>
         </header>
         <div class="analytics-modal-content" id="analyticsModalContent"></div>
       </section>`;
