@@ -1218,6 +1218,7 @@ function showEmployeeView(view){
   if(!Array.isArray(employeeState.stockAreas))employeeState.stockAreas=[];
   if(!Array.isArray(employeeState.stockCategories))employeeState.stockCategories=[];
   if(!Array.isArray(employeeState.stockProducts))employeeState.stockProducts=[];
+  if(!Array.isArray(employeeState.stockMovements))employeeState.stockMovements=[];
   if(!Array.isArray(employeeState.reservations))employeeState.reservations=[];
   if(!employeeState.employee||typeof employeeState.employee!=="object")employeeState.employee={firstName:"",lastName:"",role:"équipe"};
   const offDuty=employeeState.accessEnabled===false;
