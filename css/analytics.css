@@ -11,7 +11,7 @@
 .analytics-report-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .analytics-report-card { min-height:82px; align-items:center; }
 .analytics-report-copy strong { font-size:14px; }
-.analytics-report-card { width:100%; display:flex; gap:11px; align-items:flex-start; text-align:left; border:1px solid var(--border,#344158); border-radius:13px; padding:13px; background:var(--card,#182233); color:inherit; cursor:pointer; }
+.analytics-report-card { width:100%; display:flex; gap:11px; align-items:center; text-align:left; border:1px solid var(--border,#344158); border-radius:13px; padding:13px; background:var(--card,#182233); color:inherit; cursor:pointer; }
 .analytics-report-card.is-selected { border-color:var(--accent,#8da8ff); background:color-mix(in srgb,var(--accent,#8da8ff) 10%,var(--card,#182233)); }
 .analytics-report-icon { display:grid; place-items:center; width:34px; height:34px; flex:0 0 34px; border-radius:10px; background:var(--surface,#202c40); font-size:18px; }
 .analytics-report-copy { display:grid; gap:4px; min-width:0; }
