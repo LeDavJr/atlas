@@ -119,9 +119,20 @@ function paymentLines(s,p,includeClosed=false){
 }
 function totals(s,p,includeClosed=false){const data=paymentData(s),lines=paymentLines(s,p,includeClosed),subtotal=lines.reduce((n,x)=>n+x.grossCents,0),discount=Math.min(subtotal,Math.max(0,Number(data.discountCents)||0)),paid=data.transactions.filter(t=>!t.voidedAt).reduce((n,t)=>n+(Number(t.amountCents)||0),0),total=Math.max(0,subtotal-discount);return {lines,subtotalCents:subtotal,discountCents:discount,totalCents:total,paidCents:paid,dueCents:Math.max(0,total-paid)};}
 function orderRows(s,p){const rows=[];(s.items||[]).forEach((x,i)=>rows.push({kind:"draft",index:i,line:x}));ordersFor(s,p).forEach(o=>(o.items||[]).forEach(x=>rows.push({kind:"sent",order:o,line:x})));return rows;}
-function write(p){
+function write(p,stockReason="ajustement",employeeName=""){
  const map=p.employeePadSessionsByEmployee||{};
- p.employeePadSessions={...(p.employeePadSessions||{}),activeTables:Object.values(map).flatMap(x=>Array.isArray(x?.activeTables)?x.activeTables:[]),completedOrders:Object.values(map).flatMap(x=>Array.isArray(x?.completedOrders)?x.completedOrders:[]),updatedAt:new Date().toISOString()};
+ const previous=(()=>{try{return JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(error){return {};}})();
+ const oldStock=new Map((Array.isArray(previous.stockProducts)?previous.stockProducts:[]).filter(item=>item&&item.id).map(item=>[String(item.id),item]));
+ const movements=Array.isArray(previous.stockMovements)?previous.stockMovements:(Array.isArray(p.stockMovements)?p.stockMovements:[]);
+ const at=new Date().toISOString(),changes=[];
+ (Array.isArray(p.stockProducts)?p.stockProducts:[]).forEach(product=>{
+  const before=oldStock.get(String(product.id));if(!before)return;
+  const delta=Number(product.quantity||0)-Number(before.quantity||0);
+  if(!Number.isFinite(delta)||Math.abs(delta)<0.0000001)return;
+  changes.push({id:"stock-movement-"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(3)),unit:String(product.unit||before.unit||"unité"),reason:String(stockReason||"ajustement"),createdAt:at,employeeName:String(employeeName||"Administration"),source:"admin"});
+ });
+ p.stockMovements=[...movements,...changes].slice(-5000);
+ p.employeePadSessions={...(p.employeePadSessions||{}),activeTables:Object.values(map).flatMap(x=>Array.isArray(x?.activeTables)?x.activeTables:[]),completedOrders:Object.values(map).flatMap(x=>Array.isArray(x?.completedOrders)?x.completedOrders:[]),updatedAt:at};
  localStorage.setItem(KEY,JSON.stringify(p));
  if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(p);
  window.dispatchEvent(new CustomEvent("atlasadmin:tables-updated"));
@@ -177,7 +188,7 @@ function persist(s,mutate){
  const entry=map[owner],i=entry.activeTables.findIndex(x=>String(x.id)===String(s.id));
  if(i<0){alert("Cette table a été clôturée ou modifiée sur un autre appareil. Actualise.");return false;}
  entry.activeTables[i]={...s};entry.updatedAt=new Date().toISOString();map[owner]=entry;p.employeePadSessionsByEmployee=map;
- if(mutate)mutate(p);write(p);return true;
+ if(mutate)mutate(p);write(p,"consommation_commande",s.employeeName||"Administration");return true;
 }
 
 const ADMIN_READY_ALERT_DELAY_MS=60*1000;
