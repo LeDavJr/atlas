@@ -115,7 +115,7 @@ function defaultWeek() {
 // SAUVEGARDE ET CHARGEMENT
 // ==========================================
 
-function saveData(stockReason = "ajustement") {
+function saveData(stockReason = "ajustement", stockDetails = null) {
   try {
     let previous={};
     try{previous=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};}catch(error){}
@@ -128,7 +128,9 @@ function saveData(stockReason = "ajustement") {
       if(!before) return;
       const delta = Number(product.quantity||0)-Number(before.quantity||0);
       if(!Number.isFinite(delta)||Math.abs(delta)<0.0000001) return;
-      stockChanges.push({id:"stock-movement-"+makeId(),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(3)),unit:String(product.unit||before.unit||"unité"),reason:String(stockReason||"ajustement"),createdAt:movementAt,employeeName:"Administration",source:"admin"});
+      const lossDetails=stockDetails?.loss===true?stockDetails:null;
+      const lossCost=lossDetails?.costsByProductId&&Object.prototype.hasOwnProperty.call(lossDetails.costsByProductId,String(product.id))?lossDetails.costsByProductId[String(product.id)]:null;
+      stockChanges.push({id:"stock-movement-"+makeId(),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(3)),unit:String(product.unit||before.unit||"unité"),reason:String(stockReason||"ajustement"),createdAt:movementAt,employeeName:"Administration",source:"admin",...(lossDetails?{amountCents:lossCost,lossComment:String(lossDetails.comment||""),declaredProductId:String(lossDetails.productId||product.id),declaredProductName:String(lossDetails.productName||product.name||"Article"),lossReason:String(lossDetails.reason||"autre")}: {})});
     });
     if(stockChanges.length) stockMovementsData=[...stockMovementsData,...stockChanges].slice(-5000);
     const payload={
@@ -4153,6 +4155,143 @@ function renderNestedStockCategory(category){
   else if(!children.length){const empty=document.createElement("p");empty.className="stock-category-empty";empty.textContent="Aucun article ni sous-catégorie. Ajoute un article vendable ou crée un niveau inférieur.";content.append(empty);}
   applyStockFieldVisibility(card,category);return card;
 }
+
+function getAdminStockRequirement(product, quantity) {
+  const kegId=product?.stockSourceKegProductId;
+  if(kegId){
+    const keg=stockProductsData.find(item=>String(item.id)===String(kegId));
+    const serving=Number(product.servingVolumeCl)||0,volume=Number(keg?.kegVolumeL)||0;
+    if(!keg||serving<=0||volume<=0)return null;
+    return {product:keg,quantity:Number((Number(quantity)*serving/100/volume).toFixed(6))};
+  }
+  const bottleId=product?.stockSourceBottleProductId||product?.wineSourceProductId;
+  if(bottleId){
+    const bottle=stockProductsData.find(item=>String(item.id)===String(bottleId));
+    const bottleVolume=Number(bottle?.bottleVolumeCl)||0,serving=Number(product.servingVolumeCl)||0;
+    if(!bottle||bottleVolume<=0||serving<=0)return null;
+    return {product:bottle,quantity:Number((Number(quantity)*serving/bottleVolume).toFixed(6))};
+  }
+  return {product,quantity:Number(quantity)};
+}
+function getAdminStockLossNeeds(product, quantity) {
+  const needs=new Map();
+  if(Array.isArray(product?.recipeIngredients)&&product.recipeIngredients.length){
+    for(const item of product.recipeIngredients){
+      const ingredient=stockProductsData.find(entry=>String(entry.id)===String(item.productId));
+      if(!ingredient)return null;
+      const unit=String(item.unit||ingredient.unit||"unité").toLowerCase();
+      const stockUnit=String(ingredient.unit||"unité").toLowerCase();
+      let amount=Number(item.quantity)*Number(quantity);
+      if(!Number.isFinite(amount)||amount<=0)return null;
+      if((unit==="cl"||unit==="ml")&&Number(ingredient.bottleVolumeCl)>0)amount=(unit==="ml"?amount/10:amount)/Number(ingredient.bottleVolumeCl);
+      else if((unit==="cl"||unit==="ml")&&stockUnit==="l")amount=amount/(unit==="ml"?1000:100);
+      else if(ingredient.kegVolumeL&&unit==="l")amount=amount/Number(ingredient.kegVolumeL);
+      else if(ingredient.kegVolumeL&&unit==="cl")amount=amount/100/Number(ingredient.kegVolumeL);
+      else if(ingredient.kegVolumeL&&unit==="ml")amount=amount/1000/Number(ingredient.kegVolumeL);
+      else if(unit!==stockUnit&&!(unit==="unité"&&stockUnit==="unité")&&!(unit==="dose"&&stockUnit==="dose")&&!(unit==="portion"&&stockUnit==="portion"))return null;
+      const req=getAdminStockRequirement(ingredient,amount);
+      if(!req?.product||!Number.isFinite(req.quantity))return null;
+      const id=String(req.product.id);
+      needs.set(id,(needs.get(id)||0)+req.quantity);
+    }
+    return needs;
+  }
+  const req=getAdminStockRequirement(product,quantity);
+  if(!req?.product||!Number.isFinite(req.quantity))return null;
+  needs.set(String(req.product.id),req.quantity);
+  return needs;
+}
+function openStockLossModal(preselectedProductId="") {
+  const overlay=document.createElement("div");
+  overlay.className="edit-overlay stock-loss-overlay";
+  const modal=document.createElement("section");
+  modal.className="panel-card edit-modal stock-loss-modal";
+  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.setAttribute("aria-labelledby","stockLossTitle");
+  const heading=document.createElement("div");heading.className="stock-loss-heading";
+  const title=document.createElement("h2");title.id="stockLossTitle";title.textContent="Déclarer une perte";
+  const close=document.createElement("button");close.type="button";close.className="stock-loss-close";close.textContent="×";close.setAttribute("aria-label","Fermer");
+  heading.append(title,close);
+  const help=document.createElement("p");help.className="product-help";help.textContent="La quantité sera retirée du stock et l'opération restera dans l'historique.";
+  const makeField=(labelText,control)=>{const label=document.createElement("label");label.className="stock-loss-field";const caption=document.createElement("span");caption.textContent=labelText;label.append(caption,control);return label;};
+  const productSelect=document.createElement("select");productSelect.required=true;
+  const availableProducts=stockProductsData.filter(item=>item&&item.id&&item.name);
+  availableProducts.forEach(product=>{
+    const category=stockCategoriesData.find(entry=>String(entry.id)===String(product.categoryId));
+    const option=document.createElement("option");option.value=String(product.id);
+    option.textContent=(category?.name?category.name+" · ":"")+product.name+" · stock "+formatStockNumber(product.quantity)+" "+(product.unit||"unité");
+    productSelect.appendChild(option);
+  });
+  if(preselectedProductId&&availableProducts.some(item=>String(item.id)===String(preselectedProductId)))productSelect.value=String(preselectedProductId);
+  const quantity=document.createElement("input");quantity.type="number";quantity.min="0.001";quantity.step="0.001";quantity.value="1";quantity.inputMode="decimal";
+  const reason=document.createElement("select");
+  [["casse","Casse"],["peremption","Produit périmé"],["produit_endommage","Produit abîmé / inutilisable"],["erreur_preparation","Erreur de préparation"],["perte_disparition","Perte / disparition"],["gaspillage","Gaspillage"],["autre","Autre"]].forEach(([value,label])=>reason.appendChild(new Option(label,value)));
+  const comment=document.createElement("textarea");comment.rows=2;comment.maxLength=500;comment.placeholder="Précision facultative…";
+  const estimate=document.createElement("div");estimate.className="stock-loss-estimate";
+  const actions=document.createElement("div");actions.className="stock-loss-actions";
+  const cancel=document.createElement("button");cancel.type="button";cancel.className="stock-secondary-button";cancel.textContent="Annuler";
+  const confirmButton=document.createElement("button");confirmButton.type="button";confirmButton.className="button button-primary";confirmButton.textContent="Confirmer la perte";
+  actions.append(cancel,confirmButton);
+  modal.append(heading,help,makeField("Article concerné",productSelect),makeField("Quantité perdue",quantity),makeField("Motif",reason),makeField("Commentaire (facultatif)",comment),estimate,actions);
+  overlay.appendChild(modal);document.body.appendChild(overlay);
+  const closeModal=()=>overlay.remove();
+  close.addEventListener("click",closeModal);cancel.addEventListener("click",closeModal);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)closeModal();});
+  const getSelection=()=>{
+    const product=availableProducts.find(item=>String(item.id)===String(productSelect.value));
+    const amount=Number(quantity.value);
+    if(!product||!Number.isFinite(amount)||amount<=0)return null;
+    const needs=getAdminStockLossNeeds(product,amount);
+    if(!needs)return {product,amount,needs:null,error:"Impossible de calculer les ingrédients ou le stock associé à cet article. Vérifie sa recette et ses liaisons de stock."};
+    let total=0,costKnown=true;
+    const costsByProductId={};
+    for(const [id,needed] of needs){
+      const stock=stockProductsData.find(item=>String(item.id)===id);
+      if(!stock||!Number.isFinite(Number(stock.quantity))||Number(stock.quantity)+1e-8<needed)return {product,amount,needs,error:"Stock insuffisant pour "+(stock?.name||"un ingrédient")+". Disponible : "+formatStockNumber(stock?.quantity||0)+" "+(stock?.unit||"unité")+"."};
+      const price=Number(stock.purchasePriceHT);
+      if(stock.purchasePriceHT===null||stock.purchasePriceHT===undefined||stock.purchasePriceHT===""||!Number.isFinite(price)){costKnown=false;costsByProductId[id]=null;}
+      else {const cents=Math.round(price*needed*100);costsByProductId[id]=cents;total+=cents;}
+    }
+    return {product,amount,needs,costKnown,costsByProductId,totalCents:costKnown?total:null};
+  };
+  const refresh=()=>{
+    const selection=getSelection();
+    if(!selection){estimate.textContent="Sélectionne un article et une quantité valide.";confirmButton.disabled=true;return;}
+    if(selection.error){estimate.textContent=selection.error;estimate.classList.add("is-error");confirmButton.disabled=true;return;}
+    estimate.classList.remove("is-error");
+    estimate.textContent=selection.costKnown?"Coût d'achat estimé : "+(selection.totalCents/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"}):"Coût non calculable : renseigne le prix d'achat HT des articles concernés.";
+    confirmButton.disabled=false;
+  };
+  productSelect.addEventListener("change",refresh);quantity.addEventListener("input",refresh);refresh();
+  confirmButton.addEventListener("click",async()=>{
+    const selection=getSelection();
+    if(!selection||selection.error){refresh();return;}
+    if(!window.AtlasCloud?.isReady()){alert("Connexion cloud indisponible. Reconnecte ATLAS avant d'enregistrer une perte.");return;}
+    const snapshot=[...selection.needs].map(([id])=>{const product=stockProductsData.find(item=>String(item.id)===id);return {product,quantity:Number(product.quantity||0),updatedAt:product.updatedAt};});
+    const movementCount=stockMovementsData.length;
+    selection.needs.forEach(([id,needed])=>{
+      const product=stockProductsData.find(item=>String(item.id)===id);
+      product.quantity=Number((Number(product.quantity||0)-needed).toFixed(6));
+      product.updatedAt=new Date().toISOString();
+    });
+    const details={loss:true,productId:selection.product.id,productName:selection.product.name,reason:reason.value,comment:comment.value.trim(),costsByProductId:selection.costsByProductId};
+    saveData("perte:"+reason.value,details);
+    confirmButton.disabled=true;confirmButton.textContent="Synchronisation…";
+    try{
+      const synced=await window.AtlasCloud.flush();
+      if(!synced)throw new Error("La synchronisation cloud n'a pas été confirmée.");
+      closeModal();renderStock();
+      alert("Perte enregistrée. Le stock et l'historique ont été mis à jour.");
+    }catch(error){
+      snapshot.forEach(item=>{item.product.quantity=item.quantity;item.product.updatedAt=item.updatedAt;});
+      stockMovementsData=stockMovementsData.slice(0,movementCount);
+      saveData("annulation_perte");
+      confirmButton.disabled=false;confirmButton.textContent="Confirmer la perte";
+      alert(error.message||"Impossible de synchroniser la perte. Le stock local a été restauré.");
+    }
+  });
+  close.focus();
+}
+
 function renderStock() {
   const container = el("stockCategoryList");
   const categorySelect = el("stockProductCategory");
@@ -4173,6 +4312,13 @@ function renderStock() {
     searchWrap.append(icon, input, clear); const areaTabs = el("stockAreaTabs"); if (areaTabs?.parentNode) areaTabs.parentNode.insertBefore(searchWrap, areaTabs.nextSibling); else container.parentNode.insertBefore(searchWrap, container);
   }
   const stockHeadingActions = document.querySelector("#stockSection .stock-heading-actions");
+  if(stockHeadingActions&&!document.getElementById("stockDeclareLoss")){
+    const lossWrap=document.createElement("div");lossWrap.className="stock-loss-action";
+    const lossButton=document.createElement("button");lossButton.type="button";lossButton.id="stockDeclareLoss";lossButton.className="secondary-button";lossButton.textContent="− Déclarer une perte";
+    const lossHint=document.createElement("small");lossHint.textContent="Casse, péremption, gaspillage…";
+    lossButton.addEventListener("click",()=>openStockLossModal());
+    lossWrap.append(lossButton,lossHint);stockHeadingActions.appendChild(lossWrap);
+  }
   if (stockHeadingActions && !document.getElementById("stockAnalyzeAllWines")) {
     const aliaWrap = document.createElement("div");
     aliaWrap.className = "stock-alia-action";
@@ -4645,6 +4791,7 @@ function renderStockProductRow(product) {
     });
     actions.appendChild(pair);
   }
+  const loss=document.createElement("button");loss.type="button";loss.className="stock-secondary-button";loss.textContent="Perte";loss.title="Déclarer une perte ou une casse pour "+product.name;loss.addEventListener("click",()=>openStockLossModal(product.id));
   const settings = document.createElement("button");
   settings.type = "button";
   settings.className = "stock-field-settings-button";
@@ -4657,7 +4804,7 @@ function renderStockProductRow(product) {
   remove.className = "danger-button stock-secondary-button";
   remove.textContent = "Supprimer";
   remove.addEventListener("click", () => deleteStockProduct(product.id));
-  actions.append(edit, settings, remove);
+  actions.append(edit, loss, settings, remove);
   row.append(info, price, actions);
   return row;
 }
