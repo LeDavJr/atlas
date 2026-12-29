@@ -576,6 +576,7 @@
     $("analyticsFavoriteCurrent")?.addEventListener("click",() => toggleFavorite(currentReport));
     window.addEventListener("atlasadmin:section-changed",event => {
       if (event.detail?.id === "analyticsSection") initialize();
+      else closeReportModal();
     });
     window.addEventListener("atlascloud:state",() => {
       if ($("analyticsSection")?.classList.contains("active") && $("analyticsReportModal") && !$("analyticsReportModal").hidden) loadReport();
