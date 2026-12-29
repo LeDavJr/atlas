@@ -552,7 +552,7 @@ function importInvitation(payload){
     stockCategories:Array.isArray(snap.stockCategories)?clone(snap.stockCategories):[],
     stockProducts:Array.isArray(snap.stockProducts)?clone(snap.stockProducts):[],
     stockMovements:Array.isArray(snap.stockMovements)?clone(snap.stockMovements):[],
-    productionScreens:Array.isArray(snap.productionScreens)?clone(snap.productionScreens):[]
+    productionScreens:Array.isArray(snap.productionScreens)?clone(snap.productionScreens):[],
     stockMenus:Array.isArray(snap.stockMenus)?clone(snap.stockMenus):[],
     floorPlans:snap.floorPlans&&typeof snap.floorPlans==="object"?clone(snap.floorPlans):{},
     floorPlanRooms:Array.isArray(snap.floorPlanRooms)?clone(snap.floorPlanRooms):[],
