@@ -191,7 +191,7 @@
     if (currentReport === "tax_report") {
       host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">FINANCE</span><h2>${esc(title)}</h2></div></div>
         <div class="analytics-kpis"><article><small>Lignes avec taux conservé</small><strong>${Number(data.known_lines || 0)}</strong></article><article><small>Lignes sans taux historique</small><strong>${Number(data.unknown_lines || 0)}</strong></article></div>
-        ${renderRows(data.rows || [],currentReport)}<p class="analytics-disclaimer">La TVA n'est calculée que sur les lignes dont le taux historique est enregistré. Les anciennes lignes sans taux ne sont pas reconstituées à partir du taux actuel.</p>`;
+        ${data.vat_notice ? '<p class="analytics-disclaimer">'+esc(data.vat_notice)+'</p>' : ''}${renderRows(data.rows || [],currentReport)}<p class="analytics-disclaimer">La TVA n'est calculée que sur les lignes dont le taux historique est enregistré. Les anciennes lignes sans taux ne sont pas reconstituées à partir du taux actuel.</p>`;
       return;
     }
     const rows = data.rows || [];
@@ -200,7 +200,7 @@
     if (currentReport === "products") chart = renderBars(rows,"product_name","ordered_items_amount");
     if (currentReport === "employee_sales") chart = renderBars(rows,"employee_name","ordered_items_amount");
     if (currentReport === "stock_movements") chart = renderBars(rows,"product_name","movement_count");
-    host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${chart}${renderRows(rows,currentReport)}`;
+    host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${data.notice ? '<p class="analytics-disclaimer">'+esc(data.notice)+'</p>' : ''}${chart}${renderRows(rows,currentReport)}`;
   }
   async function loadReport() {
     const api = client(), ctx = context(), report = reportById(currentReport);
