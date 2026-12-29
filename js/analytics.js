@@ -268,7 +268,7 @@
     try {
       const dates = period();
       let data, error;
-      if (currentReport === "cash_report") {
+      if (currentReport === "cash_report" || currentReport === "revenue_summary") {
         const synced = await api.rpc("atlas_analytics_sync_cash_snapshot", { p_restaurant_id: ctx.restaurantId });
         if (synced.error) throw synced.error;
         ({ data, error } = await api.rpc("atlas_analytics_get_cash_report", { p_restaurant_id: ctx.restaurantId, p_period_start: dates.start, p_period_end: dates.end }));
