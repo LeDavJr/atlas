@@ -124,12 +124,21 @@
     const host = $("analyticsReportCatalog");
     if (!host) return;
     const favorites = new Set(preferences.favorite_reports || []);
-    host.innerHTML = visibleReports().map(report => `
-      <button type="button" class="analytics-report-card ${currentReport === report.id ? "is-selected" : ""}" data-report="${esc(report.id)}">
-        <span class="analytics-report-icon">${report.icon}</span>
-        <span class="analytics-report-copy"><small>${esc(report.category)}</small><strong>${esc(report.title)}</strong><span>${esc(report.description)}</span></span>
-        <span class="analytics-report-favorite" aria-label="${favorites.has(report.id) ? "Favori" : "Non favori"}">${favorites.has(report.id) ? "★" : "☆"}</span>
-      </button>`).join("") || '<p class="analytics-empty">Aucun rapport visible. Modifie tes préférences.</p>';
+    const grouped = new Map();
+    visibleReports().forEach(report => {
+      if (!grouped.has(report.category)) grouped.set(report.category, []);
+      grouped.get(report.category).push(report);
+    });
+    host.innerHTML = [...grouped.entries()].map(([category,reports]) => `
+      <section class="analytics-report-group">
+        <h3>${esc(category)}</h3>
+        <div class="analytics-report-grid">${reports.map(report => `
+          <button type="button" class="analytics-report-card ${currentReport === report.id ? "is-selected" : ""}" data-report="${esc(report.id)}">
+            <span class="analytics-report-icon">${report.icon}</span>
+            <span class="analytics-report-copy"><strong>${esc(report.title)}</strong><span>${esc(report.description)}</span></span>
+            <span class="analytics-report-favorite" aria-label="${favorites.has(report.id) ? "Favori" : "Non favori"}">${favorites.has(report.id) ? "★" : "☆"}</span>
+          </button>`).join("")}</div>
+      </section>`).join("") || '<p class="analytics-empty">Aucun rapport visible. Modifie tes préférences.</p>';
     updateFilterVisibility();
     host.querySelectorAll("[data-report]").forEach(button => button.addEventListener("click", () => {
       currentReport = button.dataset.report;
