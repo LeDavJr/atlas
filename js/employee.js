@@ -1544,8 +1544,6 @@ function openEmployeeStockLossModal(preselectedProductId=""){
     if(!selection||selection.error){refresh();return;}
     if(!window.AtlasCloud?.isReady()){showToast("Connexion cloud indisponible. Reconnecte le PAD avant de déclarer une perte.");return;}
     const name=[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ").trim()||"Employé";
-    const snapshot=[...selection.needs].map(([id])=>{const product=employeeState.stockProducts.find(item=>String(item.id)===id);return {product,quantity:Number(product.quantity||0),updatedAt:product.updatedAt};});
-    const oldMovements=clone(employeeState.stockMovements||[]);
     const now=new Date().toISOString();
     selection.needs.forEach(([id,needed])=>{
       const stock=employeeState.stockProducts.find(item=>String(item.id)===id);
