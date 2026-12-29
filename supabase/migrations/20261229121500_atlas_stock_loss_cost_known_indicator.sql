@@ -133,16 +133,14 @@ begin
           jsonb_build_object('unit',v_movement->>'unit','comment',v_movement->>'lossComment',
             'declared_product_id',v_movement->>'declaredProductId',
             'declared_product_name',v_movement->>'declaredProductName',
-            'loss_reason',v_movement->>'lossReason',
-          'cost_known',(nullif(v_movement->>'amountCents','') is not null))
+            'loss_reason',v_movement->>'lossReason','cost_known',(nullif(v_movement->>'amountCents','') is not null))
         ) on conflict (restaurant_id,source_event_id) do nothing;
       end if;
     end loop;
   end if;
   return new;
 end;
-$function$
-
+$function$;
 
 CREATE OR REPLACE FUNCTION public.atlas_analytics_get_extended_report(p_restaurant_id uuid, p_report_id text, p_period_start timestamp with time zone, p_period_end timestamp with time zone, p_limit integer DEFAULT 100)
  RETURNS jsonb
@@ -265,4 +263,4 @@ begin
   values(p_restaurant_id,auth.uid(),'report_view',p_report_id,p_period_start,p_period_end);
   return coalesce(v_result,'{}'::jsonb);
 end;
-$function$
+$function$;
