@@ -34,7 +34,11 @@ function readTiers(){
  .filter(t=>t.points>0&&t.reward_cents>0).sort((a,b)=>a.points-b.points);
 }
 async function load(){
- if(!window.AtlasCloud?.isReady?.())throw new Error("Connecte-toi à ATLAS Admin avant d'ouvrir la fidélité.");
+ if(!window.AtlasCloud)throw new Error("Le module de connexion cloud ATLAS n'a pas été chargé.");
+ if(!window.AtlasCloud.isReady?.()){
+  const connection=await window.AtlasCloud.initialize();
+  if(!connection?.ready||!window.AtlasCloud.isReady?.())throw new Error("La connexion cloud ATLAS n'a pas pu être initialisée. Vérifie ta session administrateur puis réessaie.");
+ }
  client=window.AtlasCloud.getClient();const context=window.AtlasCloud.getContext();restaurantId=context?.restaurantId;
  if(!restaurantId)throw new Error("Restaurant actif introuvable.");
  const {data:brandLink,error:brandError}=await client.from("atlas_brand_restaurants").select("brand_id,atlas_brands(id,name)").eq("restaurant_id",restaurantId).single();
