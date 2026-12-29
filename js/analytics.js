@@ -8,7 +8,8 @@
     { id: "employee_sales", title: "Ventes par employé", category: "Équipe", description: "Commandes et valeur des articles attribuées à chaque employé.", permission: "analytics.sales.employee", icon: "♙" },
     { id: "stock_movements", title: "Mouvements de stock", category: "Stocks", description: "Mouvements nets et motifs enregistrés pour chaque produit.", permission: "analytics.stock", icon: "▤" },
     { id: "reservations", title: "Réservations", category: "Réservations", description: "Réservations et couverts attendus sur la période.", permission: "analytics.reservations", icon: "▣" },
-    { id: "cash_report", title: "Encaissements réels", category: "Finance", description: "Transactions réellement enregistrées par la caisse et pourboires.", permission: "analytics.cash", icon: "€" },
+    { id: "cash_report", title: "Règlements - Synthèse", category: "Encaissements", description: "Transactions réellement enregistrées par la caisse et pourboires.", permission: "analytics.cash", icon: "€" },
+    { id: "payments_employee", title: "Règlements - Par vendeur", category: "Encaissements", description: "Encaissements et pourboires répartis par employé.", permission: "analytics.cash", icon: "♙" },
     { id: "tax_report", title: "Historique de TVA", category: "Finance", description: "TVA calculée à partir des taux conservés au moment de la vente.", permission: "analytics.tax", icon: "%" },
     { id: "product_sales_summary", title: "Ventes produits - Synthèse", category: "Ventes", description: "Synthèse et détail des ventes produits.", permission: "analytics.sales", icon: "▦" },
     { id: "product_sales_employee", title: "Ventes produits - Par vendeur", category: "Ventes", description: "Ventes de produits réparties par employé.", permission: "analytics.sales.employee", icon: "♙" },
@@ -104,7 +105,7 @@
       employee_sales: ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],
       stock_movements: ["analyticsProductFilter"],
       reservations: ["analyticsServiceFilter"],
-      cash_report: [],
+      cash_report: [], payments_employee: [],
       tax_report: [],
       product_sales_summary: [], product_sales_employee: [], options_sales_summary: [], options_sales_employee: [],
       payment_cancellations: [], product_cancellations: [], order_cancellations: [], discounts_summary: [],
@@ -152,14 +153,14 @@
       net_quantity_change: "Variation nette", booking_day: "Date", status: "Statut",
       reservations_count: "Réservations", guests_count: "Couverts",
       transaction_id: "Transaction", paid_at: "Date d'encaissement", table_name: "Table",
-      payment_method: "Moyen de paiement", amount_cents: "Montant encaissé (centimes)",
+      payment_method: "Moyen de paiement", amount_cents: "Montant",
       tip_cents: "Pourboire (centimes)", net_sales_cents: "Ventes réglées (centimes)", gross_collected_cents: "Total encaissé (centimes)",
       vat_rate_snapshot: "Taux TVA (%)", amount_including_tax: "Montant TTC", vat_amount: "TVA",
       line_count: "Lignes de vente", option_name: "Option", option_id: "ID option", group_name: "Groupe",
       amount_cents: "Montant", event_type: "Événement", reason: "Motif", average_seconds: "Temps moyen (s)",
       total_seconds: "Temps total (s)", station_id: "Poste", station_name: "Poste", event_count: "Événements",
       total_quantity: "Quantité totale", total_amount_cents: "Montant total (centimes)", table_name: "Table",
-      metadata: "Détails"
+      metadata: "Détails", payment_count: "Paiements", payment_method: "Moyen de paiement", net_sales_cents: "Ventes nettes", tip_cents: "Pourboires"
     };
     return '<div class="analytics-table-wrap"><table class="analytics-table"><thead><tr>' +
       columns.map(key => '<th>' + esc(labels[key] || key) + '</th>').join("") +
@@ -167,7 +168,7 @@
         let value = row[key];
         if (key === "ordered_items_amount" || key === "amount_including_tax" || key === "vat_amount") value = euro(value);
         else if (key === "amount_cents" || key === "tip_cents" || key === "net_sales_cents" || key === "gross_collected_cents" || key === "total_amount_cents") value = euro(Number(value || 0) / 100);
-        else if (key === "paid_at" || key === "created_at") value = new Date(value).toLocaleString("fr-FR");
+        else if (key === "paid_at" || key === "created_at" || key === "happened_at") value = new Date(value).toLocaleString("fr-FR");
         else if (key === "quantity_change") value = (Number(value)>0?"+":"") + Number(value||0).toLocaleString("fr-FR",{maximumFractionDigits:3});
         else if (key === "reason") value = ({livraison:"Livraison",ajustement:"Ajustement",consommation_commande:"Consommation sur commande",retour_commande:"Retour de commande"})[String(value)] || value;
         else if (key === "day" || key === "booking_day") value = new Date(value + "T00:00:00").toLocaleDateString("fr-FR");
@@ -182,7 +183,7 @@
     return '<div class="analytics-bars">' + rows.slice(0,10).map(row => {
       const value = Number(row[valueKey]) || 0;
       const width = Math.max(0, Math.min(100, value / max * 100));
-      return '<div class="analytics-bar-row"><div class="analytics-bar-label"><span>' + esc(row[labelKey] ?? "—") + '</span><strong>' + esc(valueKey === "ordered_items_amount" ? euro(value) : value.toLocaleString("fr-FR")) + '</strong></div><div class="analytics-bar-track"><span style="width:' + width + '%"></span></div></div>';
+      return '<div class="analytics-bar-row"><div class="analytics-bar-label"><span>' + esc(row[labelKey] ?? "—") + '</span><strong>' + esc(valueKey === "ordered_items_amount" || valueKey === "amount_cents" ? euro(valueKey === "amount_cents" ? value/100 : value) : value.toLocaleString("fr-FR")) + '</strong></div><div class="analytics-bar-track"><span style="width:' + width + '%"></span></div></div>';
     }).join("") + '</div>';
   }
   function renderReport(data) {
@@ -230,8 +231,9 @@
     if (currentReport === "employee_sales") chart = renderBars(rows,"employee_name","ordered_items_amount");
     if (["product_sales_summary","product_sales_employee"].includes(currentReport)) chart = renderBars(rows,"product_name","amount_cents");
     if (["options_sales_summary","options_sales_employee"].includes(currentReport)) chart = renderBars(rows,"option_name","amount_cents");
+    if (currentReport === "payments_employee") chart = renderBars(rows,"employee_name","amount_cents");
 
-    const eventNotice = ["payment_cancellations","product_cancellations","order_cancellations","discounts_summary","discounts_external","discounts_internal","offers_summary","losses"].includes(currentReport)
+    const eventNotice = ["payment_cancellations","product_cancellations","order_cancellations","discounts_summary","discounts_external","discounts_internal","offers_summary","losses","payment_cancellations"].includes(currentReport)
       ? '<p class="analytics-disclaimer">Historique enregistré à partir de l’activation du suivi. Les événements antérieurs ne peuvent pas être reconstitués. Les rapports sans ligne indiquent qu’aucun événement correspondant n’a encore été capturé.</p>' : "";
     host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${data.notice ? '<p class="analytics-disclaimer">'+esc(data.notice)+'</p>' : ''}${eventNotice}${chart}${renderRows(rows,currentReport)}`;
   }
@@ -256,6 +258,8 @@
         ({ data, error } = await api.rpc("atlas_analytics_get_tax_report", { p_restaurant_id: ctx.restaurantId, p_period_start: dates.start, p_period_end: dates.end }));
       } else if (["product_sales_summary","product_sales_employee","options_sales_summary","options_sales_employee","payment_cancellations","product_cancellations","order_cancellations","discounts_summary","discounts_external","discounts_internal","offers_summary","losses","production_time"].includes(currentReport)) {
         ({ data, error } = await api.rpc("atlas_analytics_get_extended_report", { p_restaurant_id: ctx.restaurantId, p_report_id: currentReport, p_period_start: dates.start, p_period_end: dates.end, p_limit: 500 }));
+      } else if (currentReport === "payments_employee") {
+        ({ data, error } = await api.rpc("atlas_analytics_get_payments_by_employee", { p_restaurant_id: ctx.restaurantId, p_period_start: dates.start, p_period_end: dates.end, p_limit: 500 }));
       } else {
         ({ data, error } = await api.rpc("atlas_analytics_get_filtered_report", {
           p_restaurant_id: ctx.restaurantId, p_report_id: report.id, p_period_start: dates.start, p_period_end: dates.end, p_limit: 100,
@@ -377,7 +381,7 @@
     const api=client(),ctx=context(),name=$("analyticsCustomName")?.value.trim();
     if(!name||name.length<2)throw new Error("Donne un nom de deux caractères minimum au rapport.");
     const selectedReport=$("analyticsCustomReport")?.value||currentReport;
-    const support={overview:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],orders_trend:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],products:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],employee_sales:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],stock_movements:["analyticsProductFilter"],reservations:["analyticsServiceFilter"],cash_report:[],tax_report:[],product_sales_summary:[],product_sales_employee:[],options_sales_summary:[],options_sales_employee:[],payment_cancellations:[],product_cancellations:[],order_cancellations:[],discounts_summary:[],discounts_external:[],discounts_internal:[],offers_summary:[],losses:[],production_time:[]};
+    const support={overview:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],orders_trend:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],products:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],employee_sales:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],stock_movements:["analyticsProductFilter"],reservations:["analyticsServiceFilter"],cash_report:[],payments_employee:[],tax_report:[],product_sales_summary:[],product_sales_employee:[],options_sales_summary:[],options_sales_employee:[],payment_cancellations:[],product_cancellations:[],order_cancellations:[],discounts_summary:[],discounts_external:[],discounts_internal:[],offers_summary:[],losses:[],production_time:[]};
     const active=new Set(support[selectedReport]||[]);
     const definition={report_id:selectedReport,employee_id:active.has("analyticsEmployeeFilter")?($("analyticsEmployeeFilter")?.value||null):null,product_id:active.has("analyticsProductFilter")?($("analyticsProductFilter")?.value||null):null,service:active.has("analyticsServiceFilter")?($("analyticsServiceFilter")?.value||null):null,date_from:$("analyticsFrom")?.value||null,date_to:$("analyticsTo")?.value||null};
     const {error}=await api.from("restaurant_analytics_custom_reports").insert({restaurant_id:ctx.restaurantId,user_id:ctx.userId,name,definition});
