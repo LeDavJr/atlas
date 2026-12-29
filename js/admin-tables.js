@@ -401,6 +401,8 @@ async function openTableWindow(session,p){
   const unitCost=Math.max(0,Number(source?.purchasePriceHT)||0),amountCents=Math.round(unitCost*qty*100);
   freshLine.originalQuantity=Math.max(Number(freshLine.originalQuantity)||0,Number(freshLine.quantity)||0);
   freshLine.quantity=Number((Number(freshLine.quantity)-qty).toFixed(3));
+  if(Array.isArray(freshLine.recipeStockDeductions))freshLine.recipeStockDeductions=freshLine.recipeStockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*(1-qty/Math.max(1,Number(freshLine.originalQuantity)||Number(freshLine.quantity)+qty))).toFixed(3))}));
+  freshLine.optionStockDeductedQuantity=Math.max(0,(Number(freshLine.optionStockDeductedQuantity)||0)-Math.min(qty,Number(freshLine.optionStockDeductedQuantity)||0));
   freshLine.cancelledQuantity=(Number(freshLine.cancelledQuantity)||0)+qty;
   freshLine.cancellationHistory=Array.isArray(freshLine.cancellationHistory)?freshLine.cancellationHistory:[];
   freshLine.cancellationHistory.push({id:eventId,quantity:qty,reason:why,comment:String(comment.value||"").trim(),stockRestored:restore.checked,cancelledAt:now,cancelledBy:"Administration",employeeName:freshOrder.employeeName||freshSession.employeeName||"",tableName:freshSession.tableName||freshOrder.tableName||"",unitCostHT:unitCost});
