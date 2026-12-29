@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-let client=null,restaurantId="",brandId="",customers=[],settings=null;
+let client=null,restaurantId="",brandId="",customers=[],settings=null,customerPageUrl="";
 const status=(message,error=false)=>{const el=$("atlasLoyaltyStatus");if(el){el.textContent=message;el.style.borderLeft=error?"4px solid #dc2626":"4px solid #16a34a";}};
 const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function sha256(value){const bytes=new TextEncoder().encode(value);const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");}
@@ -41,6 +41,12 @@ async function load(){
  }
  client=window.AtlasCloud.getClient();const context=window.AtlasCloud.getContext();restaurantId=context?.restaurantId;
  if(!restaurantId)throw new Error("Restaurant actif introuvable.");
+ const {data:restaurant,error:restaurantError}=await client.from("restaurants").select("id,name,slug").eq("id",restaurantId).single();
+ if(restaurantError)throw restaurantError;
+ if(!restaurant?.slug)throw new Error("Identifiant public du restaurant introuvable.");
+ customerPageUrl=new URL("client.html",location.href).href+"?restaurant="+encodeURIComponent(restaurant.slug);
+ const linkEl=$("loyaltyCustomerLink");if(linkEl)linkEl.textContent=customerPageUrl;
+ const copyButton=$("loyaltyCopyCustomerLink");if(copyButton)copyButton.disabled=false;
  const {data:brandLink,error:brandError}=await client.from("atlas_brand_restaurants").select("brand_id,atlas_brands(id,name)").eq("restaurant_id",restaurantId).single();
  if(brandError)throw brandError;if(!brandLink?.brand_id)throw new Error("Aucune enseigne n'est associée à ce restaurant.");
  brandId=brandLink.brand_id;
@@ -124,6 +130,7 @@ function bind(){
  $("loyaltySaveSettings")?.addEventListener("click",()=>saveSettings().catch(e=>status(friendlyError(e),true)));
  $("loyaltyAddCustomer")?.addEventListener("click",async()=>{const button=$("loyaltyAddCustomer");if(button){button.disabled=true;button.textContent="Connexion…";}try{if(!client||!brandId){await load();}if(!client||!brandId)throw new Error("Impossible d'initialiser la connexion fidélité. Recharge la page puis réessaie.");openCustomerModal();}catch(e){status(friendlyError(e),true);}finally{if(button){button.disabled=false;button.textContent="+ Ajouter un client";}}});
  $("loyaltySearch")?.addEventListener("input",renderCustomers);
+ $("loyaltyCopyCustomerLink")?.addEventListener("click",async()=>{if(!customerPageUrl)return;try{await navigator.clipboard.writeText(customerPageUrl);status("Lien client copié. Partage-le sur Instagram ou affiche-le en QR code.");}catch(e){const input=document.createElement("textarea");input.value=customerPageUrl;document.body.appendChild(input);input.select();document.execCommand("copy");input.remove();status("Lien client copié.");}});
 }
 document.addEventListener("DOMContentLoaded",()=>{
  bind();
