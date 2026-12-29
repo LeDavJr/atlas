@@ -4282,11 +4282,8 @@ function openStockLossModal(preselectedProductId="") {
       closeModal();renderStock();
       alert("Perte enregistrée. Le stock et l'historique ont été mis à jour.");
     }catch(error){
-      snapshot.forEach(item=>{item.product.quantity=item.quantity;item.product.updatedAt=item.updatedAt;});
-      stockMovementsData=stockMovementsData.slice(0,movementCount);
-      saveData("annulation_perte");
-      confirmButton.disabled=false;confirmButton.textContent="Confirmer la perte";
-      alert(error.message||"Impossible de synchroniser la perte. Le stock local a été restauré.");
+      closeModal();renderStock();
+      alert("La perte est enregistrée sur cet appareil, mais la synchronisation cloud n'a pas été confirmée. Garde ATLAS ouvert et vérifie la connexion avant de déclarer une nouvelle perte.\n\n"+(error.message||"Synchronisation en attente."));
     }
   });
   close.focus();
