@@ -123,7 +123,7 @@ function write(p,stockReason="ajustement",employeeName=""){
  const map=p.employeePadSessionsByEmployee||{};
  const previous=(()=>{try{return JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(error){return {};}})();
  const oldStock=new Map((Array.isArray(previous.stockProducts)?previous.stockProducts:[]).filter(item=>item&&item.id).map(item=>[String(item.id),item]));
- const movements=Array.isArray(previous.stockMovements)?previous.stockMovements:(Array.isArray(p.stockMovements)?p.stockMovements:[]);
+ const movements=Array.isArray(p.stockMovements)?p.stockMovements:(Array.isArray(previous.stockMovements)?previous.stockMovements:[]);
  const at=new Date().toISOString(),changes=[];
  (Array.isArray(p.stockProducts)?p.stockProducts:[]).forEach(product=>{
   const before=oldStock.get(String(product.id));if(!before)return;
@@ -359,14 +359,84 @@ async function openTableWindow(session,p){
  }
  overlay.addEventListener("click",event=>{if(event.target===overlay)closeTableWindow();});
  const onKey=event=>{if(event.key==="Escape"){closeTableWindow();document.removeEventListener("keydown",onKey);}};document.addEventListener("keydown",onKey);
-}function renderAdminSentOrders(host,s,p){
+}function openAdminSentItemCancellation(sessionId,orderId,itemIndex){
+ const latest=current(),session=latest.all.find(item=>String(item.id)===String(sessionId));
+ const order=session&&(session.sentOrders||[]).find(item=>String(item.id)===String(orderId));
+ const line=order?.items?.[itemIndex];
+ if(!session||!order||!line||line.menuChild){alert("Cet article n'est plus disponible. Actualise la table.");return;}
+ const already=Math.max(0,Number(line.cancelledQuantity)||0),available=Math.max(0,(Number(line.originalQuantity)||Number(line.quantity)||0)-already);
+ if(available<=0){alert("Cet article est déjà entièrement annulé.");return;}
+ const overlay=document.createElement("div"),modal=document.createElement("section");
+ overlay.className="product-options-overlay admin-table-product-options-overlay";modal.className="product-options-modal";
+ modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
+ modal.append(Object.assign(document.createElement("p"),{className:"kicker",textContent:"ANNULATION ADMINISTRATEUR"}),Object.assign(document.createElement("h2"),{textContent:"Annuler "+(line.name||"l'article")}));
+ modal.appendChild(Object.assign(document.createElement("p"),{className:"product-help",textContent:"Table "+String(session.tableName||"—")+" · Envoyé par "+String(order.employeeName||session.employeeName||"Équipe")+". L'annulation restera dans l'historique."}));
+ const field=(labelText,control)=>{const label=document.createElement("label");label.className="product-option-group";label.append(Object.assign(document.createElement("span"),{textContent:labelText}),control);modal.appendChild(label);};
+ const quantity=document.createElement("input");quantity.type="number";quantity.min="1";quantity.max=String(available);quantity.step="1";quantity.value=String(available);quantity.className="admin-cancel-quantity";field("Quantité à annuler (sur "+available+")",quantity);
+ const reasons=[["casse","Casse"],["peremption","Produit périmé"],["produit_endommage","Produit abîmé / inutilisable"],["erreur_preparation","Erreur de préparation"],["perte_disparition","Perte / disparition"],["gaspillage","Gaspillage"],["autre","Autre"]];
+ const reason=document.createElement("select");reason.className="admin-cancel-reason";reasons.forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;reason.appendChild(option);});field("Motif",reason);
+ const restoreLabel=document.createElement("label");restoreLabel.className="product-option-choice";const restore=document.createElement("input");restore.type="checkbox";restore.checked=false;const restoreText=document.createElement("span");restoreText.textContent="Remettre les articles et leurs composants dans les stocks";restoreLabel.append(restore,restoreText);modal.appendChild(restoreLabel);
+ const comment=document.createElement("textarea");comment.rows=3;comment.placeholder="Précision facultative…";comment.className="admin-cancel-comment";field("Commentaire (facultatif)",comment);
+ const syncDefault=()=>{restore.checked=reason.value==="erreur_preparation";};reason.addEventListener("change",syncDefault);syncDefault();
+ const actions=document.createElement("div");actions.className="product-options-actions";
+ const close=document.createElement("button");close.type="button";close.className="small-button";close.textContent="Annuler";close.onclick=()=>overlay.remove();
+ const confirmButton=document.createElement("button");confirmButton.type="button";confirmButton.className="button button-primary";confirmButton.textContent="Confirmer l'annulation";
+ confirmButton.onclick=()=>{
+  const qty=Number(quantity.value),why=reason.value;
+  if(!Number.isInteger(qty)||qty<1||qty>available){alert("Choisis une quantité entière comprise entre 1 et "+available+".");return;}
+  const fresh=current(),freshSession=fresh.all.find(item=>String(item.id)===String(sessionId)),freshOrder=freshSession&&(freshSession.sentOrders||[]).find(item=>String(item.id)===String(orderId)),freshLine=freshOrder?.items?.[itemIndex];
+  if(!freshSession||!freshOrder||!freshLine||Math.max(0,Number(freshLine.quantity)||0)<qty){alert("La commande a changé sur un autre appareil. Actualise puis recommence.");return;}
+  const now=new Date().toISOString(),eventId="item-cancel-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),p=fresh.p;
+  const stockDeltas=new Map(),addStock=(id,amount)=>{if(id&&Number.isFinite(amount)&&amount>0)stockDeltas.set(String(id),(stockDeltas.get(String(id))||0)+amount);};
+  const source=(p.stockProducts||[]).find(product=>String(product.id)===String(freshLine.productId));
+  if(restore.checked){
+   const oldQty=Math.max(1,Number(freshLine.quantity)||1),ratio=qty/oldQty;
+   const recorded=Array.isArray(freshLine.recipeStockDeductions)?freshLine.recipeStockDeductions:[];
+   if(recorded.length)recorded.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
+   else if(source){const requirement=getAdminStockRequirement(source,qty,p);if(requirement?.product&&Number(requirement.quantity)>0)addStock(requirement.product.id,requirement.quantity);}
+   const tracked=Math.min(oldQty,Math.max(0,Number(freshLine.optionStockDeductedQuantity)||0));
+   if(tracked>0)(freshLine.options||[]).forEach(option=>addStock(option.stockProductId,(Number(option.stockQuantity)||0)*Math.min(qty,tracked)/oldQty));
+   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue.");return;}stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(3));stock.updatedAt=now;}
+  }
+  const unitCost=Math.max(0,Number(source?.purchasePriceHT)||0),amountCents=Math.round(unitCost*qty*100);
+  freshLine.originalQuantity=Math.max(Number(freshLine.originalQuantity)||0,Number(freshLine.quantity)||0);
+  freshLine.quantity=Number((Number(freshLine.quantity)-qty).toFixed(3));
+  freshLine.cancelledQuantity=(Number(freshLine.cancelledQuantity)||0)+qty;
+  freshLine.cancellationHistory=Array.isArray(freshLine.cancellationHistory)?freshLine.cancellationHistory:[];
+  freshLine.cancellationHistory.push({id:eventId,quantity:qty,reason:why,comment:String(comment.value||"").trim(),stockRestored:restore.checked,cancelledAt:now,cancelledBy:"Administration",employeeName:freshOrder.employeeName||freshSession.employeeName||"",tableName:freshSession.tableName||freshOrder.tableName||"",unitCostHT:unitCost});
+  freshOrder.updatedAt=now;
+  if(!Array.isArray(p.stockMovements))p.stockMovements=[];
+  if(["casse","peremption","produit_endommage","perte_disparition","gaspillage"].includes(why)){
+   p.stockMovements.push({id:eventId,productId:String(freshLine.productId||""),productName:String(freshLine.name||"Article"),quantityChange:-qty,unit:String(freshLine.unit||"unité"),reason:"perte:"+why,createdAt:now,employeeName:"Administration",amountCents,lossReason:why,lossComment:String(comment.value||"").trim(),declaredProductId:String(freshLine.productId||""),declaredProductName:String(freshLine.name||"Article"),source:"admin-table-cancellation",stockRestored:restore.checked});
+  }
+  p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(item=>String(item?.id)===String(freshOrder.id)?freshOrder:item);
+  if(!persist(freshSession,payload=>{payload.stockProducts=p.stockProducts;payload.stockMovements=p.stockMovements;payload.serviceOrders=p.serviceOrders;})){return;}
+  const saved=window.AtlasCloud?.isReady?.()?window.AtlasCloud.flush():Promise.resolve(true);
+  Promise.resolve(saved).then(ok=>{if(ok===false){alert("L'annulation a été enregistrée localement mais la confirmation cloud n'est pas revenue. Vérifie la synchronisation avant toute nouvelle action.");return;}overlay.remove();render();}).catch(error=>{console.error("Annulation article : synchronisation impossible",error);alert("L'annulation est locale mais la synchronisation cloud a échoué. Vérifie la connexion.");});
+ };
+ actions.append(close,confirmButton);modal.appendChild(actions);overlay.append(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
+}
+function renderAdminSentOrders(host,s,p){
  const orders=ordersFor(s,p);if(!orders.length)return [];
  const section=document.createElement("section");section.className="card pad-sent-orders";section.appendChild(Object.assign(document.createElement("p"),{className:"kicker",textContent:"SUIVI DES COMMANDES"}));
  const heading=document.createElement("div");heading.className="pad-sent-orders-heading";heading.appendChild(Object.assign(document.createElement("h2"),{textContent:"Articles sur la table"}));
  const total=Object.assign(document.createElement("strong"),{className:"pad-sent-orders-total",textContent:"0,00 €"});heading.appendChild(total);section.appendChild(heading);
- const grouped=new Map();orders.forEach(order=>(order.items||[]).filter(item=>!item.menuChild).forEach(item=>{const key=String(item.productId||"")+"|"+String(item.name||"").trim().toLocaleLowerCase("fr-FR")+"|"+String(item.unit||"unité")+"|"+String(item.cuisson||"")+"|"+(item.options||[]).map(o=>String(o.id)).sort().join(",");const current=grouped.get(key)||{...item,quantity:0};current.quantity+=Number(item.quantity)||0;grouped.set(key,current);}));
  const lines=document.createElement("div");lines.className="pad-sent-order-lines";let amount=0;
- grouped.forEach(item=>{const optionPrice=(item.options||[]).reduce((n,o)=>n+(Number(o.price)||0),0);amount+=((Number(item.price)||0)+optionPrice)*(Number(item.quantity)||0);const row=document.createElement("div");row.className=item.menuParent?"pad-sent-menu-line":"pad-sent-order-item";row.appendChild(Object.assign(document.createElement("p"),{className:item.menuParent?"pad-sent-menu-title":"",textContent:item.quantity+" × "+(item.name||"Article")+(item.cuisson?" · "+item.cuisson:"")+((item.options||[]).length?" · "+item.options.map(o=>o.name).join(", "):"")}));if(item.menuParent)(item.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(selection=>row.appendChild(Object.assign(document.createElement("small"),{className:"pad-sent-menu-component",textContent:"- "+selection.name+(Number(selection.supplement)>0?" · "+Number(selection.supplement).toFixed(2)+" €":"")+((selection.options||[]).length?" · "+selection.options.map(option=>option.name+(Number(option.price)>0?" (+"+Number(option.price).toFixed(2)+" €)":"")).join(", "):"")})));lines.appendChild(row);});
+ orders.forEach(order=>(order.items||[]).forEach((item,itemIndex)=>{
+  if(item.menuChild)return;
+  const quantity=Math.max(0,Number(item.quantity)||0),cancelled=Math.max(0,Number(item.cancelledQuantity)||0),optionPrice=(item.options||[]).reduce((n,o)=>n+(Number(o.price)||0),0),unit=(Number(item.price)||0)+optionPrice;
+  amount+=unit*quantity;
+  const row=document.createElement("div");row.className=item.menuParent?"pad-sent-menu-line":"pad-sent-order-item";
+  const info=document.createElement("div");info.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
+  const label=document.createElement("p");label.className=item.menuParent?"pad-sent-menu-title":"";label.textContent=quantity+" × "+(item.name||"Article")+(item.cuisson?" · "+item.cuisson:"")+((item.options||[]).length?" · "+item.options.map(o=>o.name).join(", "):"");
+  if(cancelled)label.textContent+=" · "+cancelled+" annulé(s)";
+  info.appendChild(label);
+  if(quantity>0){const cancelButton=document.createElement("button");cancelButton.type="button";cancelButton.className="small-button admin-cancel-sent-item";cancelButton.textContent="Annuler l'article";cancelButton.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();openAdminSentItemCancellation(s.id,order.id,itemIndex);});info.appendChild(cancelButton);}
+  row.appendChild(info);
+  if(item.menuParent)(item.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(selection=>row.appendChild(Object.assign(document.createElement("small"),{className:"pad-sent-menu-component",textContent:"- "+selection.name+(Number(selection.supplement)>0?" · "+Number(selection.supplement).toFixed(2)+" €":"")+((selection.options||[]).length?" · "+selection.options.map(option=>option.name+(Number(option.price)>0?" (+"+Number(option.price).toFixed(2)+" €)":"")).join(", "):"")})));
+  if(quantity===0){row.classList.add("admin-sent-item-cancelled");row.appendChild(Object.assign(document.createElement("small"),{textContent:"ARTICLE ANNULÉ"}));}
+  lines.appendChild(row);
+ }));
  total.textContent=money(cents(amount));section.appendChild(lines);
  orders.filter(order=>adminOrderStationKeys(order).some(station=>(order.stationStatus?.[station]||"none")!=="none"&&!order.stationAcknowledgedAt?.[station])).forEach(order=>{
   const wrap=document.createElement("div");wrap.className="pad-order-stations";
