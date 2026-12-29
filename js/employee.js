@@ -1566,10 +1566,8 @@ function openEmployeeStockLossModal(preselectedProductId=""){
       if(!synced)throw new Error("La synchronisation cloud n'a pas été confirmée.");
       overlay.remove();showToast("Perte enregistrée. Le stock a été mis à jour.");
     }catch(error){
-      snapshot.forEach(item=>{item.product.quantity=item.quantity;item.product.updatedAt=item.updatedAt;});
-      employeeState.stockMovements=oldMovements;saveEmployeeState({flush:true});
-      confirmButton.disabled=false;confirmButton.textContent="Confirmer la perte";
-      showToast(error.message||"Impossible de synchroniser la perte. Le stock a été restauré.");
+      overlay.remove();
+      showToast("Perte enregistrée sur ce PAD, synchronisation cloud en attente. Vérifie la connexion avant une nouvelle déclaration.");
     }
   };
   close.focus();
