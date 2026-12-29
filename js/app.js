@@ -30,6 +30,7 @@ let managerPinHashData = "";
 let stockAreasData = defaultStockAreas();
 let stockCategoriesData = [];
 let stockProductsData = [];
+let stockMovementsData = [];
 let productionScreensData = [];
 let stockMenusData = [];
 let optionGroupsData = [];
@@ -114,10 +115,22 @@ function defaultWeek() {
 // SAUVEGARDE ET CHARGEMENT
 // ==========================================
 
-function saveData() {
+function saveData(stockReason = "ajustement") {
   try {
     let previous={};
     try{previous=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};}catch(error){}
+    stockMovementsData = Array.isArray(previous.stockMovements) ? previous.stockMovements : stockMovementsData;
+    const previousStock = new Map((Array.isArray(previous.stockProducts) ? previous.stockProducts : []).filter(item=>item&&item.id).map(item=>[String(item.id),item]));
+    const movementAt = new Date().toISOString();
+    const stockChanges = [];
+    stockProductsData.forEach(product=>{
+      const before = previousStock.get(String(product.id));
+      if(!before) return;
+      const delta = Number(product.quantity||0)-Number(before.quantity||0);
+      if(!Number.isFinite(delta)||Math.abs(delta)<0.0000001) return;
+      stockChanges.push({id:"stock-movement-"+makeId(),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(3)),unit:String(product.unit||before.unit||"unité"),reason:String(stockReason||"ajustement"),createdAt:movementAt,employeeName:"Administration",source:"admin"});
+    });
+    if(stockChanges.length) stockMovementsData=[...stockMovementsData,...stockChanges].slice(-5000);
     const payload={
       ...previous,
       orders: ordersData,
@@ -143,6 +156,7 @@ function saveData() {
       stockAreas: stockAreasData,
       stockCategories: stockCategoriesData,
       stockProducts: stockProductsData,
+      stockMovements: stockMovementsData,
       productionScreens: productionScreensData,
       stockMenus: stockMenusData,
       optionGroups: optionGroupsData,
@@ -240,6 +254,7 @@ function loadData() {
       }
     });
     if (!stockAreasData.some(area => area.id === stockActiveArea)) stockActiveArea = stockAreasData[0].id;
+    stockMovementsData = Array.isArray(saved.stockMovements) ? saved.stockMovements.filter(item=>item&&item.id&&item.productId) : [];
     stockProductsData = Array.isArray(saved.stockProducts)
       ? saved.stockProducts.filter(item =>
           item && item.id && item.categoryId && item.name
@@ -4040,7 +4055,7 @@ function openNewStockDelivery(){
       const product=stockProductsData.find(item=>item.id===productId);
       if(product)product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));
     });
-    saveData();renderStock();overlay.remove();
+    saveData("livraison");renderStock();overlay.remove();
     const total=additions.length;
     notify("Livraison enregistrée",total+" produit(s) mis à jour dans le stock.");
     alert("Livraison enregistrée : les quantités reçues ont été ajoutées au stock existant.");
@@ -5853,7 +5868,7 @@ window.AtlasIntelligenceActions.applyStockAdjustment = async function(productId,
   const quantity = Number(nextQuantity); if (!Number.isFinite(quantity) || quantity < 0) throw new Error("Quantité finale invalide.");
   const previous = Number(product.quantity) || 0;
   if (Number.isFinite(Number(expectedCurrent)) && previous !== Number(expectedCurrent)) throw new Error("Le stock a changé depuis la proposition. Demande à ATLAS de recalculer la quantité.");
-  product.quantity = Number(quantity.toFixed(3)); saveData();
+  product.quantity = Number(quantity.toFixed(3)); saveData("ajustement");
   if (!window.AtlasCloud?.isReady() || !(await window.AtlasCloud.flush())) { product.quantity = previous; saveData(); if(window.AtlasCloud?.isReady()) await window.AtlasCloud.flush(); throw new Error("La synchronisation cloud a échoué. L’ancienne quantité a été restaurée."); }
   renderStock(); return { productName: product.name, quantity: product.quantity, unit: product.unit || "unité" };
 };
@@ -5873,7 +5888,7 @@ window.AtlasIntelligenceActions.applyStockDelivery = async function(proposal) {
   const combined=new Map();for(const change of changes){const old=combined.get(change.product.id);if(old){old.added+=change.added;old.next=Number((old.previous+old.added).toFixed(3));}else combined.set(change.product.id,{...change});}
   const finalChanges=[...combined.values()];
   finalChanges.forEach(change=>{change.product.quantity=change.next;change.product.updatedAt=new Date().toISOString();});
-  saveData();
+  saveData("livraison");
   if(!window.AtlasCloud?.isReady()||!(await window.AtlasCloud.flush())){
     finalChanges.forEach(change=>{change.product.quantity=change.previous;});saveData();if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();
     throw new Error("La synchronisation cloud a échoué. Les anciennes quantités ont été restaurées.");
