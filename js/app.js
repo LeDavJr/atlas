@@ -4266,8 +4266,6 @@ function openStockLossModal(preselectedProductId="") {
     const selection=getSelection();
     if(!selection||selection.error){refresh();return;}
     if(!window.AtlasCloud?.isReady()){alert("Connexion cloud indisponible. Reconnecte ATLAS avant d'enregistrer une perte.");return;}
-    const snapshot=[...selection.needs].map(([id])=>{const product=stockProductsData.find(item=>String(item.id)===id);return {product,quantity:Number(product.quantity||0),updatedAt:product.updatedAt};});
-    const movementCount=stockMovementsData.length;
     selection.needs.forEach(([id,needed])=>{
       const product=stockProductsData.find(item=>String(item.id)===id);
       product.quantity=Number((Number(product.quantity||0)-needed).toFixed(6));
