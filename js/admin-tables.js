@@ -399,9 +399,10 @@ async function openTableWindow(session,p){
    for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue.");return;}stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(3));stock.updatedAt=now;}
   }
   const unitCost=Math.max(0,Number(source?.purchasePriceHT)||0),amountCents=Math.round(unitCost*qty*100);
-  freshLine.originalQuantity=Math.max(Number(freshLine.originalQuantity)||0,Number(freshLine.quantity)||0);
-  freshLine.quantity=Number((Number(freshLine.quantity)-qty).toFixed(3));
-  if(Array.isArray(freshLine.recipeStockDeductions))freshLine.recipeStockDeductions=freshLine.recipeStockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*(1-qty/Math.max(1,Number(freshLine.originalQuantity)||Number(freshLine.quantity)+qty))).toFixed(3))}));
+  const qtyBeforeCancel=Math.max(1,Number(freshLine.quantity)||1);
+  freshLine.originalQuantity=Math.max(Number(freshLine.originalQuantity)||0,qtyBeforeCancel);
+  freshLine.quantity=Number((qtyBeforeCancel-qty).toFixed(3));
+  if(Array.isArray(freshLine.recipeStockDeductions))freshLine.recipeStockDeductions=freshLine.recipeStockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*(1-qty/qtyBeforeCancel)).toFixed(3))}));
   freshLine.optionStockDeductedQuantity=Math.max(0,(Number(freshLine.optionStockDeductedQuantity)||0)-Math.min(qty,Number(freshLine.optionStockDeductedQuantity)||0));
   freshLine.cancelledQuantity=(Number(freshLine.cancelledQuantity)||0)+qty;
   freshLine.cancellationHistory=Array.isArray(freshLine.cancellationHistory)?freshLine.cancellationHistory:[];
