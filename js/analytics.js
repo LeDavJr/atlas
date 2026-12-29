@@ -186,7 +186,7 @@
       host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">FINANCE</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${Number(data.payment_count || 0)} paiement(s)</span></div>
         <div class="analytics-kpis"><article><small>Total encaissé, pourboires compris</small><strong>${amount(data.gross_collected_cents)}</strong></article><article><small>Ventes réglées</small><strong>${amount(data.net_sales_cents)}</strong></article><article><small>Pourboires CB</small><strong>${amount(data.tips_cents)}</strong></article><article><small>Transactions</small><strong>${Number(data.payment_count || 0)}</strong></article></div>
         <h3>Répartition par moyen de paiement</h3>${renderRows(data.by_method || [],currentReport)}<h3>Dernières transactions</h3>${renderRows(data.rows || [],currentReport)}
-        <p class="analytics-disclaimer">Transactions enregistrées dans les clôtures de caisse. Les pourboires identifiés sont isolés des ventes nettes. La caisse d'origine reste inchangée.</p>`;
+        <p class="analytics-disclaimer">Transactions de caisse et règlements des sessions Pad, dédupliqués par identifiant. Les pourboires identifiés sont isolés des ventes nettes. La caisse d'origine reste inchangée.</p>`;
       return;
     }
     if (currentReport === "tax_report") {
@@ -195,12 +195,19 @@
         ${data.vat_notice ? '<p class="analytics-disclaimer">'+esc(data.vat_notice)+'</p>' : ''}${renderRows(data.rows || [],currentReport)}<p class="analytics-disclaimer">La TVA n'est calculée que sur les lignes dont le taux historique est enregistré. Les anciennes lignes sans taux ne sont pas reconstituées à partir du taux actuel.</p>`;
       return;
     }
+    if (currentReport === "reservations") {
+      const rows = data.rows || [];
+      host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">RÉSERVATIONS</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${Number(data.reservations_count||0)} réservation(s) active(s)</span></div>
+        <div class="analytics-kpis"><article><small>Réservations actives</small><strong>${Number(data.reservations_count||0)}</strong></article><article><small>Couverts actifs</small><strong>${Number(data.guests_count||0)}</strong></article><article><small>Réservations annulées</small><strong>${Number(data.cancelled_reservations_count||0)}</strong></article><article><small>Couverts annulés</small><strong>${Number(data.cancelled_guests_count||0)}</strong></article></div>
+        ${renderRows(rows,currentReport)}<p class="analytics-disclaimer">Les réservations annulées restent visibles dans le détail, mais ne sont pas incluses dans les totaux actifs.</p>`;
+      return;
+    }
     const rows = data.rows || [];
     let chart = "";
     if (currentReport === "orders_trend") chart = renderBars(rows,"day","ordered_items_amount");
     if (currentReport === "products") chart = renderBars(rows,"product_name","ordered_items_amount");
     if (currentReport === "employee_sales") chart = renderBars(rows,"employee_name","ordered_items_amount");
-    if (currentReport === "stock_movements") chart = renderBars(rows,"product_name","movement_count");
+
     host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${data.notice ? '<p class="analytics-disclaimer">'+esc(data.notice)+'</p>' : ''}${chart}${renderRows(rows,currentReport)}`;
   }
   async function loadReport() {
