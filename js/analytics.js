@@ -9,7 +9,20 @@
     { id: "stock_movements", title: "Mouvements de stock", category: "Stocks", description: "Mouvements nets et motifs enregistrés pour chaque produit.", permission: "analytics.stock", icon: "▤" },
     { id: "reservations", title: "Réservations", category: "Réservations", description: "Réservations et couverts attendus sur la période.", permission: "analytics.reservations", icon: "▣" },
     { id: "cash_report", title: "Encaissements réels", category: "Finance", description: "Transactions réellement enregistrées par la caisse et pourboires.", permission: "analytics.cash", icon: "€" },
-    { id: "tax_report", title: "Historique de TVA", category: "Finance", description: "TVA calculée à partir des taux conservés au moment de la vente.", permission: "analytics.tax", icon: "%" }
+    { id: "tax_report", title: "Historique de TVA", category: "Finance", description: "TVA calculée à partir des taux conservés au moment de la vente.", permission: "analytics.tax", icon: "%" },
+    { id: "product_sales_summary", title: "Ventes produits - Synthèse", category: "Ventes", description: "Synthèse et détail des ventes produits.", permission: "analytics.sales", icon: "▦" },
+    { id: "product_sales_employee", title: "Ventes produits - Par vendeur", category: "Ventes", description: "Ventes de produits réparties par employé.", permission: "analytics.sales.employee", icon: "♙" },
+    { id: "options_sales_summary", title: "Ventes options - Synthèse", category: "Ventes", description: "Synthèse des options et suppléments vendus.", permission: "analytics.sales", icon: "▦" },
+    { id: "options_sales_employee", title: "Ventes options - Par vendeur", category: "Ventes", description: "Options et suppléments répartis par employé.", permission: "analytics.sales.employee", icon: "♙" },
+    { id: "payment_cancellations", title: "Annulations paiements - Synthèse", category: "Annulations", description: "Historique des paiements annulés explicitement.", permission: "analytics.cash", icon: "€" },
+    { id: "product_cancellations", title: "Annulations produits - Synthèse", category: "Annulations", description: "Articles retirés ou quantités diminuées après envoi.", permission: "analytics.sales", icon: "×" },
+    { id: "order_cancellations", title: "Annulations commandes", category: "Annulations", description: "Commandes annulées explicitement.", permission: "analytics.sales", icon: "×" },
+    { id: "discounts_summary", title: "Remises et offres - Synthèse", category: "Remises & offres", description: "Remises enregistrées sur les lignes de commande.", permission: "analytics.sales", icon: "%" },
+    { id: "discounts_external", title: "Remises et offres - Externe", category: "Remises & offres", description: "Avantages identifiés comme externes ou partenaires.", permission: "analytics.sales", icon: "%" },
+    { id: "discounts_internal", title: "Remises et offres - Interne", category: "Remises & offres", description: "Remises et offres internes au restaurant.", permission: "analytics.sales", icon: "%" },
+    { id: "offers_summary", title: "Articles offerts", category: "Remises & offres", description: "Articles explicitement marqués comme offerts.", permission: "analytics.sales", icon: "★" },
+    { id: "losses", title: "Pertes", category: "Stocks", description: "Pertes, casse et gaspillage enregistrés dans le stock.", permission: "analytics.stock", icon: "−" },
+    { id: "production_time", title: "Temps de production - Synthèse", category: "Production", description: "Temps entre réception et fin de préparation par poste.", permission: "analytics.sales", icon: "◷" }
   ];
   const ACCESS = [
     ["analytics.access", "Accéder au module Analyse"],
@@ -92,7 +105,7 @@
       stock_movements: ["analyticsProductFilter"],
       reservations: ["analyticsServiceFilter"],
       cash_report: [],
-      tax_report: []
+      tax_report: [],\n      product_sales_summary: [], product_sales_employee: [], options_sales_summary: [], options_sales_employee: [],\n      payment_cancellations: [], product_cancellations: [], order_cancellations: [], discounts_summary: [],\n      discounts_external: [], discounts_internal: [], offers_summary: [], losses: [], production_time: []
     };
     const active = new Set(support[reportId] || []);
     ["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"].forEach(id => {
@@ -139,14 +152,18 @@
       payment_method: "Moyen de paiement", amount_cents: "Montant encaissé (centimes)",
       tip_cents: "Pourboire (centimes)", net_sales_cents: "Ventes réglées (centimes)", gross_collected_cents: "Total encaissé (centimes)",
       vat_rate_snapshot: "Taux TVA (%)", amount_including_tax: "Montant TTC", vat_amount: "TVA",
-      line_count: "Lignes de vente"
+      line_count: "Lignes de vente", option_name: "Option", option_id: "ID option", group_name: "Groupe",
+      amount_cents: "Montant", event_type: "Événement", reason: "Motif", average_seconds: "Temps moyen (s)",
+      total_seconds: "Temps total (s)", station_id: "Poste", station_name: "Poste", event_count: "Événements",
+      total_quantity: "Quantité totale", total_amount_cents: "Montant total (centimes)", table_name: "Table",
+      metadata: "Détails"
     };
     return '<div class="analytics-table-wrap"><table class="analytics-table"><thead><tr>' +
       columns.map(key => '<th>' + esc(labels[key] || key) + '</th>').join("") +
       '</tr></thead><tbody>' + rows.map(row => '<tr>' + columns.map(key => {
         let value = row[key];
         if (key === "ordered_items_amount" || key === "amount_including_tax" || key === "vat_amount") value = euro(value);
-        else if (key === "amount_cents" || key === "tip_cents" || key === "net_sales_cents" || key === "gross_collected_cents") value = euro(Number(value || 0) / 100);
+        else if (key === "amount_cents" || key === "tip_cents" || key === "net_sales_cents" || key === "gross_collected_cents" || key === "total_amount_cents") value = euro(Number(value || 0) / 100);
         else if (key === "paid_at" || key === "created_at") value = new Date(value).toLocaleString("fr-FR");
         else if (key === "quantity_change") value = (Number(value)>0?"+":"") + Number(value||0).toLocaleString("fr-FR",{maximumFractionDigits:3});
         else if (key === "reason") value = ({livraison:"Livraison",ajustement:"Ajustement",consommation_commande:"Consommation sur commande",retour_commande:"Retour de commande"})[String(value)] || value;
@@ -208,6 +225,8 @@
     if (currentReport === "orders_trend") chart = renderBars(rows,"day","ordered_items_amount");
     if (currentReport === "products") chart = renderBars(rows,"product_name","ordered_items_amount");
     if (currentReport === "employee_sales") chart = renderBars(rows,"employee_name","ordered_items_amount");
+    if (["product_sales_summary","product_sales_employee"].includes(currentReport)) chart = renderBars(rows,"product_name","amount_cents");
+    if (["options_sales_summary","options_sales_employee"].includes(currentReport)) chart = renderBars(rows,"option_name","amount_cents");
 
     host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${data.notice ? '<p class="analytics-disclaimer">'+esc(data.notice)+'</p>' : ''}${chart}${renderRows(rows,currentReport)}`;
   }
