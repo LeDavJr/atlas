@@ -228,7 +228,9 @@
     if (["product_sales_summary","product_sales_employee"].includes(currentReport)) chart = renderBars(rows,"product_name","amount_cents");
     if (["options_sales_summary","options_sales_employee"].includes(currentReport)) chart = renderBars(rows,"option_name","amount_cents");
 
-    host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${data.notice ? '<p class="analytics-disclaimer">'+esc(data.notice)+'</p>' : ''}${chart}${renderRows(rows,currentReport)}`;
+    const eventNotice = ["payment_cancellations","product_cancellations","order_cancellations","discounts_summary","discounts_external","discounts_internal","offers_summary","losses"].includes(currentReport)
+      ? '<p class="analytics-disclaimer">Historique enregistré à partir de l’activation du suivi. Les événements antérieurs ne peuvent pas être reconstitués. Les rapports sans ligne indiquent qu’aucun événement correspondant n’a encore été capturé.</p>' : "";
+    host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${data.notice ? '<p class="analytics-disclaimer">'+esc(data.notice)+'</p>' : ''}${eventNotice}${chart}${renderRows(rows,currentReport)}`;
   }
   async function loadReport() {
     const api = client(), ctx = context(), report = reportById(currentReport);
@@ -249,6 +251,8 @@
         ({ data, error } = await api.rpc("atlas_analytics_get_cash_report", { p_restaurant_id: ctx.restaurantId, p_period_start: dates.start, p_period_end: dates.end }));
       } else if (currentReport === "tax_report") {
         ({ data, error } = await api.rpc("atlas_analytics_get_tax_report", { p_restaurant_id: ctx.restaurantId, p_period_start: dates.start, p_period_end: dates.end }));
+      } else if (["product_sales_summary","product_sales_employee","options_sales_summary","options_sales_employee","payment_cancellations","product_cancellations","order_cancellations","discounts_summary","discounts_external","discounts_internal","offers_summary","losses","production_time"].includes(currentReport)) {
+        ({ data, error } = await api.rpc("atlas_analytics_get_extended_report", { p_restaurant_id: ctx.restaurantId, p_report_id: currentReport, p_period_start: dates.start, p_period_end: dates.end, p_limit: 500 }));
       } else {
         ({ data, error } = await api.rpc("atlas_analytics_get_filtered_report", {
           p_restaurant_id: ctx.restaurantId, p_report_id: report.id, p_period_start: dates.start, p_period_end: dates.end, p_limit: 100,
@@ -370,7 +374,7 @@
     const api=client(),ctx=context(),name=$("analyticsCustomName")?.value.trim();
     if(!name||name.length<2)throw new Error("Donne un nom de deux caractères minimum au rapport.");
     const selectedReport=$("analyticsCustomReport")?.value||currentReport;
-    const support={overview:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],orders_trend:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],products:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],employee_sales:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],stock_movements:["analyticsProductFilter"],reservations:["analyticsServiceFilter"],cash_report:[],tax_report:[]};
+    const support={overview:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],orders_trend:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],products:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],employee_sales:["analyticsEmployeeFilter","analyticsProductFilter","analyticsServiceFilter"],stock_movements:["analyticsProductFilter"],reservations:["analyticsServiceFilter"],cash_report:[],tax_report:[],product_sales_summary:[],product_sales_employee:[],options_sales_summary:[],options_sales_employee:[],payment_cancellations:[],product_cancellations:[],order_cancellations:[],discounts_summary:[],discounts_external:[],discounts_internal:[],offers_summary:[],losses:[],production_time:[]};
     const active=new Set(support[selectedReport]||[]);
     const definition={report_id:selectedReport,employee_id:active.has("analyticsEmployeeFilter")?($("analyticsEmployeeFilter")?.value||null):null,product_id:active.has("analyticsProductFilter")?($("analyticsProductFilter")?.value||null):null,service:active.has("analyticsServiceFilter")?($("analyticsServiceFilter")?.value||null):null,date_from:$("analyticsFrom")?.value||null,date_to:$("analyticsTo")?.value||null};
     const {error}=await api.from("restaurant_analytics_custom_reports").insert({restaurant_id:ctx.restaurantId,user_id:ctx.userId,name,definition});
