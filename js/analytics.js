@@ -184,6 +184,7 @@
         else if (key === "quantity_change") value = (Number(value)>0?"+":"") + Number(value||0).toLocaleString("fr-FR",{maximumFractionDigits:3});
         else if (key === "reason") value = ({livraison:"Livraison",ajustement:"Ajustement",consommation_commande:"Consommation sur commande",retour_commande:"Retour de commande"})[String(value)] || value;
         else if (key === "day" || key === "booking_day") value = new Date(value + "T00:00:00").toLocaleDateString("fr-FR");
+        else if (key === "metadata" && value && typeof value === "object") value = JSON.stringify(value);
         else if (typeof value === "number") value = Number(value).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
         return '<td>' + esc(value ?? "—") + '</td>';
       }).join("") + '</tr>').join("") + '</tbody></table></div>';
@@ -254,7 +255,8 @@
 
     const eventNotice = ["payment_cancellations","product_cancellations","order_cancellations","discounts_summary","discounts_external","discounts_internal","offers_summary","losses","payment_cancellations"].includes(currentReport)
       ? '<p class="analytics-disclaimer">Historique enregistré à partir de l’activation du suivi. Les événements antérieurs ne peuvent pas être reconstitués. Les rapports sans ligne indiquent qu’aucun événement correspondant n’a encore été capturé.</p>' : "";
-    host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${data.notice ? '<p class="analytics-disclaimer">'+esc(data.notice)+'</p>' : ''}${eventNotice}${chart}${renderRows(rows,currentReport)}`;
+    const eventStats = data.event_count != null ? `<div class="analytics-kpis"><article><small>Événements</small><strong>${Number(data.event_count||0).toLocaleString("fr-FR")}</strong></article><article><small>Quantité concernée</small><strong>${Number(data.total_quantity||0).toLocaleString("fr-FR",{maximumFractionDigits:3})}</strong></article><article><small>Montant concerné</small><strong>${euro(Number(data.total_amount_cents||0)/100)}</strong></article></div>` : "";
+    host.innerHTML = `<div class="analytics-result-heading"><div><span class="eyebrow">${esc(reportById(currentReport)?.category || "RAPPORT")}</span><h2>${esc(title)}</h2></div><span class="analytics-row-count">${rows.length} ligne(s)</span></div>${eventStats}${data.amount_semantics ? '<p class="analytics-disclaimer">Les montants correspondent à la valeur des articles commandés, et non aux encaissements.</p>' : ''}${data.notice ? '<p class="analytics-disclaimer">'+esc(data.notice)+'</p>' : ''}${eventNotice}${chart}${renderRows(rows,currentReport)}`;
   }
   async function loadReport() {
     const api = client(), ctx = context(), report = reportById(currentReport);
