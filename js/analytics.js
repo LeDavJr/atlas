@@ -131,8 +131,8 @@
     const columns = Object.keys(rows[0]);
     const labels = {
       day: "Date", orders_count: "Commandes", ordered_items_amount: "Articles commandés",
-      product_name: "Produit", product_id: "ID produit", category_name: "Catégorie", quantity: "Quantité",
-      employee_name: "Employé", server_user_id: "ID employé", movement_count: "Mouvements", reason: "Motif",
+      product_name: "Produit", product_id: "ID produit", category_name: "Catégorie", quantity: "Quantité", unit: "Unité",
+      employee_name: "Employé", server_user_id: "ID employé", movement_count: "Mouvements", reason: "Motif", quantity_change: "Variation", created_at: "Date du mouvement",
       net_quantity_change: "Variation nette", booking_day: "Date", status: "Statut",
       reservations_count: "Réservations", guests_count: "Couverts",
       transaction_id: "Transaction", paid_at: "Date d'encaissement", table_name: "Table",
@@ -147,7 +147,8 @@
         let value = row[key];
         if (key === "ordered_items_amount" || key === "amount_including_tax" || key === "vat_amount") value = euro(value);
         else if (key === "amount_cents" || key === "tip_cents" || key === "net_sales_cents" || key === "gross_collected_cents") value = euro(Number(value || 0) / 100);
-        else if (key === "paid_at") value = new Date(value).toLocaleString("fr-FR");
+        else if (key === "paid_at" || key === "created_at") value = new Date(value).toLocaleString("fr-FR");
+        else if (key === "quantity_change") value = (Number(value)>0?"+":"") + Number(value||0).toLocaleString("fr-FR",{maximumFractionDigits:3});
         else if (key === "day" || key === "booking_day") value = new Date(value + "T00:00:00").toLocaleDateString("fr-FR");
         else if (typeof value === "number") value = Number(value).toLocaleString("fr-FR", { maximumFractionDigits: 2 });
         return '<td>' + esc(value ?? "—") + '</td>';
