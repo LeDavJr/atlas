@@ -62,7 +62,7 @@ create index if not exists atlas_loyalty_ledger_customer_idx on public.atlas_loy
 create index if not exists atlas_loyalty_rewards_customer_idx on public.atlas_loyalty_rewards(customer_id,status);
 create index if not exists atlas_loyalty_vouchers_customer_idx on public.atlas_loyalty_birthday_vouchers(customer_id,status);
 create or replace function public.atlas_loyalty_is_restaurant_member(p_restaurant_id uuid)
-returns boolean language sql stable security invoker set search_path=''
+returns boolean language sql stable security definer set search_path=''
 as $$ select exists(select 1 from public.restaurant_members m join public.atlas_brand_restaurants br on br.restaurant_id=m.restaurant_id where m.restaurant_id=p_restaurant_id and m.user_id=(select auth.uid()) and m.status='active') $$;
 create or replace function public.atlas_loyalty_can_manage_brand(p_brand_id uuid)
 returns boolean language sql stable security invoker set search_path=''
@@ -79,20 +79,35 @@ grant select,insert,update on public.atlas_brands to authenticated;
 grant select,insert,update,delete on public.atlas_brand_restaurants to authenticated;
 grant select,insert,update on public.atlas_loyalty_customers,public.atlas_loyalty_settings to authenticated;
 grant select on public.atlas_loyalty_ledger,public.atlas_loyalty_rewards,public.atlas_loyalty_birthday_vouchers to authenticated;
+drop policy if exists atlas_brands_select on public.atlas_brands;
 create policy atlas_brands_select on public.atlas_brands for select to authenticated using(public.atlas_loyalty_can_manage_brand(id));
+drop policy if exists atlas_brands_insert on public.atlas_brands;
 create policy atlas_brands_insert on public.atlas_brands for insert to authenticated with check(created_by=(select auth.uid()));
+drop policy if exists atlas_brands_update on public.atlas_brands;
 create policy atlas_brands_update on public.atlas_brands for update to authenticated using(public.atlas_loyalty_can_manage_brand(id)) with check(public.atlas_loyalty_can_manage_brand(id));
+drop policy if exists atlas_brand_restaurants_select on public.atlas_brand_restaurants;
 create policy atlas_brand_restaurants_select on public.atlas_brand_restaurants for select to authenticated using(public.atlas_loyalty_can_manage_brand(brand_id) or public.atlas_loyalty_is_restaurant_member(restaurant_id));
+drop policy if exists atlas_brand_restaurants_insert on public.atlas_brand_restaurants;
 create policy atlas_brand_restaurants_insert on public.atlas_brand_restaurants for insert to authenticated with check(exists(select 1 from public.atlas_brands b where b.id=brand_id and b.created_by=(select auth.uid())) and exists(select 1 from public.restaurant_members m where m.restaurant_id=restaurant_id and m.user_id=(select auth.uid()) and m.status='active' and 'owner'=any(m.roles)));
+drop policy if exists atlas_brand_restaurants_delete on public.atlas_brand_restaurants;
 create policy atlas_brand_restaurants_delete on public.atlas_brand_restaurants for delete to authenticated using(public.atlas_loyalty_can_manage_brand(brand_id));
+drop policy if exists atlas_loyalty_customers_select on public.atlas_loyalty_customers;
 create policy atlas_loyalty_customers_select on public.atlas_loyalty_customers for select to authenticated using(public.atlas_loyalty_can_manage_brand(brand_id));
+drop policy if exists atlas_loyalty_customers_insert on public.atlas_loyalty_customers;
 create policy atlas_loyalty_customers_insert on public.atlas_loyalty_customers for insert to authenticated with check(public.atlas_loyalty_can_manage_brand(brand_id));
+drop policy if exists atlas_loyalty_customers_update on public.atlas_loyalty_customers;
 create policy atlas_loyalty_customers_update on public.atlas_loyalty_customers for update to authenticated using(public.atlas_loyalty_can_manage_brand(brand_id)) with check(public.atlas_loyalty_can_manage_brand(brand_id));
+drop policy if exists atlas_loyalty_settings_select on public.atlas_loyalty_settings;
 create policy atlas_loyalty_settings_select on public.atlas_loyalty_settings for select to authenticated using(public.atlas_loyalty_is_restaurant_member(restaurant_id));
+drop policy if exists atlas_loyalty_settings_insert on public.atlas_loyalty_settings;
 create policy atlas_loyalty_settings_insert on public.atlas_loyalty_settings for insert to authenticated with check(public.atlas_loyalty_is_restaurant_member(restaurant_id));
+drop policy if exists atlas_loyalty_settings_update on public.atlas_loyalty_settings;
 create policy atlas_loyalty_settings_update on public.atlas_loyalty_settings for update to authenticated using(public.atlas_loyalty_is_restaurant_member(restaurant_id)) with check(public.atlas_loyalty_is_restaurant_member(restaurant_id));
+drop policy if exists atlas_loyalty_ledger_select on public.atlas_loyalty_ledger;
 create policy atlas_loyalty_ledger_select on public.atlas_loyalty_ledger for select to authenticated using(public.atlas_loyalty_can_manage_brand(brand_id));
+drop policy if exists atlas_loyalty_rewards_select on public.atlas_loyalty_rewards;
 create policy atlas_loyalty_rewards_select on public.atlas_loyalty_rewards for select to authenticated using(public.atlas_loyalty_can_manage_brand(brand_id));
+drop policy if exists atlas_loyalty_vouchers_select on public.atlas_loyalty_birthday_vouchers;
 create policy atlas_loyalty_vouchers_select on public.atlas_loyalty_birthday_vouchers for select to authenticated using(public.atlas_loyalty_can_manage_brand(brand_id));
 insert into public.atlas_brands(name,created_by) select r.name,r.created_by from public.restaurants r where not exists(select 1 from public.atlas_brand_restaurants br where br.restaurant_id=r.id) on conflict do nothing;
 insert into public.atlas_brand_restaurants(brand_id,restaurant_id) select b.id,r.id from public.restaurants r join public.atlas_brands b on b.created_by=r.created_by and b.name=r.name where not exists(select 1 from public.atlas_brand_restaurants br where br.restaurant_id=r.id) on conflict do nothing;
