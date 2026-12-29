@@ -54,14 +54,14 @@ begin
     )
   loop
     v_old_order := null;
-    if jsonb_typeof(old.payload->'serviceOrders')='array' then
+    if tg_op='UPDATE' and jsonb_typeof(old.payload->'serviceOrders')='array' then
       select value into v_old_order
       from jsonb_array_elements(old.payload->'serviceOrders')
       where value->>'id'=v_order->>'id' limit 1;
     end if;
 
-    if coalesce((v_order->>'cancelled')::boolean,false)
-       or coalesce((v_order->>'voided')::boolean,false)
+    if lower(coalesce(v_order->>'cancelled','false')) in ('true','1','yes')
+       or lower(coalesce(v_order->>'voided','false')) in ('true','1','yes')
        or lower(coalesce(v_order->>'status','')) in ('cancelled','canceled','annule','annulee','void','deleted') then
       insert into public.restaurant_analytics_events(
         restaurant_id,event_type,source_event_id,happened_at,employee_name,amount_cents,reason,metadata
@@ -80,6 +80,7 @@ begin
       for v_old_item in select value from jsonb_array_elements(v_old_order->'items')
       loop
         v_item_id := coalesce(nullif(v_old_item->>'productId',''),nullif(v_old_item->>'id',''),md5(v_old_item::text));
+        v_item := null;
         select value into v_item
         from jsonb_array_elements(case when jsonb_typeof(v_order->'items')='array' then v_order->'items' else '[]'::jsonb end)
         where coalesce(nullif(value->>'productId',''),nullif(value->>'id',''),md5(value::text))=v_item_id
@@ -121,7 +122,7 @@ begin
             'Remise explicite',jsonb_build_object('order_id',v_order->>'id','table_name',v_order->>'tableName')
           ) on conflict (restaurant_id,source_event_id) do nothing;
         end if;
-        if coalesce((v_item->>'offered')::boolean,false) or coalesce((v_item->>'isOffered')::boolean,false) then
+        if lower(coalesce(v_item->>'offered','false')) in ('true','1','yes') or lower(coalesce(v_item->>'isOffered','false')) in ('true','1','yes') then
           insert into public.restaurant_analytics_events(
             restaurant_id,event_type,source_event_id,happened_at,employee_name,product_id,product_name,
             quantity,amount_cents,reason,metadata
