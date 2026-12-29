@@ -159,6 +159,7 @@ function writeEmployeeSharedToAtlas(options={}){
   shared.stockAreas=mergeSharedRecords(shared.stockAreas,employeeState.stockAreas);
   shared.stockCategories=mergeSharedRecords(shared.stockCategories,employeeState.stockCategories);
   shared.stockProducts=mergeSharedRecords(shared.stockProducts,employeeState.stockProducts);
+  shared.stockMovements=mergeSharedRecords(shared.stockMovements,employeeState.stockMovements||[]);
   shared.stockMenus=clone(employeeState.stockMenus||[]);
   shared.floorPlans=clone(employeeState.floorPlans||{});
   shared.floorPlanRooms=clone(employeeState.floorPlanRooms||[]);
@@ -249,7 +250,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
     activeSharedTable=null;
     if(foreignView)employeeView="home";
   }
-  const fields=["stockAreas","stockCategories","stockProducts","productionScreens","stockMenus","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
+  const fields=["stockAreas","stockCategories","stockProducts","stockMovements","productionScreens","stockMenus","optionGroups","floorPlans","floorPlanRooms","floorPlanConfigured","floorPlanTableStates","reservations","requests","restaurantPhone","employees","employeeSchedules","employeeTimeEntries"];
   sharedActiveTables=[];
   const sharedSessionMap=shared?.employeePadSessionsByEmployee;
   if(sharedSessionMap&&typeof sharedSessionMap==="object"&&!Array.isArray(sharedSessionMap)){
@@ -312,6 +313,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   if(Array.isArray(shared.stockMenus))employeeState.stockMenus=clone(shared.stockMenus);
   if(Array.isArray(shared.optionGroups))employeeState.optionGroups=clone(shared.optionGroups);
   else employeeState.optionGroups=[];
+  if(Array.isArray(shared.stockMovements))employeeState.stockMovements=clone(shared.stockMovements);
   if(Array.isArray(shared.stockProducts)){
     const localProducts=Array.isArray(employeeState.stockProducts)?employeeState.stockProducts:[];
     const localById=new Map(localProducts.filter(item=>item&&item.id).map(item=>[String(item.id),item]));
@@ -549,7 +551,8 @@ function importInvitation(payload){
     stockAreas:Array.isArray(snap.stockAreas)?clone(snap.stockAreas):[],
     stockCategories:Array.isArray(snap.stockCategories)?clone(snap.stockCategories):[],
     stockProducts:Array.isArray(snap.stockProducts)?clone(snap.stockProducts):[],
-    productionScreens:Array.isArray(snap.productionScreens)?clone(snap.productionScreens):[],
+    stockMovements:Array.isArray(snap.stockMovements)?clone(snap.stockMovements):[],
+    productionScreens:Array.isArray(snap.productionScreens)?clone(snap.productionScreens):[]
     stockMenus:Array.isArray(snap.stockMenus)?clone(snap.stockMenus):[],
     floorPlans:snap.floorPlans&&typeof snap.floorPlans==="object"?clone(snap.floorPlans):{},
     floorPlanRooms:Array.isArray(snap.floorPlanRooms)?clone(snap.floorPlanRooms):[],
@@ -1476,6 +1479,101 @@ function renderEmployeeView(){
     showAdminEmbedDiagnostic("rendu de la vue "+employeeView,error);
   }
 }
+
+function openEmployeeStockLossModal(preselectedProductId=""){
+  if(!employeeState)return;
+  const products=Array.isArray(employeeState.stockProducts)?employeeState.stockProducts.filter(item=>item&&item.id&&item.name):[];
+  if(!products.length){showToast("Aucun article de stock disponible.");return;}
+  const overlay=makeNode("div","edit-overlay stock-loss-overlay");
+  const modal=makeNode("section","panel-card edit-modal stock-loss-modal");
+  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.setAttribute("aria-labelledby","employeeStockLossTitle");
+  const heading=makeNode("div","stock-loss-heading");
+  const title=makeNode("h2","","Déclarer une perte");title.id="employeeStockLossTitle";
+  const close=makeButton("×",()=>overlay.remove(),"stock-loss-close");close.setAttribute("aria-label","Fermer");
+  heading.append(title,close);
+  const help=makeNode("p","product-help","Le stock sera ajusté et la déclaration sera associée à ton compte.");
+  const field=(caption,control)=>{const label=makeNode("label","stock-loss-field");label.append(makeNode("span","",caption),control);return label;};
+  const productSelect=makeNode("select");
+  products.forEach(product=>{
+    const category=(employeeState.stockCategories||[]).find(item=>String(item.id)===String(product.categoryId));
+    productSelect.appendChild(new Option((category?.name?category.name+" · ":"")+product.name+" · stock "+Number(product.quantity||0)+" "+(product.unit||"unité"),String(product.id)));
+  });
+  if(preselectedProductId&&products.some(item=>String(item.id)===String(preselectedProductId)))productSelect.value=String(preselectedProductId);
+  const quantity=makeNode("input");quantity.type="number";quantity.min="0.001";quantity.step="0.001";quantity.value="1";quantity.inputMode="decimal";
+  const reason=makeNode("select");
+  [["casse","Casse"],["peremption","Produit périmé"],["produit_endommage","Produit abîmé / inutilisable"],["erreur_preparation","Erreur de préparation"],["perte_disparition","Perte / disparition"],["gaspillage","Gaspillage"],["autre","Autre"]].forEach(([value,label])=>reason.appendChild(new Option(label,value)));
+  const comment=makeNode("textarea");comment.rows=2;comment.maxLength=500;comment.placeholder="Précision facultative…";
+  const estimate=makeNode("div","stock-loss-estimate");
+  const actions=makeNode("div","stock-loss-actions");
+  const cancel=makeButton("Annuler",()=>overlay.remove(),"small-button");
+  const confirmButton=makeButton("Confirmer la perte",async()=>{},"button button-primary");
+  actions.append(cancel,confirmButton);
+  modal.append(heading,help,field("Article concerné",productSelect),field("Quantité perdue",quantity),field("Motif",reason),field("Commentaire (facultatif)",comment),estimate,actions);
+  overlay.appendChild(modal);document.body.appendChild(overlay);
+  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
+  const getSelection=()=>{
+    const product=products.find(item=>String(item.id)===String(productSelect.value));
+    const amount=Number(quantity.value);
+    if(!product||!Number.isFinite(amount)||amount<=0)return null;
+    let needs;
+    if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length)needs=getEmployeeRecipeNeeds(product,amount);
+    else {const req=getEmployeeStockRequirement(product,amount);needs=req?.product&&Number.isFinite(req.quantity)?new Map([[String(req.product.id),req.quantity]]):null;}
+    if(!needs||!needs.size)return {product,amount,needs:null,error:"Impossible de calculer le stock associé. Vérifie la recette et les liaisons de stock."};
+    let total=0,costKnown=true;const costsByProductId={};
+    for(const [id,needed] of needs){
+      const stock=(employeeState.stockProducts||[]).find(item=>String(item.id)===id);
+      if(!stock||!Number.isFinite(Number(stock.quantity))||Number(stock.quantity)+1e-8<needed)return {product,amount,needs,error:"Stock insuffisant pour "+(stock?.name||"un ingrédient")+". Disponible : "+Number(stock?.quantity||0)+" "+(stock?.unit||"unité")+"."};
+      const price=Number(stock.purchasePriceHT);
+      if(stock.purchasePriceHT===null||stock.purchasePriceHT===undefined||stock.purchasePriceHT===""||!Number.isFinite(price)){costKnown=false;costsByProductId[id]=null;}
+      else {const cents=Math.round(price*needed*100);costsByProductId[id]=cents;total+=cents;}
+    }
+    return {product,amount,needs,costKnown,costsByProductId,totalCents:costKnown?total:null};
+  };
+  const refresh=()=>{
+    const selection=getSelection();
+    if(!selection){estimate.textContent="Sélectionne un article et une quantité valide.";confirmButton.disabled=true;return;}
+    if(selection.error){estimate.textContent=selection.error;estimate.classList.add("is-error");confirmButton.disabled=true;return;}
+    estimate.classList.remove("is-error");
+    estimate.textContent=selection.costKnown?"Coût d'achat estimé : "+(selection.totalCents/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"}):"Coût non calculable : renseigne le prix d'achat HT des articles concernés.";
+    confirmButton.disabled=false;
+  };
+  productSelect.addEventListener("change",refresh);quantity.addEventListener("input",refresh);refresh();
+  confirmButton.onclick=async()=>{
+    const selection=getSelection();
+    if(!selection||selection.error){refresh();return;}
+    if(!window.AtlasCloud?.isReady()){showToast("Connexion cloud indisponible. Reconnecte le PAD avant de déclarer une perte.");return;}
+    const name=[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ").trim()||"Employé";
+    const snapshot=[...selection.needs].map(([id])=>{const product=employeeState.stockProducts.find(item=>String(item.id)===id);return {product,quantity:Number(product.quantity||0),updatedAt:product.updatedAt};});
+    const oldMovements=clone(employeeState.stockMovements||[]);
+    const now=new Date().toISOString();
+    selection.needs.forEach(([id,needed])=>{
+      const stock=employeeState.stockProducts.find(item=>String(item.id)===id);
+      stock.quantity=Number((Number(stock.quantity||0)-needed).toFixed(6));stock.updatedAt=now;
+      employeeState.stockMovements.push({
+        id:"stock-movement-loss-"+(crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,8)),
+        productId:String(stock.id),productName:String(stock.name||"Article"),quantityChange:Number((-needed).toFixed(6)),
+        unit:String(stock.unit||"unité"),reason:"perte:"+reason.value,createdAt:now,employeeName:name,source:"pad",
+        amountCents:selection.costsByProductId[String(id)]??null,lossComment:comment.value.trim(),
+        declaredProductId:String(selection.product.id),declaredProductName:String(selection.product.name),lossReason:reason.value
+      });
+    });
+    employeeState.stockMovements=employeeState.stockMovements.slice(-5000);
+    saveEmployeeState({flush:true});
+    confirmButton.disabled=true;confirmButton.textContent="Synchronisation…";
+    try{
+      const synced=await window.AtlasCloud.flush();
+      if(!synced)throw new Error("La synchronisation cloud n'a pas été confirmée.");
+      overlay.remove();showToast("Perte enregistrée. Le stock a été mis à jour.");
+    }catch(error){
+      snapshot.forEach(item=>{item.product.quantity=item.quantity;item.product.updatedAt=item.updatedAt;});
+      employeeState.stockMovements=oldMovements;saveEmployeeState({flush:true});
+      confirmButton.disabled=false;confirmButton.textContent="Confirmer la perte";
+      showToast(error.message||"Impossible de synchroniser la perte. Le stock a été restauré.");
+    }
+  };
+  close.focus();
+}
+
 function renderMore(host){
   host.append(pageHeading("ESPACE COLLABORATEUR","Plus","Paramètres et outils complémentaires."));
 
@@ -1530,6 +1628,11 @@ function renderMore(host){
     },"button button-primary"));
   }
   host.appendChild(card);
+  const lossCard=makeNode("section","card employee-stock-loss-card");
+  lossCard.append(makeNode("p","kicker","STOCKS"),makeNode("h2","","Pertes & casses"));
+  lossCard.appendChild(makeNode("p","product-help","Déclare un article cassé, périmé ou gaspillé. Le stock est ajusté et la déclaration est enregistrée avec ton nom."));
+  lossCard.appendChild(makeButton("− Déclarer une perte",()=>openEmployeeStockLossModal(),"button button-primary"));
+  host.appendChild(lossCard);
   const info=makeNode("section","card");
   info.append(makeNode("h2","","Espace collaborateur"),makeNode("p","","Les fonctions habituelles de service restent disponibles dans les autres onglets. Le mode administrateur est temporaire et se désactive lorsque l’espace est verrouillé ou lorsque tu le quittes."));
   host.appendChild(info);
