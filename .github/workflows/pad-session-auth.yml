@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - "supabase/functions/employee-pad-sync/**"
+      - "supabase/functions/_shared/**"
       - "js/atlas-cloud.js"
       - "js/employee.js"
       - "tests/pad-session-auth.test.mjs"
