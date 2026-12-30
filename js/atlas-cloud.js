@@ -387,6 +387,7 @@
     return data||null;
   }
   async function seedOrLoadState(){
+    const pendingSnapshot=readPendingSnapshot();
     let remote=await readRemoteState();
     if(!remote){
       const seed=sanitizePayload(localState());
@@ -408,7 +409,7 @@
     revision=Number(remote.revision)||0;
     const payload=persistPayload(remote.payload||{});
     lastSyncedPayload=clone(payload);
-    return payload;
+    return restorePendingSnapshot(pendingSnapshot,payload);
   }
   function subscribeToState(){
     if(subscription)client.removeChannel(subscription);
@@ -451,6 +452,7 @@
       });
   }
   async function initializeEmployeeAccess(){
+    const pendingSnapshot=readPendingSnapshot();
     const data=await invokeEmployeeSync("load");
     if(data.authenticated===false&&employeeSessionToken){
       employeeSessionToken="";
@@ -466,10 +468,12 @@
     employeeAccessEnabled=data.accessEnabled!==false;
     const payload=persistPayload(data.payload||{});
     lastSyncedPayload=clone(payload);
+    const restoredPayload=restorePendingSnapshot(pendingSnapshot,payload);
     ready=true;
+    if(pendingPayload&&!saveTimer)scheduleSaveRetry(250);
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
-    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId,restaurantId:String(data.restaurantId||""),accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
+    return {ready:true,context:null,revision,payload:clone(restoredPayload||payload),userId:null,employeePad:true,inviteId:employeeInviteId,restaurantId:String(data.restaurantId||""),accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
   }
   async function pollEmployeeState(){
     if(!ready||!employeeInviteId||employeePolling)return;
@@ -805,6 +809,7 @@
     const payload=await seedOrLoadState();
     const managerPinHash=await loadOrSyncManagerPinHash(localState().managerPinHash||"");
     ready=true;
+    if(pendingPayload&&!saveTimer)scheduleSaveRetry(250);
     subscribeToState();
     return {ready:true,context,revision,payload:clone(payload),userId:user.id,managerPinHash};
   }
