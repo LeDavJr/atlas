@@ -83,6 +83,15 @@ SET payload = jsonb_set(
 )
 WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
+UPDATE public.restaurant_app_state
+SET payload = jsonb_set(
+  payload,
+  '{employeeInvitations,employee-d-000004}',
+  jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','employee-d-000004','employee',jsonb_build_object('firstName','D')),
+  true
+)
+WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+
 SET ROLE service_role;
 
 DO $$
@@ -99,7 +108,7 @@ BEGIN
 
   BEGIN
     PERFORM public.atlas_register_employee_pin_service(
-      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','employee-b-000002',repeat('c',64)
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','employee-d-000004',repeat('c',64)
     );
     RAISE EXCEPTION 'duplicate PIN registration unexpectedly succeeded';
   EXCEPTION WHEN unique_violation THEN NULL;
