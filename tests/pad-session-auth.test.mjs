@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
+const cloud = readFileSync("js/atlas-cloud.js", "utf8");
+const employee = readFileSync("js/employee.js", "utf8");
+
+assert.match(edge, /async function createPadSessionToken\(/, "server must issue signed PAD sessions");
+assert.match(edge, /async function verifyPadSessionToken\(/, "server must verify signed PAD sessions");
+assert.match(edge, /crypto\.subtle\.sign\("HMAC"/, "session token must use an HMAC signature");
+assert.match(edge, /crypto\.subtle\.verify\(/, "session token signature must be verified");
+assert.match(edge, /expiresAt: Date\.now\(\) \+ 12 \* 60 \* 60 \* 1000/, "session tokens must expire");
+assert.match(edge, /action === "load" && !sessionAuthorized/, "unauthenticated load must be restricted");
+assert.match(edge, /employeeInvitations: \{ \[inviteId\]: safeInvitation\(invitation, inviteId\) \}/, "pre-auth load must expose only the safe invitation");
+assert.match(edge, /action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized/, "protected actions must require a verified session");
+assert.match(edge, /valid \? await createPadSessionToken\(inviteId/, "employee PIN verification must issue a session");
+assert.match(edge, /const sessionToken = await createPadSessionToken\(inviteId/, "first PIN registration must issue a session");
+
+assert.match(cloud, /body:\{action,inviteId:employeeInviteId,sessionToken:employeeSessionToken,\.\.\.extra\}/, "every PAD request must carry its session token");
+assert.match(cloud, /employeeSessionToken=String\(data\.sessionToken\)/, "shared kiosk PIN authentication must store the signed token");
+assert.match(cloud, /employeeSessionToken=String\(result\.sessionToken\)/, "personal PIN verification must store the signed token");
+assert.match(cloud, /data\.authenticated===false&&employeeSessionToken/, "expired sessions must be detected during polling");
+assert.doesNotMatch(cloud, /sessionStorage\.setItem\(EMPLOYEE_ACCESS_KEY,fromUrl\)/, "invitation IDs must not be stored as authenticated sessions");
+assert.doesNotMatch(cloud, /sessionStorage\.setItem\(EMPLOYEE_ACCESS_KEY,legacyId\)/, "legacy invitation IDs must not be stored as authenticated sessions");
+
+assert.match(employee, /atlascloud:auth-expired/, "expired sessions must return the interface to the PIN gate");
+
+console.log("PASS: PAD session-auth static security checks");
