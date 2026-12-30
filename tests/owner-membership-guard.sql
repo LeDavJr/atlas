@@ -66,8 +66,10 @@ SELECT set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222'
 DELETE FROM public.restaurant_members WHERE user_id='11111111-1111-1111-1111-111111111111';
 UPDATE public.restaurant_members SET roles=ARRAY['server']
 WHERE user_id='11111111-1111-1111-1111-111111111111';
+SELECT private.has_restaurant_role('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', ARRAY['manager']::text[]) AS manager_role_visible;
 UPDATE public.restaurant_members SET roles=ARRAY['bar']
 WHERE user_id='33333333-3333-3333-3333-333333333333';
+SELECT count(*) AS visible_employee_rows FROM public.restaurant_members WHERE user_id='33333333-3333-3333-3333-333333333333';
 RESET ROLE;
 
 -- Verify the owner is still intact using the privileged test connection.
