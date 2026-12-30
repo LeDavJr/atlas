@@ -90,7 +90,7 @@ BEGIN
      OR has_function_privilege('authenticated','public.atlas_register_employee_pin_service(uuid,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'client roles can execute privileged PIN registration';
   END IF;
-  IF has_function_privilege('anon','public.atlas_sync_employee_pin_markers(uuid,jsonb)','EXECUTE')
+  IF has_function_privilege('anon','public.atlas_sync_employee_pin_markers(uuid,jsonb,boolean)','EXECUTE')
      OR NOT has_function_privilege('authenticated','public.atlas_sync_employee_pin_markers(uuid,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'Admin marker helper permissions are incorrect';
   END IF;
@@ -214,6 +214,29 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.restaurant_employee_pin_credentials
     WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND employee_invite_id='employee-c-000003') THEN
     RAISE EXCEPTION 'deleted employee credential was not cleaned up';
+  END IF;
+
+  -- First-time cloud seeding imports legacy hashes once into the protected table.
+  v_result := public.save_restaurant_app_state(
+    'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+    jsonb_build_object(
+      'employees', jsonb_build_array(jsonb_build_object('id','employee-e-000005')),
+      'employeeInvitations', jsonb_build_object(
+        'employee-e-000005', jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','employee-e-000005','employee',jsonb_build_object('firstName','E'))
+      ),
+      'employeePinHashes', jsonb_build_object('employee-e-000005',repeat('e',64))
+    ),
+    0,
+    NULL
+  );
+  IF (v_result->>'saved')::boolean IS NOT TRUE
+     OR v_result->'payload'->'employeePinHashes'->>'employee-e-000005' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'legacy PIN hash was not safely imported on initial cloud seed';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.restaurant_employee_pin_credentials
+    WHERE restaurant_id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+      AND employee_invite_id='employee-e-000005' AND pin_hash=repeat('e',64)) THEN
+    RAISE EXCEPTION 'initial cloud seed did not preserve protected PIN credential';
   END IF;
 END $test$;
 
