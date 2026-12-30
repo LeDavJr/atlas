@@ -5,6 +5,7 @@
   const SUPABASE_URL="https://tlvnwsttxpqevxuhjtlm.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY="sb_publishable_eOtXEoW3qa0M0wniO_wkHg_cKiJjDPV";
   const APP_STATE_KEY="atlasDataV1";
+  const PENDING_BASE_PREFIX="atlasCloudPendingBaseV1:";
   const CONTEXT_KEY="atlasCloudContext";
   const CLIENT_KEY="atlasCloudClientId";
   const TABLE_LOCK_TAB_KEY="atlasTableLockTabIdV1";
@@ -25,6 +26,7 @@
   let lastSyncedPayload={};
   let ready=false;
   let pendingPayload=null;
+  let pendingBasePayload=null;
   let saveTimer=null;
   let sending=false;
   let employeeSaveWaiters=[];
@@ -98,11 +100,13 @@
   }
   function requeueFailedSave(failedPayload,basePayload){
     const failed=clone(failedPayload||{});
+    const base=clone(basePayload||pendingBasePayload||lastSyncedPayload||{});
     if(pendingPayload){
-      pendingPayload=mergeConcurrentPayload(basePayload||{},pendingPayload,failed);
+      pendingPayload=mergeConcurrentPayload(base,pendingPayload,failed);
     }else{
       pendingPayload=failed;
     }
+    persistPendingBase(base);
     persistPayload(pendingPayload);
   }
   function scheduleSaveRetry(delay){
@@ -113,6 +117,49 @@
   }
   function localState(){
     return parseJson(localStorage.getItem(APP_STATE_KEY)||"{}",{});
+  }
+  function saveScopeKey(){
+    if(employeeInviteId)return "employee:"+employeeInviteId;
+    if(context?.restaurantId)return "restaurant:"+context.restaurantId;
+    return "";
+  }
+  function pendingBaseStorageKey(scope=saveScopeKey()){
+    return scope?PENDING_BASE_PREFIX+encodeURIComponent(scope):"";
+  }
+  function persistPendingBase(basePayload,scope=saveScopeKey()){
+    const key=pendingBaseStorageKey(scope);
+    if(!key)return;
+    pendingBasePayload=clone(basePayload||{});
+    localStorage.setItem(key,JSON.stringify(pendingBasePayload));
+  }
+  function clearPendingBase(scope=saveScopeKey()){
+    const key=pendingBaseStorageKey(scope);
+    if(key)localStorage.removeItem(key);
+    pendingBasePayload=null;
+  }
+  function readPendingSnapshot(){
+    const scope=saveScopeKey();
+    const key=pendingBaseStorageKey(scope);
+    if(!key)return null;
+    const raw=localStorage.getItem(key);
+    if(!raw)return null;
+    const basePayload=parseJson(raw,null);
+    if(!basePayload||typeof basePayload!=="object"||Array.isArray(basePayload))return null;
+    return {scope,basePayload:clone(basePayload),payload:clone(localState())};
+  }
+  function restorePendingSnapshot(snapshot,remotePayload){
+    if(!snapshot||snapshot.scope!==saveScopeKey())return remotePayload;
+    const merged=mergeConcurrentPayload(snapshot.basePayload,snapshot.payload,remotePayload);
+    if(sameValue(merged,remotePayload)){
+      clearPendingBase(snapshot.scope);
+      pendingPayload=null;
+      return remotePayload;
+    }
+    pendingPayload=clone(merged);
+    pendingBasePayload=clone(remotePayload||{});
+    persistPendingBase(pendingBasePayload,snapshot.scope);
+    persistPayload(pendingPayload);
+    return pendingPayload;
   }
   function clientId(){
     let id=sessionStorage.getItem(CLIENT_KEY)||"";
