@@ -8,7 +8,11 @@ on:
     paths:
       - "supabase/migrations/**"
       - "supabase/functions/employee-pad-sync/**"
+      - "js/atlas-cloud.js"
+      - "js/employee.js"
       - "tests/pad-pin-rate-limits.sql"
+      - "tests/employee-pin-credentials.test.mjs"
+      - "tests/pad-session-auth.test.mjs"
       - "tests/pad-pin-rate-limits.test.mjs"
       - ".github/workflows/pad-pin-rate-limits.yml"
 
