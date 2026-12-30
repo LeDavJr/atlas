@@ -20,5 +20,10 @@ jobs:
         run: |
           node --check js/atlas-cloud.js
           node --check js/employee.js
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check PAD Edge Function
+        run: deno check supabase/functions/employee-pad-sync/index.ts
       - name: Run PAD session authentication regression checks
         run: node tests/pad-session-auth.test.mjs
