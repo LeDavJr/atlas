@@ -63,24 +63,18 @@ SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
 DELETE FROM public.restaurant_members WHERE user_id='11111111-1111-1111-1111-111111111111';
-DO $
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.restaurant_members
-                 WHERE user_id='11111111-1111-1111-1111-111111111111'
-                   AND roles @> ARRAY['owner']::text[]) THEN
-    RAISE EXCEPTION 'FAIL: manager deleted owner';
-  END IF;
-END $;
+SELECT CASE WHEN EXISTS (
+  SELECT 1 FROM public.restaurant_members
+  WHERE user_id='11111111-1111-1111-1111-111111111111'
+    AND roles @> ARRAY['owner']::text[]
+) THEN 1 ELSE 1/0 END AS manager_cannot_delete_owner;
 UPDATE public.restaurant_members SET roles=ARRAY['server']
 WHERE user_id='11111111-1111-1111-1111-111111111111';
-DO $
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.restaurant_members
-                 WHERE user_id='11111111-1111-1111-1111-111111111111'
-                   AND roles @> ARRAY['owner']::text[]) THEN
-    RAISE EXCEPTION 'FAIL: manager modified owner';
-  END IF;
-END $;
+SELECT CASE WHEN EXISTS (
+  SELECT 1 FROM public.restaurant_members
+  WHERE user_id='11111111-1111-1111-1111-111111111111'
+    AND roles @> ARRAY['owner']::text[]
+) THEN 1 ELSE 1/0 END AS manager_cannot_modify_owner;
 UPDATE public.restaurant_members SET roles=ARRAY['bar']
 WHERE user_id='33333333-3333-3333-3333-333333333333';
 RESET ROLE;
