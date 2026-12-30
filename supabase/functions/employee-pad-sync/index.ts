@@ -827,6 +827,7 @@ Deno.serve(async (request: Request) => {
       if (!/^[a-f0-9]{64}$/i.test(adminPinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
@@ -1064,6 +1065,18 @@ Deno.serve(async (request: Request) => {
     if (action === "register-pin") {
       const pinHash = String(body.pinHash || "");
       if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      const { data: existingCredential, error: existingCredentialError } = await admin.from("restaurant_employee_pin_credentials")
+        .select("pin_hash")
+        .eq("restaurant_id", row.restaurant_id)
+        .eq("employee_invite_id", inviteId)
+        .maybeSingle();
+      if (existingCredentialError) throw existingCredentialError;
+      if (existingCredential && !sessionAuthorized) {
+        return jsonResponse({ ok: false, error: "Un code personnel existe déjà. Vérifie ton PIN pour ouvrir le PAD." }, 401);
+      }
+      if (existingCredential && String(existingCredential.pin_hash) !== pinHash) {
+        return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
+      }
       const { data: registerResult, error: registerError } = await admin.rpc("atlas_register_employee_pin_service", {
         p_restaurant_id: row.restaurant_id,
         p_invite_id: inviteId,
