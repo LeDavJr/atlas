@@ -492,8 +492,8 @@
           if(attempt<2)continue;
           const remote=persistPayload(data.payload||{});
           requeueFailedSave(payload,basePayload);
-          emit(pendingPayload,{revision,source:"local-retry"});
           emit(remote,{revision,source:"conflict"});
+          emit(pendingPayload,{revision,source:"local-retry"});
           emitConflict({message:"Les modifications ont changé plusieurs fois pendant la sauvegarde. Tes changements sont conservés et seront réessayés.",revision});
           break;
         }
