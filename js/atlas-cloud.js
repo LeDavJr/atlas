@@ -17,6 +17,7 @@
   const EMPLOYEE_ACCESS_KEY="atlasEmployeeAccessTokenV1";
   const EMPLOYEE_PENDING_INVITE_KEY="atlasEmployeePendingInviteIdV1";
   const KIOSK_VERIFIED_KEY="atlasKioskVerifiedInviteIdV1";
+  const EMPLOYEE_MANAGER_ACCESS_KEY="atlasEmployeeManagerSessionTokenV1";
   let client=null;
   let context=null;
   let user=null;
@@ -34,6 +35,7 @@
   let subscription=null;
   let employeeInviteId="";
   let employeeSessionToken="";
+  let employeeManagerSessionToken="";
   let employeeRestaurantId="";
   let employeeAccessEnabled=true;
   let employeePollTimer=null;
@@ -144,6 +146,7 @@
   function detectEmployeeInviteId(){
     if(!location.pathname.endsWith("/employee.html"))return "";
     employeeSessionToken=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
+    employeeManagerSessionToken=sessionStorage.getItem(EMPLOYEE_MANAGER_ACCESS_KEY)||"";
     const parameters=new URLSearchParams(location.hash.slice(1));
     if(parameters.has("kiosk")){
       let verified={};try{verified=JSON.parse(sessionStorage.getItem(KIOSK_VERIFIED_KEY)||"{}")||{};}catch(error){}
@@ -197,7 +200,7 @@
   async function invokeEmployeeSync(action,extra={}){
     const activeClient=ensureClient();
     const {data,error}=await activeClient.functions.invoke("employee-pad-sync",{
-      body:{action,inviteId:employeeInviteId,sessionToken:employeeSessionToken,...extra}
+      body:{action,inviteId:employeeInviteId,sessionToken:employeeSessionToken,managerSessionToken:employeeManagerSessionToken,...extra}
     });
     if(error){
       let detail="";
@@ -208,9 +211,20 @@
           detail=String(body?.error||body?.message||"");
         }
       }catch(parseError){}
+      if(detail.includes("Session administrateur expirée")){
+        clearManagerSession();
+        global.dispatchEvent(new CustomEvent("atlascloud:manager-auth-expired"));
+      }
       throw new Error(detail||error.message||"Impossible de joindre le service sécurisé du PAD.");
     }
-    if(!data||data.ok!==true)throw new Error(data?.error||"La réponse du service PAD est invalide.");
+    if(!data||data.ok!==true){
+      const message=String(data?.error||"La réponse du service PAD est invalide.");
+      if(message.includes("Session administrateur expirée")){
+        clearManagerSession();
+        global.dispatchEvent(new CustomEvent("atlascloud:manager-auth-expired"));
+      }
+      throw new Error(message);
+    }
     return data;
   }
   function persistPayload(payload){
@@ -685,11 +699,21 @@
     if(result.saved)revision=Number(result.revision)||revision;
     return result;
   }
+  function clearManagerSession(){
+    employeeManagerSessionToken="";
+    try{sessionStorage.removeItem(EMPLOYEE_MANAGER_ACCESS_KEY);}catch(error){}
+  }
   async function verifyManagerPin(pinHash){
     if(!employeeInviteId)throw new Error("Cette vérification est réservée au PAD employé.");
     if(!/^[a-f0-9]{64}$/i.test(String(pinHash||"")))throw new Error("Code administrateur invalide.");
     const result=await invokeEmployeeSync("verify-manager-pin",{pinHash:String(pinHash)});
-    return result.valid===true;
+    if(result.valid===true&&result.managerSessionToken){
+      employeeManagerSessionToken=String(result.managerSessionToken);
+      sessionStorage.setItem(EMPLOYEE_MANAGER_ACCESS_KEY,employeeManagerSessionToken);
+      return true;
+    }
+    clearManagerSession();
+    return false;
   }
   async function requestEmployeePinReset(inviteId,adminPinHash){
     if(employeeInviteId)throw new Error("La réinitialisation doit être lancée depuis Atlas Admin.");
@@ -766,6 +790,7 @@
     validateEmployeePinChange,
     requestEmployeePinReset,
     verifyManagerPin,
+    clearManagerSession,
     onState,
     onConflict,
     getClient:()=>client,
@@ -780,7 +805,8 @@
       employeePollTimer=null;
       if(subscription&&client)await client.removeChannel(subscription);
       subscription=null;ready=false;context=null;user=null;revision=0;employeeInviteId="";employeeSessionToken="";employeeAccessEnabled=true;
-      try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);sessionStorage.removeItem(KIOSK_VERIFIED_KEY);sessionStorage.removeItem(EMPLOYEE_PENDING_INVITE_KEY);}catch(error){}
+      try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);sessionStorage.removeItem(KIOSK_VERIFIED_KEY);sessionStorage.removeItem(EMPLOYEE_PENDING_INVITE_KEY);sessionStorage.removeItem(EMPLOYEE_MANAGER_ACCESS_KEY);}catch(error){}
+      employeeManagerSessionToken="";
       if(employeePollTimer)global.clearInterval(employeePollTimer);
       employeePollTimer=null;
       if(client)await client.auth.signOut();
