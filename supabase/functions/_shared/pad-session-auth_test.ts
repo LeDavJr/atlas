@@ -17,25 +17,29 @@ Deno.test("PAD session token is valid only for its employee, restaurant, and lif
   const inviteId = "employee_invite_1234567890";
   const restaurantId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
   const now = 1_800_000_000_000;
-  const token = await createPadSessionToken(secret, inviteId, restaurantId, now);
+  const resetGeneration = "reset-v1";
+  const token = await createPadSessionToken(secret, inviteId, restaurantId, resetGeneration, now);
 
-  if (!await verifyPadSessionToken(secret, token, inviteId, restaurantId, now + 1000)) {
+  if (!await verifyPadSessionToken(secret, token, inviteId, restaurantId, resetGeneration, now + 1000)) {
     throw new Error("valid PAD session token was rejected");
   }
-  if (await verifyPadSessionToken(secret, token, "another_employee_123456", restaurantId, now + 1000)) {
+  if (await verifyPadSessionToken(secret, token, inviteId, restaurantId, "after-admin-reset", now + 1000)) {
+    throw new Error("token remained valid after an administrator PIN reset");
+  }
+  if (await verifyPadSessionToken(secret, token, "another_employee_123456", restaurantId, resetGeneration, now + 1000)) {
     throw new Error("token was accepted for another employee");
   }
-  if (await verifyPadSessionToken(secret, token, inviteId, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", now + 1000)) {
+  if (await verifyPadSessionToken(secret, token, inviteId, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", resetGeneration, now + 1000)) {
     throw new Error("token was accepted for another restaurant");
   }
-  if (await verifyPadSessionToken(secret, token, inviteId, restaurantId, now + 12 * 60 * 60 * 1000 + 1)) {
+  if (await verifyPadSessionToken(secret, token, inviteId, restaurantId, resetGeneration, now + 12 * 60 * 60 * 1000 + 1)) {
     throw new Error("expired token was accepted");
   }
   const tampered = token.slice(0, -1) + (token.endsWith("a") ? "b" : "a");
-  if (await verifyPadSessionToken(secret, tampered, inviteId, restaurantId, now + 1000)) {
+  if (await verifyPadSessionToken(secret, tampered, inviteId, restaurantId, resetGeneration, now + 1000)) {
     throw new Error("tampered token was accepted");
   }
-  if (await verifyPadSessionToken(secret + "-wrong", token, inviteId, restaurantId, now + 1000)) {
+  if (await verifyPadSessionToken(secret + "-wrong", token, inviteId, restaurantId, resetGeneration, now + 1000)) {
     throw new Error("token was accepted with the wrong signing secret");
   }
 });
