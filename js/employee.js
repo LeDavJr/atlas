@@ -1714,8 +1714,9 @@ async function changeEmployeePinFromSettings(event){
   submit.disabled=true;
   try{
     const currentHash=await hashPin(currentPin),nextHash=await hashPin(nextPin);
-    await window.AtlasCloud.changeEmployeePin(currentHash,nextHash);
+    const changed=await window.AtlasCloud.changeEmployeePin(currentHash,nextHash);
     employeeCloudPinConfigured=true;
+    if(changed?.pinResetAt)employeeState.pinResetAt=String(changed.pinResetAt);
     employeeState.pinHash=nextHash;employeeState.isLocked=false;saveEmployeeState({syncShared:false});
     showToast("Ton nouveau PIN est enregistré. L'ancien code ne fonctionne plus.");
     showEmployeeView("more");
