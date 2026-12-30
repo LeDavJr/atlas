@@ -103,8 +103,9 @@ async function verifyAlexaSignature(rawBody: string, headers: Headers): Promise<
   pki.verifyCertificateChain(caStore, certificates);
 
   const publicKeyPem = pki.publicKeyToPem(signingCert.publicKey);
+  const publicKeyDer = new Uint8Array(pemToDer(publicKeyPem));
   const publicKey = await crypto.subtle.importKey(
-    "spki", pemToDer(publicKeyPem),
+    "spki", publicKeyDer,
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     false, ["verify"]
   );
