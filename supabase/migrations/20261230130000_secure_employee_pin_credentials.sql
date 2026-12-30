@@ -7,15 +7,18 @@ CREATE TABLE IF NOT EXISTS public.restaurant_employee_pin_credentials (
   pin_hash text NOT NULL CHECK (pin_hash ~ '^[a-f0-9]{64}$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT restaurant_employee_pin_credentials_pkey PRIMARY KEY (restaurant_id, employee_invite_id),
-  CONSTRAINT restaurant_employee_pin_credentials_unique_pin UNIQUE (restaurant_id, pin_hash)
+  CONSTRAINT restaurant_employee_pin_credentials_pkey PRIMARY KEY (restaurant_id, employee_invite_id)
 );
+CREATE INDEX IF NOT EXISTS restaurant_employee_pin_credentials_pin_lookup_idx
+  ON public.restaurant_employee_pin_credentials (restaurant_id, pin_hash);
 
 ALTER TABLE public.restaurant_employee_pin_credentials ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.restaurant_employee_pin_credentials FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.restaurant_employee_pin_credentials TO service_role;
 
--- Backfill only unambiguous, well-formed credentials that still belong to an employee/invitation.
+-- Backfill every well-formed credential that still belongs to an employee/invitation.
+-- Existing duplicate PINs remain stored (the old kiosk already rejected ambiguous matches)
+-- so the migration never silently erases a worker's existing credential.
 WITH legacy AS (
   SELECT
     state.restaurant_id,
@@ -45,21 +48,12 @@ WITH legacy AS (
         AND state.payload->'employeeInvitations' ? pin.key
       )
     )
-),
-unambiguous AS (
-  SELECT restaurant_id, employee_invite_id, pin_hash
-  FROM (
-    SELECT legacy.*,
-      count(*) OVER (PARTITION BY restaurant_id, pin_hash) AS same_pin_count
-    FROM legacy
-  ) AS ranked
-  WHERE same_pin_count = 1
 )
 INSERT INTO public.restaurant_employee_pin_credentials (
   restaurant_id, employee_invite_id, pin_hash
 )
 SELECT restaurant_id, employee_invite_id, pin_hash
-FROM unambiguous
+FROM legacy
 ON CONFLICT (restaurant_id, employee_invite_id) DO NOTHING;
 
 -- Replace hashes in the JSON payload with non-sensitive presence markers.
@@ -251,6 +245,14 @@ BEGIN
     RETURN jsonb_build_object('saved', true, 'revision', v_state.revision, 'already_registered', true);
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM public.restaurant_employee_pin_credentials
+    WHERE restaurant_id = p_restaurant_id AND pin_hash = p_pin_hash
+      AND employee_invite_id <> p_invite_id
+  ) THEN
+    RAISE EXCEPTION 'EMPLOYEE_PIN_ALREADY_USED' USING ERRCODE = 'P0001';
+  END IF;
+
   INSERT INTO public.restaurant_employee_pin_credentials (restaurant_id, employee_invite_id, pin_hash)
   VALUES (p_restaurant_id, p_invite_id, p_pin_hash);
 
@@ -312,6 +314,13 @@ BEGIN
   v_invitation := v_state.payload->'employeeInvitations'->p_invite_id;
   IF jsonb_typeof(v_invitation) IS DISTINCT FROM 'object' THEN
     RAISE EXCEPTION 'EMPLOYEE_INVITATION_NOT_FOUND' USING ERRCODE = 'P0002';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.restaurant_employee_pin_credentials
+    WHERE restaurant_id = p_restaurant_id AND pin_hash = p_new_hash
+      AND employee_invite_id <> p_invite_id
+  ) THEN
+    RAISE EXCEPTION 'EMPLOYEE_PIN_ALREADY_USED' USING ERRCODE = 'P0001';
   END IF;
 
   UPDATE public.restaurant_employee_pin_credentials
