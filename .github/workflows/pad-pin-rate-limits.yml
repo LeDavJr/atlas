@@ -1,0 +1,41 @@
+name: Durable PAD PIN rate-limit tests
+
+on:
+  push:
+    branches:
+      - fix/security-pad-pin-rate-limits-stack
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/functions/employee-pad-sync/**"
+      - "tests/pad-pin-rate-limits.sql"
+      - "tests/pad-pin-rate-limits.test.mjs"
+      - ".github/workflows/pad-pin-rate-limits.yml"
+
+jobs:
+  pad-pin-rate-limits:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: atlas_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d atlas_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Run durable PAD PIN rate-limit SQL tests
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/pad-pin-rate-limits.sql
