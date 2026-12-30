@@ -6,6 +6,7 @@
   const SUPABASE_PUBLISHABLE_KEY="sb_publishable_eOtXEoW3qa0M0wniO_wkHg_cKiJjDPV";
   const APP_STATE_KEY="atlasDataV1";
   const PENDING_BASE_PREFIX="atlasCloudPendingBaseV1:";
+  const PENDING_PAYLOAD_PREFIX="atlasCloudPendingPayloadV1:";
   const CONTEXT_KEY="atlasCloudContext";
   const CLIENT_KEY="atlasCloudClientId";
   const TABLE_LOCK_TAB_KEY="atlasTableLockTabIdV1";
@@ -127,6 +128,13 @@
   function pendingBaseStorageKey(scope=saveScopeKey()){
     return scope?PENDING_BASE_PREFIX+encodeURIComponent(scope):"";
   }
+  function pendingPayloadStorageKey(scope=saveScopeKey()){
+    return scope?PENDING_PAYLOAD_PREFIX+encodeURIComponent(scope):"";
+  }
+  function persistPendingPayloadForScope(scope,payload){
+    const key=pendingPayloadStorageKey(scope);
+    if(key)localStorage.setItem(key,JSON.stringify(payload||{}));
+  }
   function persistPendingBase(basePayload,scope=saveScopeKey()){
     const key=pendingBaseStorageKey(scope);
     if(!key)return;
@@ -135,7 +143,9 @@
   }
   function clearPendingBase(scope=saveScopeKey()){
     const key=pendingBaseStorageKey(scope);
+    const payloadKey=pendingPayloadStorageKey(scope);
     if(key)localStorage.removeItem(key);
+    if(payloadKey)localStorage.removeItem(payloadKey);
     pendingBasePayload=null;
   }
   function readPendingSnapshot(){
@@ -146,7 +156,9 @@
     if(!raw)return null;
     const basePayload=parseJson(raw,null);
     if(!basePayload||typeof basePayload!=="object"||Array.isArray(basePayload))return null;
-    return {scope,basePayload:clone(basePayload),payload:clone(localState())};
+    const payloadKey=pendingPayloadStorageKey(scope);
+    const savedPayload=payloadKey?parseJson(localStorage.getItem(payloadKey)||"",null):null;
+    return {scope,basePayload:clone(basePayload),payload:clone(savedPayload&&typeof savedPayload==="object"?savedPayload:localState())};
   }
   function restorePendingSnapshot(snapshot,remotePayload){
     if(!snapshot||snapshot.scope!==saveScopeKey())return remotePayload;
@@ -160,6 +172,8 @@
     pendingBasePayload=clone(remotePayload||{});
     persistPendingBase(pendingBasePayload,snapshot.scope);
     persistPayload(pendingPayload);
+    const savedPayloadKey=pendingPayloadStorageKey(snapshot.scope);
+    if(savedPayloadKey)localStorage.removeItem(savedPayloadKey);
     return pendingPayload;
   }
   function clientId(){
@@ -331,6 +345,12 @@
     return true;
   }
   function setContext(next,userId){
+    const previousScope=saveScopeKey();
+    const nextScope=next?.restaurantId?"restaurant:"+next.restaurantId:"";
+    if(previousScope&&previousScope!==nextScope&&pendingBasePayload){
+      persistPendingPayloadForScope(previousScope,pendingPayload||localState());
+      persistPendingBase(pendingBasePayload,previousScope);
+    }
     context={
       restaurantId:next.restaurantId,
       restaurantName:next.restaurantName||"",
@@ -882,9 +902,9 @@
     flush:flushSave,
     async signOut(){
       try{if(pendingPayload||sending)await flushSave();}catch(error){}
-      if(pendingPayload){
-        persistPayload(pendingPayload);
-        if(pendingBasePayload)persistPendingBase(pendingBasePayload);
+      if(pendingBasePayload){
+        persistPendingPayloadForScope(saveScopeKey(),pendingPayload||localState());
+        persistPendingBase(pendingBasePayload,saveScopeKey());
       }
       clearTimeout(saveTimer);
       saveTimer=null;
