@@ -32,5 +32,6 @@ assert.match(app, /employeePinHashesData/, "Admin keeps a non-sensitive PIN-pres
 assert.match(app, /employeePinHashesData\?\.\[inviteId\]/, "Admin uses only the marker to select the shared PAD link");
 assert.match(cloud, /if\(result\.sessionToken\)\{[\s\S]*?sessionStorage\.setItem\(EMPLOYEE_ACCESS_KEY,employeeSessionToken\)/, "employee PIN change must refresh the signed session");
 assert.match(employee, /if\(changed\?\.pinResetAt\)employeeState\.pinResetAt=String\(changed\.pinResetAt\)/, "employee UI must retain the new PIN generation");
+assert.match(employee, /if\(employeePinChangeInProgress\)\{\s*employeeState\.pinResetAt=resetAt/, "own PIN change must not be mistaken for an administrator reset");
 
 console.log("PASS: employee PIN credential storage regression checks");
