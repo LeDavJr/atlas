@@ -405,6 +405,7 @@
     const data=await invokeEmployeeSync("load");
     if(data.authenticated===false&&employeeSessionToken){
       employeeSessionToken="";
+      clearManagerSession();
       try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);sessionStorage.removeItem(KIOSK_VERIFIED_KEY);}catch(error){}
     }
     if(data.revoked){
@@ -428,6 +429,7 @@
       const data=await invokeEmployeeSync("load");
       if(data.authenticated===false&&employeeSessionToken){
         employeeSessionToken="";
+        clearManagerSession();
         try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);}catch(error){}
         global.dispatchEvent(new CustomEvent("atlascloud:auth-expired"));
         return;
