@@ -4,9 +4,15 @@ DO $$ BEGIN CREATE ROLE anon; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE ROLE authenticated; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN CREATE ROLE service_role BYPASSRLS; EXCEPTION WHEN duplicate_object THEN ALTER ROLE service_role BYPASSRLS; END $$;
 CREATE SCHEMA IF NOT EXISTS auth;
-CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $ SELECT NULL::uuid $;
-GRANT USAGE ON SCHEMA auth TO service_role;
-GRANT EXECUTE ON FUNCTION auth.uid() TO service_role;
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $fn$
+  SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
+$fn$;
+CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $fn$
+  SELECT NULLIF(current_setting('request.jwt.claim.role', true), '')
+$fn$;
+GRANT USAGE ON SCHEMA auth TO service_role, authenticated;
+GRANT EXECUTE ON FUNCTION auth.uid() TO service_role, authenticated;
+GRANT EXECUTE ON FUNCTION auth.role() TO service_role, authenticated;
 
 CREATE TABLE public.restaurants (id uuid PRIMARY KEY);
 CREATE TABLE public.restaurant_members (
