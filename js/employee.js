@@ -826,7 +826,7 @@ async function initializeEmployee(){
             employeeState.isLocked=false;
             employeeCloudPinConfigured=false;
             employeeState.pinResetAt=resetAt;
-            managerAdminMode=false;
+            managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
             saveEmployeeState({syncShared:false});
             byId("newPin").value="";byId("confirmPin").value="";byId("pinSetupError").textContent="";
             byId("setupWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
@@ -838,13 +838,13 @@ async function initializeEmployee(){
         syncEmployeeSharedFromAtlas(false);
         const isEnabled=employeeState?.accessEnabled!==false;
         if(wasEnabled&&!isEnabled){
-          managerAdminMode=false;
+          managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
           saveEmployeeState({syncShared:false});
           showAuthScreen("offDuty");
           return;
         }
         if(!wasEnabled&&isEnabled){
-          managerAdminMode=false;
+          managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
           if(employeeState.pinHash){
             employeeState.isLocked=true;
             saveEmployeeState({syncShared:false});
@@ -868,11 +868,11 @@ async function initializeEmployee(){
         }
       });
       window.addEventListener("atlascloud:revoked",()=>{
-        managerAdminMode=false;
+        managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
         showAuthScreen("invalid");
       });
       window.addEventListener("atlascloud:auth-expired",()=>{
-        managerAdminMode=false;
+        managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
         if(employeeKioskRestaurantId){
           returnToSharedPadLink();
           return;
@@ -880,6 +880,13 @@ async function initializeEmployee(){
         if(employeeState){
           employeeState.isLocked=true;
           showEmployeePinGate();
+        }
+      });
+      window.addEventListener("atlascloud:manager-auth-expired",()=>{
+        managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
+        if(employeeState&&!employeeState.isLocked&&!byId("employeeApp").hidden){
+          showEmployeeView("more");
+          showToast("Session responsable expirée. Vérifie à nouveau le code responsable pour modifier le stock.");
         }
       });
       window.AtlasCloud.onConflict(detail=>{
@@ -1130,7 +1137,7 @@ function returnToSharedPadLink(){
     employeeKioskRestaurantId=new URLSearchParams(location.hash.slice(1)).get("kiosk")||"";
   }
   if(!employeeKioskRestaurantId)return;
-  managerAdminMode=false;
+  managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
   employeeWasHidden=false;
   if(employeeState)employeeState.isLocked=true;
   try{
@@ -1158,7 +1165,7 @@ function lockEmployee(){
   returnToSharedPadLink();
 }
 function showEmployeeApp(){
-  managerAdminMode=false;
+  managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
   employeeView="home";
   homeTableFilter="mine";
   showAuthScreen("app");
@@ -1730,7 +1737,7 @@ async function changeEmployeePinFromSettings(event){
   finally{employeePinChangeInProgress=false;}
 }
 function leaveManagerAdminMode(){
-  managerAdminMode=false;
+  managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
   adminSelectedAreaId=null;adminSelectedCategoryId=null;editingAdminProductId=null;adminPendingDelete=null;
   showEmployeeView("more");
   showToast("Mode administrateur fermé.");
@@ -5089,7 +5096,7 @@ window.addEventListener("storage",event=>{
       if(!latest||latest.inviteId!==employeeState.inviteId)return;
       employeeState=latest;
       if(employeeState.isLocked&&employeeState.pinHash){
-        managerAdminMode=false;
+        managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
         byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
         showEmployeePinGate();
       }else if(!byId("employeeApp").hidden){
@@ -5114,7 +5121,7 @@ function lockPadWhenLeaving(){
   if(!employeeState||(!employeeState.pinHash&&!employeeCloudPinConfigured)||employeeState.accessEnabled===false)return;
   employeeWasHidden=true;
   employeeState.isLocked=true;
-  managerAdminMode=false;
+  managerAdminMode=false;window.AtlasCloud?.clearManagerSession?.();
   if(employeeKioskRestaurantId){
     // Retirer immédiatement le ticket de session : le retour dans l'onglet
     // doit repasser par le sas PIN commun, même si Safari restaure la page.
