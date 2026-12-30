@@ -91,7 +91,7 @@ BEGIN
     RAISE EXCEPTION 'client roles can execute privileged PIN registration';
   END IF;
   IF has_function_privilege('anon','public.atlas_sync_employee_pin_markers(uuid,jsonb,boolean)','EXECUTE')
-     OR NOT has_function_privilege('authenticated','public.atlas_sync_employee_pin_markers(uuid,jsonb)','EXECUTE') THEN
+     OR NOT has_function_privilege('authenticated','public.atlas_sync_employee_pin_markers(uuid,jsonb,boolean)','EXECUTE') THEN
     RAISE EXCEPTION 'Admin marker helper permissions are incorrect';
   END IF;
 END $$;
