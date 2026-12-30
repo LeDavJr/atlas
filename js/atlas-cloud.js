@@ -742,7 +742,8 @@
       if(employeePollTimer)global.clearInterval(employeePollTimer);
       employeePollTimer=null;
       if(subscription&&client)await client.removeChannel(subscription);
-      subscription=null;ready=false;context=null;user=null;revision=0;employeeInviteId="";employeeAccessEnabled=true;
+      subscription=null;ready=false;context=null;user=null;revision=0;employeeInviteId="";employeeSessionToken="";employeeAccessEnabled=true;
+      try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);sessionStorage.removeItem(KIOSK_VERIFIED_KEY);sessionStorage.removeItem(EMPLOYEE_PENDING_INVITE_KEY);}catch(error){}
       if(employeePollTimer)global.clearInterval(employeePollTimer);
       employeePollTimer=null;
       if(client)await client.auth.signOut();
