@@ -15,6 +15,7 @@
     return id;
   }
   const EMPLOYEE_ACCESS_KEY="atlasEmployeeAccessTokenV1";
+  const EMPLOYEE_PENDING_INVITE_KEY="atlasEmployeePendingInviteIdV1";
   const KIOSK_VERIFIED_KEY="atlasKioskVerifiedInviteIdV1";
   let client=null;
   let context=null;
@@ -31,6 +32,7 @@
 
   let subscription=null;
   let employeeInviteId="";
+  let employeeSessionToken="";
   let employeeRestaurantId="";
   let employeeAccessEnabled=true;
   let employeePollTimer=null;
@@ -125,15 +127,15 @@
   }
   function detectEmployeeInviteId(){
     if(!location.pathname.endsWith("/employee.html"))return "";
+    employeeSessionToken=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
     const parameters=new URLSearchParams(location.hash.slice(1));
     if(parameters.has("kiosk")){
       let verified={};try{verified=JSON.parse(sessionStorage.getItem(KIOSK_VERIFIED_KEY)||"{}")||{};}catch(error){}
-      const stored=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
-      return verified.inviteId===stored&&verified.restaurantId===parameters.get("kiosk")&&/^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
+      return verified.inviteId&&verified.restaurantId===parameters.get("kiosk")&&employeeSessionToken?String(verified.inviteId):"";
     }
     const fromUrl=parameters.get("i")||"";
     if(/^[A-Za-z0-9_-]{20,32}$/.test(fromUrl)){
-      try{sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,fromUrl);}catch(error){}
+      try{sessionStorage.setItem(EMPLOYEE_PENDING_INVITE_KEY,fromUrl);}catch(error){}
       return fromUrl;
     }
     const legacyToken=parameters.get("invite")||"";
@@ -146,12 +148,12 @@
         const legacyPayload=JSON.parse(new TextDecoder().decode(bytes));
         const legacyId=String(legacyPayload?.inviteId||"");
         if(legacyPayload?.type==="atlas-employee-demo"&&legacyPayload?.version===1&&/^[A-Za-z0-9_-]{20,32}$/.test(legacyId)){
-          try{sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,legacyId);}catch(error){}
+          try{sessionStorage.setItem(EMPLOYEE_PENDING_INVITE_KEY,legacyId);}catch(error){}
           return legacyId;
         }
       }catch(error){}
     }
-    const stored=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
+    const stored=sessionStorage.getItem(EMPLOYEE_PENDING_INVITE_KEY)||"";
     return /^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
   }
   function detectKioskRestaurantId(){
@@ -169,16 +171,17 @@
       try{const response=error.context;if(response&&typeof response.clone==="function"){const body=await response.clone().json();detail=String(body?.error||body?.message||"");}}catch(parseError){}
       throw new Error(detail||error.message||"Impossible de vérifier le code PIN.");
     }
-    if(!data||data.ok!==true||!data.inviteId)throw new Error(data?.error||"Code incorrect ou non configuré.");
+    if(!data||data.ok!==true||!data.inviteId||!data.sessionToken)throw new Error(data?.error||"Code incorrect ou non configuré.");
     employeeInviteId=String(data.inviteId);
-    sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,employeeInviteId);
+    employeeSessionToken=String(data.sessionToken);
+    sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,employeeSessionToken);
     sessionStorage.setItem(KIOSK_VERIFIED_KEY,JSON.stringify({inviteId:employeeInviteId,restaurantId:String(restaurantId)}));
     return {inviteId:employeeInviteId};
   }
   async function invokeEmployeeSync(action,extra={}){
     const activeClient=ensureClient();
     const {data,error}=await activeClient.functions.invoke("employee-pad-sync",{
-      body:{action,inviteId:employeeInviteId,...extra}
+      body:{action,inviteId:employeeInviteId,sessionToken:employeeSessionToken,...extra}
     });
     if(error){
       let detail="";
@@ -370,6 +373,10 @@
   }
   async function initializeEmployeeAccess(){
     const data=await invokeEmployeeSync("load");
+    if(data.authenticated===false&&employeeSessionToken){
+      employeeSessionToken="";
+      try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);sessionStorage.removeItem(KIOSK_VERIFIED_KEY);}catch(error){}
+    }
     if(data.revoked){
       ready=false;
       return {ready:false,revoked:true,employeePad:true,inviteId:employeeInviteId};
@@ -388,6 +395,12 @@
     employeePolling=true;
     try{
       const data=await invokeEmployeeSync("load");
+      if(data.authenticated===false&&employeeSessionToken){
+        employeeSessionToken="";
+        try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);}catch(error){}
+        global.dispatchEvent(new CustomEvent("atlascloud:auth-expired"));
+        return;
+      }
       if(data.revoked){
         ready=false;
         if(employeePollTimer)global.clearInterval(employeePollTimer);
@@ -602,12 +615,31 @@
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!/^[a-f0-9]{64}$/i.test(String(pinHash||"")))throw new Error("Code personnel invalide.");
     const result=await invokeEmployeeSync("register-pin",{pinHash:String(pinHash)});
+    if(result.sessionToken){
+      employeeSessionToken=String(result.sessionToken);
+      sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,employeeSessionToken);
+      const loaded=await invokeEmployeeSync("load");
+      revision=Number(loaded.revision)||revision;
+      employeeRestaurantId=String(loaded.restaurantId||employeeRestaurantId);
+      employeeAccessEnabled=loaded.accessEnabled!==false;
+      emit(persistPayload(loaded.payload||{}),{revision,source:"authenticated"});
+    }
     if(result.saved)revision=Number(result.revision)||revision;
     return result;
   }
   async function verifyEmployeePin(pin){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     const result=await invokeEmployeeSync("verify-pin",{pin:String(pin||"")});
+    if(result.valid===true&&result.sessionToken){
+      employeeSessionToken=String(result.sessionToken);
+      sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,employeeSessionToken);
+      const loaded=await invokeEmployeeSync("load");
+      revision=Number(loaded.revision)||revision;
+      employeeRestaurantId=String(loaded.restaurantId||employeeRestaurantId);
+      employeeAccessEnabled=loaded.accessEnabled!==false;
+      const payload=persistPayload(loaded.payload||{});
+      emit(payload,{revision,source:"authenticated"});
+    }
     return result.valid===true;
   }
   async function validateEmployeePinChange(currentPinHash,pinHash){
@@ -714,7 +746,8 @@
       if(employeePollTimer)global.clearInterval(employeePollTimer);
       employeePollTimer=null;
       if(subscription&&client)await client.removeChannel(subscription);
-      subscription=null;ready=false;context=null;user=null;revision=0;employeeInviteId="";employeeAccessEnabled=true;
+      subscription=null;ready=false;context=null;user=null;revision=0;employeeInviteId="";employeeSessionToken="";employeeAccessEnabled=true;
+      try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);sessionStorage.removeItem(KIOSK_VERIFIED_KEY);sessionStorage.removeItem(EMPLOYEE_PENDING_INVITE_KEY);}catch(error){}
       if(employeePollTimer)global.clearInterval(employeePollTimer);
       employeePollTimer=null;
       if(client)await client.auth.signOut();
