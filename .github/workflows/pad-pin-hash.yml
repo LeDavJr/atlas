@@ -1,0 +1,39 @@
+name: PAD PIN peppered hash tests
+
+on:
+  push:
+    branches:
+      - fix/security-pad-pin-hash-pepper-stack
+  pull_request:
+    paths:
+      - "supabase/functions/employee-pad-sync/**"
+      - "supabase/functions/_shared/pad-pin-hash.ts"
+      - "supabase/functions/_shared/pad-pin-hash_test.ts"
+      - "tests/pad-pin-hash.test.mjs"
+      - ".github/workflows/pad-pin-hash.yml"
+
+jobs:
+  pad-pin-hash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check affected JavaScript syntax
+        run: |
+          node --check js/atlas-cloud.js
+          node --check js/employee.js
+      - name: Run peppered PIN integration regression checks
+        run: |
+          node tests/pad-pin-hash.test.mjs
+          node tests/pad-session-auth.test.mjs
+          node tests/employee-pin-credentials.test.mjs
+          node tests/pad-pin-rate-limits.test.mjs
+          node tests/pad-stock-persistence.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check and test PIN and session helpers
+        run: |
+          deno check supabase/functions/_shared/pad-pin-hash.ts supabase/functions/_shared/pad-pin-hash_test.ts
+          deno check supabase/functions/_shared/pad-session-auth.ts supabase/functions/_shared/pad-session-auth_test.ts
+          deno test supabase/functions/_shared/pad-pin-hash_test.ts
+          deno test supabase/functions/_shared/pad-session-auth_test.ts
