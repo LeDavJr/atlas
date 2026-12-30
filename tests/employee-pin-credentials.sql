@@ -120,7 +120,7 @@ VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-11111111
 SET ROLE authenticated;
 SET request.jwt.claim.role = 'authenticated';
 SET request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
-DO $
+DO $test$
 DECLARE v_status jsonb;
 BEGIN
   v_status := public.atlas_sync_employee_pin_markers(
@@ -133,7 +133,7 @@ BEGIN
 END $;
 
 SET request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
-DO $
+DO $test$
 BEGIN
   BEGIN
     PERFORM public.atlas_sync_employee_pin_markers(
@@ -148,9 +148,8 @@ RESET ROLE;
 
 SET ROLE service_role;
 SET request.jwt.claim.role = 'service_role';
-SET request.jwt.claim.role = 'service_role';
 
-DO $
+DO $test$
 DECLARE
   v_result jsonb;
   v_revision bigint;
