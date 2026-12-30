@@ -27,6 +27,7 @@
   let ready=false;
   let pendingPayload=null;
   let pendingBasePayload=null;
+  let pendingSnapshotAwaitingAuth=null;
   let saveTimer=null;
   let sending=false;
   let employeeSaveWaiters=[];
@@ -466,9 +467,16 @@
     revision=Number(data.revision)||0;
     employeeRestaurantId=String(data.restaurantId||"");
     employeeAccessEnabled=data.accessEnabled!==false;
-    const payload=persistPayload(data.payload||{});
+    if(data.authenticated===false&&pendingSnapshot){
+      pendingSnapshotAwaitingAuth=pendingSnapshot;
+    }
+    const payload=data.authenticated===false&&pendingSnapshot
+      ? clone(data.payload||{})
+      : persistPayload(data.payload||{});
     lastSyncedPayload=clone(payload);
-    const restoredPayload=restorePendingSnapshot(pendingSnapshot,payload);
+    const restoredPayload=data.authenticated===false
+      ? payload
+      : restorePendingSnapshot(pendingSnapshot,payload);
     ready=true;
     if(pendingPayload&&!saveTimer)scheduleSaveRetry(250);
     if(employeePollTimer)global.clearInterval(employeePollTimer);
@@ -494,6 +502,7 @@
         global.dispatchEvent(new CustomEvent("atlascloud:revoked",{detail:{inviteId:employeeInviteId}}));
         return;
       }
+      if(data.authenticated===false&&pendingSnapshotAwaitingAuth)return;
       const nextRevision=Number(data.revision)||revision;
       const nextAccessEnabled=data.accessEnabled!==false;
       if(nextRevision>revision||nextAccessEnabled!==employeeAccessEnabled){
@@ -726,7 +735,12 @@
       revision=Number(loaded.revision)||revision;
       employeeRestaurantId=String(loaded.restaurantId||employeeRestaurantId);
       employeeAccessEnabled=loaded.accessEnabled!==false;
-      emit(persistPayload(loaded.payload||{}),{revision,source:"authenticated"});
+      const payload=persistPayload(loaded.payload||{});
+      lastSyncedPayload=clone(payload);
+      const restored=restorePendingSnapshot(pendingSnapshotAwaitingAuth||readPendingSnapshot(),payload);
+      pendingSnapshotAwaitingAuth=null;
+      if(pendingPayload&&!saveTimer)scheduleSaveRetry(250);
+      emit(restored||payload,{revision,source:"authenticated"});
     }
     if(result.saved)revision=Number(result.revision)||revision;
     return result;
@@ -742,7 +756,11 @@
       employeeRestaurantId=String(loaded.restaurantId||employeeRestaurantId);
       employeeAccessEnabled=loaded.accessEnabled!==false;
       const payload=persistPayload(loaded.payload||{});
-      emit(payload,{revision,source:"authenticated"});
+      lastSyncedPayload=clone(payload);
+      const restored=restorePendingSnapshot(pendingSnapshotAwaitingAuth||readPendingSnapshot(),payload);
+      pendingSnapshotAwaitingAuth=null;
+      if(pendingPayload&&!saveTimer)scheduleSaveRetry(250);
+      emit(restored||payload,{revision,source:"authenticated"});
     }
     return result.valid===true;
   }
