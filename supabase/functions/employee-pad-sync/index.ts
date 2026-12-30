@@ -305,7 +305,7 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string) {
-  const attemptKey = await makePinAttemptKey("kiosk:" + String(restaurantId || "all"), ip);
+  const attemptKey = await makePinAttemptKey("kiosk", ip);
   if (!await isPinRateLimitAllowed(admin, attemptKey)) return { limited: true, inviteId: null };
   const pinHash = await sha256Hex(pin);
   const queryResult = restaurantId
