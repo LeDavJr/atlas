@@ -9,6 +9,12 @@ GRANT USAGE ON SCHEMA auth TO service_role;
 GRANT EXECUTE ON FUNCTION auth.uid() TO service_role;
 
 CREATE TABLE public.restaurants (id uuid PRIMARY KEY);
+CREATE TABLE public.restaurant_members (
+  restaurant_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  roles text[] NOT NULL DEFAULT '{}',
+  status text NOT NULL DEFAULT 'active'
+);
 CREATE TABLE public.restaurant_app_state (
   restaurant_id uuid PRIMARY KEY REFERENCES public.restaurants(id) ON DELETE CASCADE,
   payload jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -73,6 +79,10 @@ BEGIN
      OR has_function_privilege('authenticated','public.atlas_register_employee_pin_service(uuid,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'client roles can execute privileged PIN registration';
   END IF;
+  IF has_function_privilege('anon','public.atlas_sync_employee_pin_markers(uuid,jsonb)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.atlas_sync_employee_pin_markers(uuid,jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'Admin marker helper permissions are incorrect';
+  END IF;
 END $$;
 
 -- Add an employee invitation before exercising the service-only registration RPC.
@@ -95,8 +105,9 @@ SET payload = jsonb_set(
 WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
 SET ROLE service_role;
+SET request.jwt.claim.role = 'service_role';
 
-DO $$
+DO $
 DECLARE
   v_result jsonb;
   v_revision bigint;
