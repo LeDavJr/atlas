@@ -29,6 +29,7 @@
   let employeeSaveWaiters=[];
   let saveFlushWaiters=[];
   let lastSaveSucceeded=false;
+  let saveRetryDelay=500;
 
   let subscription=null;
   let employeeInviteId="";
@@ -92,6 +93,21 @@
   }
   function mergeConcurrentPayload(base,local,remote){
     return mergeConcurrentValue(base||{},local||{},remote||{})||{};
+  }
+  function requeueFailedSave(failedPayload,basePayload){
+    const failed=clone(failedPayload||{});
+    if(pendingPayload){
+      pendingPayload=mergeConcurrentPayload(basePayload||{},pendingPayload,failed);
+    }else{
+      pendingPayload=failed;
+    }
+    persistPayload(pendingPayload);
+  }
+  function scheduleSaveRetry(delay){
+    if(!pendingPayload||saveTimer)return;
+    const wait=Number.isFinite(Number(delay))?Math.max(100,Number(delay)):saveRetryDelay;
+    saveRetryDelay=Math.min(Math.max(saveRetryDelay*2,500),30000);
+    saveTimer=setTimeout(flushSave,wait);
   }
   function localState(){
     return parseJson(localStorage.getItem(APP_STATE_KEY)||"{}",{});
