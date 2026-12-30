@@ -59,26 +59,37 @@ INSERT INTO public.restaurant_members(id,restaurant_id,user_id,roles,status) VAL
 ('10000000-0000-0000-0000-000000000002','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','22222222-2222-2222-2222-222222222222',ARRAY['manager'],'active'),
 ('10000000-0000-0000-0000-000000000003','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','33333333-3333-3333-3333-333333333333',ARRAY['server'],'active');
 
+-- Manager cannot target owner row through RLS.
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.sub','22222222-2222-2222-2222-222222222222',false);
 DELETE FROM public.restaurant_members WHERE user_id='11111111-1111-1111-1111-111111111111';
-SELECT CASE WHEN NOT EXISTS (
-  SELECT 1 FROM public.restaurant_members
-  WHERE user_id='11111111-1111-1111-1111-111111111111'
-    AND roles @> ARRAY['owner']::text[]
-) THEN 1 ELSE 1/0 END AS manager_cannot_delete_owner;
 UPDATE public.restaurant_members SET roles=ARRAY['server']
 WHERE user_id='11111111-1111-1111-1111-111111111111';
-SELECT CASE WHEN NOT EXISTS (
-  SELECT 1 FROM public.restaurant_members
-  WHERE user_id='11111111-1111-1111-1111-111111111111'
-    AND roles @> ARRAY['owner']::text[]
-) THEN 1 ELSE 1/0 END AS manager_cannot_modify_owner;
 UPDATE public.restaurant_members SET roles=ARRAY['bar']
 WHERE user_id='33333333-3333-3333-3333-333333333333';
 RESET ROLE;
 
+-- Verify the owner is still intact using the privileged test connection.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.restaurant_members
+    WHERE user_id='11111111-1111-1111-1111-111111111111'
+      AND roles @> ARRAY['owner']::text[] AND status='active'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: manager changed or deleted owner membership';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.restaurant_members
+    WHERE user_id='33333333-3333-3333-3333-333333333333'
+      AND roles @> ARRAY['bar']::text[]
+  ) THEN
+    RAISE EXCEPTION 'FAIL: manager could not update a normal employee';
+  END IF;
+END $$;
+
+-- The last active owner cannot demote itself.
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',false);
 SELECT set_config('request.jwt.claim.sub','11111111-1111-1111-1111-111111111111',false);
@@ -91,6 +102,8 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 END $$;
+
+-- Once another active owner exists, the first owner may be demoted.
 INSERT INTO public.restaurant_members(id,restaurant_id,user_id,roles,status)
 VALUES ('10000000-0000-0000-0000-000000000004','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
 '44444444-4444-4444-4444-444444444444',ARRAY['owner'],'active');
@@ -98,6 +111,7 @@ UPDATE public.restaurant_members SET roles=ARRAY['manager']
 WHERE user_id='11111111-1111-1111-1111-111111111111';
 RESET ROLE;
 
+-- Service role retains trusted administrative access.
 SET ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',false);
 DELETE FROM public.restaurant_members WHERE user_id='44444444-4444-4444-4444-444444444444';
