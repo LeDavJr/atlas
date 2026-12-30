@@ -12,7 +12,7 @@ assert.match(edge, /String\(movement\.employeeId \|\| ""\) === inviteId/,
   "employees must only receive their own loss movements");
 assert.match(edge, /function hasStockCatalogChanges\(/);
 assert.match(edge, /"stockAreas", "stockCategories", "productionScreens", "stockMenus"/);
-assert.match(edge, /stockProductDefinition\(product\)/,
+assert.match(edge, /\.map\(stockProductDefinition\)/,
   "product quantity changes must be separated from catalog definition changes");
 assert.match(edge, /if \(stockCatalogChanged\)/);
 assert.match(edge, /"manager:" \+ String\(managerSettings\.managerPinHash \|\| ""\)/,
