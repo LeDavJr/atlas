@@ -1,0 +1,31 @@
+name: Recovered Edge Function source checks
+
+on:
+  push:
+    branches:
+      - chore/restore-live-edge-function-sources-stack
+  pull_request:
+    paths:
+      - "supabase/functions/atlas-loyalty-portal/**"
+      - "supabase/functions/public-reservation/**"
+      - "supabase/functions/alexa-skill/**"
+      - "supabase/functions/alexa-alia/**"
+      - "tests/live-edge-source-recovery.test.mjs"
+      - ".github/workflows/live-edge-source-recovery.yml"
+
+jobs:
+  recovered-edge-sources:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check recovered Edge Functions
+        run: |
+          deno check supabase/functions/atlas-loyalty-portal/index.ts
+          deno check supabase/functions/public-reservation/index.ts
+          deno check supabase/functions/alexa-skill/index.ts
+          deno check supabase/functions/alexa-alia/index.ts
+      - name: Run source recovery regression checks
+        run: node tests/live-edge-source-recovery.test.mjs
