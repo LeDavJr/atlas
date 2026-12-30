@@ -259,20 +259,54 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
   };
 }
 
-const kioskPinAttempts = new Map<string, { count: number; resetAt: number }>();
-const managerPinAttempts = new Map<string, { count: number; resetAt: number }>();
-const employeePinAttempts = new Map<string, { count: number; resetAt: number }>();
+function getClientIp(request: Request): string {
+  return String(request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown")
+    .split(",")[0].trim().slice(0, 100);
+}
+async function makePinAttemptKey(scope: string, ip: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(SERVICE_ROLE_KEY),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(scope + ":" + ip)
+  );
+  return Array.from(new Uint8Array(signature)).map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+async function updatePinRateLimit(
+  admin: ReturnType<typeof createClient>,
+  attemptKey: string,
+  action: "check" | "failure" | "success"
+): Promise<Record<string, any>> {
+  const { data, error } = await admin.rpc("atlas_update_employee_pad_pin_rate_limit", {
+    p_attempt_key: attemptKey,
+    p_action: action,
+    p_max_attempts: 8,
+    p_window_seconds: 900
+  });
+  if (error) throw error;
+  return isObject(data) ? data : { allowed: true };
+}
+async function isPinRateLimitAllowed(
+  admin: ReturnType<typeof createClient>,
+  attemptKey: string
+): Promise<boolean> {
+  const result = await updatePinRateLimit(admin, attemptKey, "check");
+  return result.allowed === true;
+}
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string) {
-  const now = Date.now();
-  const attempt = kioskPinAttempts.get(ip);
-  if (attempt && attempt.resetAt > now && attempt.count >= 8) return { limited: true, inviteId: null };
-  if (!attempt || attempt.resetAt <= now) kioskPinAttempts.set(ip, { count: 1, resetAt: now + 900000 });
-  else kioskPinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
+  const attemptKey = await makePinAttemptKey("kiosk:" + String(restaurantId || "all"), ip);
+  if (!await isPinRateLimitAllowed(admin, attemptKey)) return { limited: true, inviteId: null };
   const pinHash = await sha256Hex(pin);
   const queryResult = restaurantId
     ? await admin.from("restaurant_employee_pin_credentials")
@@ -287,13 +321,17 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
   const { data, error } = queryResult;
   if (error) throw error;
   const matches = Array.isArray(data) ? data : [];
-  if (matches.length !== 1) return { limited: false, inviteId: null };
+  if (matches.length !== 1) {
+    await updatePinRateLimit(admin, attemptKey, "failure");
+    return { limited: false, inviteId: null };
+  }
   const credential = matches[0];
   const found = await findInviteState(admin, String(credential.employee_invite_id || ""));
   if (!found || String(found.row.restaurant_id || "") !== String(credential.restaurant_id || "")) {
+    await updatePinRateLimit(admin, attemptKey, "failure");
     return { limited: false, inviteId: null };
   }
-  kioskPinAttempts.delete(ip);
+  await updatePinRateLimit(admin, attemptKey, "success");
   return { limited: false, inviteId: String(credential.employee_invite_id) };
 }
 
@@ -791,7 +829,7 @@ Deno.serve(async (request: Request) => {
       const restaurantId = String(body?.restaurantId || "");
       if (!/^\d{4}$/.test(pin)) return jsonResponse({ ok: false, error: "Code incorrect." }, 400);
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)) return jsonResponse({ ok: false, error: "Lien PAD invalide." }, 400);
-      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
+      const ip = getClientIp(request);
       const result = await authenticateKioskPin(admin, pin, ip, restaurantId);
       if (result.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!result.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
@@ -806,24 +844,20 @@ Deno.serve(async (request: Request) => {
       if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
       const pinHash = String(body.pinHash || "");
       if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
-      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const attemptKey = "manager:" + ip;
-      const now = Date.now();
-      const attempt = managerPinAttempts.get(attemptKey);
-      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
-      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
-      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const sessionToken = String(body.sessionToken || "");
       if (!await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""))) {
         return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
       }
+      const ip = getClientIp(request);
+      const attemptKey = await makePinAttemptKey("manager-verify:" + String(found.row.restaurant_id || ""), ip);
+      if (!await isPinRateLimitAllowed(admin, attemptKey)) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       const valid = Boolean(settings.managerPinHash && settings.managerPinHash === pinHash);
-      if (valid) managerPinAttempts.delete(attemptKey);
+      await updatePinRateLimit(admin, attemptKey, valid ? "success" : "failure");
       return jsonResponse({ ok: true, valid });
     }
     if (action === "reset-pin") {
@@ -832,23 +866,22 @@ Deno.serve(async (request: Request) => {
       if (!/^[a-f0-9]{64}$/i.test(adminPinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
-      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const attemptKey = "reset:" + String(found.row.restaurant_id || "") + ":" + ip;
-      const now = Date.now();
-      const attempt = managerPinAttempts.get(attemptKey);
-      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
-      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
-      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
+      const ip = getClientIp(request);
+      const attemptKey = await makePinAttemptKey("manager-reset:" + String(found.row.restaurant_id || ""), ip);
+      if (!await isPinRateLimitAllowed(admin, attemptKey)) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
-      if (!settings.managerPinHash || settings.managerPinHash !== adminPinHash) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
+      if (!settings.managerPinHash || settings.managerPinHash !== adminPinHash) {
+        await updatePinRateLimit(admin, attemptKey, "failure");
+        return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
+      }
       const { data: resetResult, error: resetError } = await admin.rpc("atlas_reset_employee_pin_service", {
         p_restaurant_id: found.row.restaurant_id,
         p_invite_id: inviteId
       });
       if (resetError) throw resetError;
-      managerPinAttempts.delete(attemptKey);
+      await updatePinRateLimit(admin, attemptKey, "success");
       return jsonResponse({
         ok: true,
         reset: true,
@@ -862,7 +895,7 @@ Deno.serve(async (request: Request) => {
       if (!/^\d{4}$/.test(pin) || (direction !== "arrival" && direction !== "departure")) {
         return jsonResponse({ ok: false, error: "Code ou opération invalide." }, 400);
       }
-      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
+      const ip = getClientIp(request);
       const auth = await authenticateKioskPin(admin, pin, ip);
       if (auth.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!auth.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
@@ -990,13 +1023,9 @@ Deno.serve(async (request: Request) => {
     if (action === "verify-pin") {
       const pin = String(body.pin || "");
       if (!/^\d{4}$/.test(pin)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
-      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const attemptKey = "employee:" + inviteId + ":" + ip;
-      const now = Date.now();
-      const attempt = employeePinAttempts.get(attemptKey);
-      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
-      if (!attempt || attempt.resetAt <= now) employeePinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
-      else employeePinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
+      const ip = getClientIp(request);
+      const attemptKey = await makePinAttemptKey("employee:" + inviteId, ip);
+      if (!await isPinRateLimitAllowed(admin, attemptKey)) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       const { data: pinCredential, error: pinCredentialError } = await admin.from("restaurant_employee_pin_credentials")
         .select("pin_hash")
         .eq("restaurant_id", row.restaurant_id)
@@ -1005,7 +1034,7 @@ Deno.serve(async (request: Request) => {
       if (pinCredentialError) throw pinCredentialError;
       const expectedHash = String(pinCredential?.pin_hash || "");
       const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
-      if (valid) employeePinAttempts.delete(attemptKey);
+      await updatePinRateLimit(admin, attemptKey, valid ? "success" : "failure");
       const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")) : "";
       return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash), ...(sessionToken ? { sessionToken } : {}) });
     }
