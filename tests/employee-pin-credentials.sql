@@ -130,7 +130,7 @@ BEGIN
   IF v_status->>'employee-a-000001' IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'authorized owner could not read non-sensitive PIN status';
   END IF;
-END $;
+END $test$;
 
 SET request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
 DO $test$
@@ -143,7 +143,7 @@ BEGIN
     RAISE EXCEPTION 'non-member unexpectedly accessed PIN marker helper';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
-END $;
+END $test$;
 RESET ROLE;
 
 SET ROLE service_role;
@@ -214,7 +214,7 @@ BEGIN
     WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND employee_invite_id='employee-c-000003') THEN
     RAISE EXCEPTION 'deleted employee credential was not cleaned up';
   END IF;
-END $$;
+END $test$;
 
 RESET ROLE;
 SELECT 'PASS: employee PIN credentials migration and service RPC tests' AS result;
