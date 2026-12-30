@@ -1031,6 +1031,7 @@ Deno.serve(async (request: Request) => {
           .eq("restaurant_id", found.row.restaurant_id)
           .eq("pin_hash", newPinHash)
           .neq("employee_invite_id", inviteId)
+          .limit(1)
           .maybeSingle();
         if (error) throw error;
         duplicateCredential = data;
