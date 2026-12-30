@@ -350,6 +350,10 @@
     if(previousScope&&previousScope!==nextScope&&pendingBasePayload){
       persistPendingPayloadForScope(previousScope,pendingPayload||localState());
       persistPendingBase(pendingBasePayload,previousScope);
+      clearTimeout(saveTimer);
+      saveTimer=null;
+      pendingPayload=null;
+      pendingBasePayload=null;
     }
     context={
       restaurantId:next.restaurantId,
