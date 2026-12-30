@@ -53,10 +53,16 @@ BEGIN
         USING ERRCODE = '42501';
     END IF;
 
-    -- Do not allow the last active owner to be demoted or suspended.
+    -- Serialize owner demotions/suspensions on the restaurant row so two
+    -- concurrent transactions cannot both remove the final active owner.
     IF OLD.status = 'active'
        AND OLD.roles @> ARRAY['owner']::text[]
        AND (NEW.status <> 'active' OR NOT (NEW.roles @> ARRAY['owner']::text[])) THEN
+      PERFORM 1
+        FROM public.restaurants AS r
+       WHERE r.id = OLD.restaurant_id
+       FOR UPDATE;
+
       SELECT count(*)
         INTO v_other_active_owners
         FROM public.restaurant_members AS rm
@@ -78,8 +84,13 @@ BEGIN
         USING ERRCODE = '42501';
     END IF;
 
-    -- Even an owner cannot accidentally remove the restaurant's last active owner.
+    -- Serialize owner deletions on the restaurant row for the same invariant.
     IF OLD.status = 'active' AND OLD.roles @> ARRAY['owner']::text[] THEN
+      PERFORM 1
+        FROM public.restaurants AS r
+       WHERE r.id = OLD.restaurant_id
+       FOR UPDATE;
+
       SELECT count(*)
         INTO v_other_active_owners
         FROM public.restaurant_members AS rm
