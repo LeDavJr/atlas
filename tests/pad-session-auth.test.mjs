@@ -13,6 +13,7 @@ assert.match(edge, /expiresAt: Date\.now\(\) \+ 12 \* 60 \* 60 \* 1000/, "sessio
 assert.match(edge, /action === "load" && !sessionAuthorized/, "unauthenticated load must be restricted");
 assert.match(edge, /employeeInvitations: \{ \[inviteId\]: safeInvitation\(invitation, inviteId\) \}/, "pre-auth load must expose only the safe invitation");
 assert.match(edge, /action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized/, "protected actions must require a verified session");
+assert.match(edge, /if \(!await verifyPadSessionToken\(sessionToken, inviteId, String\(found\.row\.restaurant_id \|\| ""\)\)\)/, "manager PIN verification must require a PAD session");
 assert.match(edge, /valid \? await createPadSessionToken\(inviteId/, "employee PIN verification must issue a session");
 assert.match(edge, /const sessionToken = await createPadSessionToken\(inviteId/, "first PIN registration must issue a session");
 
