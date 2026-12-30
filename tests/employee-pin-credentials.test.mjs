@@ -11,6 +11,7 @@ assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.restaurant_employee_
 assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
 assert.match(migration, /REVOKE ALL ON TABLE public\.restaurant_employee_pin_credentials FROM PUBLIC, anon, authenticated/);
 assert.match(migration, /restaurant_employee_pin_credentials_pin_lookup_idx[\s\S]*?\(restaurant_id, pin_hash\)/);
+assert.match(migration, /restaurant_employee_pin_credentials_hash_idx[\s\S]*?\(pin_hash\)/, "time clock PIN lookup must be indexed");
 assert.match(migration, /FOR UPDATE/, "PIN writes and Admin saves must serialize on restaurant state");
 assert.match(migration, /atlas_sync_employee_pin_markers/);
 assert.match(migration, /to_jsonb\(membership\.roles\) \?\| ARRAY\['owner','manager'\]/, "only active restaurant owners and managers may sync PIN status markers");
