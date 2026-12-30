@@ -14,6 +14,7 @@ assert.match(migration, /updated_at < v_now - interval '7 days'/, "stale rate-li
 assert.match(edge, /async function makePinAttemptKey\(/, "attempt keys must be generated on the server");
 assert.match(edge, /crypto\.subtle\.sign\(\s*"HMAC"/, "attempt keys must hide raw IP addresses with HMAC");
 assert.match(edge, /atlas_update_employee_pad_pin_rate_limit/, "PIN checks must use the durable database limiter");
+assert.match(edge, /isObject\(data\) \? data : \{ allowed: false \}/, "rate limiter failures must fail closed");
 assert.match(edge, /updatePinRateLimit\(admin, attemptKey, valid \? "success" : "failure"\)/, "employee and manager PIN attempts must be recorded");
 assert.match(edge, /makePinAttemptKey\("kiosk", ip\)/, "kiosk and time-clock attempts must share a per-IP bucket");
 assert.doesNotMatch(edge, /kioskPinAttempts|managerPinAttempts|employeePinAttempts/, "in-memory PIN limits must be removed");
