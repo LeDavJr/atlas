@@ -208,7 +208,7 @@ BEGIN
   IF v_result->'payload'->'employeePinHashes'->>'employee-a-000001' IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'forged hash was not replaced by a boolean marker';
   END IF;
-  IF v_result->'payload'::text LIKE '%' || repeat('d',64) || '%' THEN
+  IF (v_result->'payload')::text LIKE '%' || repeat('d',64) || '%' THEN
     RAISE EXCEPTION 'PIN hash leaked back into restaurant_app_state';
   END IF;
   IF EXISTS (SELECT 1 FROM public.restaurant_employee_pin_credentials
