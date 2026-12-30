@@ -543,6 +543,8 @@
           revision=Number(data.revision)||revision+1;
           const next=persistPayload(data.payload||payload);
           lastSyncedPayload=clone(next);
+          if(pendingPayload)persistPendingBase(lastSyncedPayload);
+          else clearPendingBase();
           saveRetryDelay=500;
           emit(next,{revision,source:rebased?"saved-merged":"saved"});
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:rebased}}));
@@ -607,6 +609,8 @@
         if(data?.saved){
           revision=Number(data.revision)||revision+1;
           lastSyncedPayload=clone(data.payload||payload);
+          if(pendingPayload)persistPendingBase(lastSyncedPayload);
+          else clearPendingBase();
           saveRetryDelay=500;
           saved=true;
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:attempt>0}}));
@@ -645,9 +649,11 @@
   }
   function queueSave(payload){
     if(!ready)return false;
+    if(!pendingBasePayload)persistPendingBase(lastSyncedPayload||{});
     pendingPayload=clone(payload||{});
+    persistPayload(pendingPayload);
     clearTimeout(saveTimer);
-    saveTimer=setTimeout(flushSave,employeeInviteId?300:300);
+    saveTimer=setTimeout(flushSave,300);
     return true;
   }
   const employeeTableHolderId=()=>String(employeeInviteId||"pad")+":"+tableLockTabId();
