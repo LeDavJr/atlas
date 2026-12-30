@@ -492,6 +492,7 @@
           if(attempt<2)continue;
           const remote=persistPayload(data.payload||{});
           requeueFailedSave(payload,basePayload);
+          emit(pendingPayload,{revision,source:"local-retry"});
           emit(remote,{revision,source:"conflict"});
           emitConflict({message:"Les modifications ont changé plusieurs fois pendant la sauvegarde. Tes changements sont conservés et seront réessayés.",revision});
           break;
@@ -501,6 +502,7 @@
       if(!saved&&!pendingPayload)requeueFailedSave(payload,basePayload);
     }catch(error){
       requeueFailedSave(payload,basePayload);
+      emit(pendingPayload,{revision,source:"local-retry"});
       console.error("Erreur de synchronisation du PAD:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
@@ -565,6 +567,7 @@
       }
     }catch(error){
       requeueFailedSave(payload,basePayload);
+      emit(pendingPayload,{revision,source:"local-retry"});
       console.error("Erreur de synchronisation Atlas:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
