@@ -5,6 +5,8 @@
   const SUPABASE_URL="https://tlvnwsttxpqevxuhjtlm.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY="sb_publishable_eOtXEoW3qa0M0wniO_wkHg_cKiJjDPV";
   const APP_STATE_KEY="atlasDataV1";
+  const PENDING_BASE_PREFIX="atlasCloudPendingBaseV1:";
+  const PENDING_PAYLOAD_PREFIX="atlasCloudPendingPayloadV1:";
   const CONTEXT_KEY="atlasCloudContext";
   const CLIENT_KEY="atlasCloudClientId";
   const TABLE_LOCK_TAB_KEY="atlasTableLockTabIdV1";
@@ -25,6 +27,8 @@
   let lastSyncedPayload={};
   let ready=false;
   let pendingPayload=null;
+  let pendingBasePayload=null;
+  let pendingSnapshotAwaitingAuth=null;
   let saveTimer=null;
   let sending=false;
   let employeeSaveWaiters=[];
@@ -98,11 +102,13 @@
   }
   function requeueFailedSave(failedPayload,basePayload){
     const failed=clone(failedPayload||{});
+    const base=clone(basePayload||pendingBasePayload||lastSyncedPayload||{});
     if(pendingPayload){
-      pendingPayload=mergeConcurrentPayload(basePayload||{},pendingPayload,failed);
+      pendingPayload=mergeConcurrentPayload(base,pendingPayload,failed);
     }else{
       pendingPayload=failed;
     }
+    persistPendingBase(base);
     persistPayload(pendingPayload);
   }
   function scheduleSaveRetry(delay){
@@ -113,6 +119,62 @@
   }
   function localState(){
     return parseJson(localStorage.getItem(APP_STATE_KEY)||"{}",{});
+  }
+  function saveScopeKey(){
+    if(employeeInviteId)return "employee:"+employeeInviteId;
+    if(context?.restaurantId)return "restaurant:"+context.restaurantId;
+    return "";
+  }
+  function pendingBaseStorageKey(scope=saveScopeKey()){
+    return scope?PENDING_BASE_PREFIX+encodeURIComponent(scope):"";
+  }
+  function pendingPayloadStorageKey(scope=saveScopeKey()){
+    return scope?PENDING_PAYLOAD_PREFIX+encodeURIComponent(scope):"";
+  }
+  function persistPendingPayloadForScope(scope,payload){
+    const key=pendingPayloadStorageKey(scope);
+    if(key)localStorage.setItem(key,JSON.stringify(payload||{}));
+  }
+  function persistPendingBase(basePayload,scope=saveScopeKey()){
+    const key=pendingBaseStorageKey(scope);
+    if(!key)return;
+    pendingBasePayload=clone(basePayload||{});
+    localStorage.setItem(key,JSON.stringify(pendingBasePayload));
+  }
+  function clearPendingBase(scope=saveScopeKey()){
+    const key=pendingBaseStorageKey(scope);
+    const payloadKey=pendingPayloadStorageKey(scope);
+    if(key)localStorage.removeItem(key);
+    if(payloadKey)localStorage.removeItem(payloadKey);
+    pendingBasePayload=null;
+  }
+  function readPendingSnapshot(){
+    const scope=saveScopeKey();
+    const key=pendingBaseStorageKey(scope);
+    if(!key)return null;
+    const raw=localStorage.getItem(key);
+    if(!raw)return null;
+    const basePayload=parseJson(raw,null);
+    if(!basePayload||typeof basePayload!=="object"||Array.isArray(basePayload))return null;
+    const payloadKey=pendingPayloadStorageKey(scope);
+    const savedPayload=payloadKey?parseJson(localStorage.getItem(payloadKey)||"",null):null;
+    return {scope,basePayload:clone(basePayload),payload:clone(savedPayload&&typeof savedPayload==="object"?savedPayload:localState())};
+  }
+  function restorePendingSnapshot(snapshot,remotePayload){
+    if(!snapshot||snapshot.scope!==saveScopeKey())return remotePayload;
+    const merged=mergeConcurrentPayload(snapshot.basePayload,snapshot.payload,remotePayload);
+    if(sameValue(merged,remotePayload)){
+      clearPendingBase(snapshot.scope);
+      pendingPayload=null;
+      return remotePayload;
+    }
+    pendingPayload=clone(merged);
+    pendingBasePayload=clone(remotePayload||{});
+    persistPendingBase(pendingBasePayload,snapshot.scope);
+    persistPayload(pendingPayload);
+    const savedPayloadKey=pendingPayloadStorageKey(snapshot.scope);
+    if(savedPayloadKey)localStorage.removeItem(savedPayloadKey);
+    return pendingPayload;
   }
   function clientId(){
     let id=sessionStorage.getItem(CLIENT_KEY)||"";
@@ -283,6 +345,25 @@
     return true;
   }
   function setContext(next,userId){
+    const storedContext=parseJson(localStorage.getItem(CONTEXT_KEY)||"null",null);
+    const previousScope=context?.restaurantId
+      ? "restaurant:"+context.restaurantId
+      : storedContext?.restaurantId
+        ? "restaurant:"+storedContext.restaurantId
+        : saveScopeKey();
+    const nextScope=next?.restaurantId?"restaurant:"+next.restaurantId:"";
+    const previousBase=pendingBasePayload||parseJson(
+      previousScope?localStorage.getItem(pendingBaseStorageKey(previousScope))||"null":"null",
+      null
+    );
+    if(previousScope&&previousScope!==nextScope&&previousBase){
+      persistPendingPayloadForScope(previousScope,pendingPayload||localState());
+      persistPendingBase(previousBase,previousScope);
+      clearTimeout(saveTimer);
+      saveTimer=null;
+      pendingPayload=null;
+      pendingBasePayload=null;
+    }
     context={
       restaurantId:next.restaurantId,
       restaurantName:next.restaurantName||"",
@@ -340,6 +421,7 @@
     return data||null;
   }
   async function seedOrLoadState(){
+    const pendingSnapshot=readPendingSnapshot();
     let remote=await readRemoteState();
     if(!remote){
       const seed=sanitizePayload(localState());
@@ -361,7 +443,7 @@
     revision=Number(remote.revision)||0;
     const payload=persistPayload(remote.payload||{});
     lastSyncedPayload=clone(payload);
-    return payload;
+    return restorePendingSnapshot(pendingSnapshot,payload);
   }
   function subscribeToState(){
     if(subscription)client.removeChannel(subscription);
@@ -391,6 +473,8 @@
           // récupérer les changements distants et fusionner les collections par identifiant.
           payload=mergeConcurrentPayload(previousBase,pendingLocal,remotePayload);
           payload=persistPayload(payload);
+          pendingBasePayload=clone(remotePayload);
+          persistPendingBase(pendingBasePayload);
           queueSave(payload);
         }
         // Si une sauvegarde est déjà en vol, elle traitera elle-même le retour
@@ -402,6 +486,7 @@
       });
   }
   async function initializeEmployeeAccess(){
+    const pendingSnapshot=readPendingSnapshot();
     const data=await invokeEmployeeSync("load");
     if(data.authenticated===false&&employeeSessionToken){
       employeeSessionToken="";
@@ -415,12 +500,21 @@
     revision=Number(data.revision)||0;
     employeeRestaurantId=String(data.restaurantId||"");
     employeeAccessEnabled=data.accessEnabled!==false;
-    const payload=persistPayload(data.payload||{});
+    if(data.authenticated===false&&pendingSnapshot){
+      pendingSnapshotAwaitingAuth=pendingSnapshot;
+    }
+    const payload=data.authenticated===false&&pendingSnapshot
+      ? clone(data.payload||{})
+      : persistPayload(data.payload||{});
     lastSyncedPayload=clone(payload);
+    const restoredPayload=data.authenticated===false
+      ? payload
+      : restorePendingSnapshot(pendingSnapshot,payload);
     ready=true;
+    if(pendingPayload&&!saveTimer)scheduleSaveRetry(250);
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
-    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId,restaurantId:String(data.restaurantId||""),accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
+    return {ready:true,context:null,revision,payload:clone(restoredPayload||payload),userId:null,employeePad:true,inviteId:employeeInviteId,restaurantId:String(data.restaurantId||""),accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
   }
   async function pollEmployeeState(){
     if(!ready||!employeeInviteId||employeePolling)return;
@@ -441,6 +535,7 @@
         global.dispatchEvent(new CustomEvent("atlascloud:revoked",{detail:{inviteId:employeeInviteId}}));
         return;
       }
+      if(data.authenticated===false&&pendingSnapshotAwaitingAuth)return;
       const nextRevision=Number(data.revision)||revision;
       const nextAccessEnabled=data.accessEnabled!==false;
       if(nextRevision>revision||nextAccessEnabled!==employeeAccessEnabled){
@@ -496,6 +591,8 @@
           revision=Number(data.revision)||revision+1;
           const next=persistPayload(data.payload||payload);
           lastSyncedPayload=clone(next);
+          if(pendingPayload)persistPendingBase(lastSyncedPayload);
+          else clearPendingBase();
           saveRetryDelay=500;
           emit(next,{revision,source:rebased?"saved-merged":"saved"});
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:rebased}}));
@@ -560,6 +657,8 @@
         if(data?.saved){
           revision=Number(data.revision)||revision+1;
           lastSyncedPayload=clone(data.payload||payload);
+          if(pendingPayload)persistPendingBase(lastSyncedPayload);
+          else clearPendingBase();
           saveRetryDelay=500;
           saved=true;
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:attempt>0}}));
@@ -598,9 +697,11 @@
   }
   function queueSave(payload){
     if(!ready)return false;
+    if(!pendingBasePayload)persistPendingBase(lastSyncedPayload||{});
     pendingPayload=clone(payload||{});
+    persistPayload(pendingPayload);
     clearTimeout(saveTimer);
-    saveTimer=setTimeout(flushSave,employeeInviteId?300:300);
+    saveTimer=setTimeout(flushSave,300);
     return true;
   }
   const employeeTableHolderId=()=>String(employeeInviteId||"pad")+":"+tableLockTabId();
@@ -667,7 +768,12 @@
       revision=Number(loaded.revision)||revision;
       employeeRestaurantId=String(loaded.restaurantId||employeeRestaurantId);
       employeeAccessEnabled=loaded.accessEnabled!==false;
-      emit(persistPayload(loaded.payload||{}),{revision,source:"authenticated"});
+      const payload=persistPayload(loaded.payload||{});
+      lastSyncedPayload=clone(payload);
+      const restored=restorePendingSnapshot(pendingSnapshotAwaitingAuth||readPendingSnapshot(),payload);
+      pendingSnapshotAwaitingAuth=null;
+      if(pendingPayload&&!saveTimer)scheduleSaveRetry(250);
+      emit(restored||payload,{revision,source:"authenticated"});
     }
     if(result.saved)revision=Number(result.revision)||revision;
     return result;
@@ -683,7 +789,11 @@
       employeeRestaurantId=String(loaded.restaurantId||employeeRestaurantId);
       employeeAccessEnabled=loaded.accessEnabled!==false;
       const payload=persistPayload(loaded.payload||{});
-      emit(payload,{revision,source:"authenticated"});
+      lastSyncedPayload=clone(payload);
+      const restored=restorePendingSnapshot(pendingSnapshotAwaitingAuth||readPendingSnapshot(),payload);
+      pendingSnapshotAwaitingAuth=null;
+      if(pendingPayload&&!saveTimer)scheduleSaveRetry(250);
+      emit(restored||payload,{revision,source:"authenticated"});
     }
     return result.valid===true;
   }
@@ -750,6 +860,7 @@
     const payload=await seedOrLoadState();
     const managerPinHash=await loadOrSyncManagerPinHash(localState().managerPinHash||"");
     ready=true;
+    if(pendingPayload&&!saveTimer)scheduleSaveRetry(250);
     subscribeToState();
     return {ready:true,context,revision,payload:clone(payload),userId:user.id,managerPinHash};
   }
@@ -803,6 +914,19 @@
     isReady:()=>ready,
     flush:flushSave,
     async signOut(){
+      try{if(pendingPayload||sending)await flushSave();}catch(error){}
+      if(pendingBasePayload){
+        persistPendingPayloadForScope(saveScopeKey(),pendingPayload||localState());
+        persistPendingBase(pendingBasePayload,saveScopeKey());
+      }else if(pendingSnapshotAwaitingAuth){
+        persistPendingPayloadForScope(pendingSnapshotAwaitingAuth.scope,pendingSnapshotAwaitingAuth.payload);
+        persistPendingBase(pendingSnapshotAwaitingAuth.basePayload,pendingSnapshotAwaitingAuth.scope);
+      }
+      pendingSnapshotAwaitingAuth=null;
+      clearTimeout(saveTimer);
+      saveTimer=null;
+      pendingPayload=null;
+      pendingBasePayload=null;
       if(employeePollTimer)global.clearInterval(employeePollTimer);
       employeePollTimer=null;
       if(subscription&&client)await client.removeChannel(subscription);

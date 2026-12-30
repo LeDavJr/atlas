@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 
 assert.match(cloud, /function requeueFailedSave\(failedPayload,basePayload\)/);
-assert.match(cloud, /pendingPayload=mergeConcurrentPayload\(basePayload\|\|\{\},pendingPayload,failed\)/,
+assert.match(cloud, /pendingPayload=mergeConcurrentPayload\(base,pendingPayload,failed\)/,
   "newer pending snapshots must win while failed changes are requeued");
 assert.match(cloud, /function scheduleSaveRetry\(delay\)/);
 assert.match(cloud, /Math\.min\(Math\.max\(saveRetryDelay\*2,500\),30000\)/,
