@@ -18,7 +18,8 @@ export async function createPadSessionToken(
   inviteId: string,
   restaurantId: string,
   pinResetAt = "",
-  now = Date.now()
+  now = Date.now(),
+  expiresInMs = 12 * 60 * 60 * 1000
 ): Promise<string> {
   if (!secret) throw new Error("PAD session signing secret is missing.");
   const payload = base64UrlEncode(new TextEncoder().encode(JSON.stringify({
@@ -26,7 +27,7 @@ export async function createPadSessionToken(
     inviteId,
     restaurantId,
     pinResetAt: String(pinResetAt || ""),
-    expiresAt: now + 12 * 60 * 60 * 1000
+    expiresAt: now + Math.max(60_000, Math.min(Number(expiresInMs) || 12 * 60 * 60 * 1000, 24 * 60 * 60 * 1000))
   })));
   const key = await crypto.subtle.importKey(
     "raw",

@@ -44,4 +44,12 @@ Deno.test("PAD session token is valid only for its employee, restaurant, and lif
   if (await verifyPadSessionToken(secret + "-wrong", token, inviteId, restaurantId, resetGeneration, now + 1000)) {
     throw new Error("token was accepted with the wrong signing secret");
   }
+
+  const managerToken = await createPadSessionToken(secret, inviteId, restaurantId, "manager:manager-pin-hash", now, 30 * 60 * 1000);
+  if (!await verifyPadSessionToken(secret, managerToken, inviteId, restaurantId, "manager:manager-pin-hash", now + 1000)) {
+    throw new Error("valid manager session token was rejected");
+  }
+  if (await verifyPadSessionToken(secret, managerToken, inviteId, restaurantId, "manager:manager-pin-hash", now + 30 * 60 * 1000 + 1)) {
+    throw new Error("manager session token exceeded its 30-minute lifetime");
+  }
 });

@@ -242,6 +242,9 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     stockAreas: Array.isArray(source.stockAreas) ? source.stockAreas : [],
     stockCategories: Array.isArray(source.stockCategories) ? source.stockCategories : [],
     stockProducts: Array.isArray(source.stockProducts) ? source.stockProducts : [],
+    stockMovements: Array.isArray(source.stockMovements)
+      ? source.stockMovements.filter((movement: any) => isObject(movement) && String(movement.employeeId || "") === inviteId).slice(-500)
+      : [],
     productionScreens: Array.isArray(source.productionScreens) ? source.productionScreens : [],
     // Les menus doivent être transmis à chaque PAD pour refléter les catégories ajoutées ou modifiées dans Admin.
     stockMenus: Array.isArray(source.stockMenus) ? source.stockMenus.slice(0, 200) : [],
@@ -697,7 +700,30 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   }
   return output;
 }
-function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>): Record<string, any> {
+function stockProductDefinition(product: any): any {
+  if (!isObject(product)) return product;
+  const { quantity, updatedAt, ...definition } = product;
+  return definition;
+}
+function stableStockJson(value: any): string {
+  if (Array.isArray(value)) return "[" + value.map(stableStockJson).join(",") + "]";
+  if (isObject(value)) return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + stableStockJson(value[key])).join(",") + "}";
+  return JSON.stringify(value);
+}
+function hasStockCatalogChanges(current: Record<string, any>, incoming: Record<string, any>): boolean {
+  for (const field of ["stockAreas", "stockCategories", "productionScreens", "stockMenus"]) {
+    if (Array.isArray(incoming[field]) && stableStockJson(incoming[field]) !== stableStockJson(Array.isArray(current[field]) ? current[field] : [])) {
+      return true;
+    }
+  }
+  if (Array.isArray(incoming.stockProducts)) {
+    const currentDefinitions = (Array.isArray(current.stockProducts) ? current.stockProducts : []).map(stockProductDefinition);
+    const incomingDefinitions = incoming.stockProducts.map(stockProductDefinition);
+    if (stableStockJson(incomingDefinitions) !== stableStockJson(currentDefinitions)) return true;
+  }
+  return false;
+}
+function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>, managerAuthorized = false): Record<string, any> {
   const next = clone(currentPayload);
   if (invitation.accessEnabled === false) {
     const currentReservations = Array.isArray(next.reservations) ? next.reservations : [];
@@ -730,6 +756,50 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     }
     next.reservations = [...additions, ...currentReservations];
     return next;
+  }
+  if (managerAuthorized) {
+    for (const field of ["stockAreas", "stockCategories", "stockProducts", "productionScreens", "stockMenus"]) {
+      if (Array.isArray(incoming[field])) {
+        const maximum = field === "stockProducts" ? 5000 : field === "stockCategories" ? 1000 : field === "stockMenus" ? 200 : 300;
+        next[field] = clone(incoming[field].slice(0, maximum));
+      }
+    }
+  }
+  if (Array.isArray(incoming.stockMovements)) {
+    const movements = Array.isArray(next.stockMovements) ? next.stockMovements : [];
+    const knownMovementIds = new Set(movements.map((movement: any) => String(movement?.id || "")));
+    const knownProductIds = new Set((Array.isArray(next.stockProducts) ? next.stockProducts : []).map((product: any) => String(product?.id || "")));
+    const additions: Record<string, any>[] = [];
+    for (const raw of incoming.stockMovements.slice(-500)) {
+      if (!isObject(raw)) continue;
+      const id = String(raw.id || "");
+      const productId = String(raw.productId || "");
+      const quantityChange = Number(raw.quantityChange);
+      const createdAt = String(raw.createdAt || "");
+      if (!/^stock-movement-loss-[A-Za-z0-9_-]{6,120}$/.test(id) || knownMovementIds.has(id)) continue;
+      if (String(raw.employeeId || "") !== inviteId || raw.source !== "pad") continue;
+      if (!knownProductIds.has(productId) || !Number.isFinite(quantityChange) || quantityChange >= 0) continue;
+      if (!Number.isFinite(Date.parse(createdAt)) || !String(raw.reason || "").startsWith("perte:")) continue;
+      additions.push({
+        id,
+        productId,
+        productName: String(raw.productName || "").slice(0, 120),
+        quantityChange: Number(quantityChange.toFixed(6)),
+        unit: String(raw.unit || "unité").slice(0, 30),
+        reason: String(raw.reason || "").slice(0, 120),
+        createdAt,
+        employeeId: inviteId,
+        employeeName: String(invitation.employee?.firstName || "") + " " + String(invitation.employee?.lastName || ""),
+        source: "pad",
+        amountCents: raw.amountCents === null || raw.amountCents === undefined ? null : Math.max(0, Number(raw.amountCents) || 0),
+        lossComment: String(raw.lossComment || "").slice(0, 1000),
+        declaredProductId: String(raw.declaredProductId || "").slice(0, 100),
+        declaredProductName: String(raw.declaredProductName || "").slice(0, 120),
+        lossReason: String(raw.lossReason || "").slice(0, 80)
+      });
+      knownMovementIds.add(id);
+    }
+    next.stockMovements = [...movements, ...additions].slice(-5000);
   }
   if (Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
     const quantities = new Map<string, number>();
@@ -858,7 +928,17 @@ Deno.serve(async (request: Request) => {
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       const valid = Boolean(settings.managerPinHash && settings.managerPinHash === pinHash);
       await updatePinRateLimit(admin, attemptKey, valid ? "success" : "failure");
-      return jsonResponse({ ok: true, valid });
+      const managerSessionToken = valid
+        ? await createPadSessionToken(
+          SERVICE_ROLE_KEY,
+          inviteId,
+          String(found.row.restaurant_id || ""),
+          "manager:" + String(settings.managerPinHash || ""),
+          Date.now(),
+          30 * 60 * 1000
+        )
+        : "";
+      return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
     }
     if (action === "reset-pin") {
       if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
@@ -1155,7 +1235,28 @@ Deno.serve(async (request: Request) => {
       });
     }
 
-    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation);
+    const stockCatalogChanged = hasStockCatalogChanges(row.payload || {}, body.payload);
+    let managerAuthorized = false;
+    if (stockCatalogChanged) {
+      const { data: managerSettingsRow, error: managerSettingsError } = await admin.from("restaurant_settings")
+        .select("settings")
+        .eq("restaurant_id", row.restaurant_id)
+        .maybeSingle();
+      if (managerSettingsError) throw managerSettingsError;
+      const managerSettings = isObject(managerSettingsRow?.settings) ? managerSettingsRow.settings : {};
+      const managerSessionToken = String(body.managerSessionToken || "");
+      managerAuthorized = Boolean(managerSettings.managerPinHash) && await verifyPadSessionToken(
+        SERVICE_ROLE_KEY,
+        managerSessionToken,
+        inviteId,
+        String(row.restaurant_id || ""),
+        "manager:" + String(managerSettings.managerPinHash || "")
+      );
+      if (!managerAuthorized) {
+        return jsonResponse({ ok: false, error: "Session administrateur expirée. Vérifie à nouveau le code responsable pour modifier le catalogue de stock." }, 401);
+      }
+    }
+    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation, managerAuthorized);
     const sourceClientId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(body.sourceClientId || ""))
       ? String(body.sourceClientId)
       : null;
