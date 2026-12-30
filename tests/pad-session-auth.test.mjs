@@ -24,6 +24,7 @@ assert.match(cloud, /body:\{action,inviteId:employeeInviteId,sessionToken:employ
 assert.match(cloud, /employeeSessionToken=String\(data\.sessionToken\)/, "shared kiosk PIN authentication must store the signed token");
 assert.match(cloud, /employeeSessionToken=String\(result\.sessionToken\)/, "personal PIN verification must store the signed token");
 assert.match(cloud, /data\.authenticated===false&&employeeSessionToken/, "expired sessions must be detected during polling");
+assert.match(cloud, /if\(data\.authenticated===false&&employeeSessionToken\)\{[\s\S]*?removeItem\(KIOSK_VERIFIED_KEY\)/, "expired kiosk sessions must not restore cached PAD data");
 assert.doesNotMatch(cloud, /sessionStorage\.setItem\(EMPLOYEE_ACCESS_KEY,fromUrl\)/, "invitation IDs must not be stored as authenticated sessions");
 assert.doesNotMatch(cloud, /sessionStorage\.setItem\(EMPLOYEE_ACCESS_KEY,legacyId\)/, "legacy invitation IDs must not be stored as authenticated sessions");
 
