@@ -1228,8 +1228,9 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, saved: true, revision, sessionToken, pinResetAt });
     }
     if (action === "register-pin") {
-      const pinHash = String(body.pinHash || "");
-      if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      const legacyPinHash = String(body.pinHash || "").toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(legacyPinHash)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      const pinHash = await hashPadPinWithServerPepper(SERVICE_ROLE_KEY, legacyPinHash);
       const { data: existingCredential, error: existingCredentialError } = await admin.from("restaurant_employee_pin_credentials")
         .select("pin_hash")
         .eq("restaurant_id", row.restaurant_id)
@@ -1239,8 +1240,34 @@ Deno.serve(async (request: Request) => {
       if (existingCredential && !sessionAuthorized) {
         return jsonResponse({ ok: false, error: "Un code personnel existe déjà. Vérifie ton PIN pour ouvrir le PAD." }, 401);
       }
-      if (existingCredential && String(existingCredential.pin_hash) !== pinHash) {
-        return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
+      if (existingCredential) {
+        const existingHash = String(existingCredential.pin_hash || "");
+        if (existingHash !== pinHash && existingHash !== legacyPinHash) {
+          return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
+        }
+        if (existingHash === legacyPinHash) {
+          const { error: upgradeError } = await admin.from("restaurant_employee_pin_credentials")
+            .update({ pin_hash: pinHash })
+            .eq("restaurant_id", row.restaurant_id)
+            .eq("employee_invite_id", inviteId)
+            .eq("pin_hash", legacyPinHash);
+          if (upgradeError) throw upgradeError;
+        }
+        const sessionToken = await createPadSessionToken(
+          SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")
+        );
+        return jsonResponse({ ok: true, saved: true, revision: Number(row.revision) || 0, sessionToken });
+      }
+      const { data: duplicateCredential, error: duplicateCredentialError } = await admin.from("restaurant_employee_pin_credentials")
+        .select("employee_invite_id")
+        .eq("restaurant_id", row.restaurant_id)
+        .in("pin_hash", [pinHash, legacyPinHash])
+        .neq("employee_invite_id", inviteId)
+        .limit(1)
+        .maybeSingle();
+      if (duplicateCredentialError) throw duplicateCredentialError;
+      if (duplicateCredential) {
+        return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur. Choisis un autre code sur ton PAD." }, 409);
       }
       const { data: registerResult, error: registerError } = await admin.rpc("atlas_register_employee_pin_service", {
         p_restaurant_id: row.restaurant_id,
