@@ -92,7 +92,7 @@ BEGIN
       WHERE membership.restaurant_id = p_restaurant_id
         AND membership.user_id = auth.uid()
         AND membership.status = 'active'
-        AND membership.roles && ARRAY['owner','manager']::text[]
+        AND to_jsonb(membership.roles) ?| ARRAY['owner','manager']::text[]
     ) THEN
       RAISE EXCEPTION 'Not authorized to synchronize employee PIN status' USING ERRCODE = '42501';
     END IF;
