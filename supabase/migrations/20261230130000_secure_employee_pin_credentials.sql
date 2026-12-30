@@ -70,6 +70,77 @@ SET payload = jsonb_set(
 )
 WHERE state.payload ? 'employeePinHashes';
 
+-- Return only boolean PIN-presence markers to authorized Admin saves. The helper
+-- is SECURITY DEFINER because ordinary restaurant members must never read the
+-- credential table itself.
+CREATE OR REPLACE FUNCTION public.atlas_sync_employee_pin_markers(
+  p_restaurant_id uuid,
+  p_payload jsonb
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_pin_status jsonb;
+BEGIN
+  IF COALESCE(auth.role(), '') <> 'service_role' THEN
+    IF auth.uid() IS NULL OR NOT EXISTS (
+      SELECT 1
+      FROM public.restaurant_members AS membership
+      WHERE membership.restaurant_id = p_restaurant_id
+        AND membership.user_id = auth.uid()
+        AND membership.status = 'active'
+        AND membership.roles && ARRAY['owner','manager']::text[]
+    ) THEN
+      RAISE EXCEPTION 'Not authorized to synchronize employee PIN status' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  SELECT COALESCE(jsonb_object_agg(credentials.employee_invite_id, true), '{}'::jsonb)
+  INTO v_pin_status
+  FROM public.restaurant_employee_pin_credentials AS credentials
+  WHERE credentials.restaurant_id = p_restaurant_id
+    AND (
+      EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(
+          CASE WHEN jsonb_typeof(p_payload->'employees') = 'array'
+            THEN p_payload->'employees' ELSE '[]'::jsonb END
+        ) AS employee
+        WHERE employee->>'id' = credentials.employee_invite_id
+      )
+      OR (
+        jsonb_typeof(p_payload->'employeeInvitations') = 'object'
+        AND (p_payload->'employeeInvitations' ? credentials.employee_invite_id)
+      )
+    );
+
+  DELETE FROM public.restaurant_employee_pin_credentials AS credentials
+  WHERE credentials.restaurant_id = p_restaurant_id
+    AND NOT (
+      EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(
+          CASE WHEN jsonb_typeof(p_payload->'employees') = 'array'
+            THEN p_payload->'employees' ELSE '[]'::jsonb END
+        ) AS employee
+        WHERE employee->>'id' = credentials.employee_invite_id
+      )
+      OR (
+        jsonb_typeof(p_payload->'employeeInvitations') = 'object'
+        AND (p_payload->'employeeInvitations' ? credentials.employee_invite_id)
+      )
+    );
+
+  RETURN v_pin_status;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.atlas_sync_employee_pin_markers(uuid, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.atlas_sync_employee_pin_markers(uuid, jsonb) TO authenticated, service_role;
+
 -- Save Admin payloads without ever accepting PIN hashes from the browser.
 -- Preserve only server-backed boolean presence markers and remove credentials
 -- for employees/invitations that have actually been deleted.
@@ -132,25 +203,9 @@ BEGIN
     );
   END IF;
 
-  -- Build markers only from credentials already held by the protected table.
-  SELECT COALESCE(jsonb_object_agg(credentials.employee_invite_id, true), '{}'::jsonb)
-  INTO v_pin_status
-  FROM public.restaurant_employee_pin_credentials AS credentials
-  WHERE credentials.restaurant_id = p_restaurant_id
-    AND (
-      EXISTS (
-        SELECT 1
-        FROM jsonb_array_elements(
-          CASE WHEN jsonb_typeof(p_payload->'employees') = 'array'
-            THEN p_payload->'employees' ELSE '[]'::jsonb END
-        ) AS employee
-        WHERE employee->>'id' = credentials.employee_invite_id
-      )
-      OR (
-        jsonb_typeof(p_payload->'employeeInvitations') = 'object'
-        AND (p_payload->'employeeInvitations' ? credentials.employee_invite_id)
-      )
-    );
+  -- The privileged helper returns only presence markers and removes credentials
+  -- for employees that were deleted from the Admin payload.
+  v_pin_status := public.atlas_sync_employee_pin_markers(p_restaurant_id, p_payload);
 
   UPDATE public.restaurant_app_state
   SET payload = jsonb_set(v_payload, '{employeePinHashes}', v_pin_status, true),
