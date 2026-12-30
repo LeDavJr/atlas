@@ -30,6 +30,7 @@ CREATE TABLE public.restaurant_app_state (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.restaurants, public.restaurant_app_state TO service_role;
+GRANT SELECT ON public.restaurant_app_state TO authenticated;
 
 INSERT INTO public.restaurants(id) VALUES
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
