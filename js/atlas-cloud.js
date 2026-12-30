@@ -649,6 +649,10 @@
   async function changeEmployeePin(currentPinHash,pinHash){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     const result=await invokeEmployeeSync("change-pin",{currentPinHash:String(currentPinHash||""),pinHash:String(pinHash||"")});
+    if(result.sessionToken){
+      employeeSessionToken=String(result.sessionToken);
+      sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,employeeSessionToken);
+    }
     if(result.saved)revision=Number(result.revision)||revision;
     return result;
   }
