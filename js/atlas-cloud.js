@@ -391,6 +391,12 @@
     employeePolling=true;
     try{
       const data=await invokeEmployeeSync("load");
+      if(data.authenticated===false&&employeeSessionToken){
+        employeeSessionToken="";
+        try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);}catch(error){}
+        global.dispatchEvent(new CustomEvent("atlascloud:auth-expired"));
+        return;
+      }
       if(data.revoked){
         ready=false;
         if(employeePollTimer)global.clearInterval(employeePollTimer);
