@@ -50,7 +50,7 @@ VALUES (
     ),
     'employeePinHashes', jsonb_build_object(
       'employee-a-000001', repeat('a',64),
-      'employee-b-000002', repeat('b',64)
+      'employee-b-000002', repeat('a',64)
     )
   ),
   1
@@ -74,6 +74,10 @@ BEGIN
   SELECT count(*) INTO v_count FROM public.restaurant_employee_pin_credentials
   WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   IF v_count <> 2 THEN RAISE EXCEPTION 'expected two backfilled credentials, got %',v_count; END IF;
+  IF (SELECT count(*) FROM public.restaurant_employee_pin_credentials
+      WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND pin_hash=repeat('a',64)) <> 2 THEN
+    RAISE EXCEPTION 'legacy duplicate PIN credentials were not preserved';
+  END IF;
   IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.restaurant_employee_pin_credentials'::regclass) THEN
     RAISE EXCEPTION 'credential table RLS is not enabled';
   END IF;
