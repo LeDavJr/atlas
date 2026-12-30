@@ -334,7 +334,7 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
   const credential = matches[0];
   if (String(credential.pin_hash || "") === legacyPinHash) {
     const { error: upgradeError } = await admin.from("restaurant_employee_pin_credentials")
-      .update({ pin_hash: pinHash })
+      .update({ pin_hash: pinHash, updated_at: new Date().toISOString() })
       .eq("restaurant_id", credential.restaurant_id)
       .eq("employee_invite_id", credential.employee_invite_id)
       .eq("pin_hash", legacyPinHash);
@@ -1134,7 +1134,7 @@ Deno.serve(async (request: Request) => {
         if (duplicate) valid = false;
         else {
           const { error: upgradeError } = await admin.from("restaurant_employee_pin_credentials")
-            .update({ pin_hash: pepperedPinHash })
+            .update({ pin_hash: pepperedPinHash, updated_at: new Date().toISOString() })
             .eq("restaurant_id", row.restaurant_id)
             .eq("employee_invite_id", inviteId)
             .eq("pin_hash", legacyPinHash);
@@ -1247,8 +1247,17 @@ Deno.serve(async (request: Request) => {
           return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
         }
         if (existingHash === legacyPinHash) {
+          const { data: duplicate, error: duplicateError } = await admin.from("restaurant_employee_pin_credentials")
+            .select("employee_invite_id")
+            .eq("restaurant_id", row.restaurant_id)
+            .eq("pin_hash", pinHash)
+            .neq("employee_invite_id", inviteId)
+            .limit(1)
+            .maybeSingle();
+          if (duplicateError) throw duplicateError;
+          if (duplicate) return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur. Choisis un autre code sur ton PAD." }, 409);
           const { error: upgradeError } = await admin.from("restaurant_employee_pin_credentials")
-            .update({ pin_hash: pinHash })
+            .update({ pin_hash: pinHash, updated_at: new Date().toISOString() })
             .eq("restaurant_id", row.restaurant_id)
             .eq("employee_invite_id", inviteId)
             .eq("pin_hash", legacyPinHash);
