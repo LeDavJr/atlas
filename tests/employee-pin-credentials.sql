@@ -104,7 +104,40 @@ SET payload = jsonb_set(
 )
 WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
+INSERT INTO public.restaurant_members(restaurant_id,user_id,roles,status)
+VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111',ARRAY['owner'],'active');
+
+SET ROLE authenticated;
+SET request.jwt.claim.role = 'authenticated';
+SET request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+DO $
+DECLARE v_status jsonb;
+BEGIN
+  v_status := public.atlas_sync_employee_pin_markers(
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    (SELECT payload FROM public.restaurant_app_state WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')
+  );
+  IF v_status->>'employee-a-000001' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'authorized owner could not read non-sensitive PIN status';
+  END IF;
+END $;
+
+SET request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+DO $
+BEGIN
+  BEGIN
+    PERFORM public.atlas_sync_employee_pin_markers(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      '{}'::jsonb
+    );
+    RAISE EXCEPTION 'non-member unexpectedly accessed PIN marker helper';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END $;
+RESET ROLE;
+
 SET ROLE service_role;
+SET request.jwt.claim.role = 'service_role';
 SET request.jwt.claim.role = 'service_role';
 
 DO $
