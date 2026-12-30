@@ -23,7 +23,9 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Type-check PAD Edge Function
-        run: deno check supabase/functions/employee-pad-sync/index.ts
+      - name: Type-check PAD session token helpers
+        run: deno check supabase/functions/_shared/pad-session-auth.ts supabase/functions/_shared/pad-session-auth_test.ts
+      - name: Test PAD session token behavior
+        run: deno test supabase/functions/_shared/pad-session-auth_test.ts
       - name: Run PAD session authentication regression checks
         run: node tests/pad-session-auth.test.mjs
