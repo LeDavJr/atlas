@@ -10,10 +10,8 @@ assert.match(cloud, /function scheduleSaveRetry\(delay\)/);
 assert.match(cloud, /Math\.min\(Math\.max\(saveRetryDelay\*2,500\),30000\)/,
   "retry delay must use bounded backoff");
 
-assert.match(cloud, /catch\(error\)\{\s*requeueFailedSave\(payload,basePayload\)/,
-  "employee PAD save failures must restore the payload");
-assert.match(cloud, /catch\(error\)\{\s*requeueFailedSave\(payload,basePayload\)/,
-  "Admin save failures must restore the payload");
+const failedSaveCatchCount = [...cloud.matchAll(/catch\(error\)\{\s*requeueFailedSave\(payload,basePayload\)/g)].length;
+assert.ok(failedSaveCatchCount >= 2, "both employee PAD and Admin save failures must restore their payloads");
 assert.match(cloud, /if\(lastSaveSucceeded&&pendingPayload\)return flushSave\(\)/,
   "a failed in-flight save must not immediately recurse into another request");
 assert.match(cloud, /if\(previousSaved&&pendingPayload\)return flushEmployeeSave\(\)/,
