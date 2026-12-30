@@ -1,0 +1,30 @@
+name: Cash closure sync confirmation tests
+
+on:
+  push:
+    branches:
+      - fix/cash-closing-confirm-sync-stack
+  pull_request:
+    paths:
+      - "js/cash-closing.js"
+      - "js/atlas-cloud.js"
+      - "tests/cash-closing-sync.test.mjs"
+      - ".github/workflows/cash-closing-sync.yml"
+
+jobs:
+  cash-closing-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check cash and cloud JavaScript syntax
+        run: |
+          node --check js/cash-closing.js
+          node --check js/atlas-cloud.js
+      - name: Run cash closure sync regression checks
+        run: node tests/cash-closing-sync.test.mjs
+      - name: Run inherited cloud and PAD security regression checks
+        run: |
+          node tests/atlas-cloud-save-queue.test.mjs
+          node tests/pad-session-auth.test.mjs
+          node tests/employee-pin-credentials.test.mjs
+          node tests/pad-pin-rate-limits.test.mjs
