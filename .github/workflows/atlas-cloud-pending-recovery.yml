@@ -1,0 +1,34 @@
+name: Atlas pending save recovery tests
+
+on:
+  push:
+    branches:
+      - fix/sync-cloud-persist-pending-stack
+  pull_request:
+    paths:
+      - "js/atlas-cloud.js"
+      - "tests/atlas-cloud-pending-recovery.test.mjs"
+      - "tests/atlas-cloud-save-queue.test.mjs"
+      - "tests/cash-closing-sync.test.mjs"
+      - ".github/workflows/atlas-cloud-pending-recovery.yml"
+
+jobs:
+  pending-save-recovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check cloud and cash JavaScript syntax
+        run: |
+          node --check js/atlas-cloud.js
+          node --check js/cash-closing.js
+      - name: Run pending save recovery tests
+        run: |
+          node tests/atlas-cloud-pending-recovery.test.mjs
+          node tests/atlas-cloud-save-queue.test.mjs
+          node tests/cash-closing-sync.test.mjs
+      - name: Run inherited PAD security regression checks
+        run: |
+          node tests/pad-session-auth.test.mjs
+          node tests/employee-pin-credentials.test.mjs
+          node tests/pad-pin-rate-limits.test.mjs
+          node tests/pad-stock-persistence.test.mjs
