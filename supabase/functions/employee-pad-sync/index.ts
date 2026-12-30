@@ -267,7 +267,7 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId: string) {
+async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string) {
   const now = Date.now();
   const attempt = kioskPinAttempts.get(ip);
   if (attempt && attempt.resetAt > now && attempt.count >= 8) return { limited: true, inviteId: null };
@@ -276,7 +276,9 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
   const pinHash = await sha256Hex(pin);
   let match: string | null = null;
   for (let offset = 0; offset < 10000; offset += 500) {
-    const { data, error } = await admin.from("restaurant_app_state").select("restaurant_id,payload").eq("restaurant_id", restaurantId).range(offset, offset + 499);
+    let query = admin.from("restaurant_app_state").select("restaurant_id,payload");
+    if (restaurantId) query = query.eq("restaurant_id", restaurantId);
+    const { data, error } = await query.range(offset, offset + 499);
     if (error) throw error;
     const rows = Array.isArray(data) ? data : [];
     for (const row of rows) {
