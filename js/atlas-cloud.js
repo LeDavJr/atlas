@@ -373,6 +373,10 @@
   }
   async function initializeEmployeeAccess(){
     const data=await invokeEmployeeSync("load");
+    if(data.authenticated===false&&employeeSessionToken){
+      employeeSessionToken="";
+      try{sessionStorage.removeItem(EMPLOYEE_ACCESS_KEY);sessionStorage.removeItem(KIOSK_VERIFIED_KEY);}catch(error){}
+    }
     if(data.revoked){
       ready=false;
       return {ready:false,revoked:true,employeePad:true,inviteId:employeeInviteId};
