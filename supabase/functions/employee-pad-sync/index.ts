@@ -923,7 +923,17 @@ Deno.serve(async (request: Request) => {
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       const valid = Boolean(settings.managerPinHash && settings.managerPinHash === pinHash);
       await updatePinRateLimit(admin, attemptKey, valid ? "success" : "failure");
-      return jsonResponse({ ok: true, valid });
+      const managerSessionToken = valid
+        ? await createPadSessionToken(
+          SERVICE_ROLE_KEY,
+          inviteId,
+          String(found.row.restaurant_id || ""),
+          "manager:" + String(settings.managerPinHash || ""),
+          Date.now(),
+          30 * 60 * 1000
+        )
+        : "";
+      return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
     }
     if (action === "reset-pin") {
       if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
@@ -1220,7 +1230,28 @@ Deno.serve(async (request: Request) => {
       });
     }
 
-    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation);
+    const stockCatalogChanged = hasStockCatalogChanges(row.payload || {}, body.payload);
+    let managerAuthorized = false;
+    if (stockCatalogChanged) {
+      const { data: managerSettingsRow, error: managerSettingsError } = await admin.from("restaurant_settings")
+        .select("settings")
+        .eq("restaurant_id", row.restaurant_id)
+        .maybeSingle();
+      if (managerSettingsError) throw managerSettingsError;
+      const managerSettings = isObject(managerSettingsRow?.settings) ? managerSettingsRow.settings : {};
+      const managerSessionToken = String(body.managerSessionToken || "");
+      managerAuthorized = Boolean(managerSettings.managerPinHash) && await verifyPadSessionToken(
+        SERVICE_ROLE_KEY,
+        managerSessionToken,
+        inviteId,
+        String(row.restaurant_id || ""),
+        "manager:" + String(managerSettings.managerPinHash || "")
+      );
+      if (!managerAuthorized) {
+        return jsonResponse({ ok: false, error: "Session administrateur expirée. Vérifie à nouveau le code responsable pour modifier le catalogue de stock." }, 401);
+      }
+    }
+    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation, managerAuthorized);
     const sourceClientId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(body.sourceClientId || ""))
       ? String(body.sourceClientId)
       : null;
