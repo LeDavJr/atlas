@@ -4,6 +4,7 @@ import { hashPadPinWithServerPepper } from "../_shared/pad-pin-hash.ts";
 
 const SUPABASE_URL = "https://tlvnwsttxpqevxuhjtlm.supabase.co";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const PIN_PEPPER = Deno.env.get("ATLAS_PIN_PEPPER") ?? SERVICE_ROLE_KEY;
 const APP_ORIGIN = "https://ledavjr.github.io";
 
 const corsHeaders = {
@@ -312,7 +313,7 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
   const attemptKey = await makePinAttemptKey("kiosk", ip);
   if (!await isPinRateLimitAllowed(admin, attemptKey)) return { limited: true, inviteId: null };
   const legacyPinHash = await sha256Hex(pin);
-  const pinHash = await hashPadPinWithServerPepper(SERVICE_ROLE_KEY, legacyPinHash);
+  const pinHash = await hashPadPinWithServerPepper(PIN_PEPPER, legacyPinHash);
   const queryResult = restaurantId
     ? await admin.from("restaurant_employee_pin_credentials")
       .select("restaurant_id,employee_invite_id,pin_hash")
@@ -1119,7 +1120,7 @@ Deno.serve(async (request: Request) => {
       if (pinCredentialError) throw pinCredentialError;
       const expectedHash = String(pinCredential?.pin_hash || "");
       const legacyPinHash = await sha256Hex(pin);
-      const pepperedPinHash = await hashPadPinWithServerPepper(SERVICE_ROLE_KEY, legacyPinHash);
+      const pepperedPinHash = await hashPadPinWithServerPepper(PIN_PEPPER, legacyPinHash);
       let valid = Boolean(expectedHash) && (expectedHash === pepperedPinHash || expectedHash === legacyPinHash);
       if (valid && expectedHash === legacyPinHash) {
         const { data: duplicate, error: duplicateError } = await admin.from("restaurant_employee_pin_credentials")
@@ -1159,8 +1160,8 @@ Deno.serve(async (request: Request) => {
         .eq("employee_invite_id", inviteId)
         .maybeSingle();
       if (currentCredentialError) throw currentCredentialError;
-      const currentPepperedHash = currentPinHash ? await hashPadPinWithServerPepper(SERVICE_ROLE_KEY, currentPinHash) : "";
-      const newPepperedHash = newPinHash ? await hashPadPinWithServerPepper(SERVICE_ROLE_KEY, newPinHash) : "";
+      const currentPepperedHash = currentPinHash ? await hashPadPinWithServerPepper(PIN_PEPPER, currentPinHash) : "";
+      const newPepperedHash = newPinHash ? await hashPadPinWithServerPepper(PIN_PEPPER, newPinHash) : "";
       let duplicateCredential = null;
       if (newPinHash) {
         const { data, error } = await admin.from("restaurant_employee_pin_credentials")
@@ -1186,8 +1187,8 @@ Deno.serve(async (request: Request) => {
       }
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
-      const currentPepperedHash = await hashPadPinWithServerPepper(SERVICE_ROLE_KEY, currentPinHash);
-      const newPepperedHash = await hashPadPinWithServerPepper(SERVICE_ROLE_KEY, newPinHash);
+      const currentPepperedHash = await hashPadPinWithServerPepper(PIN_PEPPER, currentPinHash);
+      const newPepperedHash = await hashPadPinWithServerPepper(PIN_PEPPER, newPinHash);
       const { data: currentCredential, error: currentCredentialError } = await admin.from("restaurant_employee_pin_credentials")
         .select("pin_hash")
         .eq("restaurant_id", found.row.restaurant_id)
@@ -1230,7 +1231,7 @@ Deno.serve(async (request: Request) => {
     if (action === "register-pin") {
       const legacyPinHash = String(body.pinHash || "").toLowerCase();
       if (!/^[a-f0-9]{64}$/.test(legacyPinHash)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
-      const pinHash = await hashPadPinWithServerPepper(SERVICE_ROLE_KEY, legacyPinHash);
+      const pinHash = await hashPadPinWithServerPepper(PIN_PEPPER, legacyPinHash);
       const { data: existingCredential, error: existingCredentialError } = await admin.from("restaurant_employee_pin_credentials")
         .select("pin_hash")
         .eq("restaurant_id", row.restaurant_id)
