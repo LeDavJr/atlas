@@ -17,6 +17,7 @@ export async function createPadSessionToken(
   secret: string,
   inviteId: string,
   restaurantId: string,
+  pinResetAt = "",
   now = Date.now()
 ): Promise<string> {
   if (!secret) throw new Error("PAD session signing secret is missing.");
@@ -24,6 +25,7 @@ export async function createPadSessionToken(
     version: 1,
     inviteId,
     restaurantId,
+    pinResetAt: String(pinResetAt || ""),
     expiresAt: now + 12 * 60 * 60 * 1000
   })));
   const key = await crypto.subtle.importKey(
@@ -42,6 +44,7 @@ export async function verifyPadSessionToken(
   token: string,
   inviteId: string,
   restaurantId: string,
+  pinResetAt = "",
   now = Date.now()
 ): Promise<boolean> {
   if (!secret || !token || token.length > 2048) return false;
@@ -66,6 +69,7 @@ export async function verifyPadSessionToken(
     return payload?.version === 1 &&
       payload?.inviteId === inviteId &&
       payload?.restaurantId === restaurantId &&
+      payload?.pinResetAt === String(pinResetAt || "") &&
       Number(payload?.expiresAt) > now;
   } catch {
     return false;
