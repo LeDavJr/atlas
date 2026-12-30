@@ -35,7 +35,9 @@ Deno.test("PAD session token is valid only for its employee, restaurant, and lif
   if (await verifyPadSessionToken(secret, token, inviteId, restaurantId, resetGeneration, now + 12 * 60 * 60 * 1000 + 1)) {
     throw new Error("expired token was accepted");
   }
-  const tampered = token.slice(0, -1) + (token.endsWith("a") ? "b" : "a");
+  const [encodedPayload, encodedSignature] = token.split(".");
+  const tamperedSignature = (encodedSignature.startsWith("a") ? "b" : "a") + encodedSignature.slice(1);
+  const tampered = encodedPayload + "." + tamperedSignature;
   if (await verifyPadSessionToken(secret, tampered, inviteId, restaurantId, resetGeneration, now + 1000)) {
     throw new Error("tampered token was accepted");
   }
