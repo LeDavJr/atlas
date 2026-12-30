@@ -519,7 +519,7 @@
       // A caller may explicitly await a save that was already started by a
       // background queueSave(). Join it, then flush any newer queued snapshot.
       await new Promise(resolve=>saveFlushWaiters.push(resolve));
-      if(pendingPayload)return flushSave();
+      if(lastSaveSucceeded&&pendingPayload)return flushSave();
       return lastSaveSucceeded;
     }
     if(!ready||!pendingPayload)return false;
@@ -542,6 +542,7 @@
         if(data?.saved){
           revision=Number(data.revision)||revision+1;
           lastSyncedPayload=clone(data.payload||payload);
+          saveRetryDelay=500;
           saved=true;
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:attempt>0}}));
           break;
@@ -554,9 +555,8 @@
           lastSyncedPayload=clone(remotePayload);
           persistPayload(payload);
           if(attempt===5){
-            pendingPayload=clone(payload);
-            persistPayload(payload);
-            emit(payload,{revision,source:"local-retry"});
+            requeueFailedSave(payload,remotePayload);
+            emit(pendingPayload,{revision,source:"local-retry"});
             emitConflict({message:"Atlas n'a pas réussi à finaliser la synchronisation après plusieurs tentatives. Tes modifications sont conservées et seront réessayées automatiquement.",revision});
           }
           continue;
@@ -564,14 +564,16 @@
         throw new Error("Supabase n'a pas confirmé la sauvegarde d'Atlas.");
       }
     }catch(error){
+      requeueFailedSave(payload,basePayload);
       console.error("Erreur de synchronisation Atlas:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
+      if(!saved&&!pendingPayload)requeueFailedSave(payload,basePayload);
       lastSaveSucceeded=saved;
       sending=false;
       const waiters=saveFlushWaiters.splice(0);
       waiters.forEach(resolve=>resolve());
-      if(pendingPayload&&!saveTimer)saveTimer=setTimeout(flushSave,100);
+      if(pendingPayload&&!saveTimer)scheduleSaveRetry(saved?250:undefined);
     }
     return saved;
   }
