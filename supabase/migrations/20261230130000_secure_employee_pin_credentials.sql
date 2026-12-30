@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS public.restaurant_employee_pin_credentials (
 );
 CREATE INDEX IF NOT EXISTS restaurant_employee_pin_credentials_pin_lookup_idx
   ON public.restaurant_employee_pin_credentials (restaurant_id, pin_hash);
+CREATE INDEX IF NOT EXISTS restaurant_employee_pin_credentials_hash_idx
+  ON public.restaurant_employee_pin_credentials (pin_hash);
 
 ALTER TABLE public.restaurant_employee_pin_credentials ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.restaurant_employee_pin_credentials FROM PUBLIC, anon, authenticated;
