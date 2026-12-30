@@ -10,7 +10,8 @@ assert.match(token, /export async function createPadSessionToken\(/, "server mus
 assert.match(token, /export async function verifyPadSessionToken\(/, "server must verify signed PAD sessions");
 assert.match(token, /crypto\.subtle\.sign\("HMAC"/, "session token must use an HMAC signature");
 assert.match(token, /crypto\.subtle\.verify\(/, "session token signature must be verified");
-assert.match(token, /now \+ 12 \* 60 \* 60 \* 1000/, "session tokens must expire");
+assert.match(token, /expiresAt: now \+ Math\.max\(60_000, Math\.min\(Number\(expiresInMs\)/, "session tokens must have a bounded lifetime");
+assert.match(token, /expiresInMs = 12 \* 60 \* 60 \* 1000/, "employee session tokens must default to 12 hours");
 assert.match(edge, /createPadSessionToken\(SERVICE_ROLE_KEY, result\.inviteId, restaurantId, String\(authenticated\.invitation\.pinResetAt/, "PIN authentication must issue a signed session bound to the current PIN reset generation");
 assert.match(edge, /verifyPadSessionToken\(SERVICE_ROLE_KEY, sessionToken/, "protected actions must verify signed sessions");
 assert.match(edge, /action === "load" && !sessionAuthorized/, "unauthenticated load must be restricted");
