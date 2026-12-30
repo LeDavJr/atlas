@@ -863,6 +863,15 @@
     isReady:()=>ready,
     flush:flushSave,
     async signOut(){
+      try{if(pendingPayload||sending)await flushSave();}catch(error){}
+      if(pendingPayload){
+        persistPayload(pendingPayload);
+        if(pendingBasePayload)persistPendingBase(pendingBasePayload);
+      }
+      clearTimeout(saveTimer);
+      saveTimer=null;
+      pendingPayload=null;
+      pendingBasePayload=null;
       if(employeePollTimer)global.clearInterval(employeePollTimer);
       employeePollTimer=null;
       if(subscription&&client)await client.removeChannel(subscription);
