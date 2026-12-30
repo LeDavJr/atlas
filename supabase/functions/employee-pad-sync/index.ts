@@ -705,16 +705,21 @@ function stockProductDefinition(product: any): any {
   const { quantity, updatedAt, ...definition } = product;
   return definition;
 }
+function stableStockJson(value: any): string {
+  if (Array.isArray(value)) return "[" + value.map(stableStockJson).join(",") + "]";
+  if (isObject(value)) return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + stableStockJson(value[key])).join(",") + "}";
+  return JSON.stringify(value);
+}
 function hasStockCatalogChanges(current: Record<string, any>, incoming: Record<string, any>): boolean {
   for (const field of ["stockAreas", "stockCategories", "productionScreens", "stockMenus"]) {
-    if (Array.isArray(incoming[field]) && JSON.stringify(incoming[field]) !== JSON.stringify(Array.isArray(current[field]) ? current[field] : [])) {
+    if (Array.isArray(incoming[field]) && stableStockJson(incoming[field]) !== stableStockJson(Array.isArray(current[field]) ? current[field] : [])) {
       return true;
     }
   }
   if (Array.isArray(incoming.stockProducts)) {
     const currentDefinitions = (Array.isArray(current.stockProducts) ? current.stockProducts : []).map(stockProductDefinition);
     const incomingDefinitions = incoming.stockProducts.map(stockProductDefinition);
-    if (JSON.stringify(incomingDefinitions) !== JSON.stringify(currentDefinitions)) return true;
+    if (stableStockJson(incomingDefinitions) !== stableStockJson(currentDefinitions)) return true;
   }
   return false;
 }
