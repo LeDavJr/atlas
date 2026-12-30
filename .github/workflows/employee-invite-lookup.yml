@@ -1,0 +1,48 @@
+name: Employee invitation lookup tests
+
+on:
+  push:
+    branches:
+      - perf/employee-invite-jsonb-index-stack
+  pull_request:
+    paths:
+      - "supabase/functions/employee-pad-sync/**"
+      - "supabase/migrations/20261230170000_employee_invitation_lookup_index.sql"
+      - "tests/employee-invite-lookup.sql"
+      - "tests/employee-invite-lookup.test.mjs"
+      - ".github/workflows/employee-invite-lookup.yml"
+
+jobs:
+  employee-invite-lookup:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: atlas_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d atlas_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Run indexed invitation lookup SQL test
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/employee-invite-lookup.sql
+      - name: Run invitation lookup regression checks
+        run: node tests/employee-invite-lookup.test.mjs
+      - name: Run inherited PAD security regression checks
+        run: |
+          node tests/pad-session-auth.test.mjs
+          node tests/employee-pin-credentials.test.mjs
+          node tests/pad-pin-rate-limits.test.mjs
