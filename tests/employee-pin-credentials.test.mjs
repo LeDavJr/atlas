@@ -8,7 +8,8 @@ const app = readFileSync("js/app.js", "utf8");
 assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.restaurant_employee_pin_credentials/);
 assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
 assert.match(migration, /REVOKE ALL ON TABLE public\.restaurant_employee_pin_credentials FROM PUBLIC, anon, authenticated/);
-assert.match(migration, /UNIQUE \(restaurant_id, pin_hash\)/);
+assert.match(migration, /restaurant_employee_pin_credentials_pin_lookup_idx[\s\S]*?\(restaurant_id, pin_hash\)/);
+assert.match(migration, /FOR UPDATE/, "PIN writes and Admin saves must serialize on restaurant state");
 assert.match(migration, /atlas_register_employee_pin_service/);
 assert.match(migration, /atlas_change_employee_pin_service/);
 assert.match(migration, /atlas_reset_employee_pin_service/);
@@ -18,6 +19,7 @@ assert.match(edge, /from\("restaurant_employee_pin_credentials"\)/, "PAD PIN rea
 assert.match(edge, /atlas_register_employee_pin_service/);
 assert.match(edge, /atlas_change_employee_pin_service/);
 assert.match(edge, /atlas_reset_employee_pin_service/);
+assert.match(edge, /sessionToken, pinResetAt/, "PIN change must return a fresh session bound to the new PIN generation");
 assert.doesNotMatch(edge, /employeePinHashes/, "the PAD Edge Function must not read or write PIN hashes in JSON state");
 assert.match(edge, /authenticateKioskPin\(admin, pin, ip\)/, "restaurant-wide time clock must use the credential table");
 assert.match(edge, /if \(existingCredential && !sessionAuthorized\)/, "an existing PIN must not be re-registered without a session");
