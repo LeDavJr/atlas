@@ -39,3 +39,20 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/pad-pin-rate-limits.sql
+      - name: Check affected JavaScript syntax
+        run: |
+          node --check js/atlas-cloud.js
+          node --check js/employee.js
+      - name: Run durable PIN rate-limit regression checks
+        run: node tests/pad-pin-rate-limits.test.mjs
+      - name: Run PIN credential storage regression checks
+        run: node tests/employee-pin-credentials.test.mjs
+      - name: Run PAD session authentication regression checks
+        run: node tests/pad-session-auth.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check PAD session token helpers
+        run: deno check supabase/functions/_shared/pad-session-auth.ts supabase/functions/_shared/pad-session-auth_test.ts
+      - name: Test PAD session token behavior
+        run: deno test supabase/functions/_shared/pad-session-auth_test.ts
