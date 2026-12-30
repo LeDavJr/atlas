@@ -438,6 +438,8 @@
           // récupérer les changements distants et fusionner les collections par identifiant.
           payload=mergeConcurrentPayload(previousBase,pendingLocal,remotePayload);
           payload=persistPayload(payload);
+          pendingBasePayload=clone(remotePayload);
+          persistPendingBase(pendingBasePayload);
           queueSave(payload);
         }
         // Si une sauvegarde est déjà en vol, elle traitera elle-même le retour
