@@ -11,7 +11,7 @@ assert.match(token, /export async function verifyPadSessionToken\(/, "server mus
 assert.match(token, /crypto\.subtle\.sign\("HMAC"/, "session token must use an HMAC signature");
 assert.match(token, /crypto\.subtle\.verify\(/, "session token signature must be verified");
 assert.match(token, /now \+ 12 \* 60 \* 60 \* 1000/, "session tokens must expire");
-assert.match(edge, /createPadSessionToken\(SERVICE_ROLE_KEY, result\.inviteId, restaurantId\)/, "PIN authentication must issue a signed session");
+assert.match(edge, /createPadSessionToken\(SERVICE_ROLE_KEY, result\.inviteId, restaurantId, String\(authenticated\.invitation\.pinResetAt/, "PIN authentication must issue a signed session bound to the current PIN reset generation");
 assert.match(edge, /verifyPadSessionToken\(SERVICE_ROLE_KEY, sessionToken/, "protected actions must verify signed sessions");
 assert.match(edge, /action === "load" && !sessionAuthorized/, "unauthenticated load must be restricted");
 assert.match(edge, /employeeInvitations: \{ \[inviteId\]: safeInvitation\(invitation, inviteId\) \}/, "pre-auth load must expose only the safe invitation");
