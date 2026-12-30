@@ -274,29 +274,22 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
   if (!attempt || attempt.resetAt <= now) kioskPinAttempts.set(ip, { count: 1, resetAt: now + 900000 });
   else kioskPinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
   const pinHash = await sha256Hex(pin);
-  let match: string | null = null;
-  for (let offset = 0; offset < 10000; offset += 500) {
-    let query = admin.from("restaurant_app_state").select("restaurant_id,payload");
-    if (restaurantId) query = query.eq("restaurant_id", restaurantId);
-    const { data, error } = await query.range(offset, offset + 499);
-    if (error) throw error;
-    const rows = Array.isArray(data) ? data : [];
-    for (const row of rows) {
-      const payload = isObject(row.payload) ? row.payload : {};
-      const hashes = isObject(payload.employeePinHashes) ? payload.employeePinHashes : {};
-      const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
-      for (const [id, savedHash] of Object.entries(hashes)) {
-        const invitation = invitations[id];
-        if (savedHash === pinHash && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee)) {
-          if (match) return { limited: false, inviteId: null };
-          match = id;
-        }
-      }
-    }
-    if (rows.length < 500) break;
+  let query = admin.from("restaurant_employee_pin_credentials")
+    .select("restaurant_id,employee_invite_id")
+    .eq("pin_hash", pinHash)
+    .limit(2);
+  if (restaurantId) query = query.eq("restaurant_id", restaurantId);
+  const { data, error } = await query;
+  if (error) throw error;
+  const matches = Array.isArray(data) ? data : [];
+  if (matches.length !== 1) return { limited: false, inviteId: null };
+  const credential = matches[0];
+  const found = await findInviteState(admin, String(credential.employee_invite_id || ""));
+  if (!found || String(found.row.restaurant_id || "") !== String(credential.restaurant_id || "")) {
+    return { limited: false, inviteId: null };
   }
-  if (match) { kioskPinAttempts.delete(ip); return { limited: false, inviteId: match }; }
-  return { limited: false, inviteId: null };
+  kioskPinAttempts.delete(ip);
+  return { limited: false, inviteId: String(credential.employee_invite_id) };
 }
 
 async function findInviteState(admin: ReturnType<typeof createClient>, inviteId: string) {
@@ -838,24 +831,24 @@ Deno.serve(async (request: Request) => {
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       if (!settings.managerPinHash || settings.managerPinHash !== adminPinHash) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
-      const payload = isObject(found.row.payload) ? clone(found.row.payload) : {};
-      const hashes = isObject(payload.employeePinHashes) ? { ...payload.employeePinHashes } : {};
-      delete hashes[inviteId];
-      payload.employeePinHashes = hashes;
-      const invitations = isObject(payload.employeeInvitations) ? { ...payload.employeeInvitations } : {};
-      const timestamp = new Date().toISOString();
-      invitations[inviteId] = { ...found.invitation, pinResetAt: timestamp };
-      payload.employeeInvitations = invitations;
-      const currentRevision = Number(found.row.revision) || 0;
-      const { data: updated, error: updateError } = await admin.from("restaurant_app_state")
-        .update({ payload, revision: currentRevision + 1, updated_at: timestamp })
-        .eq("restaurant_id", found.row.restaurant_id)
-        .eq("revision", currentRevision)
-        .select("revision")
-        .maybeSingle();
-      if (updateError) throw updateError;
-      if (!updated) return jsonResponse({ ok: false, error: "Les données ont changé simultanément. Réessaie." }, 409);
-      return jsonResponse({ ok: true, reset: true, pinResetAt: timestamp, revision: currentRevision + 1 });
+      const attemptKey = "reset:" + String(found.row.restaurant_id || "") + ":" + ip;
+      const now = Date.now();
+      const attempt = managerPinAttempts.get(attemptKey);
+      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
+      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
+      const { data: resetResult, error: resetError } = await admin.rpc("atlas_reset_employee_pin_service", {
+        p_restaurant_id: found.row.restaurant_id,
+        p_invite_id: inviteId
+      });
+      if (resetError) throw resetError;
+      managerPinAttempts.delete(attemptKey);
+      return jsonResponse({
+        ok: true,
+        reset: true,
+        pinResetAt: String(resetResult?.pin_reset_at || ""),
+        revision: Number(resetResult?.revision) || Number(found.row.revision) + 1
+      });
     }
     if (action === "record-pointage") {
       const pin = String(body?.pin || "");
@@ -922,14 +915,19 @@ Deno.serve(async (request: Request) => {
     const sessionToken = String(body.sessionToken || "");
     const sessionAuthorized = await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""));
     if (action === "load" && !sessionAuthorized) {
-      const pinHashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
+      const { data: pinCredential, error: pinCredentialError } = await admin.from("restaurant_employee_pin_credentials")
+        .select("employee_invite_id")
+        .eq("restaurant_id", row.restaurant_id)
+        .eq("employee_invite_id", inviteId)
+        .maybeSingle();
+      if (pinCredentialError) throw pinCredentialError;
       return jsonResponse({
         ok: true,
         authenticated: false,
         revision: Number(row.revision) || 0,
         restaurantId: String(row.restaurant_id || ""),
         accessEnabled: invitation.accessEnabled !== false,
-        hasPin: Boolean(pinHashes[inviteId]),
+        hasPin: Boolean(pinCredential),
         payload: {
           employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) }
         }
@@ -966,14 +964,19 @@ Deno.serve(async (request: Request) => {
       return jsonResponse(result);
     }
     if (action === "load") {
-      const pinHashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
+      const { data: pinCredential, error: pinCredentialError } = await admin.from("restaurant_employee_pin_credentials")
+        .select("employee_invite_id")
+        .eq("restaurant_id", row.restaurant_id)
+        .eq("employee_invite_id", inviteId)
+        .maybeSingle();
+      if (pinCredentialError) throw pinCredentialError;
       return jsonResponse({
         ok: true,
         authenticated: true,
         revision: Number(row.revision) || 0,
         restaurantId: String(row.restaurant_id || ""),
         accessEnabled: invitation.accessEnabled !== false,
-        hasPin: Boolean(pinHashes[inviteId]),
+        hasPin: Boolean(pinCredential),
         payload: safeEmployeePayload(row, inviteId, invitation)
       });
     }
@@ -988,8 +991,13 @@ Deno.serve(async (request: Request) => {
       if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!attempt || attempt.resetAt <= now) employeePinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
       else employeePinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
-      const hashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
-      const expectedHash = String(hashes[inviteId] || "");
+      const { data: pinCredential, error: pinCredentialError } = await admin.from("restaurant_employee_pin_credentials")
+        .select("pin_hash")
+        .eq("restaurant_id", row.restaurant_id)
+        .eq("employee_invite_id", inviteId)
+        .maybeSingle();
+      if (pinCredentialError) throw pinCredentialError;
+      const expectedHash = String(pinCredential?.pin_hash || "");
       const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
       if (valid) employeePinAttempts.delete(attemptKey);
       const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")) : "";
@@ -1004,9 +1012,25 @@ Deno.serve(async (request: Request) => {
       }
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
-      const hashes = isObject(found.row.payload?.employeePinHashes) ? found.row.payload.employeePinHashes : {};
-      const currentValid = currentPinHash ? String(hashes[inviteId] || "") === currentPinHash : null;
-      const newAvailable = newPinHash ? !Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && String(otherHash) === newPinHash) : null;
+      const { data: currentCredential, error: currentCredentialError } = await admin.from("restaurant_employee_pin_credentials")
+        .select("pin_hash")
+        .eq("restaurant_id", found.row.restaurant_id)
+        .eq("employee_invite_id", inviteId)
+        .maybeSingle();
+      if (currentCredentialError) throw currentCredentialError;
+      let duplicateCredential = null;
+      if (newPinHash) {
+        const { data, error } = await admin.from("restaurant_employee_pin_credentials")
+          .select("employee_invite_id")
+          .eq("restaurant_id", found.row.restaurant_id)
+          .eq("pin_hash", newPinHash)
+          .neq("employee_invite_id", inviteId)
+          .maybeSingle();
+        if (error) throw error;
+        duplicateCredential = data;
+      }
+      const currentValid = currentPinHash ? String(currentCredential?.pin_hash || "") === currentPinHash : null;
+      const newAvailable = newPinHash ? !duplicateCredential : null;
       return jsonResponse({ ok: true, currentValid, newAvailable });
     }
     if (action === "change-pin") {
@@ -1017,7 +1041,7 @@ Deno.serve(async (request: Request) => {
       }
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
-      const { data: result, error: rpcError } = await admin.rpc("atlas_change_employee_pin", {
+      const { data: result, error: rpcError } = await admin.rpc("atlas_change_employee_pin_service", {
         p_restaurant_id: found.row.restaurant_id,
         p_invite_id: inviteId,
         p_current_hash: currentPinHash,
@@ -1030,35 +1054,40 @@ Deno.serve(async (request: Request) => {
         if (message.includes("RESTAURANT_STATE_NOT_FOUND")) return jsonResponse({ ok: false, error: "Données du restaurant introuvables." }, 404);
         throw rpcError;
       }
-      const revision = Number(Array.isArray(result) ? result[0]?.new_revision : result?.new_revision) || Number(found.row.revision) + 1;
-      return jsonResponse({ ok: true, saved: true, revision });
+      const revision = Number(result?.revision) || Number(found.row.revision) + 1;
+      const pinResetAt = String(result?.pin_reset_at || "");
+      const sessionToken = await createPadSessionToken(
+        SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), pinResetAt
+      );
+      return jsonResponse({ ok: true, saved: true, revision, sessionToken });
     }
     if (action === "register-pin") {
       const pinHash = String(body.pinHash || "");
       if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
-      const payload = isObject(row.payload) ? clone(row.payload) : {};
-      const hashes = isObject(payload.employeePinHashes) ? { ...payload.employeePinHashes } : {};
-      const previousHash = String(hashes[inviteId] || "");
-      const duplicatePin = Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && otherHash === pinHash);
-      if (duplicatePin) return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur. Choisis un autre code sur ton PAD." }, 409);
-      if (previousHash && !sessionAuthorized) return jsonResponse({ ok: false, error: "Un code existe déjà. Vérifie ton PIN pour ouvrir le PAD." }, 401);
-      if (previousHash && previousHash !== pinHash) return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
-      if (!previousHash) {
-        hashes[inviteId] = pinHash;
-        payload.employeePinHashes = hashes;
-        const { data: updated, error: updateError } = await admin.from("restaurant_app_state")
-          .update({ payload, revision: (Number(row.revision) || 0) + 1, updated_at: new Date().toISOString() })
-          .eq("restaurant_id", row.restaurant_id)
-          .eq("revision", Number(row.revision) || 0)
-          .select("revision")
-          .maybeSingle();
-        if (updateError) throw updateError;
-        if (!updated) return jsonResponse({ ok: false, error: "Le cloud a changé. Réessaie dans quelques secondes." }, 409);
-        row.payload = payload;
-        row.revision = (Number(row.revision) || 0) + 1;
+      const { data: registerResult, error: registerError } = await admin.rpc("atlas_register_employee_pin_service", {
+        p_restaurant_id: row.restaurant_id,
+        p_invite_id: inviteId,
+        p_pin_hash: pinHash
+      });
+      if (registerError) {
+        const message = String(registerError.message || "");
+        if (message.includes("EMPLOYEE_PIN_ALREADY_USED")) {
+          return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur. Choisis un autre code sur ton PAD." }, 409);
+        }
+        if (message.includes("EMPLOYEE_PIN_ALREADY_SET")) {
+          return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
+        }
+        throw registerError;
       }
-      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""));
-      return jsonResponse({ ok: true, saved: true, revision: Number(row.revision) || 0, sessionToken });
+      const sessionToken = await createPadSessionToken(
+        SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")
+      );
+      return jsonResponse({
+        ok: true,
+        saved: true,
+        revision: Number(registerResult?.revision) || Number(row.revision) + (registerResult?.already_registered ? 0 : 1),
+        sessionToken
+      });
     }
 
     if (!isObject(body.payload)) return jsonResponse({ ok: false, error: "Données PAD invalides." }, 400);
