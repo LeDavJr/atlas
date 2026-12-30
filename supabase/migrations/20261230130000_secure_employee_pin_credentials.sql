@@ -123,6 +123,21 @@ BEGIN
     END IF;
   END IF;
 
+  -- Serialize against PIN registration/reset/change before deriving the status markers.
+  SELECT * INTO v_state
+  FROM public.restaurant_app_state
+  WHERE restaurant_id = p_restaurant_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Restaurant state is not available' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_state.revision <> p_expected_revision THEN
+    RETURN jsonb_build_object(
+      'saved', false, 'conflict', true, 'revision', v_state.revision,
+      'payload', v_state.payload, 'updated_at', v_state.updated_at
+    );
+  END IF;
+
   -- Build markers only from credentials already held by the protected table.
   SELECT COALESCE(jsonb_object_agg(credentials.employee_invite_id, true), '{}'::jsonb)
   INTO v_pin_status
