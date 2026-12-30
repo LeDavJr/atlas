@@ -1,0 +1,31 @@
+name: Atlas cloud save queue tests
+
+on:
+  push:
+    branches:
+      - fix/sync-cloud-queue-recovery-stack
+  pull_request:
+    paths:
+      - "js/atlas-cloud.js"
+      - "js/employee.js"
+      - "js/app.js"
+      - "tests/atlas-cloud-save-queue.test.mjs"
+      - ".github/workflows/atlas-cloud-save-queue.yml"
+
+jobs:
+  cloud-save-queue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check affected JavaScript syntax
+        run: |
+          node --check js/atlas-cloud.js
+          node --check js/employee.js
+          node --check js/app.js
+      - name: Run cloud save queue regression checks
+        run: node tests/atlas-cloud-save-queue.test.mjs
+      - name: Run inherited PAD security regression checks
+        run: |
+          node tests/pad-session-auth.test.mjs
+          node tests/employee-pin-credentials.test.mjs
+          node tests/pad-pin-rate-limits.test.mjs
