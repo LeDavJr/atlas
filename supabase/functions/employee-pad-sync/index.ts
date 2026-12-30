@@ -274,12 +274,17 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
   if (!attempt || attempt.resetAt <= now) kioskPinAttempts.set(ip, { count: 1, resetAt: now + 900000 });
   else kioskPinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
   const pinHash = await sha256Hex(pin);
-  let query = admin.from("restaurant_employee_pin_credentials")
-    .select("restaurant_id,employee_invite_id")
-    .eq("pin_hash", pinHash)
-    .limit(2);
-  if (restaurantId) query = query.eq("restaurant_id", restaurantId);
-  const { data, error } = await query;
+  const queryResult = restaurantId
+    ? await admin.from("restaurant_employee_pin_credentials")
+      .select("restaurant_id,employee_invite_id")
+      .eq("pin_hash", pinHash)
+      .eq("restaurant_id", restaurantId)
+      .limit(2)
+    : await admin.from("restaurant_employee_pin_credentials")
+      .select("restaurant_id,employee_invite_id")
+      .eq("pin_hash", pinHash)
+      .limit(2);
+  const { data, error } = queryResult;
   if (error) throw error;
   const matches = Array.isArray(data) ? data : [];
   if (matches.length !== 1) return { limited: false, inviteId: null };
