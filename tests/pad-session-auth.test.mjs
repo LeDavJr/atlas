@@ -21,7 +21,7 @@ assert.match(edge, /if \(!await verifyPadSessionToken\(SERVICE_ROLE_KEY, session
 assert.match(edge, /valid \? await createPadSessionToken\(SERVICE_ROLE_KEY, inviteId/, "employee PIN verification must issue a session");
 assert.match(edge, /const sessionToken = await createPadSessionToken\(\s*SERVICE_ROLE_KEY,\s*inviteId/, "first PIN registration must issue a session");
 
-assert.match(cloud, /body:\{action,inviteId:employeeInviteId,sessionToken:employeeSessionToken,\.\.\.extra\}/, "every PAD request must carry its session token");
+assert.match(cloud, /body:\{action,inviteId:employeeInviteId,sessionToken:employeeSessionToken,managerSessionToken:employeeManagerSessionToken,\.\.\.extra\}/, "every PAD request must carry its employee and optional manager session tokens");
 assert.match(cloud, /employeeSessionToken=String\(data\.sessionToken\)/, "shared kiosk PIN authentication must store the signed token");
 assert.match(cloud, /employeeSessionToken=String\(result\.sessionToken\)/, "personal PIN verification must store the signed token");
 assert.match(cloud, /data\.authenticated===false&&employeeSessionToken/, "expired sessions must be detected during polling");
