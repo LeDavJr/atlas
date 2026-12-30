@@ -113,7 +113,7 @@ BEGIN
       'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','employee-d-000004',repeat('c',64)
     );
     RAISE EXCEPTION 'duplicate PIN registration unexpectedly succeeded';
-  EXCEPTION WHEN unique_violation THEN NULL;
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN NULL;
   END;
 
   v_result := public.atlas_change_employee_pin_service(
