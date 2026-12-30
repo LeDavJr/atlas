@@ -1,0 +1,155 @@
+\set ON_ERROR_STOP on
+
+DO $$ BEGIN CREATE ROLE anon; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE authenticated; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN CREATE ROLE service_role BYPASSRLS; EXCEPTION WHEN duplicate_object THEN ALTER ROLE service_role BYPASSRLS; END $$;
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT NULL::uuid $$;
+
+CREATE TABLE public.restaurants (id uuid PRIMARY KEY);
+CREATE TABLE public.restaurant_app_state (
+  restaurant_id uuid PRIMARY KEY REFERENCES public.restaurants(id) ON DELETE CASCADE,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  revision bigint NOT NULL DEFAULT 0,
+  updated_by uuid,
+  source_client_id uuid,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.restaurants(id) VALUES
+  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
+  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+
+INSERT INTO public.restaurant_app_state(restaurant_id,payload,revision)
+VALUES (
+  'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  jsonb_build_object(
+    'employees', jsonb_build_array(
+      jsonb_build_object('id','employee-a-000001'),
+      jsonb_build_object('id','employee-b-000002')
+    ),
+    'employeeInvitations', jsonb_build_object(
+      'employee-a-000001', jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','employee-a-000001','employee',jsonb_build_object('firstName','A')),
+      'employee-b-000002', jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','employee-b-000002','employee',jsonb_build_object('firstName','B')),
+      'employee-c-000003', jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','employee-c-000003','employee',jsonb_build_object('firstName','C'))
+    ),
+    'employeePinHashes', jsonb_build_object(
+      'employee-a-000001', repeat('a',64),
+      'employee-b-000002', repeat('b',64)
+    )
+  ),
+  1
+);
+
+\ir ../supabase/migrations/20261230130000_secure_employee_pin_credentials.sql
+
+DO $$
+DECLARE
+  v_payload jsonb;
+  v_count integer;
+BEGIN
+  SELECT payload INTO v_payload FROM public.restaurant_app_state
+  WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  IF v_payload ? 'employeePinHashes' IS FALSE THEN RAISE EXCEPTION 'PIN status map missing after backfill'; END IF;
+  IF v_payload->'employeePinHashes'->>'employee-a-000001' <> 'true' THEN RAISE EXCEPTION 'employee A status marker missing'; END IF;
+  IF v_payload->'employeePinHashes'->>'employee-b-000002' <> 'true' THEN RAISE EXCEPTION 'employee B status marker missing'; END IF;
+  IF v_payload::text LIKE '%' || repeat('a',64) || '%' OR v_payload::text LIKE '%' || repeat('b',64) || '%' THEN
+    RAISE EXCEPTION 'legacy PIN hash remains in restaurant_app_state';
+  END IF;
+  SELECT count(*) INTO v_count FROM public.restaurant_employee_pin_credentials
+  WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  IF v_count <> 2 THEN RAISE EXCEPTION 'expected two backfilled credentials, got %',v_count; END IF;
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.restaurant_employee_pin_credentials'::regclass) THEN
+    RAISE EXCEPTION 'credential table RLS is not enabled';
+  END IF;
+  IF has_table_privilege('anon','public.restaurant_employee_pin_credentials','SELECT')
+     OR has_table_privilege('authenticated','public.restaurant_employee_pin_credentials','SELECT') THEN
+    RAISE EXCEPTION 'client roles can read protected PIN credentials';
+  END IF;
+  IF has_function_privilege('anon','public.atlas_register_employee_pin_service(uuid,text,text)','EXECUTE')
+     OR has_function_privilege('authenticated','public.atlas_register_employee_pin_service(uuid,text,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'client roles can execute privileged PIN registration';
+  END IF;
+END $$;
+
+-- Add an employee invitation before exercising the service-only registration RPC.
+UPDATE public.restaurant_app_state
+SET payload = jsonb_set(
+  jsonb_set(payload,'{employees}',(payload->'employees') || jsonb_build_array(jsonb_build_object('id','employee-c-000003')),true),
+  '{employeeInvitations,employee-c-000003}',
+  jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','employee-c-000003','employee',jsonb_build_object('firstName','C')),
+  true
+)
+WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+
+SET ROLE service_role;
+
+DO $$
+DECLARE
+  v_result jsonb;
+  v_revision bigint;
+  v_payload jsonb;
+  v_hash text;
+BEGIN
+  v_result := public.atlas_register_employee_pin_service(
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','employee-c-000003',repeat('c',64)
+  );
+  IF (v_result->>'saved')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'PIN registration did not save'; END IF;
+
+  BEGIN
+    PERFORM public.atlas_register_employee_pin_service(
+      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','employee-b-000002',repeat('c',64)
+    );
+    RAISE EXCEPTION 'duplicate PIN registration unexpectedly succeeded';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+
+  v_result := public.atlas_change_employee_pin_service(
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','employee-a-000001',repeat('a',64),repeat('d',64)
+  );
+  IF (v_result->>'saved')::boolean IS NOT TRUE OR COALESCE(v_result->>'pin_reset_at','')='' THEN
+    RAISE EXCEPTION 'PIN change did not rotate reset generation';
+  END IF;
+  SELECT pin_hash INTO v_hash FROM public.restaurant_employee_pin_credentials
+  WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND employee_invite_id='employee-a-000001';
+  IF v_hash <> repeat('d',64) THEN RAISE EXCEPTION 'PIN change did not update protected credential'; END IF;
+
+  v_result := public.atlas_reset_employee_pin_service(
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','employee-b-000002'
+  );
+  IF (v_result->>'reset')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'PIN reset did not succeed'; END IF;
+  IF EXISTS (SELECT 1 FROM public.restaurant_employee_pin_credentials
+    WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND employee_invite_id='employee-b-000002') THEN
+    RAISE EXCEPTION 'reset did not remove the credential';
+  END IF;
+
+  SELECT revision INTO v_revision FROM public.restaurant_app_state
+  WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  SELECT payload INTO v_payload FROM public.restaurant_app_state
+  WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+
+  -- A client-supplied fake hash is ignored; the function reconstructs markers
+  -- from protected credentials and deletes a credential when its employee is removed.
+  v_payload := jsonb_set(v_payload,'{employees}',jsonb_build_array(jsonb_build_object('id','employee-a-000001')),true);
+  v_payload := jsonb_set(v_payload,'{employeeInvitations}',jsonb_build_object(
+    'employee-a-000001', v_payload->'employeeInvitations'->'employee-a-000001'
+  ),true);
+  v_payload := jsonb_set(v_payload,'{employeePinHashes}',jsonb_build_object('employee-a-000001',repeat('f',64)),true);
+  v_result := public.save_restaurant_app_state(
+    'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',v_payload,v_revision,NULL
+  );
+  IF (v_result->>'saved')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'safe Admin payload save failed'; END IF;
+  IF v_result->'payload'->'employeePinHashes'->>'employee-a-000001' <> 'true' THEN
+    RAISE EXCEPTION 'forged hash was not replaced by a boolean marker';
+  END IF;
+  IF v_result->'payload'::text LIKE '%' || repeat('d',64) || '%' THEN
+    RAISE EXCEPTION 'PIN hash leaked back into restaurant_app_state';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.restaurant_employee_pin_credentials
+    WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND employee_invite_id='employee-c-000003') THEN
+    RAISE EXCEPTION 'deleted employee credential was not cleaned up';
+  END IF;
+END $$;
+
+RESET ROLE;
+SELECT 'PASS: employee PIN credentials migration and service RPC tests' AS result;
