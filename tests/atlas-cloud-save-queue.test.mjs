@@ -18,6 +18,8 @@ assert.match(cloud, /if\(previousSaved&&pendingPayload\)return flushEmployeeSave
   "a failed employee save must leave retry work queued for the backoff timer");
 assert.match(cloud, /lastSyncedPayload=clone\(next\)/,
   "successful employee saves must advance the merge base");
+assert.match(cloud, /emit\(remote,\{revision,source:"conflict"\}\);\s*emit\(pendingPayload,\{revision,source:"local-retry"\}\)/,
+  "the latest local snapshot must be re-applied after a remote conflict");
 assert.match(cloud, /if\(pendingPayload&&!saveTimer\)scheduleSaveRetry\(saved\?250:undefined\)/,
   "pending failed saves must be retried automatically");
 
