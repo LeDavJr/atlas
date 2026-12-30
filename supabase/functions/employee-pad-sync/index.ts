@@ -828,16 +828,16 @@ Deno.serve(async (request: Request) => {
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
-      if (settingsError) throw settingsError;
-      const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
-      if (!settings.managerPinHash || settings.managerPinHash !== adminPinHash) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
       const attemptKey = "reset:" + String(found.row.restaurant_id || "") + ":" + ip;
       const now = Date.now();
       const attempt = managerPinAttempts.get(attemptKey);
       if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
       else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
+      const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
+      if (settingsError) throw settingsError;
+      const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
+      if (!settings.managerPinHash || settings.managerPinHash !== adminPinHash) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
       const { data: resetResult, error: resetError } = await admin.rpc("atlas_reset_employee_pin_service", {
         p_restaurant_id: found.row.restaurant_id,
         p_invite_id: inviteId
