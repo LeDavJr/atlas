@@ -1,0 +1,41 @@
+import { base64UrlDecode, base64UrlEncode, createPadSessionToken, verifyPadSessionToken } from "./pad-session-auth.ts";
+
+Deno.test("PAD session token round-trips base64url bytes", () => {
+  const input = new Uint8Array([0xfb, 0xff, 0x00, 0x41]);
+  const encoded = base64UrlEncode(input);
+  const decoded = base64UrlDecode(encoded);
+  if (encoded.includes("+") || encoded.includes("/") || encoded.includes("=")) {
+    throw new Error("base64url output contains non-url-safe characters");
+  }
+  if (decoded.length !== input.length || decoded.some((value, index) => value !== input[index])) {
+    throw new Error("base64url round-trip changed the bytes");
+  }
+});
+
+Deno.test("PAD session token is valid only for its employee, restaurant, and lifetime", async () => {
+  const secret = "test-only-signing-secret-not-used-in-production";
+  const inviteId = "employee_invite_1234567890";
+  const restaurantId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const now = 1_800_000_000_000;
+  const token = await createPadSessionToken(secret, inviteId, restaurantId, now);
+
+  if (!await verifyPadSessionToken(secret, token, inviteId, restaurantId, now + 1000)) {
+    throw new Error("valid PAD session token was rejected");
+  }
+  if (await verifyPadSessionToken(secret, token, "another_employee_123456", restaurantId, now + 1000)) {
+    throw new Error("token was accepted for another employee");
+  }
+  if (await verifyPadSessionToken(secret, token, inviteId, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", now + 1000)) {
+    throw new Error("token was accepted for another restaurant");
+  }
+  if (await verifyPadSessionToken(secret, token, inviteId, restaurantId, now + 12 * 60 * 60 * 1000 + 1)) {
+    throw new Error("expired token was accepted");
+  }
+  const tampered = token.slice(0, -1) + (token.endsWith("a") ? "b" : "a");
+  if (await verifyPadSessionToken(secret, tampered, inviteId, restaurantId, now + 1000)) {
+    throw new Error("tampered token was accepted");
+  }
+  if (await verifyPadSessionToken(secret + "-wrong", token, inviteId, restaurantId, now + 1000)) {
+    throw new Error("token was accepted with the wrong signing secret");
+  }
+});
