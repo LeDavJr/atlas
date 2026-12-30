@@ -1065,7 +1065,7 @@ Deno.serve(async (request: Request) => {
       const sessionToken = await createPadSessionToken(
         SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), pinResetAt
       );
-      return jsonResponse({ ok: true, saved: true, revision, sessionToken });
+      return jsonResponse({ ok: true, saved: true, revision, sessionToken, pinResetAt });
     }
     if (action === "register-pin") {
       const pinHash = String(body.pinHash || "");
