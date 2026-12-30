@@ -918,7 +918,11 @@
       if(pendingBasePayload){
         persistPendingPayloadForScope(saveScopeKey(),pendingPayload||localState());
         persistPendingBase(pendingBasePayload,saveScopeKey());
+      }else if(pendingSnapshotAwaitingAuth){
+        persistPendingPayloadForScope(pendingSnapshotAwaitingAuth.scope,pendingSnapshotAwaitingAuth.payload);
+        persistPendingBase(pendingSnapshotAwaitingAuth.basePayload,pendingSnapshotAwaitingAuth.scope);
       }
+      pendingSnapshotAwaitingAuth=null;
       clearTimeout(saveTimer);
       saveTimer=null;
       pendingPayload=null;
