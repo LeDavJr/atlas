@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
+const token = readFileSync("supabase/functions/_shared/pad-session-auth.ts", "utf8");
 const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
 
-assert.match(edge, /async function createPadSessionToken\(/, "server must issue signed PAD sessions");
-assert.match(edge, /async function verifyPadSessionToken\(/, "server must verify signed PAD sessions");
-assert.match(edge, /crypto\.subtle\.sign\("HMAC"/, "session token must use an HMAC signature");
-assert.match(edge, /crypto\.subtle\.verify\(/, "session token signature must be verified");
-assert.match(edge, /expiresAt: Date\.now\(\) \+ 12 \* 60 \* 60 \* 1000/, "session tokens must expire");
+assert.match(token, /export async function createPadSessionToken\(/, "server must issue signed PAD sessions");
+assert.match(token, /export async function verifyPadSessionToken\(/, "server must verify signed PAD sessions");
+assert.match(token, /crypto\.subtle\.sign\("HMAC"/, "session token must use an HMAC signature");
+assert.match(token, /crypto\.subtle\.verify\(/, "session token signature must be verified");
+assert.match(token, /now \+ 12 \* 60 \* 60 \* 1000/, "session tokens must expire");
+assert.match(edge, /createPadSessionToken\(SERVICE_ROLE_KEY, result\.inviteId, restaurantId\)/, "PIN authentication must issue a signed session");
+assert.match(edge, /verifyPadSessionToken\(SERVICE_ROLE_KEY, sessionToken/, "protected actions must verify signed sessions");
 assert.match(edge, /action === "load" && !sessionAuthorized/, "unauthenticated load must be restricted");
 assert.match(edge, /employeeInvitations: \{ \[inviteId\]: safeInvitation\(invitation, inviteId\) \}/, "pre-auth load must expose only the safe invitation");
 assert.match(edge, /action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized/, "protected actions must require a verified session");
