@@ -15,6 +15,7 @@ CREATE TABLE public.restaurant_app_state (
   source_client_id uuid,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.restaurants, public.restaurant_app_state TO service_role;
 
 INSERT INTO public.restaurants(id) VALUES
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
@@ -50,9 +51,9 @@ DECLARE
 BEGIN
   SELECT payload INTO v_payload FROM public.restaurant_app_state
   WHERE restaurant_id='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-  IF v_payload ? 'employeePinHashes' IS FALSE THEN RAISE EXCEPTION 'PIN status map missing after backfill'; END IF;
-  IF v_payload->'employeePinHashes'->>'employee-a-000001' <> 'true' THEN RAISE EXCEPTION 'employee A status marker missing'; END IF;
-  IF v_payload->'employeePinHashes'->>'employee-b-000002' <> 'true' THEN RAISE EXCEPTION 'employee B status marker missing'; END IF;
+  IF NOT (v_payload ? 'employeePinHashes') THEN RAISE EXCEPTION 'PIN status map missing after backfill'; END IF;
+  IF v_payload->'employeePinHashes'->>'employee-a-000001' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'employee A status marker missing'; END IF;
+  IF v_payload->'employeePinHashes'->>'employee-b-000002' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'employee B status marker missing'; END IF;
   IF v_payload::text LIKE '%' || repeat('a',64) || '%' OR v_payload::text LIKE '%' || repeat('b',64) || '%' THEN
     RAISE EXCEPTION 'legacy PIN hash remains in restaurant_app_state';
   END IF;
@@ -139,7 +140,7 @@ BEGIN
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',v_payload,v_revision,NULL
   );
   IF (v_result->>'saved')::boolean IS NOT TRUE THEN RAISE EXCEPTION 'safe Admin payload save failed'; END IF;
-  IF v_result->'payload'->'employeePinHashes'->>'employee-a-000001' <> 'true' THEN
+  IF v_result->'payload'->'employeePinHashes'->>'employee-a-000001' IS DISTINCT FROM 'true' THEN
     RAISE EXCEPTION 'forged hash was not replaced by a boolean marker';
   END IF;
   IF v_result->'payload'::text LIKE '%' || repeat('d',64) || '%' THEN
