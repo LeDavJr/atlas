@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
 const migration = readFileSync("supabase/migrations/20261230130000_secure_employee_pin_credentials.sql", "utf8");
 const app = readFileSync("js/app.js", "utf8");
+const cloud = readFileSync("js/atlas-cloud.js", "utf8");
+const employee = readFileSync("js/employee.js", "utf8");
 
 assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.restaurant_employee_pin_credentials/);
 assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
@@ -28,5 +30,7 @@ assert.match(edge, /if \(existingCredential && !sessionAuthorized\)/, "an existi
 
 assert.match(app, /employeePinHashesData/, "Admin keeps a non-sensitive PIN-presence marker for its existing UI");
 assert.match(app, /employeePinHashesData\?\.\[inviteId\]/, "Admin uses only the marker to select the shared PAD link");
+assert.match(cloud, /if\(result\.sessionToken\)\{[\s\S]*?sessionStorage\.setItem\(EMPLOYEE_ACCESS_KEY,employeeSessionToken\)/, "employee PIN change must refresh the signed session");
+assert.match(employee, /if\(changed\?\.pinResetAt\)employeeState\.pinResetAt=String\(changed\.pinResetAt\)/, "employee UI must retain the new PIN generation");
 
 console.log("PASS: employee PIN credential storage regression checks");
