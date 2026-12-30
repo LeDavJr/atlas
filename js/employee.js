@@ -1579,7 +1579,7 @@ function openEmployeeStockLossModal(preselectedProductId=""){
       employeeState.stockMovements.push({
         id:"stock-movement-loss-"+(crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,8)),
         productId:String(stock.id),productName:String(stock.name||"Article"),quantityChange:Number((-needed).toFixed(6)),
-        unit:String(stock.unit||"unité"),reason:"perte:"+reason.value,createdAt:now,employeeName:name,source:"pad",
+        unit:String(stock.unit||"unité"),reason:"perte:"+reason.value,createdAt:now,employeeName:name,employeeId:String(employeeState.inviteId||""),source:"pad",
         amountCents:selection.costsByProductId[String(id)]??null,lossComment:comment.value.trim(),
         declaredProductId:String(selection.product.id),declaredProductName:String(selection.product.name),lossReason:reason.value
       });
