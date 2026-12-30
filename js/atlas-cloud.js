@@ -345,11 +345,20 @@
     return true;
   }
   function setContext(next,userId){
-    const previousScope=saveScopeKey();
+    const storedContext=parseJson(localStorage.getItem(CONTEXT_KEY)||"null",null);
+    const previousScope=context?.restaurantId
+      ? "restaurant:"+context.restaurantId
+      : storedContext?.restaurantId
+        ? "restaurant:"+storedContext.restaurantId
+        : saveScopeKey();
     const nextScope=next?.restaurantId?"restaurant:"+next.restaurantId:"";
-    if(previousScope&&previousScope!==nextScope&&pendingBasePayload){
+    const previousBase=pendingBasePayload||parseJson(
+      previousScope?localStorage.getItem(pendingBaseStorageKey(previousScope))||"null":"null",
+      null
+    );
+    if(previousScope&&previousScope!==nextScope&&previousBase){
       persistPendingPayloadForScope(previousScope,pendingPayload||localState());
-      persistPendingBase(pendingBasePayload,previousScope);
+      persistPendingBase(previousBase,previousScope);
       clearTimeout(saveTimer);
       saveTimer=null;
       pendingPayload=null;
