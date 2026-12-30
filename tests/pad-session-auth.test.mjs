@@ -16,9 +16,9 @@ assert.match(edge, /verifyPadSessionToken\(SERVICE_ROLE_KEY, sessionToken/, "pro
 assert.match(edge, /action === "load" && !sessionAuthorized/, "unauthenticated load must be restricted");
 assert.match(edge, /employeeInvitations: \{ \[inviteId\]: safeInvitation\(invitation, inviteId\) \}/, "pre-auth load must expose only the safe invitation");
 assert.match(edge, /action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized/, "protected actions must require a verified session");
-assert.match(edge, /if \(!await verifyPadSessionToken\(sessionToken, inviteId, String\(found\.row\.restaurant_id \|\| ""\)\)\)/, "manager PIN verification must require a PAD session");
-assert.match(edge, /valid \? await createPadSessionToken\(inviteId/, "employee PIN verification must issue a session");
-assert.match(edge, /const sessionToken = await createPadSessionToken\(inviteId/, "first PIN registration must issue a session");
+assert.match(edge, /if \(!await verifyPadSessionToken\(SERVICE_ROLE_KEY, sessionToken, inviteId/, "manager PIN verification must require a PAD session");
+assert.match(edge, /valid \? await createPadSessionToken\(SERVICE_ROLE_KEY, inviteId/, "employee PIN verification must issue a session");
+assert.match(edge, /const sessionToken = await createPadSessionToken\(SERVICE_ROLE_KEY, inviteId/, "first PIN registration must issue a session");
 
 assert.match(cloud, /body:\{action,inviteId:employeeInviteId,sessionToken:employeeSessionToken,\.\.\.extra\}/, "every PAD request must carry its session token");
 assert.match(cloud, /employeeSessionToken=String\(data\.sessionToken\)/, "shared kiosk PIN authentication must store the signed token");
