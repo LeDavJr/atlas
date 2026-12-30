@@ -1,6 +1,8 @@
 name: PAD session authentication tests
 
 on:
+  push:
+    branches: [fix/security-pad-session-auth]
   pull_request:
     paths:
       - "supabase/functions/employee-pad-sync/**"
