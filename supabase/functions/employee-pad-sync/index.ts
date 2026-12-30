@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
+import { createPadSessionToken, verifyPadSessionToken } from "../_shared/pad-session-auth.ts";
 
 const SUPABASE_URL = "https://tlvnwsttxpqevxuhjtlm.supabase.co";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -266,53 +267,6 @@ async function sha256Hex(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function base64UrlEncode(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
-}
-function base64UrlDecode(value: string): Uint8Array {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
-  const binary = atob(padded);
-  return Uint8Array.from(binary, character => character.charCodeAt(0));
-}
-async function createPadSessionToken(inviteId: string, restaurantId: string): Promise<string> {
-  const payload = base64UrlEncode(new TextEncoder().encode(JSON.stringify({
-    version: 1,
-    inviteId,
-    restaurantId,
-    expiresAt: Date.now() + 12 * 60 * 60 * 1000
-  })));
-  const key = await crypto.subtle.importKey(
-    "raw", new TextEncoder().encode(SERVICE_ROLE_KEY),
-    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
-  );
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
-  return payload + "." + base64UrlEncode(new Uint8Array(signature));
-}
-async function verifyPadSessionToken(token: string, inviteId: string, restaurantId: string): Promise<boolean> {
-  if (!token || token.length > 2048) return false;
-  const parts = token.split(".");
-  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0]) || !/^[A-Za-z0-9_-]+$/.test(parts[1])) return false;
-  try {
-    const key = await crypto.subtle.importKey(
-      "raw", new TextEncoder().encode(SERVICE_ROLE_KEY),
-      { name: "HMAC", hash: "SHA-256" }, false, ["verify"]
-    );
-    const validSignature = await crypto.subtle.verify(
-      "HMAC", key, base64UrlDecode(parts[1]), new TextEncoder().encode(parts[0])
-    );
-    if (!validSignature) return false;
-    const payload = JSON.parse(new TextDecoder().decode(base64UrlDecode(parts[0])));
-    return payload?.version === 1 &&
-      payload?.inviteId === inviteId &&
-      payload?.restaurantId === restaurantId &&
-      Number(payload?.expiresAt) > Date.now();
-  } catch {
-    return false;
-  }
-}
 async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId: string) {
   const now = Date.now();
   const attempt = kioskPinAttempts.get(ip);
@@ -845,7 +799,7 @@ Deno.serve(async (request: Request) => {
       if (!authenticated || String(authenticated.row.restaurant_id || "") !== restaurantId) {
         return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       }
-      const sessionToken = await createPadSessionToken(result.inviteId, restaurantId);
+      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, result.inviteId, restaurantId);
       return jsonResponse({ ok: true, inviteId: result.inviteId, sessionToken });
     }
     if (action === "verify-manager-pin") {
@@ -862,7 +816,7 @@ Deno.serve(async (request: Request) => {
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const sessionToken = String(body.sessionToken || "");
-      if (!await verifyPadSessionToken(sessionToken, inviteId, String(found.row.restaurant_id || ""))) {
+      if (!await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(found.row.restaurant_id || ""))) {
         return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
       }
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
@@ -964,7 +918,7 @@ Deno.serve(async (request: Request) => {
     const row = found.row as Record<string, any>;
     const invitation = found.invitation as Record<string, any>;
     const sessionToken = String(body.sessionToken || "");
-    const sessionAuthorized = await verifyPadSessionToken(sessionToken, inviteId, String(row.restaurant_id || ""));
+    const sessionAuthorized = await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(row.restaurant_id || ""));
     if (action === "load" && !sessionAuthorized) {
       const pinHashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
       return jsonResponse({
@@ -1036,7 +990,7 @@ Deno.serve(async (request: Request) => {
       const expectedHash = String(hashes[inviteId] || "");
       const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
       if (valid) employeePinAttempts.delete(attemptKey);
-      const sessionToken = valid ? await createPadSessionToken(inviteId, String(row.restaurant_id || "")) : "";
+      const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || "")) : "";
       return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash), ...(sessionToken ? { sessionToken } : {}) });
     }
 
@@ -1101,7 +1055,7 @@ Deno.serve(async (request: Request) => {
         row.payload = payload;
         row.revision = (Number(row.revision) || 0) + 1;
       }
-      const sessionToken = await createPadSessionToken(inviteId, String(row.restaurant_id || ""));
+      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""));
       return jsonResponse({ ok: true, saved: true, revision: Number(row.revision) || 0, sessionToken });
     }
 
