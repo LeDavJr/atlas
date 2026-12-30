@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
+const migration = readFileSync("supabase/migrations/20261230130000_secure_employee_pin_credentials.sql", "utf8");
+const app = readFileSync("js/app.js", "utf8");
+
+assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.restaurant_employee_pin_credentials/);
+assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
+assert.match(migration, /REVOKE ALL ON TABLE public\.restaurant_employee_pin_credentials FROM PUBLIC, anon, authenticated/);
+assert.match(migration, /UNIQUE \(restaurant_id, pin_hash\)/);
+assert.match(migration, /atlas_register_employee_pin_service/);
+assert.match(migration, /atlas_change_employee_pin_service/);
+assert.match(migration, /atlas_reset_employee_pin_service/);
+assert.match(migration, /v_payload := p_payload - 'employeePinHashes'/, "Admin writes must never persist browser-supplied PIN hashes");
+
+assert.match(edge, /from\("restaurant_employee_pin_credentials"\)/, "PAD PIN reads must use the protected credential table");
+assert.match(edge, /atlas_register_employee_pin_service/);
+assert.match(edge, /atlas_change_employee_pin_service/);
+assert.match(edge, /atlas_reset_employee_pin_service/);
+assert.doesNotMatch(edge, /employeePinHashes/, "the PAD Edge Function must not read or write PIN hashes in JSON state");
+assert.match(edge, /authenticateKioskPin\(admin, pin, ip\)/, "restaurant-wide time clock must use the credential table");
+assert.match(edge, /if \(existingCredential && !sessionAuthorized\)/, "an existing PIN must not be re-registered without a session");
+
+assert.match(app, /employeePinHashesData/, "Admin keeps a non-sensitive PIN-presence marker for its existing UI");
+assert.match(app, /employeePinHashesData\?\.\[inviteId\]/, "Admin uses only the marker to select the shared PAD link");
+
+console.log("PASS: employee PIN credential storage regression checks");
