@@ -10,8 +10,14 @@ const source = Object.fromEntries(slugs.map(slug => [
 for (const slug of slugs) {
   assert.ok(source[slug].length > 1000, slug + " deployed source must be restored");
   assert.match(source[slug], /Deno\.serve\(/, slug + " must expose its Edge Function handler");
-  assert.match(source[slug], /SUPABASE_SERVICE_ROLE_KEY/, slug + " must read service credentials from environment");
   assert.doesNotMatch(source[slug], /service_role_[A-Za-z0-9]{20,}/, slug + " must not contain a hardcoded service-role key");
+  if (slug === "alexa-skill") {
+    assert.match(source[slug], /SUPABASE_PUBLIC_KEY/,
+      "Alexa Skill must use its linked-user public key rather than a service-role key");
+  } else {
+    assert.match(source[slug], /SUPABASE_SERVICE_ROLE_KEY/,
+      slug + " must read service credentials from environment");
+  }
 }
 
 assert.match(source["public-reservation"], /save_restaurant_app_state/,
