@@ -801,7 +801,7 @@ Deno.serve(async (request: Request) => {
       if (!authenticated || String(authenticated.row.restaurant_id || "") !== restaurantId) {
         return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       }
-      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, result.inviteId, restaurantId);
+      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, result.inviteId, restaurantId, String(authenticated.invitation.pinResetAt || ""));
       return jsonResponse({ ok: true, inviteId: result.inviteId, sessionToken });
     }
     if (action === "verify-manager-pin") {
@@ -818,7 +818,7 @@ Deno.serve(async (request: Request) => {
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const sessionToken = String(body.sessionToken || "");
-      if (!await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(found.row.restaurant_id || ""))) {
+      if (!await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""))) {
         return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
       }
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
@@ -920,7 +920,7 @@ Deno.serve(async (request: Request) => {
     const row = found.row as Record<string, any>;
     const invitation = found.invitation as Record<string, any>;
     const sessionToken = String(body.sessionToken || "");
-    const sessionAuthorized = await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(row.restaurant_id || ""));
+    const sessionAuthorized = await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""));
     if (action === "load" && !sessionAuthorized) {
       const pinHashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
       return jsonResponse({
@@ -992,7 +992,7 @@ Deno.serve(async (request: Request) => {
       const expectedHash = String(hashes[inviteId] || "");
       const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
       if (valid) employeePinAttempts.delete(attemptKey);
-      const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || "")) : "";
+      const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")) : "";
       return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash), ...(sessionToken ? { sessionToken } : {}) });
     }
 
