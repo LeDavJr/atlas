@@ -401,6 +401,7 @@
     employeeRestaurantId=String(data.restaurantId||"");
     employeeAccessEnabled=data.accessEnabled!==false;
     const payload=persistPayload(data.payload||{});
+    lastSyncedPayload=clone(payload);
     ready=true;
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
@@ -438,6 +439,7 @@
           return;
         }
         const payload=persistPayload(data.payload||{});
+        lastSyncedPayload=clone(payload);
         emit(payload,{revision,source:"remote",accessEnabled:employeeAccessEnabled});
       }
     }catch(error){
