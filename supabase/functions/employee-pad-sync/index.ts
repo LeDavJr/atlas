@@ -290,7 +290,7 @@ async function updatePinRateLimit(
     p_window_seconds: 900
   });
   if (error) throw error;
-  return isObject(data) ? data : { allowed: true };
+  return isObject(data) ? data : { allowed: false };
 }
 async function isPinRateLimitAllowed(
   admin: ReturnType<typeof createClient>,
