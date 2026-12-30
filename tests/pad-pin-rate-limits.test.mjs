@@ -15,7 +15,7 @@ assert.match(edge, /async function makePinAttemptKey\(/, "attempt keys must be g
 assert.match(edge, /crypto\.subtle\.sign\(\s*"HMAC"/, "attempt keys must hide raw IP addresses with HMAC");
 assert.match(edge, /atlas_update_employee_pad_pin_rate_limit/, "PIN checks must use the durable database limiter");
 assert.match(edge, /updatePinRateLimit\(admin, attemptKey, valid \? "success" : "failure"\)/, "employee and manager PIN attempts must be recorded");
-assert.match(edge, /"kiosk:" \+ String\(restaurantId \|\| "all"\)/, "kiosk and time-clock attempts must be scoped");
+assert.match(edge, /makePinAttemptKey\("kiosk", ip\)/, "kiosk and time-clock attempts must share a per-IP bucket");
 assert.doesNotMatch(edge, /kioskPinAttempts|managerPinAttempts|employeePinAttempts/, "in-memory PIN limits must be removed");
 assert.match(edge, /request\.headers\.get\("cf-connecting-ip"\)/, "use the trusted edge client IP header first");
 
