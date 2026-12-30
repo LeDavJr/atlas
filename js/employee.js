@@ -31,6 +31,7 @@ let homeTableFilter = "mine";
 let employeeCloudPinConfigured = false;
 let employeeKioskRestaurantId = "";
 let kioskPinAuthInProgress = false;
+let employeePinChangeInProgress = false;
 let employeeView = "home";
 let selectedRoomId = null;
 let selectedCategoryId = null;
@@ -818,17 +819,21 @@ async function initializeEmployee(){
         }
         const resetAt=String(cloudInvitation?.pinResetAt||"");
         if(resetAt&&employeeState?.pinResetAt!==resetAt){
-          employeeState.pinHash="";
-          employeeState.isLocked=false;
-          employeeCloudPinConfigured=false;
-          employeeState.pinResetAt=resetAt;
-          managerAdminMode=false;
-          saveEmployeeState({syncShared:false});
-          byId("newPin").value="";byId("confirmPin").value="";byId("pinSetupError").textContent="";
-          byId("setupWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
-          byId("setupRestaurant").textContent="Ton responsable a réinitialisé ton code. Crée un nouveau PIN à 4 chiffres.";
-          showAuthScreen("setup");
-          return;
+          if(employeePinChangeInProgress){
+            employeeState.pinResetAt=resetAt;
+          }else{
+            employeeState.pinHash="";
+            employeeState.isLocked=false;
+            employeeCloudPinConfigured=false;
+            employeeState.pinResetAt=resetAt;
+            managerAdminMode=false;
+            saveEmployeeState({syncShared:false});
+            byId("newPin").value="";byId("confirmPin").value="";byId("pinSetupError").textContent="";
+            byId("setupWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
+            byId("setupRestaurant").textContent="Ton responsable a réinitialisé ton code. Crée un nouveau PIN à 4 chiffres.";
+            showAuthScreen("setup");
+            return;
+          }
         }
         syncEmployeeSharedFromAtlas(false);
         const isEnabled=employeeState?.accessEnabled!==false;
@@ -1714,6 +1719,7 @@ async function changeEmployeePinFromSettings(event){
   submit.disabled=true;
   try{
     const currentHash=await hashPin(currentPin),nextHash=await hashPin(nextPin);
+    employeePinChangeInProgress=true;
     const changed=await window.AtlasCloud.changeEmployeePin(currentHash,nextHash);
     employeeCloudPinConfigured=true;
     if(changed?.pinResetAt)employeeState.pinResetAt=String(changed.pinResetAt);
@@ -1721,6 +1727,7 @@ async function changeEmployeePinFromSettings(event){
     showToast("Ton nouveau PIN est enregistré. L'ancien code ne fonctionne plus.");
     showEmployeeView("more");
   }catch(err){error.textContent=err.message||"Impossible de modifier le code PIN.";submit.disabled=false;}
+  finally{employeePinChangeInProgress=false;}
 }
 function leaveManagerAdminMode(){
   managerAdminMode=false;
