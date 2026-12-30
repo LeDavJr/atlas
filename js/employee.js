@@ -866,6 +866,17 @@ async function initializeEmployee(){
         managerAdminMode=false;
         showAuthScreen("invalid");
       });
+      window.addEventListener("atlascloud:auth-expired",()=>{
+        managerAdminMode=false;
+        if(employeeKioskRestaurantId){
+          returnToSharedPadLink();
+          return;
+        }
+        if(employeeState){
+          employeeState.isLocked=true;
+          showEmployeePinGate();
+        }
+      });
       window.AtlasCloud.onConflict(detail=>{
         console.warn("Conflit de synchronisation du pad :",detail);
         showToast(detail?.message||"Les données du cloud ont changé. Vérifie la table avant de continuer.");
