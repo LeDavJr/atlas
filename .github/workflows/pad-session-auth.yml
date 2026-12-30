@@ -1,0 +1,22 @@
+name: PAD session authentication tests
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/employee-pad-sync/**"
+      - "js/atlas-cloud.js"
+      - "js/employee.js"
+      - "tests/pad-session-auth.test.mjs"
+      - ".github/workflows/pad-session-auth.yml"
+
+jobs:
+  pad-session-auth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PAD JavaScript syntax
+        run: |
+          node --check js/atlas-cloud.js
+          node --check js/employee.js
+      - name: Run PAD session authentication regression checks
+        run: node tests/pad-session-auth.test.mjs
