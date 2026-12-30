@@ -1,0 +1,39 @@
+name: PAD stock persistence tests
+
+on:
+  push:
+    branches:
+      - fix/stock-pad-cloud-persistence-stack
+  pull_request:
+    paths:
+      - "supabase/functions/employee-pad-sync/**"
+      - "supabase/functions/_shared/pad-session-auth.ts"
+      - "js/atlas-cloud.js"
+      - "js/employee.js"
+      - "tests/pad-stock-persistence.test.mjs"
+      - ".github/workflows/pad-stock-persistence.yml"
+
+jobs:
+  pad-stock-persistence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check affected JavaScript syntax
+        run: |
+          node --check js/atlas-cloud.js
+          node --check js/employee.js
+      - name: Run stock persistence regression checks
+        run: node tests/pad-stock-persistence.test.mjs
+      - name: Run inherited PAD security regression checks
+        run: |
+          node tests/pad-session-auth.test.mjs
+          node tests/employee-pin-credentials.test.mjs
+          node tests/pad-pin-rate-limits.test.mjs
+          node tests/atlas-cloud-save-queue.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check PAD session token helpers
+        run: deno check supabase/functions/_shared/pad-session-auth.ts supabase/functions/_shared/pad-session-auth_test.ts
+      - name: Test PAD session token behavior
+        run: deno test supabase/functions/_shared/pad-session-auth_test.ts
