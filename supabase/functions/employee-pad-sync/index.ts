@@ -339,30 +339,25 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
 }
 
 async function findInviteState(admin: ReturnType<typeof createClient>, inviteId: string) {
-  const pageSize = 500;
-  for (let offset = 0; offset < 10000; offset += pageSize) {
-    const { data, error } = await admin
-      .from("restaurant_app_state")
-      .select("restaurant_id,payload,revision")
-      .range(offset, offset + pageSize - 1);
-    if (error) throw error;
-    const rows = Array.isArray(data) ? data : [];
-    for (const row of rows) {
-      const invitations = isObject(row.payload?.employeeInvitations) ? row.payload.employeeInvitations : {};
-      const invitation = invitations[inviteId];
-      if (
-        isObject(invitation) &&
-        invitation.type === "atlas-employee-demo" &&
-        invitation.version === 1 &&
-        invitation.inviteId === inviteId &&
-        isObject(invitation.employee)
-      ) {
-        return { row, invitation };
-      }
-    }
-    if (rows.length < pageSize) break;
-  }
-  return null;
+  if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId)) return null;
+  const { data, error } = await admin
+    .from("restaurant_app_state")
+    .select("restaurant_id,payload,revision")
+    .contains("payload->employeeInvitations", { [inviteId]: {} })
+    .limit(2);
+  if (error) throw error;
+  const matches = (Array.isArray(data) ? data : []).flatMap(row => {
+    const invitations = isObject(row.payload?.employeeInvitations) ? row.payload.employeeInvitations : {};
+    const invitation = invitations[inviteId];
+    return isObject(invitation) &&
+      invitation.type === "atlas-employee-demo" &&
+      invitation.version === 1 &&
+      invitation.inviteId === inviteId &&
+      isObject(invitation.employee)
+      ? [{ row, invitation }]
+      : [];
+  });
+  return matches.length === 1 ? matches[0] : null;
 }
 
 function normalizeEmployeeTableName(value: unknown): string {
