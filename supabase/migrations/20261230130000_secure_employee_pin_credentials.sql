@@ -110,7 +110,29 @@ BEGIN
       pin.key,
       lower(pin.value #>> '{}')
     FROM jsonb_each(p_payload->'employeePinHashes') AS pin(key, value)
-    WHERE pin.key ~ '^[A-Za-z0-9_-]{6,80}  FROM public.restaurant_employee_pin_credentials AS credentials
+    WHERE pin.key ~ '^[A-Za-z0-9_-]{6,80}$'
+      AND jsonb_typeof(pin.value) = 'string'
+      AND lower(pin.value #>> '{}') ~ '^[a-f0-9]{64}$'
+      AND (
+        EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements(
+            CASE WHEN jsonb_typeof(p_payload->'employees') = 'array'
+              THEN p_payload->'employees' ELSE '[]'::jsonb END
+          ) AS employee
+          WHERE employee->>'id' = pin.key
+        )
+        OR (
+          jsonb_typeof(p_payload->'employeeInvitations') = 'object'
+          AND (p_payload->'employeeInvitations' ? pin.key)
+        )
+      )
+    ON CONFLICT (restaurant_id, employee_invite_id) DO NOTHING;
+  END IF;
+
+  SELECT COALESCE(jsonb_object_agg(credentials.employee_invite_id, true), '{}'::jsonb)
+  INTO v_pin_status
+  FROM public.restaurant_employee_pin_credentials AS credentials
   WHERE credentials.restaurant_id = p_restaurant_id
     AND (
       EXISTS (
@@ -144,7 +166,7 @@ BEGIN
       )
     );
 
-  RETURN v_pin_status;
+  RETURN COALESCE(v_pin_status, '{}'::jsonb);
 END;
 $function$;
 
