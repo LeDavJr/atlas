@@ -1,8 +1,10 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
 import { createPadSessionToken, verifyPadSessionToken } from "../_shared/pad-session-auth.ts";
+import { hashPadPinWithServerPepper } from "../_shared/pad-pin-hash.ts";
 
 const SUPABASE_URL = "https://tlvnwsttxpqevxuhjtlm.supabase.co";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const PIN_PEPPER = Deno.env.get("ATLAS_PIN_PEPPER") ?? SERVICE_ROLE_KEY;
 const APP_ORIGIN = "https://ledavjr.github.io";
 
 const corsHeaders = {
@@ -310,16 +312,17 @@ async function sha256Hex(value: string): Promise<string> {
 async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string) {
   const attemptKey = await makePinAttemptKey("kiosk", ip);
   if (!await isPinRateLimitAllowed(admin, attemptKey)) return { limited: true, inviteId: null };
-  const pinHash = await sha256Hex(pin);
+  const legacyPinHash = await sha256Hex(pin);
+  const pinHash = await hashPadPinWithServerPepper(PIN_PEPPER, legacyPinHash);
   const queryResult = restaurantId
     ? await admin.from("restaurant_employee_pin_credentials")
-      .select("restaurant_id,employee_invite_id")
-      .eq("pin_hash", pinHash)
+      .select("restaurant_id,employee_invite_id,pin_hash")
+      .in("pin_hash", [pinHash, legacyPinHash])
       .eq("restaurant_id", restaurantId)
       .limit(2)
     : await admin.from("restaurant_employee_pin_credentials")
-      .select("restaurant_id,employee_invite_id")
-      .eq("pin_hash", pinHash)
+      .select("restaurant_id,employee_invite_id,pin_hash")
+      .in("pin_hash", [pinHash, legacyPinHash])
       .limit(2);
   const { data, error } = queryResult;
   if (error) throw error;
@@ -329,6 +332,14 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
     return { limited: false, inviteId: null };
   }
   const credential = matches[0];
+  if (String(credential.pin_hash || "") === legacyPinHash) {
+    const { error: upgradeError } = await admin.from("restaurant_employee_pin_credentials")
+      .update({ pin_hash: pinHash, updated_at: new Date().toISOString() })
+      .eq("restaurant_id", credential.restaurant_id)
+      .eq("employee_invite_id", credential.employee_invite_id)
+      .eq("pin_hash", legacyPinHash);
+    if (upgradeError) throw upgradeError;
+  }
   const found = await findInviteState(admin, String(credential.employee_invite_id || ""));
   if (!found || String(found.row.restaurant_id || "") !== String(credential.restaurant_id || "")) {
     await updatePinRateLimit(admin, attemptKey, "failure");
@@ -1108,7 +1119,28 @@ Deno.serve(async (request: Request) => {
         .maybeSingle();
       if (pinCredentialError) throw pinCredentialError;
       const expectedHash = String(pinCredential?.pin_hash || "");
-      const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
+      const legacyPinHash = await sha256Hex(pin);
+      const pepperedPinHash = await hashPadPinWithServerPepper(PIN_PEPPER, legacyPinHash);
+      let valid = Boolean(expectedHash) && (expectedHash === pepperedPinHash || expectedHash === legacyPinHash);
+      if (valid && expectedHash === legacyPinHash) {
+        const { data: duplicate, error: duplicateError } = await admin.from("restaurant_employee_pin_credentials")
+          .select("employee_invite_id")
+          .eq("restaurant_id", row.restaurant_id)
+          .eq("pin_hash", pepperedPinHash)
+          .neq("employee_invite_id", inviteId)
+          .limit(1)
+          .maybeSingle();
+        if (duplicateError) throw duplicateError;
+        if (duplicate) valid = false;
+        else {
+          const { error: upgradeError } = await admin.from("restaurant_employee_pin_credentials")
+            .update({ pin_hash: pepperedPinHash, updated_at: new Date().toISOString() })
+            .eq("restaurant_id", row.restaurant_id)
+            .eq("employee_invite_id", inviteId)
+            .eq("pin_hash", legacyPinHash);
+          if (upgradeError) throw upgradeError;
+        }
+      }
       await updatePinRateLimit(admin, attemptKey, valid ? "success" : "failure");
       const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")) : "";
       return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash), ...(sessionToken ? { sessionToken } : {}) });
@@ -1128,19 +1160,22 @@ Deno.serve(async (request: Request) => {
         .eq("employee_invite_id", inviteId)
         .maybeSingle();
       if (currentCredentialError) throw currentCredentialError;
+      const currentPepperedHash = currentPinHash ? await hashPadPinWithServerPepper(PIN_PEPPER, currentPinHash) : "";
+      const newPepperedHash = newPinHash ? await hashPadPinWithServerPepper(PIN_PEPPER, newPinHash) : "";
       let duplicateCredential = null;
       if (newPinHash) {
         const { data, error } = await admin.from("restaurant_employee_pin_credentials")
           .select("employee_invite_id")
           .eq("restaurant_id", found.row.restaurant_id)
-          .eq("pin_hash", newPinHash)
+          .in("pin_hash", [newPepperedHash, newPinHash])
           .neq("employee_invite_id", inviteId)
           .limit(1)
           .maybeSingle();
         if (error) throw error;
         duplicateCredential = data;
       }
-      const currentValid = currentPinHash ? String(currentCredential?.pin_hash || "") === currentPinHash : null;
+      const storedCurrentHash = String(currentCredential?.pin_hash || "");
+      const currentValid = currentPinHash ? (storedCurrentHash === currentPepperedHash || storedCurrentHash === currentPinHash) : null;
       const newAvailable = newPinHash ? !duplicateCredential : null;
       return jsonResponse({ ok: true, currentValid, newAvailable });
     }
@@ -1152,11 +1187,32 @@ Deno.serve(async (request: Request) => {
       }
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const currentPepperedHash = await hashPadPinWithServerPepper(PIN_PEPPER, currentPinHash);
+      const newPepperedHash = await hashPadPinWithServerPepper(PIN_PEPPER, newPinHash);
+      const { data: currentCredential, error: currentCredentialError } = await admin.from("restaurant_employee_pin_credentials")
+        .select("pin_hash")
+        .eq("restaurant_id", found.row.restaurant_id)
+        .eq("employee_invite_id", inviteId)
+        .maybeSingle();
+      if (currentCredentialError) throw currentCredentialError;
+      const storedCurrentHash = String(currentCredential?.pin_hash || "");
+      if (storedCurrentHash !== currentPepperedHash && storedCurrentHash !== currentPinHash) {
+        return jsonResponse({ ok: false, error: "Ancien code incorrect. Vérifie ton PIN actuel." }, 401);
+      }
+      const { data: duplicateCredential, error: duplicateCredentialError } = await admin.from("restaurant_employee_pin_credentials")
+        .select("employee_invite_id")
+        .eq("restaurant_id", found.row.restaurant_id)
+        .in("pin_hash", [newPepperedHash, newPinHash])
+        .neq("employee_invite_id", inviteId)
+        .limit(1)
+        .maybeSingle();
+      if (duplicateCredentialError) throw duplicateCredentialError;
+      if (duplicateCredential) return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur." }, 409);
       const { data: result, error: rpcError } = await admin.rpc("atlas_change_employee_pin_service", {
         p_restaurant_id: found.row.restaurant_id,
         p_invite_id: inviteId,
-        p_current_hash: currentPinHash,
-        p_new_hash: newPinHash
+        p_current_hash: storedCurrentHash,
+        p_new_hash: newPepperedHash
       });
       if (rpcError) {
         const message = String(rpcError.message || "");
@@ -1173,8 +1229,9 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, saved: true, revision, sessionToken, pinResetAt });
     }
     if (action === "register-pin") {
-      const pinHash = String(body.pinHash || "");
-      if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      const legacyPinHash = String(body.pinHash || "").toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(legacyPinHash)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
+      const pinHash = await hashPadPinWithServerPepper(PIN_PEPPER, legacyPinHash);
       const { data: existingCredential, error: existingCredentialError } = await admin.from("restaurant_employee_pin_credentials")
         .select("pin_hash")
         .eq("restaurant_id", row.restaurant_id)
@@ -1184,8 +1241,43 @@ Deno.serve(async (request: Request) => {
       if (existingCredential && !sessionAuthorized) {
         return jsonResponse({ ok: false, error: "Un code personnel existe déjà. Vérifie ton PIN pour ouvrir le PAD." }, 401);
       }
-      if (existingCredential && String(existingCredential.pin_hash) !== pinHash) {
-        return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
+      if (existingCredential) {
+        const existingHash = String(existingCredential.pin_hash || "");
+        if (existingHash !== pinHash && existingHash !== legacyPinHash) {
+          return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
+        }
+        if (existingHash === legacyPinHash) {
+          const { data: duplicate, error: duplicateError } = await admin.from("restaurant_employee_pin_credentials")
+            .select("employee_invite_id")
+            .eq("restaurant_id", row.restaurant_id)
+            .eq("pin_hash", pinHash)
+            .neq("employee_invite_id", inviteId)
+            .limit(1)
+            .maybeSingle();
+          if (duplicateError) throw duplicateError;
+          if (duplicate) return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur. Choisis un autre code sur ton PAD." }, 409);
+          const { error: upgradeError } = await admin.from("restaurant_employee_pin_credentials")
+            .update({ pin_hash: pinHash, updated_at: new Date().toISOString() })
+            .eq("restaurant_id", row.restaurant_id)
+            .eq("employee_invite_id", inviteId)
+            .eq("pin_hash", legacyPinHash);
+          if (upgradeError) throw upgradeError;
+        }
+        const sessionToken = await createPadSessionToken(
+          SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")
+        );
+        return jsonResponse({ ok: true, saved: true, revision: Number(row.revision) || 0, sessionToken });
+      }
+      const { data: duplicateCredential, error: duplicateCredentialError } = await admin.from("restaurant_employee_pin_credentials")
+        .select("employee_invite_id")
+        .eq("restaurant_id", row.restaurant_id)
+        .in("pin_hash", [pinHash, legacyPinHash])
+        .neq("employee_invite_id", inviteId)
+        .limit(1)
+        .maybeSingle();
+      if (duplicateCredentialError) throw duplicateCredentialError;
+      if (duplicateCredential) {
+        return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur. Choisis un autre code sur ton PAD." }, 409);
       }
       const { data: registerResult, error: registerError } = await admin.rpc("atlas_register_employee_pin_service", {
         p_restaurant_id: row.restaurant_id,
