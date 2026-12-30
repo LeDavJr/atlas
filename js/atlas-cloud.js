@@ -458,7 +458,7 @@
       global.clearTimeout(saveTimer);
       saveTimer=null;
       const previousSaved=await new Promise(resolve=>employeeSaveWaiters.push(resolve));
-      if(pendingPayload)return flushEmployeeSave();
+      if(previousSaved&&pendingPayload)return flushEmployeeSave();
       return previousSaved;
     }
     if(!pendingPayload)return false;
@@ -468,6 +468,7 @@
     global.clearTimeout(saveTimer);
     saveTimer=null;
     let saved=false,rebased=false;
+    const basePayload=clone(lastSyncedPayload||{});
     try{
       for(let attempt=0;attempt<3;attempt++){
         const data=await invokeEmployeeSync("save",{
@@ -478,6 +479,8 @@
         if(data.saved){
           revision=Number(data.revision)||revision+1;
           const next=persistPayload(data.payload||payload);
+          lastSyncedPayload=clone(next);
+          saveRetryDelay=500;
           emit(next,{revision,source:rebased?"saved-merged":"saved"});
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:rebased}}));
           saved=true;
@@ -488,18 +491,21 @@
           rebased=true;
           if(attempt<2)continue;
           const remote=persistPayload(data.payload||{});
+          requeueFailedSave(payload,basePayload);
           emit(remote,{revision,source:"conflict"});
-          emitConflict({message:"Les modifications ont changé plusieurs fois pendant la sauvegarde. Réessaie.",revision});
+          emitConflict({message:"Les modifications ont changé plusieurs fois pendant la sauvegarde. Tes changements sont conservés et seront réessayés.",revision});
           break;
         }
-        break;
+        throw new Error("Le serveur n'a pas confirmé la sauvegarde du PAD.");
       }
+      if(!saved&&!pendingPayload)requeueFailedSave(payload,basePayload);
     }catch(error){
+      requeueFailedSave(payload,basePayload);
       console.error("Erreur de synchronisation du PAD:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
       sending=false;
-      if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,250);
+      if(pendingPayload&&!saveTimer)scheduleSaveRetry(saved?250:undefined);
       const waiters=employeeSaveWaiters.splice(0);
       waiters.forEach(resolve=>resolve(saved));
     }
