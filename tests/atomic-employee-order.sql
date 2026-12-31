@@ -72,7 +72,7 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-unrelated1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '{"id":"ticket-unrelated1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"productId":"coffee","quantity":1,"stockDeductions":[{"productId":"milk","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
    '[{"movementId":"ticket-unrelated1-milk","productId":"milk","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-unrelated1"}}]'::jsonb
   );
