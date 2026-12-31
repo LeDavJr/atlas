@@ -1047,6 +1047,53 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, result: data, revision: Number((latest.row as Record<string, any>).revision) || 0,
         payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
     }
+    if (action === "dismiss-table") {
+      const ownerInviteId = String(body.ownerInviteId || "");
+      const sessionId = String(body.sessionId || "");
+      if (!/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId) ||
+          (ownerInviteId && ownerInviteId !== "atlas-manager" && !/^[A-Za-z0-9_-]{6,80}$/.test(ownerInviteId)) ||
+          !Array.isArray(body.movements) || body.movements.length > 200) {
+        return jsonResponse({ ok: false, error: "Référence de table ou restitutions invalides." }, 400);
+      }
+      const movements: Record<string, unknown>[] = [];
+      const seen = new Set<string>();
+      for (const raw of body.movements) {
+        if (!isObject(raw)) return jsonResponse({ ok: false, error: "Mouvement de restitution invalide." }, 400);
+        const movementId = String(raw.movementId || "").trim();
+        const productId = String(raw.productId || "").trim();
+        const quantityChange = Number(raw.quantityChange);
+        if (!movementId || movementId.length > 160 || !productId || productId.length > 160 ||
+            !Number.isFinite(quantityChange) || quantityChange <= 0 || seen.has(movementId)) {
+          return jsonResponse({ ok: false, error: "Mouvements de restitution invalides." }, 400);
+        }
+        seen.add(movementId);
+        movements.push({
+          movementId, productId, quantityChange, reason: "table-dismiss",
+          sourceEventId: sessionId, employeeId: inviteId,
+          metadata: isObject(raw.metadata) ? raw.metadata : {}
+        });
+      }
+      const { data, error } = await admin.rpc("atlas_dismiss_employee_table", {
+        p_restaurant_id: row.restaurant_id,
+        p_actor_invite_id: inviteId,
+        p_owner_invite_id: ownerInviteId,
+        p_session_id: sessionId,
+        p_movements: movements
+      });
+      if (error) {
+        const message = String(error.message || "");
+        if (message.includes("active payments")) return jsonResponse({ ok: false, error: "Cette table possède des encaissements actifs. Utilise le parcours Paiement puis Clôturer." }, 409);
+        if (message.includes("not found")) return jsonResponse({ ok: false, error: "La table n'existe plus. Actualise le PAD." }, 409);
+        if (message.includes("access disabled") || message.includes("invitation not found")) return jsonResponse({ ok: false, error: "Accès PAD désactivé ou invitation introuvable." }, 403);
+        if (message.includes("Insufficient stock")) return jsonResponse({ ok: false, error: "Stock incohérent pendant la restitution. Actualise le PAD." }, 409);
+        console.error("Atomic employee table dismissal RPC failed:", message);
+        return jsonResponse({ ok: false, error: "Impossible de confirmer l'annulation de la table." }, 500);
+      }
+      const latest = await findInviteState(admin, inviteId);
+      if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
+      return jsonResponse({ ok: true, result: data, revision: Number((latest.row as Record<string, any>).revision) || 0,
+        payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
+    }
     if (action === "update-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
       const sessionId = String(body.sessionId || "");
