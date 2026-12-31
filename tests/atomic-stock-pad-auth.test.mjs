@@ -52,5 +52,8 @@ assert.match(commitBlock, /invokeEmployeeSync\("commit-order"/, "client helper m
 assert.match(commitBlock, /result\.ok!==true\|\|!result\.result\?\.ok\|\|!result\.payload/, "client helper must reject unconfirmed transactions");
 assert.match(cloud, /commitEmployeeOrder,/, "atomic order helper must be exposed by AtlasCloud");
 
+assert.match(employee, /let deductionError=""/ , "invalid recipe or bottle deductions must abort the complete send");
+assert.match(employee, /if\(deductionError\)\{alert\(deductionError\);return;\}/, "invalid deduction preflight must stop before any stock or order mutation");
+
 console.log("PASS: atomic employee order endpoint authorization and client contract checks");
 
