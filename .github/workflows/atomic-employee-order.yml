@@ -4,6 +4,9 @@ on:
     paths:
       - "supabase/migrations/**"
       - "tests/atomic-employee-order.sql"
+      - "tests/atomic-stock-pad-auth.test.mjs"
+      - "supabase/functions/employee-pad-sync/index.ts"
+      - "js/atlas-cloud.js"
       - ".github/workflows/atomic-employee-order.yml"
   push:
     branches: ["fix/atomic-order-stock-transaction"]
@@ -46,6 +49,8 @@ jobs:
           create role authenticated nologin;
           create role service_role nologin bypassrls;
           SQL
+      - name: Test signed PAD endpoint and client integration contract
+        run: node tests/atomic-stock-pad-auth.test.mjs
       - name: Apply stock ledger prerequisite
         env:
           PGPASSWORD: postgres
