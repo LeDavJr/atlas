@@ -10,6 +10,7 @@ const atomicOrderSql = readFileSync("supabase/migrations/20261231140000_atlas_at
 const sessionGate = edge.indexOf('if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized)');
 assert.ok(sessionGate >= 0, "atomic employee actions must remain behind the signed PAD session gate");
 assert.equal(edge.includes('if (action === "stock-movements")'), false, "generic arbitrary stock movement endpoint must be removed");
+assert.doesNotMatch(edge.slice(0, edge.indexOf("const found = await findInviteState")), /action !== "stock-movements"/, "retired stock-movements action must not remain in the PAD action allowlist");
 assert.equal(cloud.includes("applyEmployeeStockMovements"), false, "unused generic stock movement client API must be removed");
 console.log("PASS: generic employee stock movement endpoint is removed");
 
