@@ -1,0 +1,60 @@
+name: Atomic employee order transaction tests
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "tests/atomic-employee-order.sql"
+      - ".github/workflows/atomic-employee-order.yml"
+  push:
+    branches: ["fix/atomic-order-stock-transaction"]
+    paths:
+      - "supabase/migrations/**"
+      - "tests/atomic-employee-order.sql"
+      - ".github/workflows/atomic-employee-order.yml"
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: atlas_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d atlas_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create minimal Supabase-compatible test schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 <<'SQL'
+          create schema auth;
+          create function auth.role() returns text language sql stable as
+            $$ select coalesce(current_setting('request.jwt.claim.role', true), '') $$;
+          create table public.restaurant_app_state (
+            restaurant_id uuid primary key,
+            payload jsonb not null default '{}'::jsonb,
+            revision bigint not null default 0,
+            updated_at timestamptz not null default now()
+          );
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin bypassrls;
+          SQL
+      - name: Apply stock ledger prerequisite
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261231130000_atlas_atomic_stock_movement_ledger.sql
+      - name: Apply atomic employee order migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261231140000_atlas_atomic_employee_order.sql
+      - name: Test atomic order, stock, idempotency, rollback and foreign ownership
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/atomic-employee-order.sql
