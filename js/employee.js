@@ -4480,9 +4480,8 @@ async function saveEmployeeTableField(event){
       }catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
     }
     session.tableName=value;
-    const saved=foreign
-      ?(saveEmployeeState(),await sharedTableSaveQueue)
-      :await saveEmployeeStateAndFlush();
+    const localSaved=foreign?saveEmployeeState():true;
+    const saved=localSaved&&(foreign?await sharedTableSaveQueue:await saveEmployeeStateAndFlush());
     if(!saved){
       Object.keys(session).forEach(key=>delete session[key]);
       Object.assign(session,previousSession);
@@ -4502,9 +4501,9 @@ async function saveEmployeeTableField(event){
     if(!Number.isInteger(guests)||guests<1){showToast("Le nombre de couverts doit être un entier positif.");return;}
     const previousGuests=session.guests;
     session.guests=guests;
-    const saved=isForeignEmployeeSession(session)
-      ?(saveEmployeeState(),await sharedTableSaveQueue)
-      :await saveEmployeeStateAndFlush();
+    const foreign=isForeignEmployeeSession(session);
+    const localSaved=foreign?saveEmployeeState():true;
+    const saved=localSaved&&(foreign?await sharedTableSaveQueue:await saveEmployeeStateAndFlush());
     if(!saved){
       session.guests=previousGuests;
       saveEmployeeState({syncShared:false});
