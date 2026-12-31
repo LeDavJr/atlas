@@ -6394,6 +6394,7 @@ async function refreshPointageKioskStatus(){
     if(!response.ok||result.ok!==true)throw new Error(result.error||"Impossible de charger les pointages.");
     employeesData=Array.isArray(result.employees)?result.employees:[];
     employeeTimeEntriesData=Array.isArray(result.entries)?result.entries:[];
+    employeeSchedulesData=result.schedules&&typeof result.schedules==="object"&&!Array.isArray(result.schedules)?result.schedules:{};
     employeeTimePeriodStartedAtData=String(result.periodStartedAt||"");
     renderPointage();
     return true;
