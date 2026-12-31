@@ -499,9 +499,49 @@ async function mutateOwnedEmployeeTable(
       });
       incomingByPaymentId.delete(paymentId);
     }
+    // Credit balances are derived from accepted payment history. A client cannot
+    // refill an old credit arbitrarily: only a newly accepted credit use reduces
+    // it, and voiding that exact consuming payment restores it once.
+    const creditDeltas = new Map<string, number>();
+    const existingIds = new Set(currentTransactions.map((transaction: any) => String(transaction.id || "")));
     for (const [paymentId, transaction] of incomingByPaymentId) {
       if (transaction.voidedAt) return { ok: false, error: "Un nouveau paiement ne peut pas être créé déjà annulé.", status: 400 };
+      const uses = Array.isArray(transaction.creditUses) ? transaction.creditUses : [];
+      const seenCredits = new Set<string>();
+      for (const use of uses) {
+        const creditId = String(use?.transactionId || "");
+        const usedCents = Number(use?.amountCents);
+        if (!existingIds.has(creditId) || seenCredits.has(creditId) || !Number.isInteger(usedCents) || usedCents <= 0) {
+          return { ok: false, error: "Utilisation d'avoir invalide.", status: 400 };
+        }
+        seenCredits.add(creditId);
+        creditDeltas.set(creditId, (creditDeltas.get(creditId) || 0) - usedCents);
+      }
       mergedTransactions.push(clone(transaction));
+    }
+    for (const previous of currentTransactions) {
+      const candidate = incomingByPaymentId.get(String(previous.id || ""));
+      if (!candidate || previous.voidedAt || !candidate.voidedAt) continue;
+      const uses = Array.isArray(previous.creditUses) ? previous.creditUses : [];
+      for (const use of uses) {
+        const creditId = String(use?.transactionId || "");
+        const usedCents = Number(use?.amountCents);
+        if (!existingIds.has(creditId) || !Number.isInteger(usedCents) || usedCents <= 0) {
+          return { ok: false, error: "Historique d'avoir incohérent.", status: 409 };
+        }
+        creditDeltas.set(creditId, (creditDeltas.get(creditId) || 0) + usedCents);
+      }
+    }
+    for (const transaction of mergedTransactions) {
+      if (!existingIds.has(String(transaction.id || ""))) continue;
+      const previous = currentTransactions.find((item: any) => String(item.id || "") === String(transaction.id || ""));
+      if (!previous) continue;
+      const baseline = Number(previous.creditRemainingCents ?? previous.amountCents);
+      const expected = baseline + (creditDeltas.get(String(transaction.id)) || 0);
+      if (!Number.isInteger(expected) || expected < 0 || expected > Math.max(0, Number(previous.amountCents) || 0) ||
+          Number(transaction.creditRemainingCents ?? previous.creditRemainingCents ?? previous.amountCents) !== expected) {
+        return { ok: false, error: "Le solde d'avoir ne correspond pas à l'historique des paiements.", status: 409 };
+      }
     }
     const paymentData = {
       ...clone(currentPaymentData),
