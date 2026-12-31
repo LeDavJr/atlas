@@ -93,7 +93,7 @@ console.log("PASS: generic employee PAD saves preserve table revisions and close
 assert.match(cloud, /const action=mode==="close"\?"close-table":"update-table"/, "shared employee table closure must use its dedicated server action");
 assert.match(edge, /action !== "close-table"/, "employee PAD edge function must explicitly allow the dedicated close action");
 assert.match(edge, /payload\.employeeClosedTableSessions = Array\.from\(closedSessions\)/, "closed table tombstones must outlive the capped completed-order history");
-assert.match(edge, /employeeClosedTableSessions[\s\S]{0,300}employeeDismissedTableSessions/, "generic PAD snapshot merges must reject both closed and dismissed table sessions");
+assert.match(edge, /employeeDismissedTableSessions[\\s\\S]{0,300}employeeClosedTableSessions/, "generic PAD snapshot merges must reject both closed and dismissed table sessions");
 const closeRouteStart = edge.indexOf('if (action === "close-table")');
 const closeRouteEnd = edge.indexOf('if (action === "update-table")', closeRouteStart);
 assert.ok(closeRouteStart >= 0 && closeRouteEnd > closeRouteStart, "dedicated shared employee table close route must exist");
