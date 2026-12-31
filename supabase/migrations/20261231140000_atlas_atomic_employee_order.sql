@@ -36,6 +36,7 @@ declare
   v_line_deduction numeric;
   v_recipe jsonb;
   v_ingredient jsonb;
+  v_stock_source jsonb;
   v_recipe_unit text;
   v_stock_unit text;
   v_required_product_id text;
