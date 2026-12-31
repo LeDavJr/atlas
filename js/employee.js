@@ -4989,15 +4989,7 @@ async function dismissEmptyEmployeeTable(sessionId){
   const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
   if(!session){showToast("Cette table n'est plus ouverte.");return;}
   if(session.pendingOrderCommit){
-    const pending=clone(session.pendingOrderCommit);
-    try{
-      if(!window.AtlasCloud?.commitEmployeeOrder)throw new Error("L'envoi atomique n'est pas disponible. Actualise le PAD.");
-      const ownerInviteId=String(session.ownerInviteId||(isForeignEmployeeSession(session)?activeSessionOwnerId:"")||getEmployeeSessionStorageKey());
-      await window.AtlasCloud.commitEmployeeOrder(ownerInviteId,session.id,pending.order,pending.remainingItems,pending.movements);
-      syncEmployeeSharedFromAtlas(false);
-      showEmployeeView("service");
-      showToast("Commande envoyée ! Stock et tickets confirmés par le cloud.");
-    }catch(error){showToast(error.message||"La commande reste en attente de confirmation. Réessaie sans la recréer.");}
+    showToast("Une commande est en attente de confirmation. Termine d'abord son envoi depuis la table.");
     return;
   }
   if((session.paymentData?.transactions||[]).some(tx=>!tx.voidedAt)){alert("Cette table possède déjà des encaissements. Utilise Paiement puis Clôturer la table pour conserver la traçabilité.");return;}
