@@ -78,6 +78,7 @@ begin
     select ordinality::integer-1 into v_table_index
     from jsonb_array_elements(v_tables) with ordinality
     where value->>'id'=p_session_id limit 1;
+    v_table_index := coalesce(v_table_index,-1);
   end if;
   if v_table_index<0 then
     v_owner_id := null;
@@ -89,6 +90,7 @@ begin
       select ordinality::integer-1 into v_table_index
       from jsonb_array_elements(v_tables) with ordinality
       where value->>'id'=p_session_id limit 1;
+      v_table_index := coalesce(v_table_index,-1);
       if v_table_index>=0 then
         exit;
       end if;
