@@ -137,4 +137,22 @@ begin
    raise exception 'rejected employee order caused side effects';
  end if;
 end $$;
+
+-- Orders containing no stock-managed products must still commit atomically.
+insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
+values ('50000000-0000-0000-0000-000000000005',
+'{"employeeInvitations":{"employee_123456":{"accessEnabled":true}},"employeePadSessionsByEmployee":{"employee_123456":{"activeTables":[{"id":"session-nostock1","tableName":"5","items":[],"sentOrders":[]}],"completedOrders":[]}},"stockProducts":[],"serviceOrders":[]}'::jsonb,4,now());
+select public.atlas_commit_employee_order(
+ '50000000-0000-0000-0000-000000000005','employee_123456','employee_123456','session-nostock1',
+ '{"id":"ticket-nostock1","source":"employee-pad","employeeSessionId":"session-nostock1","items":[{"productId":"service","quantity":1}]}'::jsonb,
+ '[]'::jsonb,
+ '[]'::jsonb
+);
+do $$
+declare p jsonb; rev bigint;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='50000000-0000-0000-0000-000000000005';
+ if rev<>5 or jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'order without stock movements did not commit'; end if;
+ if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,sentOrders}')<>1 then raise exception 'no-stock order missing from table'; end if;
+end $$;
 rollback;
