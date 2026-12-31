@@ -177,4 +177,29 @@ begin
  if rev<>5 or jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'order without stock movements did not commit'; end if;
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,sentOrders}')<>1 then raise exception 'no-stock order missing from table'; end if;
 end $$;
+
+-- Menu child tickets must atomically deduct their recipe ingredients.
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{stockProducts}',(payload->'stockProducts')||jsonb_build_array(
+  '{"id":"cocktail","quantity":20,"recipeIngredients":[{"productId":"milk","quantity":0.1,"unit":"L"}]}'::jsonb
+),true)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-menu123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"cocktail","quantity":1,"menuChild":true,"menuName":"Menu midi","stockDeductions":[{"productId":"milk","quantity":0.1}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-menu123-milk","productId":"milk","quantityChange":-0.1,"reason":"order","sourceEventId":"ticket-menu123","metadata":{"orderId":"ticket-menu123"},"employeeId":"employee_123456"}]'::jsonb
+);
+do $
+declare p jsonb; rev bigint; n integer;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if (p#>>'{stockProducts,1,quantity}')::numeric<>4.9 then raise exception 'menu recipe ingredient was not deducted exactly'; end if;
+ if jsonb_array_length(p->'serviceOrders')<>2 then raise exception 'menu child ticket was not appended'; end if;
+ select count(*) into n from public.atlas_stock_movement_ledger
+ where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-menu123-milk';
+ if n<>1 or rev<>5 then raise exception 'menu recipe stock ledger did not commit atomically'; end if;
+end $;
+
 rollback;
