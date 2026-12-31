@@ -33,7 +33,7 @@
 
   let subscription=null;
   let employeeInviteId="";
-  let employeeSessionToken="";
+  let employeeSessionToken="";\n  let managerSessionToken="";
   let employeeRestaurantId="";
   let employeeAccessEnabled=true;
   let employeePollTimer=null;
@@ -791,7 +791,7 @@
     changeEmployeePin,
     validateEmployeePinChange,
     requestEmployeePinReset,
-    verifyManagerPin,
+    verifyManagerPin,\n    clearManagerAuthorization,
     onState,
     onConflict,
     getClient:()=>client,
