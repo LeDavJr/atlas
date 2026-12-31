@@ -52,6 +52,12 @@ assert.match(paymentGuard, /Le solde d'avoir ne correspond pas à l'historique d
 assert.match(paymentGuard, /creditDeltas\.set\(creditId, \(creditDeltas\.get\(creditId\) \|\| 0\) \+ usedCents\)/, "voiding a payment must restore its consumed credit exactly once");
 
 assert.match(tableMutationBlock, /paymentData,/, "the server must persist the validated payment history rather than the untrusted incoming snapshot");
+
+assert.match(paymentGuard, /const allowedMethods = new Set\(\["card", "cash", "check", "ancv", "meal_ticket", "meal_card", "other"\]\)/, "server must whitelist payment methods");
+assert.match(paymentGuard, /Détails financiers du paiement invalides/, "server must validate tendered, received, change and tip amounts as integer cents");
+assert.match(paymentGuard, /Monnaie ou pourboire incohérent avec le moyen de paiement/, "cash change and card tips must match the payment method and amount difference");
+assert.match(paymentGuard, /Date de paiement invalide/, "server must reject malformed payment timestamps");
+assert.match(paymentGuard, /Une ligne de répartition du paiement est invalide ou dupliquée/, "server must reject malformed or duplicate payment allocations");
 console.log("PASS: employee table payment history is append-only and server-validated");
 
 const serviceOrderStart = edge.indexOf("function mergeServiceOrders(");
