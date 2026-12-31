@@ -503,7 +503,7 @@ values ('80000000-0000-0000-0000-000000000008',
 
 select public.atlas_commit_employee_order(
  '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
- '{"id":"ticket-menu-valid1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":12,"menuBasePrice":10,"menuSupplementTotal":2,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":2}],"stockDeductions":[]},{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuStep":"Plat","menuStepIndex":0,"menuSupplement":2,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+ '{"id":"ticket-menu-valid1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":12,"menuBasePrice":10,"menuSupplementTotal":2,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":2}],"stockDeductions":[]},{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuStep":"Plat","menuStepIndex":0,"menuSupplement":2,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
  '[]'::jsonb,
  '[{"movementId":"ticket-menu-valid1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-valid1"}}]'::jsonb
 );
@@ -521,7 +521,7 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
-   '{"id":"ticket-menu-tamper1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":19,"menuBasePrice":10,"menuSupplementTotal":9,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":9}],"stockDeductions":[]},{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuStep":"Plat","menuStepIndex":0,"menuSupplement":9,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '{"id":"ticket-menu-tamper1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":19,"menuBasePrice":10,"menuSupplementTotal":9,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":9}],"stockDeductions":[]},{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuStep":"Plat","menuStepIndex":0,"menuSupplement":9,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
    '[{"movementId":"ticket-menu-tamper1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-tamper1"}}]'::jsonb
   );
