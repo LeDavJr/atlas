@@ -954,17 +954,48 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     next.reservations = [...additions, ...currentReservations];
     return next;
   }
-  if (managerAuthorized && Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
-    const quantities = new Map<string, number>();
-    for (const product of incoming.stockProducts) {
-      if (!isObject(product) || !product.id) continue;
-      const quantity = Number(product.quantity);
-      if (Number.isFinite(quantity) && quantity >= 0) quantities.set(String(product.id), quantity);
+  if (managerAuthorized) {
+    // Le catalogue PAD est un instantané complet : seuls les managers peuvent
+    // publier sa structure. Les mouvements de stock atomiques gardent leur
+    // contrôle de révision et le jeton manager reste limité dans le temps.
+    if (Array.isArray(incoming.stockAreas) && incoming.stockAreas.length <= 200) {
+      const areas = incoming.stockAreas.filter((area: any) =>
+        isObject(area) && typeof area.id === "string" && area.id.length > 0 && area.id.length <= 160 &&
+        typeof area.name === "string" && area.name.trim().length > 0 && area.name.length <= 120
+      );
+      if (areas.length === incoming.stockAreas.length && new Set(areas.map((area: any) => area.id)).size === areas.length) {
+        next.stockAreas = clone(areas);
+      }
     }
-    next.stockProducts = next.stockProducts.map((product: any) => {
-      const quantity = quantities.get(String(product?.id || ""));
-      return quantity === undefined ? product : { ...product, quantity };
-    });
+    if (Array.isArray(incoming.stockCategories) && incoming.stockCategories.length <= 1000) {
+      const areas = new Set((Array.isArray(next.stockAreas) ? next.stockAreas : []).map((area: any) => String(area.id)));
+      const categories = incoming.stockCategories.filter((category: any) =>
+        isObject(category) && typeof category.id === "string" && category.id.length > 0 && category.id.length <= 160 &&
+        typeof category.name === "string" && category.name.trim().length > 0 && category.name.length <= 120 &&
+        typeof category.area === "string" && areas.has(category.area) &&
+        (category.vatRate == null || category.vatRate === "" || [5.5, 10, 20].includes(Number(category.vatRate)))
+      );
+      if (categories.length === incoming.stockCategories.length && new Set(categories.map((category: any) => category.id)).size === categories.length) {
+        next.stockCategories = clone(categories);
+      }
+    }
+    if (Array.isArray(incoming.stockProducts) && incoming.stockProducts.length <= 5000) {
+      const categoryIds = new Set((Array.isArray(next.stockCategories) ? next.stockCategories : []).map((category: any) => String(category.id)));
+      const products = incoming.stockProducts.filter((product: any) =>
+        isObject(product) && typeof product.id === "string" && product.id.length > 0 && product.id.length <= 160 &&
+        typeof product.categoryId === "string" && categoryIds.has(product.categoryId) &&
+        typeof product.name === "string" && product.name.trim().length > 0 && product.name.length <= 160 &&
+        typeof product.unit === "string" && product.unit.trim().length > 0 && product.unit.length <= 40 &&
+        Number.isFinite(Number(product.quantity)) && Number(product.quantity) >= 0 &&
+        (product.price == null || Number.isFinite(Number(product.price)) && Number(product.price) >= 0) &&
+        (product.purchasePriceHT == null || Number.isFinite(Number(product.purchasePriceHT)) && Number(product.purchasePriceHT) >= 0) &&
+        (product.kegVolumeL == null || Number.isFinite(Number(product.kegVolumeL)) && Number(product.kegVolumeL) > 0) &&
+        (product.servingVolumeCl == null || Number.isFinite(Number(product.servingVolumeCl)) && Number(product.servingVolumeCl) > 0)
+      );
+      if (products.length === incoming.stockProducts.length && new Set(products.map((product: any) => product.id)).size === products.length) {
+        next.stockProducts = clone(products);
+      }
+    }
   }
   if (isObject(incoming.floorPlanTableStates)) {
     const states = isObject(next.floorPlanTableStates) ? { ...next.floorPlanTableStates } : {};
