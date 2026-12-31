@@ -466,6 +466,7 @@ async function mutateOwnedEmployeeTable(
       }
       incomingByPaymentId.set(paymentId, transaction);
     }
+    const incomingTransactionSnapshot = new Map(incomingByPaymentId);
     const mergedTransactions: any[] = [];
     for (const previous of currentTransactions) {
       const paymentId = String(previous.id || "");
@@ -520,7 +521,7 @@ async function mutateOwnedEmployeeTable(
       mergedTransactions.push(clone(transaction));
     }
     for (const previous of currentTransactions) {
-      const candidate = incomingByPaymentId.get(String(previous.id || ""));
+      const candidate = incomingTransactionSnapshot.get(String(previous.id || ""));
       if (!candidate || previous.voidedAt || !candidate.voidedAt) continue;
       const uses = Array.isArray(previous.creditUses) ? previous.creditUses : [];
       for (const use of uses) {
