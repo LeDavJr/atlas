@@ -99,6 +99,17 @@ assert.doesNotMatch(employee.slice(sendAtomicStart, employee.indexOf("async func
 assert.match(cloud, /emit\(payload,\{revision,source:"atomic-order"\}\)/, "atomic commit must publish the authoritative cloud payload to PAD state listeners");
 console.log("PASS: PAD atomic order retries and double-submit protection");
 
+assert.match(employee, /function canMutateEmployeeDraft\(session\)\{if\(session\?\.pendingOrderCommit\)/, "draft mutations must be blocked while a prior atomic order commit is unresolved");
+assert.match(employee, /function addProductToEmployeeOrder[\s\S]*?canMutateEmployeeDraft\(session\)/, "adding products must not mutate a draft with an unresolved commit");
+assert.match(employee, /function removeEmployeeOrderLine[\s\S]*?canMutateEmployeeDraft\(session\)/, "removing products must not mutate a draft with an unresolved commit");
+assert.match(employee, /function removeEmployeeMenuLine[\s\S]*?canMutateEmployeeDraft\(session\)/, "removing menu drafts must not mutate a draft with an unresolved commit");
+assert.match(employee, /function adjustEmployeeOrderLine[\s\S]*?canMutateEmployeeDraft\(session\)/, "quantity adjustments must not mutate a draft with an unresolved commit");
+assert.match(employee, /function openEmployeeWaitingQuantity[\s\S]*?canMutateEmployeeDraft\(session\)/, "waiting quantity changes must not mutate a draft with an unresolved commit");
+assert.match(employee, /function setEmployeeDraftWaiting[\s\S]*?canMutateEmployeeDraft\(session\)/, "dispatch status changes must not mutate a draft with an unresolved commit");
+assert.match(employee, /const session=getCurrentEmployeeSession\(\);if\(!session\)\{showToast\("Aucune table active\."\);return;\}if\(!canMutateEmployeeDraft\(session\)\)return;/, "menu confirmation must re-check the pending commit before mutating the draft");
+console.log("PASS: unresolved atomic order commits freeze all employee draft mutations");
+
+
 const atomicDismissStart = employee.indexOf("async function dismissEmptyEmployeeTable(");
 const atomicDismissEnd = employee.indexOf("async function closeEmployeeTable(", atomicDismissStart);
 assert.ok(atomicDismissStart >= 0 && atomicDismissEnd > atomicDismissStart, "employee table dismissal handler must exist");
