@@ -281,7 +281,9 @@ begin
       raise exception 'Invalid linked bottle or keg serving configuration' using errcode='22023';
     end;
 
-    if v_direct_quantity<=0 or v_required_quantity<=0
+    if v_direct_quantity is null or v_required_quantity is null
+       or v_direct_quantity<=0 or v_required_quantity<=0
+       or v_direct_quantity::text in ('NaN','Infinity','-Infinity')
        or v_required_quantity::text in ('NaN','Infinity','-Infinity') then
       raise exception 'Invalid linked bottle or keg deduction quantity' using errcode='22023';
     end if;
