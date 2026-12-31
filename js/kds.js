@@ -82,10 +82,28 @@ function kdsRender(){
         const id=String(padOrder.id);
         const sharedOrder=orderMap.get(id);
         if(!sharedOrder){orderMap.set(id,padOrder);return;}
-        // La copie du ticket stockée dans la session PAD est la plus récente
-        // pour les consignes saisies sur les lignes d'articles.
-        const mergedItems=(Array.isArray(padOrder.items)?padOrder.items:[]).map((item,index)=>{
-          const sharedItem=(sharedOrder.items||[])[index];
+        // Les copies PAD/cloud peuvent avoir un ordre différent après une fusion.
+        // On rapproche les lignes par identité métier, jamais par leur seul index.
+        const sharedItems=Array.isArray(sharedOrder.items)?sharedOrder.items:[];
+        const itemIdentity=item=>[
+          String(item?.productId||""),
+          String(item?.menuParent?"menu-parent":item?.menuChild?"menu-child":"product"),
+          String(item?.menuId||""),
+          String(item?.menuStepIndex??""),
+          String(item?.personId||""),
+          (Array.isArray(item?.sharePersonIds)?item.sharePersonIds.map(String).sort():[]).join(","),
+          String(item?.cuisson||""),
+          (Array.isArray(item?.options)?item.options.map(option=>String(option?.groupId||"")+":"+String(option?.id||"")).sort():[]).join(",")
+        ].join("|");
+        const sharedQueues=new Map();
+        sharedItems.forEach(item=>{
+          const key=itemIdentity(item);
+          if(!sharedQueues.has(key))sharedQueues.set(key,[]);
+          sharedQueues.get(key).push(item);
+        });
+        const mergedItems=(Array.isArray(padOrder.items)?padOrder.items:[]).map(item=>{
+          const queue=sharedQueues.get(itemIdentity(item));
+          const sharedItem=queue?.shift()||null;
           return {
             ...(sharedItem||{}),
             ...item,
