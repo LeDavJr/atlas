@@ -63,9 +63,9 @@ const dismissStart = employee.indexOf("async function dismissEmptyEmployeeTable(
 const dismissEnd = employee.indexOf("\nasync function closeEmployeeTable(", dismissStart);
 assert.ok(dismissStart >= 0 && dismissEnd > dismissStart, "table cancellation handler must exist");
 const dismissBlock = employee.slice(dismissStart, dismissEnd);
-assert.match(dismissBlock, /addRecipeReturns\(line,line\.quantity\)/, "draft recipe ingredients must be restored on cancellation");
-assert.match(dismissBlock, /addRecipeReturns\(item,item\.quantity\)/, "sent-order recipe ingredients must be restored on cancellation");
+assert.match(dismissBlock, /addLineStockReturns\\(line\\)/, "draft recipe ingredients or base stock must be restored exactly once");
+assert.match(dismissBlock, /addLineStockReturns\\(item\\)/, "sent-order recipe ingredients or base stock must be restored exactly once");
 assert.ok(dismissBlock.includes('if(line.type==="menu"){\n      addMenuSelectionReturns(line.menuSelections);'), "draft menu selections must restore their individual stock");
-assert.match(dismissBlock, /if\(item\.menuParent===true\)return/, "menu parent ticket must not create a fake stock return");
-console.log("PASS: table cancellation restores recipe and menu stock without fake menu-product movements");
-\nassert.match(dismissBlock, /if\(recipeDeductions\.length\)[\\s\\S]*?else\{[\\s\\S]*?addReturn\(line\?\.productId,line\?\.quantity\)/, "recipe returns must not also restore the recipe parent product");\n
+assert.match(dismissBlock, /if\\(item\\.menuParent===true\\)return/, "menu parent ticket must not create a fake stock return");
+assert.match(dismissBlock, /if\\(recipeDeductions\\.length\\)[\\s\\S]*?else\\{[\\s\\S]*?addReturn\\(line\\?\\.productId,line\\?\\.quantity\\)/, "recipe returns must not also restore the recipe parent product");
+console.log("PASS: table cancellation restores recipe and menu stock exactly once");
