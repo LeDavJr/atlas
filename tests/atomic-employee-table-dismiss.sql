@@ -50,6 +50,7 @@ begin
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,owner_123456,activeTables}')<>0 then raise exception 'dismissal did not remove the owner table'; end if;
  if p#>>'{serviceOrders,0,cancelled}'<>'true' or not (p#>'{serviceOrders,0}' ? 'stockReturnedAt') then raise exception 'sent order was not cancelled and marked returned'; end if;
  if p#>>'{floorPlanTableStates,floor-9}'<>'false' then raise exception 'floor plan table was not released'; end if;
+ if not (p->'employeeDismissedTableSessions' ? 'session-dismiss1') then raise exception 'dismissed table session tombstone missing'; end if;
  if p ? 'activeTableLocks' and (p->'activeTableLocks') ? 'floor:floor-9' then raise exception 'table lock was not released'; end if;
  select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='60000000-0000-0000-0000-000000000006';
  if n<>2 then raise exception 'dismissal stock movement ledger entry missing or unexpected'; end if;
