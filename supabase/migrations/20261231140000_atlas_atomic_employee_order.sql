@@ -228,6 +228,69 @@ begin
     end if;
   end loop;
 
+  -- Linked bottle and keg products must declare the exact source-container
+  -- quantity required by the persisted serving configuration. Without this
+  -- check, a modified PAD could send a pour with zero bottle/keg deduction.
+  for v_entry in select value from jsonb_array_elements(p_order->'items')
+  loop
+    select value into v_direct_product
+    from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb))
+    where value->>'id'=v_entry->>'productId' limit 1;
+    if v_direct_product is null
+       or jsonb_array_length(coalesce(v_direct_product->'recipeIngredients','[]'::jsonb))>0 then
+      continue;
+    end if;
+
+    v_required_product_id := coalesce(
+      nullif(v_direct_product->>'stockSourceKegProductId',''),
+      nullif(v_direct_product->>'stockSourceBottleProductId',''),
+      nullif(v_direct_product->>'wineSourceProductId',''),''
+    );
+    if v_required_product_id='' then continue; end if;
+
+    select value into v_stock_source
+    from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb))
+    where value->>'id'=v_required_product_id limit 1;
+    if v_stock_source is null then
+      raise exception 'Linked bottle or keg stock source not found' using errcode='23514';
+    end if;
+
+    begin
+      v_direct_quantity := (v_entry->>'quantity')::numeric;
+      if coalesce(nullif(v_direct_product->>'stockSourceKegProductId',''),'')<>'' then
+        v_required_quantity := v_direct_quantity
+          * (v_direct_product->>'servingVolumeCl')::numeric / 100
+          / (v_stock_source->>'kegVolumeL')::numeric;
+      else
+        v_required_quantity := v_direct_quantity
+          * (v_direct_product->>'servingVolumeCl')::numeric
+          / (v_stock_source->>'bottleVolumeCl')::numeric;
+      end if;
+    exception when others then
+      raise exception 'Invalid linked bottle or keg serving configuration' using errcode='22023';
+    end;
+
+    if v_direct_quantity<=0 or v_required_quantity<=0
+       or v_required_quantity::text in ('NaN','Infinity','-Infinity') then
+      raise exception 'Invalid linked bottle or keg deduction quantity' using errcode='22023';
+    end if;
+    if coalesce(nullif(v_direct_product->>'stockSourceKegProductId',''),'')<>''
+       and coalesce(nullif(v_stock_source->>'kegVolumeL','')::numeric,0)<=0 then
+      raise exception 'Invalid linked keg volume' using errcode='23514';
+    elsif coalesce(nullif(v_direct_product->>'stockSourceKegProductId',''),'')=''
+       and coalesce(nullif(v_stock_source->>'bottleVolumeCl','')::numeric,0)<=0 then
+      raise exception 'Invalid linked bottle volume' using errcode='23514';
+    end if;
+
+    select coalesce(sum((deduction->>'quantity')::numeric),0)
+    into v_declared_quantity
+    from jsonb_array_elements(coalesce(v_entry->'stockDeductions','[]'::jsonb)) deduction
+    where deduction->>'productId'=v_required_product_id;
+    if v_declared_quantity + 0.000001 < v_required_quantity then
+      raise exception 'Order line under-reports linked bottle or keg stock deduction' using errcode='23514';
+    end if;
+  end loop;
+
   -- Recompute recipe ingredient requirements from the restaurant's persisted
   -- recipe configuration. Client-provided recipeStockDeductions are not trusted.
   for v_entry in select value from jsonb_array_elements(p_order->'items')
