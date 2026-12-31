@@ -353,3 +353,8 @@ assert.match(employee, /!canMutateEmployeeDraftLine\(line\)/, "quantity edits an
 assert.match(employee, /existing&&!canMutateEmployeeDraftLine\(existing\)/, "option editing must reject a legacy locally-deducted draft line");
 assert.match(employee, /entries\.some\(\(\[index\]\)=>!canMutateEmployeeDraftLine\(session\.items\[Number\(index\)\]\)\)/, "bulk waiting must reject selected legacy locally-deducted draft lines before changing them");
 console.log("PASS: legacy draft stock mutations are blocked until the line is safely re-added");
+
+assert.match(atomicOrderSql, /stockSourceBottleProductId/, "server must verify linked bottle stock source requirements");
+assert.match(atomicOrderSql, /stockSourceKegProductId/, "server must verify linked keg stock source requirements");
+assert.match(atomicOrderSql, /Order line under-reports linked bottle or keg stock deduction/, "server must reject linked bottle or keg orders that under-report their container stock");
+console.log("PASS: linked bottle and keg stock deductions are recomputed server-side");
