@@ -420,6 +420,18 @@ async function mutateOwnedEmployeeTable(
       ? ownerSession.employee
       : (isObject(ownerInvitation?.employee) ? ownerInvitation.employee : { firstName: isManagerOwner ? "Responsable" : "Équipe", lastName: "", role: isManagerOwner ? "responsable" : "employé" });
     const currentTable = ownerSession.activeTables[index];
+    // A row-level CAS retry alone is insufficient: after a concurrent write,
+    // retrying a stale full-table snapshot would overwrite the newer table.
+    // Carry a server-issued per-table revision and reject stale snapshots.
+    const currentTableRevision = Math.max(0, Number(currentTable.tableRevision) || 0);
+    const incomingTableRevision = Math.max(0, Number(incomingTable.tableRevision) || 0);
+    if (incomingTableRevision !== currentTableRevision) {
+      return {
+        ok: false,
+        error: "Cette table a été modifiée sur un autre appareil. Recharge la table avant de continuer.",
+        status: 409
+      };
+    }
     const allSessions = isObject(payload.employeePadSessionsByEmployee) ? payload.employeePadSessionsByEmployee : {};
     for (const [otherOwnerId, otherSession] of Object.entries(allSessions)) {
       if (!isObject(otherSession) || !Array.isArray(otherSession.activeTables)) continue;
@@ -438,6 +450,7 @@ async function mutateOwnedEmployeeTable(
     const nextTable = {
       ...clone(incomingTable),
       id: sessionId,
+      tableRevision: currentTableRevision + 1,
       employeeSessionKey: resolvedOwnerInviteId,
       ownerInviteId: resolvedOwnerInviteId,
       employeeName: isManagerOwner ? "Responsable" : [ownerEmployee.firstName, ownerEmployee.lastName].filter(Boolean).join(" "),
