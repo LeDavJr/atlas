@@ -50,7 +50,7 @@ end $$;
 -- A table with an active payment must not be dismissed.
 insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
 values ('70000000-0000-0000-0000-000000000007',
-'{"employeeInvitations":{"employee_123456":{"accessEnabled":true}},"employeePadSessionsByEmployee":{"owner_123456":{"activeTables":[{"id":"session-paid1","tableName":"10","items":[],"sentOrders":[],"paymentData":{"transactions":[{"id":"pay-1","amount":100}]}}],"completedOrders":[]}},"stockProducts":[{"id":"coffee","quantity":3}],"serviceOrders":[]}'::jsonb,4,now());
+'{"employeeInvitations":{"employee_123456":{"accessEnabled":true}},"employeePadSessionsByEmployee":{"owner_123456":{"activeTables":[{"id":"session-paid1","tableName":"10","items":[],"sentOrders":[],"paymentData":{"transactions":[{"id":"pay-1","amount":100,"voidedAt":null}]}}],"completedOrders":[]}},"stockProducts":[{"id":"coffee","quantity":3}],"serviceOrders":[]}'::jsonb,4,now());
 do $$
 declare failed boolean:=false; p jsonb; rev bigint;
 begin
