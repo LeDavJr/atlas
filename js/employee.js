@@ -4831,15 +4831,19 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
     const optionKey=options.map(option=>String(option.id)).sort().join(",");
     const note=String(line.note||"").trim();
     const personId=String(line.personId||""),sharePersonIds=Array.isArray(line.sharePersonIds)?line.sharePersonIds.map(String).sort():[];const key=id+"|"+cuisson+"|"+optionKey+"|"+note+"|"+personId+"|"+sharePersonIds.join(",");
-    const current=orderLines.get(key)||{productId:id,quantity:0,optionStockDeductedQuantity:0,cuisson,options,note,personId,sharePersonIds};
+    const current=orderLines.get(key)||{productId:id,quantity:0,optionStockDeductedQuantity:0,baseStockDeducted:false,cuisson,options,note,personId,sharePersonIds};
+    current.baseStockDeducted=current.baseStockDeducted||line.baseStockDeducted===true||!hasRecipe;
     current.quantity+=quantity;
     current.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     orderLines.set(key,current);
+    const source=employeeState.stockProducts.find(item=>String(item.id)===id),hasRecipe=Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length>0;
+    const recipeNeeds=getEmployeeRecipeNeeds(source,quantity);
+    if(hasRecipe&&!recipeNeeds){deductionError="La recette de "+(source?.name||"ce cocktail")+" contient une unité ou une quantité invalide.";return;}
     if(line.stockDeducted!==true){
-      const source=employeeState.stockProducts.find(item=>String(item.id)===id),req=getEmployeeStockRequirement(source,quantity);
+      const req=getEmployeeStockRequirement(source,quantity);
       if(!req.product||!Number.isFinite(req.quantity)){deductionError="La bouteille liée à "+(source?.name||"cet article")+" doit avoir une contenance valide.";return;}
-      if(req.quantity>0){const stockId=String(req.product.id);pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+req.quantity);}
-      const recipeNeeds=getEmployeeRecipeNeeds(source,quantity);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds){deductionError="La recette de "+(source?.name||"ce cocktail")+" contient une unité ou une quantité invalide.";return;}if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+amount);
+      if(!hasRecipe&&req.quantity>0){const stockId=String(req.product.id);pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+req.quantity);}
+      if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+amount);
     }
     const trackedOptionQuantity=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     const untrackedOptionQuantity=Math.max(0,quantity-trackedOptionQuantity);
@@ -4880,6 +4884,7 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
       note:String(line.note||"").trim(),
       optionStockDeductedQuantity:Number(line.optionStockDeductedQuantity)||0,
       recipeStockDeductions:(getEmployeeRecipeNeeds(product,line.quantity)?Array.from(getEmployeeRecipeNeeds(product,line.quantity),([stockProductId,quantity])=>({stockProductId,quantity})):[]),
+      baseStockDeducted:line.baseStockDeducted===true,
       quantity:line.quantity,
       unit:product.unit||"unité",
       price:Number(product.price)||0,
@@ -5043,7 +5048,7 @@ async function dismissEmptyEmployeeTable(sessionId){
   };
   const addLineStockReturns=(line,includeBase=false)=>{
     const recipeDeductions=Array.isArray(line?.recipeStockDeductions)?line.recipeStockDeductions:[];
-    if(includeBase||line?.baseStockDeducted===true||!recipeDeductions.length)addBaseStockReturn(line?.productId,line?.quantity);
+    if(line?.baseStockDeducted===true||(!recipeDeductions.length&&typeof line?.baseStockDeducted!=="boolean"))addBaseStockReturn(line?.productId,line?.quantity);
     recipeDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
   };
   const addMenuSelectionReturns=selections=>{
