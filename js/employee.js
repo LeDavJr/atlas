@@ -5011,14 +5011,22 @@ async function dismissEmptyEmployeeTable(sessionId){
     const id=String(productId||"");const amount=Number(quantity)||0;
     if(id&&amount>0)returnedByProduct.set(id,(returnedByProduct.get(id)||0)+amount);
   };
+  const addBaseStockReturn=(productId,quantity)=>{
+    const source=employeeState.stockProducts.find(item=>String(item.id)===String(productId||""));
+    if(!source)return;
+    const requirement=getEmployeeStockRequirement(source,Number(quantity)||0);
+    if(requirement.product&&Number.isFinite(requirement.quantity)&&requirement.quantity>0){
+      addReturn(requirement.product.id,requirement.quantity);
+    }
+  };
   const addLineStockReturns=(line,includeBase=false)=>{
     const recipeDeductions=Array.isArray(line?.recipeStockDeductions)?line.recipeStockDeductions:[];
-    if(includeBase||line?.baseStockDeducted===true||!recipeDeductions.length)addReturn(line?.productId,line?.quantity);
+    if(includeBase||line?.baseStockDeducted===true||!recipeDeductions.length)addBaseStockReturn(line?.productId,line?.quantity);
     recipeDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
   };
   const addMenuSelectionReturns=selections=>{
     (Array.isArray(selections)?selections:[]).forEach(selection=>{
-      addReturn(selection.productId,1);
+      addBaseStockReturn(selection.productId,1);
       (selection.recipeStockDeductions||[]).forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
       (selection.options||[]).forEach(option=>addReturn(option.stockProductId,option.stockQuantity));
     });
