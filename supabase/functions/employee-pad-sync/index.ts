@@ -673,6 +673,14 @@ async function mutateOwnedEmployeeTable(
       const revenue = Number(incomingTable.revenue) || 0;
       ownerSession.completedOrders.unshift({ ...nextTable, revenue, closedAt: new Date().toISOString() });
       ownerSession.completedOrders = ownerSession.completedOrders.slice(0, 100);
+      // Keep a server-owned permanent tombstone independently from the
+      // 100-entry UI history so an old PAD snapshot cannot reopen a closed table.
+      const closedSessions = new Set(
+        (Array.isArray(payload.employeeClosedTableSessions) ? payload.employeeClosedTableSessions : [])
+          .map((id: unknown) => String(id || "")).filter(Boolean)
+      );
+      closedSessions.add(sessionId);
+      payload.employeeClosedTableSessions = Array.from(closedSessions);
     } else if (mode === "dismiss") {
       ownerSession.activeTables.splice(index, 1);
       const now = new Date().toISOString();
@@ -999,7 +1007,10 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       incomingSessions.activeTables,
       sessions[inviteId]?.completedOrders,
       incomingSessions.completedOrders,
-      next.employeeDismissedTableSessions
+      [
+        ...(Array.isArray(next.employeeDismissedTableSessions) ? next.employeeDismissedTableSessions : []),
+        ...(Array.isArray(next.employeeClosedTableSessions) ? next.employeeClosedTableSessions : [])
+      ]
     );
     sessions[inviteId] = {
       inviteId,
