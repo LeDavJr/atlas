@@ -3281,20 +3281,26 @@ function openEmployeeMenuSelection(menuId){
     const deductions=new Map();selected.forEach(item=>{deductions.set(item.productId,(deductions.get(item.productId)||0)+1);(item.options||[]).forEach(o=>{if(o.stockProductId){const id=String(o.stockProductId);deductions.set(id,(deductions.get(id)||0)+(Number(o.stockQuantity)||1));}});});
     const previousQuantities=new Map();
     for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}previousQuantities.set(id,Number(product.quantity)||0);}
+    const previousSession=clone(session),previousStock=clone(employeeState.stockProducts),foreign=isForeignEmployeeSession(session);
     const supplement=selected.reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);
     session.items=Array.isArray(session.items)?session.items:[];
     const menuLine={type:"menu",productId:"menu:"+menu.id,menuId:menu.id,name:menu.name,price:Number(menu.price||0)+supplement,menuBasePrice:Number(menu.price||0),menuSupplementTotal:supplement,quantity:1,menuSelections:selected,stockDeducted:true,options:[],cuisson:"",note:"",personId:String(session.activePersonId||"")};
     deductions.forEach((qty,id)=>{const product=employeeState.stockProducts.find(item=>String(item.id)===id);product.quantity=Number(((Number(product.quantity)||0)-qty).toFixed(3));product.updatedAt=new Date().toISOString();});
     session.items.push(menuLine);
     confirmButton.disabled=true;confirmButton.textContent="Synchronisation…";
-    const saved=await saveEmployeeStateAndFlush();
+    let saved=false;
+    try{
+      if(foreign){const localSaved=saveEmployeeState({flush:false});saved=localSaved&&(await queueSharedEmployeeTableSave("save",session))===true;if(saved&&window.AtlasCloud?.isReady())saved=(await window.AtlasCloud.flush())===true;}
+      else saved=await saveEmployeeStateAndFlush();
+    }catch(error){console.warn("Ajout du menu non confirmé :",error);}
     if(!saved){
-      previousQuantities.forEach((quantity,id)=>{const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(product)product.quantity=quantity;});
-      session.items=session.items.filter(item=>item!==menuLine);
-      saveEmployeeState();
-      if(window.AtlasCloud?.isReady())try{await window.AtlasCloud.flush();}catch(error){console.warn("Restauration du menu non confirmée :",error);}
+      Object.keys(session).forEach(key=>delete session[key]);Object.assign(session,previousSession);
+      employeeState.stockProducts=previousStock;
+      try{if(foreign){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}
+      catch(error){console.warn("Restauration du menu non confirmée :",error);}
       confirmButton.disabled=false;confirmButton.textContent="Ajouter au panier";
-      showToast("La synchronisation du menu a échoué. Les quantités précédentes ont été restaurées.");
+      refreshEmployeeOrderCart(session);previousStock.forEach(item=>refreshEmployeeStockProductButton(item.id));
+      showToast("La synchronisation du menu a échoué. La commande et le stock ont été restaurés.");
       return;
     }
     overlay.remove();showEmployeeView("service");
