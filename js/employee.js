@@ -199,6 +199,7 @@ function writeEmployeeSharedToAtlas(options={}){
     employee:employeeSnapshot,
     activeTables:(employeeState.activeTables||[]).map(session=>({...clone(session),employeeName})),
     completedOrders:(employeeState.completedOrders||[]).map(session=>({...clone(session),employeeName})),
+    dismissedTableIds:Array.isArray(employeeState.dismissedTableIds)?employeeState.dismissedTableIds.slice(-500).map(id=>String(id).slice(0,120)):[],
     preferences:{
       scheduleViewMode:employeeState.scheduleViewMode==="team"?"team":"self",
       view:["home","reservations","schedule","requests","plan","service","more"].includes(employeeView)?employeeView:"home",
@@ -5371,6 +5372,10 @@ async function dismissEmptyEmployeeTable(sessionId){
   });
   session.items=[];
   if(!foreign){
+    if(!Array.isArray(employeeState.dismissedTableIds))employeeState.dismissedTableIds=[];
+    employeeState.dismissedTableIds=employeeState.dismissedTableIds.filter(id=>String(id)!==String(sessionId));
+    employeeState.dismissedTableIds.push(String(sessionId));
+    employeeState.dismissedTableIds=employeeState.dismissedTableIds.slice(-500);
     if(index>=0)employeeState.activeTables.splice(index,1);
     if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
   }
