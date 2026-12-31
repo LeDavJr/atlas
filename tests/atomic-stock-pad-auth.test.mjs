@@ -368,3 +368,7 @@ assert.match(atomicOrderSql, /Order menu selection is not allowed by the catalog
 assert.match(atomicOrderSql, /Order menu supplement does not match the catalog/, "server must recompute menu choice supplements from saved menu configuration");
 assert.match(atomicOrderSql, /Order menu total does not match its catalog composition/, "server must reconcile menu total against validated base price and selected supplements");
 console.log("PASS: menu composition and supplements are validated against the server catalog");
+
+assert.match(atomicOrderSql, /Order menu selection count violates catalog step limits/, "server must enforce required and maximum menu step selection counts");
+assert.match(atomicOrderSql, /Order menu child does not match a selected menu composition/, "server must reject menu child rows not linked to a selected menu composition");
+console.log("PASS: menu step limits and parent-child linkage are validated");
