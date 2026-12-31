@@ -944,26 +944,32 @@ Deno.serve(async (request: Request) => {
           role: String(raw.employee.role || "équipe").slice(0, 80)
         });
       }
+      // Public kiosk link: expose only the currently active presence list.
+      // Historical hours and weekly schedules belong to the authenticated Admin view.
       const employeeIds = new Set(people.keys());
       const entries = (Array.isArray(payload.employeeTimeEntries) ? payload.employeeTimeEntries : [])
         .slice(-5000)
-        .filter((entry: any) => isObject(entry) && employeeIds.has(String(entry.employeeId || "")))
+        .filter((entry: any) => isObject(entry) && employeeIds.has(String(entry.employeeId || "")) && !entry.endedAt)
+        .slice(-200)
         .map((entry: any) => ({
           id: String(entry.id || "").slice(0, 120),
           employeeId: String(entry.employeeId || ""),
           startedAt: String(entry.startedAt || "").slice(0, 60),
-          endedAt: entry.endedAt ? String(entry.endedAt).slice(0, 60) : null
+          endedAt: null
         }));
-      const employees = Array.from(people.values()).sort((left: any, right: any) =>
-        String(left.lastName || "").localeCompare(String(right.lastName || ""), "fr") ||
-        String(left.firstName || "").localeCompare(String(right.firstName || ""), "fr")
-      );
+      const activeEmployeeIds = new Set(entries.map((entry: any) => entry.employeeId));
+      const employees = Array.from(people.values())
+        .filter((employee: any) => activeEmployeeIds.has(String(employee.id || "")))
+        .sort((left: any, right: any) =>
+          String(left.lastName || "").localeCompare(String(right.lastName || ""), "fr") ||
+          String(left.firstName || "").localeCompare(String(right.firstName || ""), "fr")
+        );
       return jsonResponse({
         ok: true,
         employees,
         entries,
-        schedules: safeEmployeeSchedules(payload, employees),
-        periodStartedAt: String(payload.employeeTimePeriodStartedAt || "")
+        schedules: {},
+        periodStartedAt: ""
       });
     }
 
