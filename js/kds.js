@@ -111,6 +111,9 @@ function kdsRender(){
             options:Array.isArray(item?.options)&&item.options.length?item.options:(sharedItem?.options||[])
           };
         });
+        // Un PAD snapshot may be older than the shared cloud ticket. Keep any
+        // cloud-only lines instead of silently dropping them from the KDS view.
+        sharedQueues.forEach(queue=>mergedItems.push(...queue));
         orderMap.set(id,{
           ...padOrder,
           ...sharedOrder,
