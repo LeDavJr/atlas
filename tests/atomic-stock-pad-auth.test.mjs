@@ -27,6 +27,15 @@ assert.doesNotMatch(edge.slice(0, edge.indexOf("const found = await findInviteSt
 assert.equal(cloud.includes("applyEmployeeStockMovements"), false, "unused generic stock movement client API must be removed");
 console.log("PASS: generic employee stock movement endpoint is removed");
 
+
+const tableMutationStart = edge.indexOf("async function mutateOwnedEmployeeTable(");
+const tableMutationEnd = edge.indexOf("\nfunction mergeServiceOrders(", tableMutationStart);
+assert.ok(tableMutationStart >= 0 && tableMutationEnd > tableMutationStart, "employee table mutation handler must exist");
+const tableMutationBlock = edge.slice(tableMutationStart, tableMutationEnd);
+assert.match(tableMutationBlock, /incomingTableRevision !== currentTableRevision/, "server must reject stale full-table snapshots instead of overwriting concurrent edits after a row-level CAS retry");
+assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "successful table writes must advance a server-issued per-table revision");
+console.log("PASS: stale cross-device employee table snapshots are rejected");
+
 const orderAction = edge.indexOf('if (action === "commit-order")');
 assert.ok(orderAction > sessionGate, "atomic order action must remain behind the signed PAD session gate");
 const orderBlockEnd = edge.indexOf('if (action === "update-table")', orderAction);
