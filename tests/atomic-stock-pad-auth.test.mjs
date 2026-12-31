@@ -53,6 +53,16 @@ assert.match(paymentGuard, /creditDeltas\.set\(creditId, \(creditDeltas\.get\(cr
 assert.match(tableMutationBlock, /paymentData,/, "the server must persist the validated payment history rather than the untrusted incoming snapshot");
 console.log("PASS: employee table payment history is append-only and server-validated");
 
+const serviceOrderStart = edge.indexOf("function mergeServiceOrders(");
+const serviceOrderEnd = edge.indexOf("\\nfunction mergeEmployeeTableSnapshots(", serviceOrderStart);
+assert.ok(serviceOrderStart >= 0 && serviceOrderEnd > serviceOrderStart, "service order merge must exist");
+const serviceOrderBlock = edge.slice(serviceOrderStart, serviceOrderEnd);
+assert.match(serviceOrderBlock, /const allowedStations = new Set/, "existing ticket station updates must be restricted to stations assigned by the original ticket items");
+assert.match(serviceOrderBlock, /if \(!allowedStations\.has\(station\)\) continue/, "unrelated or forged station status keys must be ignored");
+assert.match(serviceOrderBlock, /if \(!previousCompletedAt\)/, "the first accepted station-ready timestamp must remain immutable");
+console.log("PASS: kitchen and bar ticket status updates are restricted to original stations and preserve ready timestamps");
+
+
 
 const tableSnapshotMergeStart = edge.indexOf("function mergeEmployeeTableSnapshots(");
 const tableSnapshotMergeEnd = edge.indexOf("\nfunction mergeEmployeePayload(", tableSnapshotMergeStart);
