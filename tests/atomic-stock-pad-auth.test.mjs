@@ -448,3 +448,11 @@ assert.match(dismissalSql, /Dismissal stock returns do not match committed stock
 assert.match(dismissalSql, /metadata->>'orderId'=any\(v_order_ids\)/, "dismissal returns must be derived from the server stock ledger for this table session");
 assert.match(dismissalSql, /where not \(value->>'ownerInviteId'=v_owner_id and value->>'sessionId'=p_session_id\)/, "dismissal must release only the matching table lock");
 console.log("PASS: employee dismissal stock returns are server-derived and idempotent");
+
+
+assert.match(edge, /createManagerSessionToken/, "manager PIN verification must issue a signed manager-scoped token");
+assert.match(edge, /verifyManagerSessionToken\(SERVICE_ROLE_KEY, managerSessionToken/, "server must verify manager scope against current restaurant PIN hash");
+assert.match(edge, /managerAuthorized && Array\.isArray\(incoming\.stockProducts\)/, "employee saves must not overwrite stock quantities without manager authorization");
+assert.match(cloud, /managerSessionToken\s*\n\s*\}/, "employee saves must carry the in-memory manager authorization token");
+assert.match(auth, /payload\?\.scope === "manager"/, "manager tokens must be scope-separated from ordinary PAD sessions");
+console.log("PASS: manager-only stock quantity synchronization is server-authorized");
