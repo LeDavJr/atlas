@@ -28,7 +28,7 @@ Deno.serve(async(req:Request)=>{
   const db=createClient(url,key,{auth:{persistSession:false}});
   const ip=String(req.headers.get("cf-connecting-ip")||req.headers.get("x-forwarded-for")||"unknown").split(",")[0].trim().slice(0,100);
   const action=body.action==="submit"?"submit":"info";
-  const allowed=await allowPublicRequest(db,"public-reservation:"+action+":"+restaurantId,ip,key,action==="submit"?5:60);
+  const allowed=await allowPublicRequest(db,"public-reservation:"+action+":"+restaurantId,ip,key,action==="submit"?6:61);
   if(!allowed)return reply({ok:false,error:"Trop de demandes. Réessayez dans 15 minutes."},429);
   const {data:restaurant,error:re}=await db.from("restaurants").select("id,name,phone").eq("id",restaurantId).maybeSingle();
   if(re||!restaurant)return reply({ok:false,error:"Restaurant introuvable."},404);
