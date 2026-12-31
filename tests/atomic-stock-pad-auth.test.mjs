@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
+const auth = readFileSync("supabase/functions/_shared/pad-session-auth.ts", "utf8");
 const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
 const admin = readFileSync("js/admin-tables.js", "utf8");
