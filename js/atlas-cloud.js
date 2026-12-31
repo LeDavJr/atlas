@@ -608,10 +608,10 @@
     return clone(result.result);
   }
 
-  async function commitEmployeeOrder(ownerInviteId,sessionId,order,remainingItems,movements){
+  async function commitEmployeeOrder(ownerInviteId,sessionId,order,remainingItems,movements,options={}){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!/^session-[A-Za-z0-9_-]{4,100}$/.test(String(sessionId||""))||!order||typeof order!=="object"||!Array.isArray(remainingItems)||!Array.isArray(movements)||movements.length>200)throw new Error("Commande PAD invalide.");
-    await flushEmployeeSave();
+    if(options.skipFlush!==true)await flushEmployeeSave();
     const result=await invokeEmployeeSync("commit-order",{
       ownerInviteId:String(ownerInviteId||""),
       sessionId:String(sessionId),
