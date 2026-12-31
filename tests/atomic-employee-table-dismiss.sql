@@ -106,4 +106,26 @@ begin
  if not failed then raise exception 'revoked employee received successful dismissal replay'; end if;
 end $guard$;
 
+
+-- Draft items with local-only stock deductions cannot be returned without ledger proof.
+insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
+values ('80000000-0000-0000-0000-000000000008',
+'{"employeeInvitations":{"employee_123456":{"accessEnabled":true}},"employeePadSessionsByEmployee":{"owner_123456":{"activeTables":[{"id":"session-draft1","items":[{"productId":"coffee","quantity":1,"stockDeducted":true,"baseStockDeducted":true}],"sentOrders":[],"paymentData":{"transactions":[]}}]}},"stockProducts":[{"id":"coffee","quantity":2}],"serviceOrders":[]}'::jsonb,7,now());
+do $draft$
+declare failed boolean:=false; p jsonb; rev bigint;
+begin
+ begin
+  perform public.atlas_dismiss_employee_table(
+   '80000000-0000-0000-0000-000000000008','employee_123456','owner_123456','session-draft1',
+   '[{"movementId":"dismiss-session-draft1-coffee","productId":"coffee","quantityChange":1,"reason":"table-dismiss","sourceEventId":"session-draft1","employeeId":"employee_123456"}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'unverified draft stock return was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='80000000-0000-0000-0000-000000000008';
+ if rev<>7 or jsonb_array_length(p#>'{employeePadSessionsByEmployee,owner_123456,activeTables}')<>1 then
+   raise exception 'unverified draft return changed table or revision';
+ end if;
+end $draft$;
+
 rollback;
