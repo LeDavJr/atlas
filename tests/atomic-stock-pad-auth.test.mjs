@@ -453,7 +453,7 @@ console.log("PASS: employee dismissal stock returns are server-derived and idemp
 
 assert.match(edge, /createManagerSessionToken/, "manager PIN verification must issue a signed manager-scoped token");
 assert.match(edge, /verifyManagerSessionToken\(SERVICE_ROLE_KEY, managerSessionToken/, "server must verify manager scope against current restaurant PIN hash");
-assert.match(edge, /managerAuthorized && Array\.isArray\(incoming\.stockProducts\)/, "employee saves must not overwrite stock quantities without manager authorization");
+assert.match(edge, /if \(managerAuthorized\) \{[\s\S]*?incoming\.stockProducts/, "employee saves must not overwrite stock catalogue without manager authorization");
 assert.match(edge, /if \(managerAuthorized\) \{[\s\S]*?incoming\.stockAreas/, "only a manager session may publish stock area changes");
 assert.match(edge, /incoming\.stockCategories[\s\S]*?areas\.has\(category\.area\)/, "manager category updates must reference an existing stock area");
 assert.match(edge, /incoming\.stockProducts[\s\S]*?categoryIds\.has\(product\.categoryId\)/, "manager product updates must reference an existing stock category");
