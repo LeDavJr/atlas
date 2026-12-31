@@ -5140,6 +5140,8 @@ async function sendEmployeeOrder(sessionId,selection=null){
 async function editEmployeeTable(sessionId){
   const session=getEmployeeSessionById(sessionId);
   if(!session)return;
+  const previousSession=clone(session);
+  const previousState=clone(employeeState);
   const sourceOwnerId=isForeignEmployeeSession(session)?String(activeSessionOwnerId||""):getEmployeeSessionStorageKey();
   const tableNameAnswer=prompt("Numéro ou nom de la table :",session.tableName);
   if(tableNameAnswer===null)return;
@@ -5165,10 +5167,34 @@ async function editEmployeeTable(sessionId){
   if(guestsAnswer===null)return;
   const guests=Number(guestsAnswer);
   if(!Number.isInteger(guests)||guests<1){showToast("Le nombre de couverts doit être un nombre entier positif.");return;}
+  const foreign=isForeignEmployeeSession(session);
+  const previousName=session.tableName;
+  const previousKey=employeeTableLockKey(session);
+  const nextSession={...session,tableName,guests};
+  const nextKey=employeeTableLockKey(nextSession);
+  const keyChanged=!foreign&&previousKey&&previousKey!==nextKey;
+  if(keyChanged){
+    try{const claim=await window.AtlasCloud?.claimEmployeeTable(nextKey,session.id,tableName,session.floorTableId||"");if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}}
+    catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
+  }
   session.tableName=tableName;session.guests=guests;
-  saveEmployeeState();showEmployeeView("service");showToast("Table mise à jour.");
+  let saved=false;
+  try{
+    if(foreign){saveEmployeeState();saved=await sharedTableSaveQueue;}
+    else saved=await saveEmployeeStateAndFlush();
+  }catch(error){console.warn("Modification de table non confirmée :",error);}
+  if(!saved){
+    Object.keys(session).forEach(key=>delete session[key]);Object.assign(session,previousSession);
+    employeeState=previousState;
+    try{saveEmployeeState({syncShared:false,flush:false});}catch(error){}
+    if(keyChanged)try{await window.AtlasCloud?.releaseEmployeeTable(nextKey,session.id,tableName,session.floorTableId||"");}catch(error){console.warn("Libération du nouveau verrou impossible :",error);}
+    showEmployeeView("service");
+    showToast("La modification de la table n'a pas été confirmée. Les anciennes informations ont été restaurées.");
+    return;
+  }
+  if(keyChanged)try{await window.AtlasCloud?.releaseEmployeeTable(previousKey,session.id,previousName,session.floorTableId||"");}catch(error){console.warn("Libération de l'ancien verrou impossible :",error);}
+  showEmployeeView("service");showToast("Table mise à jour.");
 }
-
 function showPadActionConfirmation(title){
   return new Promise(resolve=>{
     const overlay=makeNode("div","pad-action-confirm-overlay");
