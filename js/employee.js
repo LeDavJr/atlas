@@ -4717,8 +4717,7 @@ function removeEmployeeOrderLine(sessionId,index){
     // Legacy or partially saved menu lines must never create stock from a
     // removal unless the corresponding deduction was actually recorded.
     if(line.stockDeducted===true)(line.menuSelections||[]).forEach(selection=>{
-      const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
-      if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+      (selection.baseStockDeductions||[]).forEach(entry=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(entry.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(entry.quantity)||0)).toFixed(6));});
       (selection.recipeStockDeductions||[]).forEach(entry=>{const ingredient=employeeState.stockProducts.find(item=>String(item.id)===String(entry.stockProductId));if(ingredient)ingredient.quantity=Number(((Number(ingredient.quantity)||0)+(Number(entry.quantity)||0)).toFixed(6));});
       (selection.options||[]).forEach(option=>{
         if(!option.stockProductId)return;
