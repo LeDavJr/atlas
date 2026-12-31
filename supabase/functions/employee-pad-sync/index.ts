@@ -942,7 +942,7 @@ Deno.serve(async (request: Request) => {
       if (invitation.accessEnabled === false) {
         return jsonResponse({ ok: false, error: "Accès PAD désactivé." }, 403);
       }
-      if (!Array.isArray(body.movements) || body.movements.length < 1 || body.movements.length > 200) {
+      if (!Array.isArray(body.movements) || body.movements.length > 200) {
         return jsonResponse({ ok: false, error: "Lot de mouvements invalide." }, 400);
       }
       const movements: Record<string, unknown>[] = [];
