@@ -126,3 +126,13 @@ assert.match(closeBlock, /await window\.AtlasCloud\.flush\(\)/, "table close mus
 assert.match(closeBlock, /session\.pendingOrderCommit/, "table close must refuse while an order commit is unresolved");
 assert.match(closeBlock, /const saved=await window\.AtlasCloud\.flush\(\)/, "table close must await the final cloud write before reporting success");
 console.log("PASS: table close cloud preflight, pending-order protection and final write confirmation");
+
+const adjustStart = employee.indexOf("function adjustEmployeeOrderLine(");
+const adjustEnd = employee.indexOf("\n\nfunction openMenuProductCustomization(", adjustStart);
+assert.ok(adjustStart >= 0 && adjustEnd > adjustStart, "draft quantity adjustment handler must exist");
+const adjustBlock = employee.slice(adjustStart, adjustEnd);
+assert.match(adjustBlock, /getEmployeeStockRequirement\(product,1\)/, "quantity adjustments must respect bottle and keg stock links");
+assert.match(adjustBlock, /getEmployeeRecipeNeeds\(product,1\)/, "quantity adjustments must account for recipe ingredients");
+assert.match(adjustBlock, /line\.recipeStockDeductions=Array\.from\(totals/, "recipe deductions must be persisted for later safe returns");
+assert.match(adjustBlock, /line\.stockDeducted===true/, "decreasing a line must not restore stock that was never deducted");
+console.log("PASS: draft quantity changes respect linked stock, recipe deductions and deduction state");
