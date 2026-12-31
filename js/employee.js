@@ -5153,7 +5153,14 @@ async function closeEmployeeTable(sessionId){
     if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
     selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
-    saveEmployeeState();showEmployeeView("home");saveEmployeeState({flush:true});
+    saveEmployeeState();
+    if(window.AtlasCloud?.isReady()){
+      const saved=await window.AtlasCloud.flush();
+      if(!saved){
+        showToast("Clôture non confirmée par le cloud. Actualise les données avant toute nouvelle action.");
+        return;
+      }
+    }
     try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
     catch(error){console.warn("Libération du verrou de table impossible:",error);}
   }
