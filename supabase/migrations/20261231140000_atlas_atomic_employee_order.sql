@@ -64,7 +64,7 @@ begin
   if coalesce(v_payload#>>array['employeeInvitations',p_actor_invite_id,'accessEnabled'],'true')='false' then
     raise exception 'Employee access disabled' using errcode='42501';
   end if;
-  if not (v_payload#>array['employeeInvitations',p_actor_invite_id]) is not null then
+  if (v_payload#>array['employeeInvitations',p_actor_invite_id]) is null then
     raise exception 'Employee invitation not found' using errcode='42501';
   end if;
 
@@ -81,17 +81,15 @@ begin
   end if;
   if v_table_index<0 then
     v_owner_id := null;
-    for v_entry in select value from jsonb_each(v_sessions)
+    for v_owner_id,v_owner_session in select key,value from jsonb_each(v_sessions)
     loop
-      v_tables := case when jsonb_typeof(v_entry->'activeTables')='array'
-        then v_entry->'activeTables' else '[]'::jsonb end;
+      v_table_index := -1;
+      v_tables := case when jsonb_typeof(v_owner_session->'activeTables')='array'
+        then v_owner_session->'activeTables' else '[]'::jsonb end;
       select ordinality::integer-1 into v_table_index
       from jsonb_array_elements(v_tables) with ordinality
       where value->>'id'=p_session_id limit 1;
       if v_table_index>=0 then
-        select key into v_owner_id from jsonb_each(v_sessions)
-        where value=v_entry limit 1;
-        v_owner_session := v_entry;
         exit;
       end if;
     end loop;
