@@ -4,7 +4,7 @@ insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_a
 values ('20000000-0000-0000-0000-000000000002',
 '{
  "employeeInvitations":{"employee_123456":{"accessEnabled":true}},
- "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"lineId":"line-coffee-1","productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}],"sentOrders":[],"pendingOrderCommit":{"order":{"id":"ticket-abc123"}}}],"completedOrders":[]}},
+ "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"lineId":"line-coffee-1","productId":"coffee","quantity":2,"stockDeductions":[{"lineId":"ticket-abc123-line-1","productId":"coffee","quantity":2}]}],"sentOrders":[],"pendingOrderCommit":{"order":{"id":"ticket-abc123"}}}],"completedOrders":[]}},
  "stockProducts":[{"id":"coffee","quantity":10},{"id":"milk","quantity":5,"unit":"L"}],
  "serviceOrders":[]
 }'::jsonb,1,now());
@@ -12,7 +12,7 @@ values ('20000000-0000-0000-0000-000000000002',
 -- The command, table snapshot, stock ledger and stock quantity commit together.
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"line-coffee-1","productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}]}'::jsonb,
+ '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"line-coffee-1","productId":"coffee","quantity":2,"stockDeductions":[{"lineId":"ticket-abc123-line-1","productId":"coffee","quantity":2}]}]}'::jsonb,
  '[]'::jsonb,
  '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123","lineId":"line-coffee-1"},"employeeId":"employee_123456"}]'::jsonb
 );
@@ -34,7 +34,7 @@ end $$;
 -- Replaying the exact order and movement must not duplicate or deduct again.
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"line-coffee-1","productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}]}'::jsonb,
+ '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"line-coffee-1","productId":"coffee","quantity":2,"stockDeductions":[{"lineId":"ticket-abc123-line-1","productId":"coffee","quantity":2}]}]}'::jsonb,
  '[]'::jsonb,
  '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123","lineId":"line-coffee-1"},"employeeId":"employee_123456"}]'::jsonb
 );
@@ -54,9 +54,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-fail1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"productId":"milk","quantity":99,"stockDeductions":[{"productId":"milk","quantity":99}]}]}'::jsonb,
+   '{"id":"ticket-fail1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"lineId":"ticket-fail1-line-1","productId":"milk","quantity":99,"stockDeductions":[{"lineId":"ticket-fail1-line-2","productId":"milk","quantity":99}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-fail1-milk","productId":"milk","quantityChange":-99,"reason":"order","sourceEventId":"ticket-fail1","metadata":{"orderId":"ticket-fail1"},"employeeId":"employee_123456"}]'::jsonb
+   '[{"movementId":"ticket-fail1-milk","productId":"milk","quantityChange":-99,"reason":"order","sourceEventId":"ticket-fail1","metadata":{"orderId":"ticket-fail1","lineId":"ticket-fail1-line-1"},"employeeId":"employee_123456"}]'::jsonb
   );
  exception when others then failed:=true;
  end;
@@ -73,9 +73,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-unrelated1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"productId":"coffee","quantity":1,"recipeStockDeductions":[{"stockProductId":"milk","quantity":1}],"stockDeductions":[{"productId":"milk","quantity":1}]}]}'::jsonb,
+   '{"id":"ticket-unrelated1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"lineId":"ticket-unrelated1-line-1","productId":"coffee","quantity":1,"recipeStockDeductions":[{"stockProductId":"milk","quantity":1}],"stockDeductions":[{"lineId":"ticket-unrelated1-line-2","productId":"milk","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-unrelated1-milk","productId":"milk","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-unrelated1"}}]'::jsonb
+   '[{"movementId":"ticket-unrelated1-milk","productId":"milk","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-unrelated1","lineId":"ticket-unrelated1-line-1"}}]'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
@@ -93,7 +93,7 @@ values ('30000000-0000-0000-0000-000000000003',
 '{"employeeInvitations":{"employee_123456":{"accessEnabled":true}},"employeePadSessionsByEmployee":{"owner_123456":{"employee":{"firstName":"Owner"},"activeTables":[{"id":"session-foreign1","tableName":"7","items":[],"sentOrders":[]}],"completedOrders":[]},"employee_123456":{"employee":{"firstName":"Actor"},"activeTables":[],"completedOrders":[]}},"stockProducts":[{"id":"coffee","quantity":5}],"serviceOrders":[]}'::jsonb,1,now());
 select public.atlas_commit_employee_order(
  '30000000-0000-0000-0000-000000000003','employee_123456','wrong_owner','session-foreign1',
- '{"id":"ticket-foreign1","source":"employee-pad","employeeSessionId":"session-foreign1","tableName":"7","items":[{"lineId":"line-foreign-coffee","productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+ '{"id":"ticket-foreign1","source":"employee-pad","employeeSessionId":"session-foreign1","tableName":"7","items":[{"lineId":"line-foreign-coffee","productId":"coffee","quantity":1,"stockDeductions":[{"lineId":"ticket-foreign1-line-1","productId":"coffee","quantity":1}]}]}'::jsonb,
  '[]'::jsonb,
  '[{"movementId":"ticket-foreign1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-foreign1","metadata":{"orderId":"ticket-foreign1","lineId":"line-foreign-coffee"},"employeeId":"employee_123456"}]'::jsonb
 );
@@ -112,7 +112,7 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":99,"stockDeductions":[{"productId":"coffee","quantity":99}]}]}'::jsonb,
+   '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-abc123-line-1","productId":"coffee","quantity":99,"stockDeductions":[{"lineId":"ticket-abc123-line-2","productId":"coffee","quantity":99}]}]}'::jsonb,
    '[]'::jsonb,
    '[{"movementId":"ticket-abc123-different","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123","lineId":"line-coffee-1"},"employeeId":"employee_123456"}]'::jsonb
   );
@@ -134,9 +134,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '40000000-0000-0000-0000-000000000004','employee_123456','employee_123456','session-missing1',
-   '{"id":"ticket-missing1","source":"employee-pad","employeeSessionId":"session-missing1","items":[{"productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '{"id":"ticket-missing1","source":"employee-pad","employeeSessionId":"session-missing1","items":[{"lineId":"ticket-missing1-line-1","productId":"coffee","quantity":1,"stockDeductions":[{"lineId":"ticket-missing1-line-2","productId":"coffee","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-missing1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-missing1","metadata":{"orderId":"ticket-missing1"},"employeeId":"employee_123456"}]'::jsonb
+   '[{"movementId":"ticket-missing1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-missing1","metadata":{"orderId":"ticket-missing1","lineId":"ticket-missing1-line-1"},"employeeId":"employee_123456"}]'::jsonb
   );
  exception when no_data_found then failed:=true;
  end;
@@ -146,9 +146,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '40000000-0000-0000-0000-000000000004','disabled_123456','disabled_123456','session-disabled1',
-   '{"id":"ticket-disabled1","source":"employee-pad","employeeSessionId":"session-disabled1","items":[{"productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '{"id":"ticket-disabled1","source":"employee-pad","employeeSessionId":"session-disabled1","items":[{"lineId":"ticket-disabled1-line-1","productId":"coffee","quantity":1,"stockDeductions":[{"lineId":"ticket-disabled1-line-2","productId":"coffee","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-disabled1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-disabled1","metadata":{"orderId":"ticket-disabled1"},"employeeId":"disabled_123456"}]'::jsonb
+   '[{"movementId":"ticket-disabled1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-disabled1","metadata":{"orderId":"ticket-disabled1","lineId":"ticket-disabled1-line-1"},"employeeId":"disabled_123456"}]'::jsonb
   );
  exception when insufficient_privilege then failed:=true;
  end;
@@ -167,7 +167,7 @@ values ('50000000-0000-0000-0000-000000000005',
 '{"employeeInvitations":{"employee_123456":{"accessEnabled":true}},"employeePadSessionsByEmployee":{"employee_123456":{"activeTables":[{"id":"session-nostock1","tableName":"5","items":[],"sentOrders":[]}],"completedOrders":[]}},"stockProducts":[],"serviceOrders":[]}'::jsonb,4,now());
 select public.atlas_commit_employee_order(
  '50000000-0000-0000-0000-000000000005','employee_123456','employee_123456','session-nostock1',
- '{"id":"ticket-nostock1","source":"employee-pad","employeeSessionId":"session-nostock1","items":[{"productId":"service","quantity":1}]}'::jsonb,
+ '{"id":"ticket-nostock1","source":"employee-pad","employeeSessionId":"session-nostock1","items":[{"lineId":"ticket-nostock1-line-1","productId":"service","quantity":1}]}'::jsonb,
  '[]'::jsonb,
  '[]'::jsonb
 );
@@ -188,9 +188,9 @@ where restaurant_id='20000000-0000-0000-0000-000000000002';
 
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-menu123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"cocktail","quantity":1,"stockDeductions":[{"productId":"milk","quantity":0.1}]}]}'::jsonb,
+ '{"id":"ticket-menu123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-menu123-line-1","productId":"cocktail","quantity":1,"stockDeductions":[{"lineId":"ticket-menu123-line-2","productId":"milk","quantity":0.1}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-menu123-milk","productId":"milk","quantityChange":-0.1,"reason":"order","sourceEventId":"ticket-menu123","metadata":{"orderId":"ticket-menu123"},"employeeId":"employee_123456"}]'::jsonb
+ '[{"movementId":"ticket-menu123-milk","productId":"milk","quantityChange":-0.1,"reason":"order","sourceEventId":"ticket-menu123","metadata":{"orderId":"ticket-menu123","lineId":"ticket-menu123-line-1"},"employeeId":"employee_123456"}]'::jsonb
 );
 do $menu_test$
 declare p jsonb; rev bigint; n integer;
@@ -211,7 +211,7 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-underbase","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":1,"stockDeductions":[]}]}'::jsonb,
+   '{"id":"ticket-underbase","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-underbase-line-1","productId":"coffee","quantity":1,"stockDeductions":[]}]}'::jsonb,
    '[]'::jsonb,
    '[]'::jsonb
   );
@@ -232,9 +232,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-recipe-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"cocktail","quantity":1,"stockDeductions":[{"productId":"milk","quantity":0.01}]}]}'::jsonb,
+   '{"id":"ticket-recipe-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-recipe-under1-line-1","productId":"cocktail","quantity":1,"stockDeductions":[{"lineId":"ticket-recipe-under1-line-2","productId":"milk","quantity":0.01}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-recipe-under1-milk","productId":"milk","quantityChange":-0.01,"reason":"order","metadata":{"orderId":"ticket-recipe-under1"}}]'::jsonb
+   '[{"movementId":"ticket-recipe-under1-milk","productId":"milk","quantityChange":-0.01,"reason":"order","metadata":{"orderId":"ticket-recipe-under1","lineId":"ticket-recipe-under1-line-1"}}]'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
@@ -259,9 +259,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-recipe-dup-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"cocktail","quantity":1,"stockDeductions":[{"productId":"milk","quantity":0.1}]}]}'::jsonb,
+   '{"id":"ticket-recipe-dup-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-recipe-dup-under1-line-1","productId":"cocktail","quantity":1,"stockDeductions":[{"lineId":"ticket-recipe-dup-under1-line-2","productId":"milk","quantity":0.1}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-recipe-dup-under1-milk","productId":"milk","quantityChange":-0.1,"reason":"order","metadata":{"orderId":"ticket-recipe-dup-under1"}}]'::jsonb
+   '[{"movementId":"ticket-recipe-dup-under1-milk","productId":"milk","quantityChange":-0.1,"reason":"order","metadata":{"orderId":"ticket-recipe-dup-under1","lineId":"ticket-recipe-dup-under1-line-1"}}]'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
@@ -289,9 +289,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-option-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":1,"options":[{"id":"extra-milk","stockProductId":"milk","stockQuantity":0.001}],"stockDeductions":[{"productId":"milk","quantity":0.001}]}]}'::jsonb,
+   '{"id":"ticket-option-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-option-under1-line-1","productId":"service","quantity":1,"options":[{"id":"extra-milk","stockProductId":"milk","stockQuantity":0.001}],"stockDeductions":[{"lineId":"ticket-option-under1-line-2","productId":"milk","quantity":0.001}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-option-under1-milk","productId":"milk","quantityChange":-0.001,"reason":"order","metadata":{"orderId":"ticket-option-under1"}}]'::jsonb
+   '[{"movementId":"ticket-option-under1-milk","productId":"milk","quantityChange":-0.001,"reason":"order","metadata":{"orderId":"ticket-option-under1","lineId":"ticket-option-under1-line-1"}}]'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
@@ -307,9 +307,9 @@ end $option_underreport_guard$;
 -- A correctly configured option stock deduction is accepted at its exact amount.
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-option-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":1,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"productId":"milk","quantity":0.2}]}]}'::jsonb,
+ '{"id":"ticket-option-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-option-valid1-line-1","productId":"service","quantity":1,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"lineId":"ticket-option-valid1-line-2","productId":"milk","quantity":0.2}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-option-valid1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-option-valid1"}}]'::jsonb
+ '[{"movementId":"ticket-option-valid1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-option-valid1","lineId":"ticket-option-valid1-line-1"}}]'::jsonb
 );
 do $option_valid_guard$
 declare p jsonb; rev bigint; n integer;
@@ -329,9 +329,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-option-qty-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":2,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"productId":"milk","quantity":0.2}]}]}'::jsonb,
+   '{"id":"ticket-option-qty-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-option-qty-under1-line-1","productId":"service","quantity":2,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"lineId":"ticket-option-qty-under1-line-2","productId":"milk","quantity":0.2}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-option-qty-under1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-option-qty-under1"}}]'::jsonb
+   '[{"movementId":"ticket-option-qty-under1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-option-qty-under1","lineId":"ticket-option-qty-under1-line-1"}}]'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
@@ -345,9 +345,9 @@ end $option_quantity_underreport_guard$;
 
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-option-qty-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":2,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"productId":"milk","quantity":0.4}]}]}'::jsonb,
+ '{"id":"ticket-option-qty-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-option-qty-valid1-line-1","productId":"service","quantity":2,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"lineId":"ticket-option-qty-valid1-line-2","productId":"milk","quantity":0.4}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-option-qty-valid1-milk","productId":"milk","quantityChange":-0.4,"reason":"order","metadata":{"orderId":"ticket-option-qty-valid1"}}]'::jsonb
+ '[{"movementId":"ticket-option-qty-valid1-milk","productId":"milk","quantityChange":-0.4,"reason":"order","metadata":{"orderId":"ticket-option-qty-valid1","lineId":"ticket-option-qty-valid1-line-1"}}]'::jsonb
 );
 do $option_quantity_valid_guard$
 declare p jsonb; rev bigint; n integer;
@@ -376,7 +376,7 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-bottle-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"wine-glass","quantity":2,"stockDeductions":[]}]}'::jsonb,
+   '{"id":"ticket-bottle-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-bottle-under1-line-1","productId":"wine-glass","quantity":2,"stockDeductions":[]}]}'::jsonb,
    '[]'::jsonb,'[]'::jsonb
   );
  exception when check_violation then failed:=true;
@@ -391,9 +391,9 @@ end $linked_bottle_underreport_guard$;
 
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-bottle-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"wine-glass","quantity":2,"stockDeductions":[{"productId":"wine-bottle","quantity":0.4}]}]}'::jsonb,
+ '{"id":"ticket-bottle-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-bottle-valid1-line-1","productId":"wine-glass","quantity":2,"stockDeductions":[{"lineId":"ticket-bottle-valid1-line-2","productId":"wine-bottle","quantity":0.4}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-bottle-valid1-bottle","productId":"wine-bottle","quantityChange":-0.4,"reason":"order","metadata":{"orderId":"ticket-bottle-valid1"}}]'::jsonb
+ '[{"movementId":"ticket-bottle-valid1-bottle","productId":"wine-bottle","quantityChange":-0.4,"reason":"order","metadata":{"orderId":"ticket-bottle-valid1","lineId":"ticket-bottle-valid1-line-1"}}]'::jsonb
 );
 do $linked_bottle_valid_guard$
 declare p jsonb; rev bigint;
@@ -410,7 +410,7 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-keg-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"beer-pint","quantity":2,"stockDeductions":[]}]}'::jsonb,
+   '{"id":"ticket-keg-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-keg-under1-line-1","productId":"beer-pint","quantity":2,"stockDeductions":[]}]}'::jsonb,
    '[]'::jsonb,'[]'::jsonb
   );
  exception when check_violation then failed:=true;
@@ -425,9 +425,9 @@ end $linked_keg_underreport_guard$;
 
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-keg-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"beer-pint","quantity":2,"stockDeductions":[{"productId":"beer-keg","quantity":0.033333}]}]}'::jsonb,
+ '{"id":"ticket-keg-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-keg-valid1-line-1","productId":"beer-pint","quantity":2,"stockDeductions":[{"lineId":"ticket-keg-valid1-line-2","productId":"beer-keg","quantity":0.033333}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-keg-valid1-keg","productId":"beer-keg","quantityChange":-0.033333,"reason":"order","metadata":{"orderId":"ticket-keg-valid1"}}]'::jsonb
+ '[{"movementId":"ticket-keg-valid1-keg","productId":"beer-keg","quantityChange":-0.033333,"reason":"order","metadata":{"orderId":"ticket-keg-valid1","lineId":"ticket-keg-valid1-line-1"}}]'::jsonb
 );
 do $linked_keg_valid_guard$
 declare p jsonb; rev bigint;
@@ -454,9 +454,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-price-product1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":1,"price":0.01,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '{"id":"ticket-price-product1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-price-product1-line-1","productId":"coffee","quantity":1,"price":0.01,"stockDeductions":[{"lineId":"ticket-price-product1-line-2","productId":"coffee","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-price-product1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-price-product1"}}]'::jsonb
+   '[{"movementId":"ticket-price-product1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-price-product1","lineId":"ticket-price-product1-line-1"}}]'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
@@ -475,9 +475,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-price-option1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":1,"price":0,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2,"price":99}],"stockDeductions":[{"productId":"milk","quantity":0.2}]}]}'::jsonb,
+   '{"id":"ticket-price-option1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"ticket-price-option1-line-1","productId":"service","quantity":1,"price":0,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2,"price":99}],"stockDeductions":[{"lineId":"ticket-price-option1-line-2","productId":"milk","quantity":0.2}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-price-option1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-price-option1"}}]'::jsonb
+   '[{"movementId":"ticket-price-option1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-price-option1","lineId":"ticket-price-option1-line-1"}}]'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
@@ -503,9 +503,9 @@ values ('80000000-0000-0000-0000-000000000008',
 
 select public.atlas_commit_employee_order(
  '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
- '{"id":"ticket-menu-valid1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":12,"menuBasePrice":10,"menuSupplementTotal":2,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":2}],"stockDeductions":[]},{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuStep":"Plat","menuStepIndex":0,"menuSupplement":2,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+ '{"id":"ticket-menu-valid1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"lineId":"ticket-menu-valid1-line-1","productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":12,"menuBasePrice":10,"menuSupplementTotal":2,"menuSelections":[{"lineId":"ticket-menu-valid1-line-2","productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":2}],"stockDeductions":[]},{"lineId":"ticket-menu-valid1-line-3","productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuStep":"Plat","menuStepIndex":0,"menuSupplement":2,"stockDeductions":[{"lineId":"ticket-menu-valid1-line-4","productId":"coffee","quantity":1}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-menu-valid1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-valid1"}}]'::jsonb
+ '[{"movementId":"ticket-menu-valid1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-valid1","lineId":"ticket-menu-valid1-line-1"}}]'::jsonb
 );
 do $menu_valid_price_guard$
 declare p jsonb;
@@ -521,9 +521,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
-   '{"id":"ticket-menu-tamper1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":19,"menuBasePrice":10,"menuSupplementTotal":9,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":9}],"stockDeductions":[]},{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuStep":"Plat","menuStepIndex":0,"menuSupplement":9,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '{"id":"ticket-menu-tamper1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"lineId":"ticket-menu-tamper1-line-1","productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":19,"menuBasePrice":10,"menuSupplementTotal":9,"menuSelections":[{"lineId":"ticket-menu-tamper1-line-2","productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":9}],"stockDeductions":[]},{"lineId":"ticket-menu-tamper1-line-3","productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuStep":"Plat","menuStepIndex":0,"menuSupplement":9,"stockDeductions":[{"lineId":"ticket-menu-tamper1-line-4","productId":"coffee","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-menu-tamper1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-tamper1"}}]'::jsonb
+   '[{"movementId":"ticket-menu-tamper1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-tamper1","lineId":"ticket-menu-tamper1-line-1"}}]'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
@@ -542,9 +542,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
-   '{"id":"ticket-menu-orphan1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuName":"Menu midi","menuStep":"Plat","menuStepIndex":0,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '{"id":"ticket-menu-orphan1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"lineId":"ticket-menu-orphan1-line-1","productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuName":"Menu midi","menuStep":"Plat","menuStepIndex":0,"stockDeductions":[{"lineId":"ticket-menu-orphan1-line-2","productId":"coffee","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-menu-orphan1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-orphan1"}}]'::jsonb
+   '[{"movementId":"ticket-menu-orphan1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-orphan1","lineId":"ticket-menu-orphan1-line-1"}}]'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
