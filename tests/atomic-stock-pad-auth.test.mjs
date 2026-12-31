@@ -399,6 +399,8 @@ console.log("PASS: menu composition and supplements are validated against the se
 
 assert.match(atomicOrderSql, /Order menu selection count violates catalog step limits/, "server must enforce required and maximum menu step selection counts");
 assert.match(atomicOrderSql, /Order menu child does not match a selected menu composition/, "server must reject menu child rows not linked to a selected menu composition");
+assert.match(atomicOrderSql, /parent->>\x27menuInstanceId\x27=child->>\x27menuInstanceId\x27/, "server must bind menu child rows to the exact menu instance when identifiers are present");
+assert.match(atomicOrderSql, /parent->>\x27lineId\x27=child->>\x27menuParentLineId\x27/, "server must verify the exact parent line id when a child carries one");
 console.log("PASS: menu step limits and parent-child linkage are validated");
 
 
