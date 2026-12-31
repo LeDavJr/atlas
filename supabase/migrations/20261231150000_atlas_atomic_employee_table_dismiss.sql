@@ -95,7 +95,7 @@ begin
 
   v_table:=v_tables->v_table_index;
   if exists(select 1 from jsonb_array_elements(coalesce(v_table#>'{paymentData,transactions}','[]'::jsonb)) tx
-    where not (tx.value ? 'voidedAt')) then
+    where coalesce(tx.value->>'voidedAt','')='') then
     raise exception 'Table has active payments' using errcode='23514';
   end if;
 
