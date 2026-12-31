@@ -451,6 +451,9 @@ assert.match(adminCancelBlock, /Number\(stock\.quantity\)\+amount/, "Admin cance
 assert.match(adminCancelBlock, /for\(const \[stockId,amount\] of stockDeltas\)[\s\S]*?for\(const \[stockId,amount\] of stockDeltas\)/, "Admin cancellation must validate the complete stock return set before applying any quantity changes");
 assert.match(adminCancelBlock, /freshLine\.cancellationHistory\.push/, "Admin cancellation must retain an item-level audit event");
 assert.match(admin, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "Admin tickets must persist stable identifiers for each sent item");
+assert.match(adminCancelBlock, /matchingLines\.length===1\?matchingLines\[0\]:null/, "Admin cancellation must resolve a stable line ID uniquely before mutating an item");
+assert.match(adminCancelBlock, /freshMatches\.length===1\?freshMatches\[0\]:null/, "Admin cancellation must re-resolve the same stable line ID against the latest state");
+assert.match(admin, /openAdminSentItemCancellation\(s\.id,order\.id,itemIndex,String\(item\.lineId\|\|""\)\)/, "Admin cancellation buttons must pass the stable sent line identifier");
 assert.match(employee, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "PAD tickets must persist stable identifiers for each sent item");
 assert.match(adminCancelBlock, /stockRestored:restore\.checked/, "Admin cancellation history must record whether stock was restored");
 console.log("PASS: Admin item cancellation rechecks remaining quantity and records stock restoration");
