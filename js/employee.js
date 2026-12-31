@@ -2036,34 +2036,49 @@ function createPadStationTimer(order,station,compact=false){
   row.appendChild(timer);
   return row;
 }
-function acknowledgePadOrderStation(orderId,station){
+async function acknowledgePadOrderStation(orderId,station){
   let shared;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}");}
   catch(error){showToast("Impossible de lire la commande partagée.");return;}
   const order=(Array.isArray(shared.serviceOrders)?shared.serviceOrders:[]).find(item=>item.id===orderId);
   if(!order||order.stationStatus?.[station]!=="done")return;
+  if(order.stationAcknowledgedAt?.[station])return;
+  const previousAcknowledgedAt=order.stationAcknowledgedAt?.[station]||"";
+  const previousUpdatedAt=order.updatedAt||"";
+  const session=(employeeState?.activeTables||[]).find(item=>item.id===order.employeeSessionId);
+  const sessionOrder=session?.sentOrders?.find(item=>item.id===orderId);
+  const previousSessionAcknowledgedAt=sessionOrder?.stationAcknowledgedAt?.[station]||"";
+  const previousSessionUpdatedAt=sessionOrder?.updatedAt||"";
+  const acknowledgedAt=new Date().toISOString();
   if(!order.stationAcknowledgedAt)order.stationAcknowledgedAt={};
-  if(order.stationAcknowledgedAt[station])return;
-  order.stationAcknowledgedAt[station]=new Date().toISOString();
-  order.updatedAt=order.stationAcknowledgedAt[station];
+  order.stationAcknowledgedAt[station]=acknowledgedAt;
+  order.updatedAt=acknowledgedAt;
+  if(sessionOrder){
+    if(!sessionOrder.stationAcknowledgedAt)sessionOrder.stationAcknowledgedAt={};
+    sessionOrder.stationAcknowledgedAt[station]=acknowledgedAt;
+    sessionOrder.updatedAt=acknowledgedAt;
+  }
   try{
-    const session=(employeeState?.activeTables||[]).find(item=>item.id===order.employeeSessionId);
-    if(session&&Array.isArray(session.sentOrders)){
-      const sessionOrder=session.sentOrders.find(item=>item.id===orderId);
-      if(sessionOrder){
-        if(!sessionOrder.stationAcknowledgedAt)sessionOrder.stationAcknowledgedAt={};
-        sessionOrder.stationAcknowledgedAt[station]=order.stationAcknowledgedAt[station];
-        sessionOrder.updatedAt=order.updatedAt;
-      }
-    }
     localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
-    if(!saveEmployeeState({syncShared:true})){
-      showToast("Confirmation enregistrée localement, mais synchronisation à vérifier.");
-      return;
-    }
+    const saved=await saveEmployeeStateAndFlush({syncShared:true});
+    if(!saved)throw new Error("La confirmation n'a pas été confirmée par le cloud.");
     showEmployeeView(employeeView);
     showToast("Commande de "+getPadStationName(station)+" envoyée à la table.");
-  }catch(error){showToast("Impossible d’enregistrer la confirmation d’envoi.");}
+  }catch(error){
+    if(previousAcknowledgedAt)order.stationAcknowledgedAt[station]=previousAcknowledgedAt;
+    else delete order.stationAcknowledgedAt[station];
+    order.updatedAt=previousUpdatedAt;
+    if(sessionOrder){
+      if(previousSessionAcknowledgedAt)sessionOrder.stationAcknowledgedAt[station]=previousSessionAcknowledgedAt;
+      else delete sessionOrder.stationAcknowledgedAt[station];
+      sessionOrder.updatedAt=previousSessionUpdatedAt;
+    }
+    try{
+      localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
+      await saveEmployeeStateAndFlush({syncShared:true});
+    }catch(_){}
+    showToast("Confirmation non synchronisée : la commande reste à récupérer. Réessaie.");
+  }
 }
 function updatePadOrderTimers(){
   const now=Date.now();
