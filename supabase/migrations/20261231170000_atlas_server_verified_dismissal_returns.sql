@@ -112,9 +112,14 @@ begin
 
   -- The only accepted returns are the exact inverse of stock deductions
   -- previously committed for this table's active sent orders.
+  -- The table's sentOrders array is a client-synchronized snapshot and can
+  -- be stale or tampered with. Only orders atomically committed for this
+  -- immutable session ID are eligible for stock return.
   select coalesce(array_agg(value->>'id'),'{}'::text[]) into v_order_ids
-  from jsonb_array_elements(coalesce(v_table->'sentOrders','[]'::jsonb))
-  where coalesce(value->>'id','')<>''
+  from jsonb_array_elements(coalesce(v_payload->'serviceOrders','[]'::jsonb))
+  where value->>'source'='employee-pad'
+    and value->>'employeeSessionId'=p_session_id
+    and coalesce(value->>'id','')<>''
     and coalesce(value->>'cancelledAt','')=''
     and coalesce(value->>'stockReturnedAt','')='';
 
@@ -164,8 +169,10 @@ begin
   end if;
 
   select coalesce(array_agg(value->>'id'),'{}'::text[]) into v_order_ids
-  from jsonb_array_elements(coalesce(v_table->'sentOrders','[]'::jsonb))
-  where coalesce(value->>'id','')<>'';
+  from jsonb_array_elements(coalesce(v_payload->'serviceOrders','[]'::jsonb))
+  where value->>'source'='employee-pad'
+    and value->>'employeeSessionId'=p_session_id
+    and coalesce(value->>'id','')<>'';
 
   v_payload:=jsonb_set(v_payload,'{serviceOrders}',(
     select coalesce(jsonb_agg(case
