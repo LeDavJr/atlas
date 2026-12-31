@@ -11,6 +11,12 @@ const cloudFlushEnd = cloud.indexOf("function queueSave(", cloudFlushStart);
 assert.ok(cloudFlushStart >= 0 && cloudFlushEnd > cloudFlushStart, "cloud flush implementation must exist");
 const cloudFlushBlock = cloud.slice(cloudFlushStart, cloudFlushEnd);
 assert.match(cloudFlushBlock, /if\(!saved&&!pendingPayload\)pendingPayload=clone\(payload\)/, "failed cloud saves must retain their payload for explicit retry");
+const employeeFlushStart = cloud.indexOf("async function flushEmployeeSave()");
+const employeeFlushEnd = cloud.indexOf("async function flushSave()", employeeFlushStart);
+assert.ok(employeeFlushStart >= 0 && employeeFlushEnd > employeeFlushStart, "employee cloud flush implementation must exist");
+const employeeFlushBlock = cloud.slice(employeeFlushStart, employeeFlushEnd);
+assert.match(employeeFlushBlock, /if\(!saved&&!pendingPayload\)pendingPayload=clone\(payload\)/, "failed employee cloud saves must retain their payload for explicit retry");
+
 
 
 const sessionGate = edge.indexOf('if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized)');
