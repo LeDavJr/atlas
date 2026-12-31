@@ -684,8 +684,12 @@ function mergeEmployeeTableSnapshots(
   const current = Array.isArray(currentTables) ? currentTables.filter(isObject) : [];
   const incoming = Array.isArray(incomingTables) ? incomingTables.filter(isObject) : [];
   const completed = new Map<string, any>();
-  for (const order of [...(Array.isArray(currentCompleted) ? currentCompleted : []), ...(Array.isArray(incomingCompleted) ? incomingCompleted : [])]) {
+  for (const order of Array.isArray(currentCompleted) ? currentCompleted : []) {
     if (isObject(order) && String(order.id || "")) completed.set(String(order.id), clone(order));
+  }
+  for (const order of Array.isArray(incomingCompleted) ? incomingCompleted : []) {
+    const id = isObject(order) ? String(order.id || "") : "";
+    if (id && !completed.has(id)) completed.set(id, clone(order));
   }
   const completedIds = new Set(completed.keys());
   const dismissedIds = new Set((Array.isArray(dismissedSessions) ? dismissedSessions : []).map((id: unknown) => String(id || "")).filter(Boolean));
