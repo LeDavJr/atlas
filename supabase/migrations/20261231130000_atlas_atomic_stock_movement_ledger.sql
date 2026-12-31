@@ -48,6 +48,7 @@ declare
   v_updated_products jsonb := '[]'::jsonb;
   v_total numeric;
   v_current numeric;
+  v_product_matches integer;
   v_seen text[] := array[]::text[];
 begin
   if auth.role() is distinct from 'service_role' then
@@ -131,13 +132,18 @@ begin
   for v_product_id in select key from jsonb_each(v_totals)
   loop
     v_total := (v_totals->>v_product_id)::numeric;
+    select count(*) into v_product_matches
+    from jsonb_array_elements(v_products)
+    where value->>'id'=v_product_id;
+    if v_product_matches = 0 then
+      raise exception 'Stock product not found: %', v_product_id using errcode = 'P0002';
+    elsif v_product_matches > 1 then
+      raise exception 'Duplicate stock product id: %', v_product_id using errcode = '22023';
+    end if;
     select value into v_product
     from jsonb_array_elements(v_products)
     where value->>'id'=v_product_id
     limit 1;
-    if v_product is null then
-      raise exception 'Stock product not found: %', v_product_id using errcode = 'P0002';
-    end if;
     begin
       v_current := coalesce(nullif(v_product->>'quantity','')::numeric,0);
     exception when others then
