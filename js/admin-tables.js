@@ -405,6 +405,25 @@ async function openTableWindow(session,p){
      if(amount>0)addStock(stockId,amount);
     }
    }else if(source){const requirement=getAdminStockRequirement(source,qty,p);if(requirement?.product&&Number(requirement.quantity)>0)addStock(requirement.product.id,requirement.quantity);}
+   if(freshLine.menuParent){
+    const menuSelections=Array.isArray(freshLine.menuSelections)?freshLine.menuSelections:[];
+    for(const selection of menuSelections){
+     const selectedProduct=(p.stockProducts||[]).find(product=>String(product.id)===String(selection?.productId||""));
+     if(!selectedProduct){alert("Un article de la composition du menu est introuvable. Annulation interrompue sans modifier les stocks.");return;}
+     const selectedRequirement=getAdminStockRequirement(selectedProduct,qty,p);
+     if(!selectedRequirement?.product||!Number.isFinite(Number(selectedRequirement.quantity))||Number(selectedRequirement.quantity)<0){alert("La quantité de stock d'un composant du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
+     if(Number(selectedRequirement.quantity)>0)addStock(selectedRequirement.product.id,Number(selectedRequirement.quantity));
+     const selectedRecipe=getAdminRecipeNeeds(selectedProduct,qty,p);
+     if(Array.isArray(selectedProduct.recipeIngredients)&&selectedProduct.recipeIngredients.length&&!selectedRecipe){alert("La recette d'un composant du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
+     if(selectedRecipe)for(const [stockId,amount] of selectedRecipe){if(!Number.isFinite(amount)||amount<0){alert("Une quantité de recette du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}if(amount>0)addStock(stockId,amount);}
+     for(const option of (Array.isArray(selection.options)?selection.options:[])){
+      const stockId=String(option?.stockProductId||"");if(!stockId)continue;
+      const perUnit=Number(option.stockQuantity);
+      if(!Number.isFinite(perUnit)||perUnit<0){alert("Une quantité de composant d'option du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
+      if(perUnit>0)addStock(stockId,perUnit*qty);
+     }
+    }
+   }
    const tracked=Math.min(oldQty,Math.max(0,Number(freshLine.optionStockDeductedQuantity)||0));
    if(tracked>0){
     for(const option of (freshLine.options||[])){
