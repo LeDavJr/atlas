@@ -42,7 +42,7 @@ begin
   if p_restaurant_id is null
      or p_actor_invite_id !~ '^[A-Za-z0-9_-]{6,80}$'
      or p_session_id !~ '^session-[A-Za-z0-9_-]{4,100}$'
-     or (p_owner_invite_id<>'' and p_owner_invite_id<>'atlas-manager' and p_owner_invite_id !~ '^[A-Za-z0-9_-]{6,80}$')
+     or (coalesce(p_owner_invite_id,'')<>'' and p_owner_invite_id<>'atlas-manager' and p_owner_invite_id !~ '^[A-Za-z0-9_-]{6,80}$')
      or jsonb_typeof(p_movements) is distinct from 'array'
      or jsonb_array_length(p_movements)>200 then
     raise exception 'Invalid employee table dismissal request' using errcode='22023';
