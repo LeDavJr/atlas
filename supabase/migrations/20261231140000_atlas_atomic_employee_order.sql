@@ -116,6 +116,14 @@ begin
   -- This nested function locks the same restaurant row, applies the ledger and
   -- updates stock in this transaction. Any later failure rolls all of it back.
   v_result := public.atlas_apply_stock_movements(p_restaurant_id,p_movements);
+  if v_existing_order is not null then
+    if coalesce((v_result->>'replayed')::boolean,false) is not true then
+      raise exception 'Existing order cannot accept new stock movements' using errcode='23505';
+    end if;
+    return jsonb_build_object('ok',true,'orderId',v_order_id,'ownerInviteId',v_owner_id,
+      'revision',v_state.revision+case when coalesce((v_result->>'replayed')::boolean,false) then 0 else 1 end,
+      'replayed',true,'stock',v_result);
+  end if;
 
   if v_existing_order is null then
     v_service_orders := jsonb_build_array(p_order) || v_service_orders;
@@ -150,7 +158,7 @@ begin
   where restaurant_id=p_restaurant_id;
 
   return jsonb_build_object('ok',true,'orderId',v_order_id,'ownerInviteId',v_owner_id,
-    'revision',v_state.revision+2,'replayed',v_existing_order is not null,'stock',v_result);
+    'revision',v_state.revision+2,'replayed',false,'stock',v_result);
 end;
 $$;
 
