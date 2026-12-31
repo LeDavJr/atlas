@@ -6,6 +6,12 @@ const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
 const admin = readFileSync("js/admin-tables.js", "utf8");
 const atomicOrderSql = readFileSync("supabase/migrations/20261231140000_atlas_atomic_employee_order.sql", "utf8");
+const cloudFlushStart = cloud.indexOf("async function flushSave()");
+const cloudFlushEnd = cloud.indexOf("function queueSave(", cloudFlushStart);
+assert.ok(cloudFlushStart >= 0 && cloudFlushEnd > cloudFlushStart, "cloud flush implementation must exist");
+const cloudFlushBlock = cloud.slice(cloudFlushStart, cloudFlushEnd);
+assert.match(cloudFlushBlock, /if\(!saved&&!pendingPayload\)pendingPayload=clone\(payload\)/, "failed cloud saves must retain their payload for explicit retry");
+
 
 const sessionGate = edge.indexOf('if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized)');
 assert.ok(sessionGate >= 0, "atomic employee actions must remain behind the signed PAD session gate");
