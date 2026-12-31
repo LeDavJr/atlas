@@ -116,6 +116,12 @@ begin
   -- This nested function locks the same restaurant row, applies the ledger and
   -- updates stock in this transaction. Any later failure rolls all of it back.
   v_result := public.atlas_apply_stock_movements(p_restaurant_id,p_movements);
+  -- The stock RPC updated the same row inside this transaction. Refresh its
+  -- payload before writing the table/order fields, otherwise stale JSON would
+  -- overwrite the stock deduction.
+  select payload into v_payload
+  from public.restaurant_app_state
+  where restaurant_id=p_restaurant_id;
   if v_existing_order is not null then
     if coalesce((v_result->>'replayed')::boolean,false) is not true then
       raise exception 'Existing order cannot accept new stock movements' using errcode='23505';
