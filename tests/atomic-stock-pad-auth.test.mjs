@@ -187,3 +187,10 @@ const orderSourceIndex = recipeSendBlock.indexOf("const source=employeeState.sto
 const orderAggregationIndex = recipeSendBlock.indexOf("const current=orderLines.get(key)||");
 assert.ok(orderSourceIndex >= 0 && orderAggregationIndex > orderSourceIndex, "recipe metadata must be initialized before order-line aggregation reads it");
 console.log("PASS: recipe metadata is initialized before aggregation");
+
+const waitingStartForFocus = employee.indexOf("function openEmployeeWaitingQuantity(");
+const waitingEndForFocus = employee.indexOf("\nfunction setEmployeeDraftWaiting(", waitingStartForFocus);
+const waitingFocusBlock = employee.slice(waitingStartForFocus, waitingEndForFocus);
+assert.match(waitingFocusBlock, /stepper\.element\.querySelector\("button"\)\?\.focus\(\)/, "waiting quantity modal must focus its own stepper control");
+assert.doesNotMatch(waitingFocusBlock, /input\.focus\(\)|input\.select\(\)/, "waiting quantity modal must not reference an undefined input");
+console.log("PASS: waiting quantity modal focuses an existing control");
