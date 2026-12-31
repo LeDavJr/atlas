@@ -1086,6 +1086,7 @@ Deno.serve(async (request: Request) => {
         if (message.includes("not found")) return jsonResponse({ ok: false, error: "La table n'existe plus. Actualise le PAD." }, 409);
         if (message.includes("access disabled") || message.includes("invitation not found")) return jsonResponse({ ok: false, error: "Accès PAD désactivé ou invitation introuvable." }, 403);
         if (message.includes("Insufficient stock")) return jsonResponse({ ok: false, error: "Stock incohérent pendant la restitution. Actualise le PAD." }, 409);
+        if (message.includes("Dismissal stock returns do not match") || message.includes("without a server ledger proof")) return jsonResponse({ ok: false, error: "Restitution non vérifiable côté serveur. Actualise la table et envoie ou résous d'abord les articles en attente." }, 409);
         console.error("Atomic employee table dismissal RPC failed:", message);
         return jsonResponse({ ok: false, error: "Impossible de confirmer l'annulation de la table." }, 500);
       }
