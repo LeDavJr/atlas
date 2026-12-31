@@ -4780,6 +4780,18 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
   }
   const session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
+  if(session.pendingOrderCommit){
+    const pending=clone(session.pendingOrderCommit);
+    try{
+      if(!window.AtlasCloud?.commitEmployeeOrder)throw new Error("L'envoi atomique n'est pas disponible. Actualise le PAD.");
+      const ownerInviteId=String(session.ownerInviteId||(isForeignEmployeeSession(session)?activeSessionOwnerId:"")||getEmployeeSessionStorageKey());
+      await window.AtlasCloud.commitEmployeeOrder(ownerInviteId,session.id,pending.order,pending.remainingItems,pending.movements);
+      syncEmployeeSharedFromAtlas(false);
+      showEmployeeView("service");
+      showToast("Commande envoyée ! Stock et tickets confirmés par le cloud.");
+    }catch(error){showToast(error.message||"La commande reste en attente de confirmation. Réessaie sans la recréer.");}
+    return;
+  }
   if(!Array.isArray(session.items)||!session.items.length){showToast("Ajoute au moins un article avant d’envoyer.");return;}
   const previousDraft=clone(session.items),selected=new Set(selection?(selection.lines||[]):session.items.map((x,i)=>x.dispatchStatus==="waiting"?-1:i).filter(i=>i>=0)),steps=selection?.menuSteps||{},remainingDraft=[],dispatchItems=[];
   session.items.forEach((line,index)=>{if(line.type==="menu"&&(line.menuSelections||[]).length){const chosen=new Set((steps[index]||[]).map(Number)),all=line.menuSelections||[];if(!chosen.size){if(!selection&&line.dispatchStatus!=="waiting")dispatchItems.push(clone(line));else remainingDraft.push(clone(line));return;}const picked=all.filter((x,i)=>chosen.has(i)),left=all.filter((x,i)=>!chosen.has(i));if(picked.length){const part=clone(line);part._dispatchSelections=clone(picked);dispatchItems.push(part);if(left.length){const rest=clone(line);rest.menuSelections=clone(left);rest.menuParentSent=true;remainingDraft.push(rest);}}else remainingDraft.push(clone(line));}else if(selected.has(index)){const total=Number(line.quantity)||0,requested=selection?.quantities?.[index]??total,qty=Math.min(total,Math.max(0,Number(requested)||0));if(qty>0){const part=clone(line);part.quantity=qty;part.optionStockDeductedQuantity=Math.min(qty,Math.max(0,Number(line.optionStockDeductedQuantity)||0));dispatchItems.push(part);}if(total>qty){const rest=clone(line),tracked=Math.max(0,Number(line.optionStockDeductedQuantity)||0),sentTracked=Math.min(qty,tracked);rest.quantity=total-qty;rest.optionStockDeductedQuantity=Math.max(0,tracked-sentTracked);remainingDraft.push(rest);}}else remainingDraft.push(clone(line));});
