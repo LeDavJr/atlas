@@ -489,4 +489,50 @@ begin
  end if;
 end $catalog_option_price_guard$;
 
+
+-- Menu parent and child prices are validated from the saved menu composition.
+insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
+values ('80000000-0000-0000-0000-000000000008',
+'{
+ "employeeInvitations":{"employee_123456":{"accessEnabled":true}},
+ "employeePadSessionsByEmployee":{"employee_123456":{"activeTables":[{"id":"session-menu1","tableName":"8","items":[],"sentOrders":[]}],"completedOrders":[]}},
+ "stockProducts":[{"id":"coffee","name":"Cafe","price":3,"quantity":5}],
+ "stockMenus":[{"id":"menu-lunch","name":"Menu midi","price":10,"active":true,"steps":[{"name":"Plat","min":1,"max":1,"products":[{"productId":"coffee","included":false,"supplement":2}]}]}],
+ "optionGroups":[],"serviceOrders":[]
+}'::jsonb,1,now());
+
+select public.atlas_commit_employee_order(
+ '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
+ '{"id":"ticket-menu-valid1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":12,"menuBasePrice":10,"menuSupplementTotal":2,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":2}],"stockDeductions":[]},{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuName":"Menu midi","menuStep":"Plat","menuStepIndex":0,"menuSupplement":2,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-menu-valid1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-valid1"}}]'::jsonb
+);
+do $menu_valid_price_guard$
+declare p jsonb;
+begin
+ select payload into p from public.restaurant_app_state where restaurant_id='80000000-0000-0000-0000-000000000008';
+ if (p#>>'{stockProducts,0,quantity}')::numeric<>4 then raise exception 'valid menu child stock was not deducted'; end if;
+ if jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'valid menu order not persisted'; end if;
+end $menu_valid_price_guard$;
+
+do $menu_supplement_tamper_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
+   '{"id":"ticket-menu-tamper1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":19,"menuBasePrice":10,"menuSupplementTotal":9,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":9}],"stockDeductions":[]},{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuName":"Menu midi","menuStep":"Plat","menuStepIndex":0,"menuSupplement":9,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-menu-tamper1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-tamper1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'tampered menu supplement was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='80000000-0000-0000-0000-000000000008';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='80000000-0000-0000-0000-000000000008' and movement_id='ticket-menu-tamper1-coffee';
+ if n<>0 or (p#>>'{stockProducts,0,quantity}')::numeric<>4 then
+   raise exception 'rejected menu supplement tampering caused stock side effects';
+ end if;
+end $menu_supplement_tamper_guard$;
+
 rollback;
