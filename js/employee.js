@@ -3273,8 +3273,13 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
       if(product)product.quantity=quantity;
     });
     session.items=previousItems;
-    saveEmployeeState();
-    if(window.AtlasCloud?.isReady())try{await window.AtlasCloud.flush();}catch(error){console.warn("Rollback de suppression de menu non confirmé :",error);}
+    const rollbackQueued=saveEmployeeState();
+    if(rollbackQueued){
+      try{
+        if(foreign)await sharedTableSaveQueue;
+        else if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();
+      }catch(error){console.warn("Rollback de suppression de menu non confirmé :",error);}
+    }
     showToast("La suppression du menu n’a pas été synchronisée. Les articles et le stock ont été restaurés.");
     return;
   }
