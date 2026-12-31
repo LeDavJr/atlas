@@ -110,16 +110,45 @@ begin
       where not (
         entry->>'productId'=item->>'productId'
         or exists(
-          select 1 from jsonb_array_elements(coalesce(item->'baseStockDeductions','[]'::jsonb)) base
-          where base->>'stockProductId'=entry->>'productId'
+          select 1
+          from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb)) source
+          where source->>'id'=item->>'productId'
+            and (
+              source->>'stockSourceBottleProductId'=entry->>'productId'
+              or source->>'wineSourceProductId'=entry->>'productId'
+              or source->>'stockSourceKegProductId'=entry->>'productId'
+            )
         )
         or exists(
-          select 1 from jsonb_array_elements(coalesce(item->'recipeStockDeductions','[]'::jsonb)) recipe
-          where recipe->>'stockProductId'=entry->>'productId'
+          select 1
+          from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb)) source
+          cross join lateral jsonb_array_elements(coalesce(source->'recipeIngredients','[]'::jsonb)) recipe
+          where source->>'id'=item->>'productId'
+            and (
+              recipe->>'productId'=entry->>'productId'
+              or exists(
+                select 1
+                from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb)) ingredient
+                where ingredient->>'id'=recipe->>'productId'
+                  and (
+                    ingredient->>'stockSourceBottleProductId'=entry->>'productId'
+                    or ingredient->>'wineSourceProductId'=entry->>'productId'
+                    or ingredient->>'stockSourceKegProductId'=entry->>'productId'
+                  )
+              )
+            )
         )
         or exists(
-          select 1 from jsonb_array_elements(coalesce(item->'options','[]'::jsonb)) option
-          where option->>'stockProductId'=entry->>'productId'
+          select 1
+          from jsonb_array_elements(coalesce(v_payload->'optionGroups','[]'::jsonb)) option_group
+          cross join lateral jsonb_array_elements(coalesce(option_group->'options','[]'::jsonb)) configured_option
+          where configured_option->>'stockProductId'=entry->>'productId'
+            and exists(
+              select 1
+              from jsonb_array_elements(coalesce(item->'options','[]'::jsonb)) selected_option
+              where selected_option->>'id'=configured_option->>'id'
+                and selected_option->>'stockProductId'=configured_option->>'stockProductId'
+            )
         )
       )
     ) then
