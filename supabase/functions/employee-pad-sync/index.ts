@@ -1001,7 +1001,7 @@ Deno.serve(async (request: Request) => {
           (ownerInviteId && !/^[A-Za-z0-9_-]{6,80}$/.test(ownerInviteId)) ||
           !isObject(body.order) || String(body.order.employeeSessionId || "") !== sessionId ||
           !Array.isArray(body.remainingItems) || !Array.isArray(body.movements) ||
-          body.movements.length < 1 || body.movements.length > 200) {
+          body.movements.length > 200) {
         return jsonResponse({ ok: false, error: "Commande ou mouvements invalides." }, 400);
       }
       const movements: Record<string, unknown>[] = [];
