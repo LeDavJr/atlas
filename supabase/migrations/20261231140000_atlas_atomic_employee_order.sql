@@ -104,6 +104,29 @@ begin
     end if;
 
     if exists(
+      select 1
+      from jsonb_array_elements(p_order->'items') item
+      cross join lateral jsonb_array_elements(coalesce(item->'stockDeductions','[]'::jsonb)) entry
+      where not (
+        entry->>'productId'=item->>'productId'
+        or exists(
+          select 1 from jsonb_array_elements(coalesce(item->'baseStockDeductions','[]'::jsonb)) base
+          where base->>'stockProductId'=entry->>'productId'
+        )
+        or exists(
+          select 1 from jsonb_array_elements(coalesce(item->'recipeStockDeductions','[]'::jsonb)) recipe
+          where recipe->>'stockProductId'=entry->>'productId'
+        )
+        or exists(
+          select 1 from jsonb_array_elements(coalesce(item->'options','[]'::jsonb)) option
+          where option->>'stockProductId'=entry->>'productId'
+        )
+      )
+    ) then
+      raise exception 'Order stock deduction is unrelated to its product line' using errcode='23514';
+    end if;
+
+    if exists(
       select 1 from jsonb_array_elements(p_movements) movement
       where movement->>'reason' is distinct from 'order'
          or movement#>>'{metadata,orderId}' is distinct from v_order_id
