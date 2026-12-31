@@ -3301,6 +3301,29 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
   showEmployeeView("service");
 }
 
+async function persistEmployeePaymentData(session,previousData){
+  if(!session||!previousData)return false;
+  const foreign=isForeignEmployeeSession(session);
+  let saved=false;
+  try{
+    if(foreign){
+      const localSaved=saveEmployeeState({flush:false});
+      saved=localSaved&&(await queueSharedEmployeeTableSave("save",session))===true;
+      if(saved&&window.AtlasCloud?.isReady())saved=(await window.AtlasCloud.flush())===true;
+    }else saved=await saveEmployeeStateAndFlush();
+  }catch(error){console.warn("Ajustement de caisse non confirmé :",error);}
+  if(saved)return true;
+  if(!session.paymentData||typeof session.paymentData!=="object")session.paymentData={};
+  Object.keys(session.paymentData).forEach(key=>delete session.paymentData[key]);
+  Object.assign(session.paymentData,clone(previousData));
+  try{
+    if(foreign){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}
+    else await saveEmployeeStateAndFlush();
+  }catch(error){console.warn("Restauration de l'ajustement de caisse non confirmée :",error);}
+  showToast("L'ajustement de caisse n'a pas été synchronisé. Les données précédentes ont été restaurées.");
+  return false;
+}
+
 async function persistEmployeePaymentAssignment(session,mutate){
   if(!session||typeof mutate!=="function")return false;
   const previousSentOrders=Array.isArray(session.sentOrders)?clone(session.sentOrders):[];
@@ -3987,36 +4010,39 @@ function renderTablePaymentModal(session,state={}){
   }else if(mode==="adjust"){
     const actions=makeNode("div","atlas-payment-selection");
     actions.append(makeNode("h3","","Ajustements"),makeNode("p","product-help","Les remises sont enregistrées dans la caisse et réduisent le total à payer."));
-    actions.append(makeButton("Appliquer une remise en euros",()=>{
+    actions.append(makeButton("Appliquer une remise en euros",async()=>{
       if(data.transactions.some(tx=>!tx.voidedAt)){alert("Les remises doivent être appliquées avant le premier encaissement.");return;}
       const answer=prompt("Montant de la remise en euros :", "0,00");if(answer===null)return;
       const cents=paymentCents(String(answer).replace(",","."));
       const current=getTablePaymentTotals(session);
       if(!Number.isInteger(cents)||cents<=0||cents>current.subtotalCents-current.discountCents){alert("Montant de remise invalide.");return;}
+      const previous=clone(data);
       data.discountCents=(Number(data.discountCents)||0)+cents;data.notes.push({type:"remise",scope:"internal",amountCents:cents,createdAt:new Date().toISOString(),by:employeeState.employee?.firstName||"Équipe"});
-      saveEmployeeState({flush:true});renderTablePaymentModal(session,{mode:"adjust"});
+      if(await persistEmployeePaymentData(session,previous))renderTablePaymentModal(session,{mode:"adjust"});
     },"button button-primary"));
-    actions.append(makeButton("Remise partenaire / fidélité",()=>{
+    actions.append(makeButton("Remise partenaire / fidélité",async()=>{
       if(data.transactions.some(tx=>!tx.voidedAt)){alert("Les remises doivent être appliquées avant le premier encaissement.");return;}
       const answer=prompt("Montant de la remise partenaire en euros :", "0,00");if(answer===null)return;
       const cents=paymentCents(String(answer).replace(",","."));
       const current=getTablePaymentTotals(session);
       if(!Number.isInteger(cents)||cents<=0||cents>current.subtotalCents-current.discountCents){alert("Montant de remise invalide.");return;}
+      const previous=clone(data);
       data.discountCents=(Number(data.discountCents)||0)+cents;
       data.notes.push({type:"remise",scope:"external",amountCents:cents,createdAt:new Date().toISOString(),by:employeeState.employee?.firstName||"Équipe"});
-      saveEmployeeState({flush:true});renderTablePaymentModal(session,{mode:"adjust"});
+      if(await persistEmployeePaymentData(session,previous))renderTablePaymentModal(session,{mode:"adjust"});
     },"button button-secondary"));
-    actions.append(makeButton("Offrir un montant",()=>{
+    actions.append(makeButton("Offrir un montant",async()=>{
       if(data.transactions.some(tx=>!tx.voidedAt)){alert("Les offres doivent être enregistrées avant le premier encaissement.");return;}
       const answer=prompt("Montant offert en euros :", "0,00");if(answer===null)return;
       const cents=paymentCents(String(answer).replace(",","."));
       const current=getTablePaymentTotals(session);
       if(!Number.isInteger(cents)||cents<=0||cents>current.subtotalCents-current.discountCents){alert("Montant offert invalide.");return;}
+      const previous=clone(data);
       data.discountCents=(Number(data.discountCents)||0)+cents;data.notes.push({type:"offert",scope:"internal",amountCents:cents,createdAt:new Date().toISOString(),by:employeeState.employee?.firstName||"Équipe"});
-      saveEmployeeState({flush:true});renderTablePaymentModal(session,{mode:"adjust"});
+      if(await persistEmployeePaymentData(session,previous))renderTablePaymentModal(session,{mode:"adjust"});
     },"button button-primary"));
-    actions.append(makeButton("Ajouter une note",()=>{
-      const note=prompt("Note interne sur l'encaissement :");if(note?.trim()){data.notes.push({type:"note",text:note.trim(),createdAt:new Date().toISOString()});saveEmployeeState({flush:true});renderTablePaymentModal(session,{mode:"adjust"});}
+    actions.append(makeButton("Ajouter une note",async()=>{
+      const note=prompt("Note interne sur l'encaissement :");if(note?.trim()){const previous=clone(data);data.notes.push({type:"note",text:note.trim(),createdAt:new Date().toISOString()});if(await persistEmployeePaymentData(session,previous))renderTablePaymentModal(session,{mode:"adjust"});}
     },"small-button"));
     data.notes.slice().reverse().forEach(note=>actions.appendChild(makeNode("small","product-help",note.type==="note"?note.text:(note.type==="offert"?"Offert : ":"Remise : ")+paymentEuro(note.amountCents||0))));
     center.appendChild(actions);
