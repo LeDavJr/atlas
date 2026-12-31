@@ -235,3 +235,6 @@ assert.match(employee, /recipeNeeds=getEmployeeRecipeNeeds\(lineProduct,Number\(
 
 assert.doesNotMatch(edge, /action === "stock-movements"/, "signed employee sessions must not expose a generic arbitrary stock movement endpoint");
 assert.doesNotMatch(cloud, /applyEmployeeStockMovements/, "unused generic employee stock movement client API must remain removed");
+
+assert.match(atomicOrderSql, /Order stock deduction is unrelated to its product line/, "server must ensure each deduction belongs to the order line product, recipe, base source or option");
+assert.match(employee, /baseStockDeductions:\(Array\.isArray\(product\.recipeIngredients\)/, "standard order lines must serialize their exact base stock source");
