@@ -241,3 +241,5 @@ assert.match(employee, /stockDeductions:\[\.\.\.\(selection\.baseStockDeductions
 assert.match(atomicOrderSql, /Stock movements do not match order line deductions/, "server must reject movement totals not declared by order lines");
 assert.match(atomicOrderSql, /movement#>>'\{metadata,orderId\}' is distinct from v_order_id/, "server must bind stock movement metadata to the committed order");
 console.log("PASS: employee order stock movements are bound to ticket line deductions");
+
+assert.match(employee, /dispatchItems\.some\(line=>line\.type!=="menu"&&line\.stockDeducted===true\)/, "legacy locally deducted drafts must not bypass the server stock ledger");
