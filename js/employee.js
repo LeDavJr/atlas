@@ -4967,6 +4967,7 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
       options:clone(line.options||[]),
       note:String(line.note||"").trim(),
       optionStockDeductedQuantity:Number(line.optionStockDeductedQuantity)||0,
+      baseStockDeductions:(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length)?[]:(()=>{const req=getEmployeeStockRequirement(product,line.quantity);return req.product&&Number.isFinite(req.quantity)&&req.quantity>0?[{stockProductId:String(req.product.id),quantity:req.quantity}]:[];})(),
       recipeStockDeductions:(getEmployeeRecipeNeeds(product,line.quantity)?Array.from(getEmployeeRecipeNeeds(product,line.quantity),([stockProductId,quantity])=>({stockProductId,quantity})):[]),
       baseStockDeducted:line.baseStockDeducted===true,
       stockDeductions:clone(line.stockDeductions||[]),
