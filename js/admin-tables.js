@@ -392,11 +392,24 @@ async function openTableWindow(session,p){
   if(restore.checked){
    const oldQty=Math.max(1,Number(freshLine.quantity)||1),ratio=qty/oldQty;
    const recorded=Array.isArray(freshLine.recipeStockDeductions)?freshLine.recipeStockDeductions:[];
-   if(recorded.length)recorded.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
-   else if(source){const requirement=getAdminStockRequirement(source,qty,p);if(requirement?.product&&Number(requirement.quantity)>0)addStock(requirement.product.id,requirement.quantity);}
+   if(recorded.length){
+    for(const entry of recorded){
+     const amount=Number(entry?.quantity)*ratio,stockId=String(entry?.stockProductId||"");
+     if(!stockId||!Number.isFinite(amount)||amount<0){alert("Les données de déduction de stock de cet article sont invalides. Annulation interrompue sans modifier les stocks.");return;}
+     if(amount>0)addStock(stockId,amount);
+    }
+   }else if(source){const requirement=getAdminStockRequirement(source,qty,p);if(requirement?.product&&Number(requirement.quantity)>0)addStock(requirement.product.id,requirement.quantity);}
    const tracked=Math.min(oldQty,Math.max(0,Number(freshLine.optionStockDeductedQuantity)||0));
-   if(tracked>0)(freshLine.options||[]).forEach(option=>addStock(option.stockProductId,(Number(option.stockQuantity)||0)*Math.min(qty,tracked)/oldQty));
-   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue.");return;}stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(3));stock.updatedAt=now;}
+   if(tracked>0){
+    for(const option of (freshLine.options||[])){
+     if(!option?.stockProductId)continue;
+     const perUnit=Number(option.stockQuantity);
+     if(!Number.isFinite(perUnit)||perUnit<0){alert("Une quantité de composant liée à cet article est invalide. Annulation interrompue sans modifier les stocks.");return;}
+     addStock(option.stockProductId,perUnit*Math.min(qty,tracked)/oldQty);
+    }
+   }
+   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(amount)||amount<0){alert("Le calcul de restitution de stock est invalide. Annulation interrompue sans modifier les stocks.");return;}}
+   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(3));stock.updatedAt=now;}
   }
   const unitCost=Math.max(0,Number(source?.purchasePriceHT)||0),amountCents=Math.round(unitCost*qty*100);
   const qtyBeforeCancel=Math.max(1,Number(freshLine.quantity)||1);
