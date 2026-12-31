@@ -33,7 +33,8 @@
 
   let subscription=null;
   let employeeInviteId="";
-  let employeeSessionToken="";\n  let managerSessionToken="";
+  let employeeSessionToken="";
+  let managerSessionToken="";
   let employeeRestaurantId="";
   let employeeAccessEnabled=true;
   let employeePollTimer=null;
@@ -467,7 +468,8 @@
         const data=await invokeEmployeeSync("save",{
           payload,
           expectedRevision:revision,
-          sourceClientId:clientId()
+          sourceClientId:clientId(),
+          managerSessionToken
         });
         if(data.saved){
           revision=Number(data.revision)||revision+1;
