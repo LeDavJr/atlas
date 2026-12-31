@@ -454,6 +454,11 @@ console.log("PASS: employee dismissal stock returns are server-derived and idemp
 assert.match(edge, /createManagerSessionToken/, "manager PIN verification must issue a signed manager-scoped token");
 assert.match(edge, /verifyManagerSessionToken\(SERVICE_ROLE_KEY, managerSessionToken/, "server must verify manager scope against current restaurant PIN hash");
 assert.match(edge, /managerAuthorized && Array\.isArray\(incoming\.stockProducts\)/, "employee saves must not overwrite stock quantities without manager authorization");
+assert.match(edge, /if \(managerAuthorized\) \{[\s\S]*?incoming\.stockAreas/, "only a manager session may publish stock area changes");
+assert.match(edge, /incoming\.stockCategories[\s\S]*?areas\.has\(category\.area\)/, "manager category updates must reference an existing stock area");
+assert.match(edge, /incoming\.stockProducts[\s\S]*?categoryIds\.has\(product\.categoryId\)/, "manager product updates must reference an existing stock category");
+assert.match(edge, /new Set\(products\.map\(\(product: any\) => product\.id\)\)/, "manager product catalog must reject duplicate product IDs");
+
 assert.match(cloud, /sourceClientId:clientId\(\),\s*managerSessionToken/, "employee saves must carry the in-memory manager authorization token");
 assert.match(auth, /payload\?\.scope === "manager"/, "manager tokens must be scope-separated from ordinary PAD sessions");
 assert.match(cloud, /managerSessionToken=result\.valid===true\?String\(result\.managerSessionToken\|\|""\):""/, "PAD must retain the manager token returned by the server");
