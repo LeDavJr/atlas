@@ -678,8 +678,15 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
         const stationCompletedAt = { ...(isObject(existingOrder.stationCompletedAt) ? existingOrder.stationCompletedAt : {}) };
         const stationAcknowledgedAt = { ...(isObject(existingOrder.stationAcknowledgedAt) ? existingOrder.stationAcknowledgedAt : {}) };
 
-        const stations = [...new Set([...Object.keys(stationStatus), ...Object.keys(isObject(raw.stationStatus) ? raw.stationStatus : {})])];
+        const allowedStations = new Set((Array.isArray(existingOrder.items) ? existingOrder.items : [])
+          .flatMap((item: any) => Array.isArray(item?.stationIds) && item.stationIds.length
+            ? item.stationIds.map((value: any) => String(value || ""))
+            : (item?.station && item.station !== "none" ? [String(item.station)] : []))
+          .filter(Boolean));
         for (const station of Object.keys(isObject(raw.stationStatus) ? raw.stationStatus : {})) {
+          // A ticket's station set is fixed by its original items. Ignore
+          // unrelated keys injected by stale or malformed PAD snapshots.
+          if (!allowedStations.has(station)) continue;
           stationStatus[station] = mergedStatus(stationStatus[station], raw.stationStatus?.[station]);
           const receivedAt = validTimestamp(raw.stationReceivedAt?.[station]);
           if (!validTimestamp(stationReceivedAt[station]) && receivedAt) {
@@ -688,7 +695,9 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
           const completedAt = validTimestamp(raw.stationCompletedAt?.[station]);
           if (stationStatus[station] === "done" && completedAt) {
             const previousCompletedAt = validTimestamp(stationCompletedAt[station]);
-            if (!previousCompletedAt || Date.parse(completedAt) < Date.parse(previousCompletedAt)) {
+            if (!previousCompletedAt) {
+              // Keep the first server-accepted ready timestamp. A later stale
+              // snapshot must not backdate the alert or rewrite its history.
               stationCompletedAt[station] = completedAt;
             }
           }
