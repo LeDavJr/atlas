@@ -423,6 +423,7 @@ assert.ok(adminCancelStart >= 0 && adminCancelEnd > adminCancelStart, "Admin sen
 const adminCancelBlock = admin.slice(adminCancelStart, adminCancelEnd);
 assert.match(adminCancelBlock, /const fresh=current\(\)/, "Admin cancellation must re-read the latest table state at confirmation time");
 assert.match(adminCancelBlock, /freshOriginalQuantity[\s\S]{0,250}freshCancelledQuantity[\s\S]{0,250}freshAvailableQuantity/, "Admin cancellation must recompute remaining cancellable quantity from original and already-cancelled quantities");
+assert.doesNotMatch(adminCancelBlock, /\\\\n\\s+const freshOriginalQuantity/, "Admin cancellation handler must use real source line breaks rather than escaped newline text");
 assert.match(adminCancelBlock, /qty>freshAvailableQuantity/, "a stale second cancellation dialog must not cancel an already-cancelled quantity again");
 assert.match(adminCancelBlock, /if\(!Number\.isInteger\(qty\)\|\|qty<1\|\|qty>freshAvailableQuantity\)/, "Admin cancellation must reject fractional, zero and excessive quantities after re-reading");
 assert.match(adminCancelBlock, /stockDeltas=new Map/, "Admin cancellation stock returns must be accumulated before changing inventory");
