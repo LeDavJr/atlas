@@ -610,7 +610,7 @@
 
   async function commitEmployeeOrder(ownerInviteId,sessionId,order,remainingItems,movements){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
-    if(!/^session-[A-Za-z0-9_-]{4,100}$/.test(String(sessionId||""))||!order||typeof order!=="object"||!Array.isArray(remainingItems)||!Array.isArray(movements)||movements.length<1||movements.length>200)throw new Error("Commande PAD invalide.");
+    if(!/^session-[A-Za-z0-9_-]{4,100}$/.test(String(sessionId||""))||!order||typeof order!=="object"||!Array.isArray(remainingItems)||!Array.isArray(movements)||movements.length>200)throw new Error("Commande PAD invalide.");
     await flushEmployeeSave();
     const result=await invokeEmployeeSync("commit-order",{
       ownerInviteId:String(ownerInviteId||""),
