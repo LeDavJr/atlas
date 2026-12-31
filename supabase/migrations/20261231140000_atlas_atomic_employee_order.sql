@@ -34,6 +34,16 @@ declare
   v_direct_product jsonb;
   v_direct_quantity numeric;
   v_line_deduction numeric;
+  v_recipe jsonb;
+  v_ingredient jsonb;
+  v_recipe_unit text;
+  v_stock_unit text;
+  v_required_product_id text;
+  v_required_quantity numeric;
+  v_declared_quantity numeric;
+  v_option_group jsonb;
+  v_configured_option jsonb;
+  v_selected_option jsonb;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'Service role required' using errcode='42501';
@@ -214,6 +224,107 @@ begin
         raise exception 'Order line under-reports its direct stock deduction' using errcode='23514';
       end if;
     end if;
+  end loop;
+
+  -- Recompute recipe ingredient requirements from the restaurant's persisted
+  -- recipe configuration. Client-provided recipeStockDeductions are not trusted.
+  for v_entry in select value from jsonb_array_elements(p_order->'items')
+  loop
+    select value into v_direct_product
+    from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb))
+    where value->>'id'=v_entry->>'productId' limit 1;
+    if v_direct_product is null or jsonb_typeof(v_direct_product->'recipeIngredients') is distinct from 'array'
+       or jsonb_array_length(coalesce(v_direct_product->'recipeIngredients','[]'::jsonb))=0 then
+      continue;
+    end if;
+    begin
+      v_direct_quantity := (v_entry->>'quantity')::numeric;
+    exception when others then
+      raise exception 'Invalid recipe order quantity' using errcode='22023';
+    end;
+    if v_direct_quantity<=0 then raise exception 'Invalid recipe order quantity' using errcode='22023'; end if;
+
+    for v_recipe in select value from jsonb_array_elements(v_direct_product->'recipeIngredients')
+    loop
+      select value into v_ingredient
+      from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb))
+      where value->>'id'=v_recipe->>'productId' limit 1;
+      if v_ingredient is null then raise exception 'Recipe ingredient not found' using errcode='23514'; end if;
+      begin
+        v_required_quantity := (v_recipe->>'quantity')::numeric * v_direct_quantity;
+      exception when others then
+        raise exception 'Invalid recipe ingredient quantity' using errcode='22023';
+      end;
+      v_recipe_unit := lower(coalesce(nullif(v_recipe->>'unit',''),nullif(v_ingredient->>'unit',''),'unité'));
+      v_stock_unit := lower(coalesce(nullif(v_ingredient->>'unit',''),'unité'));
+      if v_required_quantity<=0 then raise exception 'Invalid recipe ingredient quantity' using errcode='22023'; end if;
+
+      if v_recipe_unit in ('cl','ml') and coalesce(nullif(v_ingredient->>'bottleVolumeCl','')::numeric,0)>0 then
+        v_required_quantity := (case when v_recipe_unit='ml' then v_required_quantity/10 else v_required_quantity end) / (v_ingredient->>'bottleVolumeCl')::numeric;
+      elsif v_recipe_unit in ('cl','ml') and v_stock_unit='l' then
+        v_required_quantity := v_required_quantity / case when v_recipe_unit='ml' then 1000 else 100 end;
+      elsif coalesce(nullif(v_ingredient->>'kegVolumeL','')::numeric,0)>0 and v_recipe_unit in ('l','cl','ml') then
+        v_required_quantity := v_required_quantity / (case when v_recipe_unit='l' then 1 when v_recipe_unit='cl' then 100 else 1000 end) / (v_ingredient->>'kegVolumeL')::numeric;
+      elsif v_recipe_unit<>v_stock_unit and not (v_recipe_unit in ('unité','dose','portion') and v_recipe_unit=v_stock_unit) then
+        raise exception 'Unsupported recipe ingredient unit conversion' using errcode='23514';
+      end if;
+
+      v_required_product_id := v_ingredient->>'id';
+      if coalesce(v_ingredient->>'stockSourceBottleProductId',v_ingredient->>'wineSourceProductId','')<>'' then
+        v_required_product_id := coalesce(nullif(v_ingredient->>'stockSourceBottleProductId',''),nullif(v_ingredient->>'wineSourceProductId',''));
+        select value into v_stock_source from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb)) where value->>'id'=v_required_product_id limit 1;
+        if v_stock_source is null or coalesce(nullif(v_stock_source->>'bottleVolumeCl','')::numeric,0)<=0 or coalesce(nullif(v_ingredient->>'servingVolumeCl','')::numeric,0)<=0 then
+          raise exception 'Invalid recipe bottle conversion' using errcode='23514';
+        end if;
+        v_required_quantity := v_required_quantity * (v_ingredient->>'servingVolumeCl')::numeric / (v_stock_source->>'bottleVolumeCl')::numeric;
+      elsif coalesce(v_ingredient->>'stockSourceKegProductId','')<>'' then
+        v_required_product_id := v_ingredient->>'stockSourceKegProductId';
+        select value into v_stock_source from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb)) where value->>'id'=v_required_product_id limit 1;
+        if v_stock_source is null or coalesce(nullif(v_stock_source->>'kegVolumeL','')::numeric,0)<=0 or coalesce(nullif(v_ingredient->>'servingVolumeCl','')::numeric,0)<=0 then
+          raise exception 'Invalid recipe keg conversion' using errcode='23514';
+        end if;
+        v_required_quantity := v_required_quantity * (v_ingredient->>'servingVolumeCl')::numeric / 100 / (v_stock_source->>'kegVolumeL')::numeric;
+      end if;
+
+      select coalesce(sum((deduction->>'quantity')::numeric),0) into v_declared_quantity
+      from jsonb_array_elements(coalesce(v_entry->'stockDeductions','[]'::jsonb)) deduction
+      where deduction->>'productId'=v_required_product_id;
+      if v_declared_quantity + 0.000001 < v_required_quantity then
+        raise exception 'Order line under-reports recipe ingredient stock deduction' using errcode='23514';
+      end if;
+    end loop;
+  end loop;
+
+  -- Option stock quantities and product links are also taken from the saved
+  -- option-group configuration, never from mutable PAD option properties.
+  for v_entry in select value from jsonb_array_elements(p_order->'items')
+  loop
+    for v_selected_option in select value from jsonb_array_elements(coalesce(v_entry->'options','[]'::jsonb))
+    loop
+      select og.value into v_option_group
+      from jsonb_array_elements(coalesce(v_payload->'optionGroups','[]'::jsonb)) og(value)
+      cross join lateral jsonb_array_elements(coalesce(og.value->'options','[]'::jsonb)) opt(value)
+      where opt.value->>'id'=v_selected_option->>'id'
+        and opt.value->>'stockProductId' is not null
+      limit 1;
+      if v_option_group is null then continue; end if;
+      select opt.value into v_configured_option
+      from jsonb_array_elements(coalesce(v_option_group->'options','[]'::jsonb)) opt(value)
+      where opt.value->>'id'=v_selected_option->>'id' limit 1;
+      v_required_product_id := coalesce(v_configured_option->>'stockProductId','');
+      if v_required_product_id='' then continue; end if;
+      begin
+        v_required_quantity := coalesce(nullif(v_configured_option->>'stockQuantity','')::numeric,1) * (v_entry->>'quantity')::numeric;
+      exception when others then
+        raise exception 'Invalid configured option stock quantity' using errcode='22023';
+      end;
+      select coalesce(sum((deduction->>'quantity')::numeric),0) into v_declared_quantity
+      from jsonb_array_elements(coalesce(v_entry->'stockDeductions','[]'::jsonb)) deduction
+      where deduction->>'productId'=v_required_product_id;
+      if v_declared_quantity + 0.000001 < v_required_quantity then
+        raise exception 'Order line under-reports option stock deduction' using errcode='23514';
+      end if;
+    end loop;
   end loop;
 
   v_sessions := case when jsonb_typeof(v_payload->'employeePadSessionsByEmployee')='object'
