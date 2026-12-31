@@ -52,7 +52,7 @@ $("registerForm").addEventListener("submit",async e=>{
  if(values.password.length<8){message("Le mot de passe doit contenir au moins 8 caractères.",true);return;}
  setBusy(f,true,"Créer mon compte");
  try{
-  const result=await call("register",{first_name:values.first_name,last_name:values.last_name,birth_date:values.birth_date,phone:values.phone,email:values.email,password:values.password,marketing:values.marketing==="on"});
+  const result=await call("register",{first_name:values.first_name,last_name:values.last_name,birth_date:values.birth_date,phone:values.phone,email:values.email,password:values.password,consent_loyalty:values.consent_loyalty==="on",marketing:values.marketing==="on"});
   await acceptSession(result.session);
  }catch(err){message(err.message,true);setBusy(f,false,"Créer mon compte");}
 });
