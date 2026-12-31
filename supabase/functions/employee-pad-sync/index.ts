@@ -1045,11 +1045,11 @@ Deno.serve(async (request: Request) => {
     if (action === "update-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
       const sessionId = String(body.sessionId || "");
-      const mode = body.mode === "close" || body.mode === "dismiss" ? body.mode : "save";
-      if (!isObject(body.table) || String(body.table.id || "") !== sessionId) {
-        return jsonResponse({ ok: false, error: "Contenu de table invalide." }, 400);
+      const mode = body.mode === undefined || body.mode === "save" ? "save" : "";
+      if (!mode || !isObject(body.table) || String(body.table.id || "") !== sessionId) {
+        return jsonResponse({ ok: false, error: "Contenu de table invalide. Les clôtures et annulations doivent utiliser leur parcours atomique dédié." }, 400);
       }
-      const result = await mutateOwnedEmployeeTable(admin, inviteId, ownerInviteId, sessionId, body.table, mode);
+      const result = await mutateOwnedEmployeeTable(admin, inviteId, ownerInviteId, sessionId, body.table, "save");
       if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
       const latest = await findInviteState(admin, inviteId);
       if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
