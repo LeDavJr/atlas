@@ -4,7 +4,7 @@ insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_a
 values ('20000000-0000-0000-0000-000000000002',
 '{
  "employeeInvitations":{"employee_123456":{"accessEnabled":true}},
- "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}],"sentOrders":[],"pendingOrderCommit":{"order":{"id":"ticket-abc123"}}}],"completedOrders":[]}},
+ "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"lineId":"line-coffee-1","productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}],"sentOrders":[],"pendingOrderCommit":{"order":{"id":"ticket-abc123"}}}],"completedOrders":[]}},
  "stockProducts":[{"id":"coffee","quantity":10},{"id":"milk","quantity":5,"unit":"L"}],
  "serviceOrders":[]
 }'::jsonb,1,now());
@@ -12,9 +12,9 @@ values ('20000000-0000-0000-0000-000000000002',
 -- The command, table snapshot, stock ledger and stock quantity commit together.
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}]}'::jsonb,
+ '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"line-coffee-1","productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123"},"employeeId":"employee_123456"}]'::jsonb
+ '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123","lineId":"line-coffee-1"},"employeeId":"employee_123456"}]'::jsonb
 );
 do $$
 declare p jsonb; rev bigint; n integer;
@@ -34,9 +34,9 @@ end $$;
 -- Replaying the exact order and movement must not duplicate or deduct again.
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}]}'::jsonb,
+ '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"lineId":"line-coffee-1","productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123"},"employeeId":"employee_123456"}]'::jsonb
+ '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123","lineId":"line-coffee-1"},"employeeId":"employee_123456"}]'::jsonb
 );
 do $$
 declare p jsonb; rev bigint;
@@ -114,7 +114,7 @@ begin
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
    '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":99,"stockDeductions":[{"productId":"coffee","quantity":99}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-abc123-different","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123"},"employeeId":"employee_123456"}]'::jsonb
+   '[{"movementId":"ticket-abc123-different","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123","lineId":"line-coffee-1"},"employeeId":"employee_123456"}]'::jsonb
   );
  exception when check_violation or unique_violation then failed:=true;
  end;
