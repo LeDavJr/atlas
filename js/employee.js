@@ -3091,7 +3091,7 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
   const session=getEmployeeSessionById(sessionId);
   const line=session?.items?.[index];
-  if(!session||!line||![-1,1].includes(delta))return;
+  if(!session||!line||![-1,1].includes(delta)||!canMutateEmployeeDraft(session))return;
   const product=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
   if(!product){alert("Produit introuvable dans le stock.");return;}
   const current=Number(line.quantity)||0;
@@ -3268,7 +3268,7 @@ function openEmployeeMenuSelection(menuId){
     if(invalidRecipe){showToast(invalidRecipe);return;}
     for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||!Number.isFinite(qty)||qty<0||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}}
     const supplement=selected.reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);
-    const session=getCurrentEmployeeSession();if(!session){showToast("Aucune table active.");return;}
+    const session=getCurrentEmployeeSession();if(!session){showToast("Aucune table active.");return;}if(!canMutateEmployeeDraft(session))return;
     session.items=Array.isArray(session.items)?session.items:[];
     // Menu stock is reserved for preview only. The real deduction is committed
     // with the order and its server ledger movements, not during draft editing.
@@ -3278,7 +3278,7 @@ function openEmployeeMenuSelection(menuId){
   actions.append(cancel,confirmButton);modal.appendChild(actions);overlay.appendChild(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
 }
 function removeEmployeeMenuLine(sessionId,lineIndex){
-  const session=getEmployeeSessionById(sessionId),line=session?.items?.[lineIndex];if(!session||line?.type!=="menu")return;
+  const session=getEmployeeSessionById(sessionId),line=session?.items?.[lineIndex];if(!session||line?.type!=="menu"||!canMutateEmployeeDraft(session))return;
   if(line.stockDeducted===true)(line.menuSelections||[]).forEach(selection=>{(selection.baseStockDeductions||[]).forEach(entry=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(entry.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(entry.quantity)||0)).toFixed(6));});(selection.recipeStockDeductions||[]).forEach(entry=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(entry.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(entry.quantity)||0)).toFixed(6));});(selection.options||[]).forEach(o=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===String(o.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(o.stockQuantity)||1)).toFixed(3));});});
   session.items.splice(lineIndex,1);saveEmployeeState({flush:true});showEmployeeView("service");
 }
@@ -4716,7 +4716,7 @@ function openProductNote(productId){
   textarea.focus();
 }
 function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
- const session=getCurrentEmployeeSession(),product=employeeState.stockProducts.find(p=>p.id===productId);if(!session||!product)return null;
+ const session=getCurrentEmployeeSession(),product=employeeState.stockProducts.find(p=>p.id===productId);if(!session||!product)return null;if(!canMutateEmployeeDraft(session))return null;
  const available=getEmployeePreviewStockQuantity(productId);if(available<=0){showStockNotification(product,0);return null;}
  const quantity=1,mainRequirement=getEmployeeStockRequirement(product,quantity),stockDeltas=new Map();if(mainRequirement.quantity>0)stockDeltas.set(String(mainRequirement.product.id),mainRequirement.quantity);const recipeNeeds=getEmployeeRecipeNeeds(product,quantity);if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){alert("Vérifie les unités et les quantités de la recette de "+product.name+".");return null;}if(recipeNeeds)for(const [sid,amount] of recipeNeeds)stockDeltas.set(sid,(stockDeltas.get(sid)||0)+amount);
  const optionKey=list=>JSON.stringify((list||[]).map(o=>[String(o.groupId||""),String(o.id||"")]).sort((a,b)=>(a[0]+"|"+a[1]).localeCompare(b[0]+"|"+b[1])));
@@ -4732,7 +4732,7 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
 function removeEmployeeOrderLine(sessionId,index){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
   const session=getEmployeeSessionById(sessionId);
-  if(!session||!session.items[index])return;
+  if(!session||!session.items[index]||!canMutateEmployeeDraft(session))return;
   const line=session.items[index];
   if(line.type==="menu"){
     // Legacy or partially saved menu lines must never create stock from a
@@ -4782,7 +4782,7 @@ function getPadStationName(station){return (employeeState?.productionScreens||[]
 function getPadOrderStationKeys(order){return [...new Set((order?.items||[]).flatMap(item=>Array.isArray(item?.stationIds)&&item.stationIds.length?item.stationIds:(item?.station&&item.station!=="none"?[item.station]:[])).map(String))];}
 function createEmployeeQuantityStepper(initial,min,max,onChange){let value=Math.max(min,Math.min(max,Number(initial)||0));const wrap=makeNode("div","atlas-quantity-stepper");wrap.style.cssText="display:inline-flex;align-items:center;gap:10px;flex-shrink:0;padding:4px;border:1px solid #354158;border-radius:14px;background:#111827;";const make=(label,delta)=>{const button=makeButton(label,()=>{value=Math.max(min,Math.min(max,value+delta));render();onChange(value);},"small-button");button.setAttribute("aria-label",delta<0?"Diminuer la quantité":"Augmenter la quantité");button.style.cssText="width:42px;height:42px;min-width:42px;padding:0;border:0;border-radius:10px;background:#263247;color:#fff;font-size:25px;font-weight:700;line-height:1;touch-action:manipulation;";return button;};const number=makeNode("strong","","");number.style.cssText="min-width:30px;text-align:center;font-size:19px;font-variant-numeric:tabular-nums;color:#fff;";const minus=make("−",-1),plus=make("+",1);function render(){number.textContent=String(value);minus.disabled=value<=min;plus.disabled=value>=max;minus.style.opacity=minus.disabled?".35":"1";plus.style.opacity=plus.disabled?".35":"1";}wrap.append(minus,number,plus);render();return {element:wrap,getValue:()=>value};}
 function openEmployeeWaitingQuantity(sessionId,index){
- const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line||line.type==="menu")return;
+ const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line||line.type==="menu"||!canMutateEmployeeDraft(session))return;
  const total=Math.max(0,Number(line.quantity)||0),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");
  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(makeNode("p","kicker","MISE EN ATTENTE"),makeNode("h2","",line.name),makeNode("p","product-help","Quelle quantité veux-tu mettre en attente ?"));
@@ -4832,10 +4832,11 @@ function openEmployeeWaitingQuantity(sessionId,index){
  modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);stepper.element.querySelector("button")?.focus();
 }
 function setEmployeeDraftWaiting(sessionId,index,waiting){
- const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line)return;
+ const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line||!canMutateEmployeeDraft(session))return;
  if(waiting){openEmployeeWaitingQuantity(sessionId,index);return;}
  line.dispatchStatus="ready";line.dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");
 }
+function canMutateEmployeeDraft(session){if(session?.pendingOrderCommit){showToast("Un envoi précédent attend encore sa confirmation cloud. Réessaie l’envoi avant de modifier ce brouillon.");return false;}return true;}
 const employeeOrderCommitLocks=new Set();
 async function sendEmployeeOrder(sessionId,selection=null){
   const key=String(sessionId||"");
