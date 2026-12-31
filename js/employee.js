@@ -3129,50 +3129,20 @@ async function adjustEmployeeOrderLine(sessionId,index,delta){
   const session=getEmployeeSessionById(sessionId);
   const line=session?.items?.[index];
   if(!session||!line||![-1,1].includes(delta))return;
-  const product=employeeState.stockProducts.find(item=>item.id===line.productId);
-  if(!product){alert("Produit introuvable dans le stock.");return;}
-  const previousSession=clone(session),previousStock=clone(employeeState.stockProducts),foreign=isForeignEmployeeSession(session);
+  if(line.dispatchStatus==="waiting"){showToast("Cet article est déjà envoyé. Utilise la suite de commande pour ajouter une nouvelle quantité.");return;}
+  const previousSession=clone(session),foreign=isForeignEmployeeSession(session);
   const current=Number(line.quantity)||0;
-  const trackedOptionQuantity=Math.min(current,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
-  const optionStockDeltas=new Map();
-  if(delta>0||trackedOptionQuantity>0){
-    (line.options||[]).forEach(option=>{
-      const stockId=String(option.stockProductId||"");
-      const amount=Number(option.stockQuantity)||0;
-      if(stockId&&amount>0)optionStockDeltas.set(stockId,(optionStockDeltas.get(stockId)||0)+amount);
-    });
-  }
   if(delta>0){
-    const stockDeltas=new Map([[String(product.id),1]]);
-    for(const [stockId,needed] of optionStockDeltas)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+needed);
-    for(const [stockId,needed] of stockDeltas){
-      const linked=employeeState.stockProducts.find(p=>String(p.id)===stockId);
-      if(!linked||Number(linked.quantity||0)<needed){
-        alert("Stock insuffisant pour "+(linked?.name||"un produit ou supplément lié")+".");
-        return;
-      }
-    }
-    for(const [stockId,needed] of stockDeltas){
-      const linked=employeeState.stockProducts.find(p=>String(p.id)===stockId);
-      linked.quantity=Number(((Number(linked.quantity)||0)-needed).toFixed(3));
-    }
+    const product=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
+    if(!product){alert("Produit introuvable dans le stock.");return;}
+    const available=getEmployeePreviewStockQuantity(line.productId);
+    if(available<1){showStockNotification(product,0);return;}
     line.quantity=Number((current+1).toFixed(3));
-    if(optionStockDeltas.size)line.optionStockDeductedQuantity=trackedOptionQuantity+1;
   }else{
-    product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
-    if(trackedOptionQuantity>0){
-      for(const [stockId,needed] of optionStockDeltas){
-        const linked=employeeState.stockProducts.find(p=>String(p.id)===stockId);
-        if(linked)linked.quantity=Number(((Number(linked.quantity)||0)+needed).toFixed(3));
-      }
-      line.optionStockDeductedQuantity=trackedOptionQuantity-1;
-    }
     if(current<=1)session.items.splice(index,1);
     else line.quantity=Number((current-1).toFixed(3));
   }
-  const now=new Date().toISOString();
-  product.updatedAt=now;
-  session.updatedAt=now;
+  session.updatedAt=new Date().toISOString();
   let saved=false;
   try{
     if(foreign){
@@ -3183,15 +3153,16 @@ async function adjustEmployeeOrderLine(sessionId,index,delta){
   }catch(error){console.warn("Modification de quantité non confirmée :",error);}
   if(!saved){
     Object.keys(session).forEach(key=>delete session[key]);Object.assign(session,previousSession);
-    employeeState.stockProducts=previousStock;
-    try{if(foreign){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}
-    catch(error){console.warn("Restauration de quantité non confirmée :",error);}
-    showToast("La quantité n’a pas été synchronisée. Le panier et le stock ont été restaurés.");
+    try{
+      if(foreign){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}
+      else await saveEmployeeStateAndFlush();
+    }catch(error){console.warn("Restauration de quantité non confirmée :",error);}
+    refreshEmployeeOrderCart(session);
+    showToast("La quantité n’a pas été synchronisée. Le panier a été restauré.");
     return;
   }
-  showEmployeeView("service");
+  refreshEmployeeOrderCart(session);
 }
-
 function openMenuProductCustomization(product, existing, onSave, adminState){
   const stock=adminState||employeeState;
   const assigned=adminState?(()=>{const c=(stock.stockCategories||[]).find(x=>String(x.id)===String(product.categoryId));return [...(c?.optionGroupIds||[]),...(product.categoryOptionGroupIds||[]),...(product.optionGroupIds||[])];})():getEmployeeProductOptionGroupIds(product);
