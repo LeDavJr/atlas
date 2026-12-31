@@ -214,5 +214,5 @@ const adminCloseBlock = admin.slice(adminCloseStart, adminCloseEnd);
 assert.match(adminCloseBlock, /await cloud\.flush\(\)/, "Admin integrated close must wait for pending cloud writes before changing the table");
 assert.match(adminCloseBlock, /if\(cloudReady&&!await cloud\.flush\(\)\)/, "Admin integrated close must require cloud confirmation after writing");
 assert.match(adminCloseBlock, /cloud\.queueSave\(restored\)/, "unconfirmed Admin close must queue a compensating restore of the prior table snapshot");
-assert.match(adminCloseBlock, /rollbackConfirmed\?/, "Admin close must distinguish confirmed rollback from uncertain synchronization");
+assert.match(adminCloseBlock, /alert\(rollbackConfirmed/, "Admin close must distinguish confirmed rollback from uncertain synchronization");
 console.log("PASS: Admin integrated table close waits for cloud confirmation and compensates an unconfirmed close");
