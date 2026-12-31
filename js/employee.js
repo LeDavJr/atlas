@@ -3264,7 +3264,10 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
     });
   });
   session.items.splice(lineIndex,1);
-  if(!(await saveEmployeeStateAndFlush())){
+  const foreign=isForeignEmployeeSession(session);
+  const localSaved=foreign?saveEmployeeState():true;
+  const cloudSaved=localSaved&&(foreign?await sharedTableSaveQueue:await saveEmployeeStateAndFlush());
+  if(!cloudSaved){
     stockBefore.forEach((quantity,id)=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===id);
       if(product)product.quantity=quantity;
