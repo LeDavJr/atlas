@@ -117,13 +117,18 @@ begin
 
   -- This nested function locks the same restaurant row, applies the ledger and
   -- updates stock in this transaction. Any later failure rolls all of it back.
-  v_result := public.atlas_apply_stock_movements(p_restaurant_id,p_movements);
-  -- The stock RPC updated the same row inside this transaction. Refresh its
-  -- payload before writing the table/order fields, otherwise stale JSON would
-  -- overwrite the stock deduction.
-  select payload into v_payload
-  from public.restaurant_app_state
-  where restaurant_id=p_restaurant_id;
+  if jsonb_array_length(p_movements)=0 then
+    v_result := jsonb_build_object('ok',true,'revision',v_state.revision,
+      'applied_movement_ids','[]'::jsonb,'updated_products','[]'::jsonb,'replayed',true);
+  else
+    v_result := public.atlas_apply_stock_movements(p_restaurant_id,p_movements);
+    -- The stock RPC updated the same row inside this transaction. Refresh its
+    -- payload before writing the table/order fields, otherwise stale JSON would
+    -- overwrite the stock deduction.
+    select payload into v_payload
+    from public.restaurant_app_state
+    where restaurant_id=p_restaurant_id;
+  end if;
   if v_existing_order is not null then
     if jsonb_array_length(coalesce(v_result->'applied_movement_ids','[]'::jsonb)) > 0 then
       raise exception 'Existing order cannot accept new stock movements' using errcode='23505';
@@ -165,7 +170,7 @@ begin
   where restaurant_id=p_restaurant_id;
 
   return jsonb_build_object('ok',true,'orderId',v_order_id,'ownerInviteId',v_owner_id,
-    'revision',v_state.revision+2,'replayed',false,'stock',v_result);
+    'revision',v_state.revision+case when jsonb_array_length(p_movements)>0 then 2 else 1 end,'replayed',false,'stock',v_result);
 end;
 $$;
 
