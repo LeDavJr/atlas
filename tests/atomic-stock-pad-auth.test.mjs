@@ -243,3 +243,5 @@ assert.match(atomicOrderSql, /movement#>>'\{metadata,orderId\}' is distinct from
 console.log("PASS: employee order stock movements are bound to ticket line deductions");
 
 assert.match(employee, /dispatchItems\.some\(line=>line\.type!=="menu"&&line\.stockDeducted===true\)/, "legacy locally deducted drafts must not bypass the server stock ledger");
+
+assert.match(employee, /\.map\(entry=>\(\{productId:String\(entry\.stockProductId\|\|entry\.productId\)/, "menu deduction entries must be normalized to the server ledger productId field");
