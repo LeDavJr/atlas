@@ -535,4 +535,25 @@ begin
  end if;
 end $menu_supplement_tamper_guard$;
 
+
+do $orphan_menu_child_guard$
+declare failed boolean:=false; p jsonb; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
+   '{"id":"ticket-menu-orphan1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuName":"Menu midi","menuStep":"Plat","menuStepIndex":0,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-menu-orphan1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-orphan1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'orphan menu child was accepted'; end if;
+ select payload into p from public.restaurant_app_state where restaurant_id='80000000-0000-0000-0000-000000000008';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='80000000-0000-0000-0000-000000000008' and movement_id='ticket-menu-orphan1-coffee';
+ if n<>0 or (p#>>'{stockProducts,0,quantity}')::numeric<>4 then
+   raise exception 'orphan menu child rejection caused stock side effects';
+ end if;
+end $orphan_menu_child_guard$;
+
 rollback;
