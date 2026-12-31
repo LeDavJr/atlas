@@ -4297,8 +4297,9 @@ async function recordTablePayment(session,method,methodLabel,state){
     const rollbackData=getTablePaymentData(rollbackSession);
     rollbackData.transactions=rollbackData.transactions.filter(item=>item.id!==tx.id);
     (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
+    try{if(isForeignEmployeeSession(rollbackSession)){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",rollbackSession);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}
+    catch(error){console.warn("Restauration du paiement non confirmée :",error);}
     tablePaymentSaveLocks.delete(lockKey);
-    saveEmployeeState({flush:true});
     alert("Le paiement n'a pas été confirmé par le cloud. Aucun encaissement n'a été validé. Vérifie la connexion puis recommence.");
     return;
   }
@@ -4335,7 +4336,8 @@ async function voidTablePayment(session,transactionId,state){
     tx.voidedAt=null;tx.voidedBy="";
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
     data.partCount=oldPartCount;data.partTotalCents=oldPartTotal;
-    saveEmployeeState({flush:true});
+    try{if(isForeignEmployeeSession(session)){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}
+    catch(error){console.warn("Restauration de l'annulation non confirmée :",error);}
     alert("L'annulation n'a pas été confirmée par le cloud. Le paiement reste enregistré.");
     return;
   }
