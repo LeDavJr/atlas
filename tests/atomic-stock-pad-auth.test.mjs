@@ -28,3 +28,28 @@ assert.match(clientBlock, /result\.ok!==true\|\|!result\.result\?\.ok/, "client 
 assert.match(cloud, /applyEmployeeStockMovements/, "stock movement helper must be exposed by AtlasCloud");
 
 console.log("PASS: atomic stock PAD endpoint authorization and client contract checks");
+
+const orderAction = edge.indexOf('if (action === "commit-order")');
+assert.ok(orderAction > sessionGate, "atomic order action must remain behind the signed PAD session gate");
+const orderBlockEnd = edge.indexOf('if (action === "update-table")', orderAction);
+assert.ok(orderBlockEnd > orderAction, "atomic order action block must be present");
+const orderBlock = edge.slice(orderAction, orderBlockEnd);
+assert.match(orderBlock, /invitation\\.accessEnabled === false/, "disabled employee access must be rejected");
+assert.match(orderBlock, /p_restaurant_id: row\\.restaurant_id/, "restaurant ID must be server-derived");
+assert.match(orderBlock, /p_actor_invite_id: inviteId/, "actor identity must be derived from signed session");
+assert.match(orderBlock, /p_order: body\\.order/, "order must be sent to the atomic transaction RPC");
+assert.match(orderBlock, /p_movements: movements/, "stock movements must be part of the same RPC transaction");
+assert.match(orderBlock, /employeeId: inviteId/, "movement employee identity must be server-derived");
+assert.match(orderBlock, /admin\\.rpc\\("atlas_commit_employee_order"/, "endpoint must call the atomic order SQL RPC");
+assert.match(orderBlock, /payload: safeEmployeePayload/, "endpoint must return the authoritative updated PAD payload");
+
+const commitStart = cloud.indexOf("async function commitEmployeeOrder(");
+assert.ok(commitStart >= 0, "atomic order client helper must exist");
+const commitEnd = cloud.indexOf("\\n  async function ", commitStart + 10);
+const commitBlock = cloud.slice(commitStart, commitEnd > commitStart ? commitEnd : commitStart + 2000);
+assert.match(commitBlock, /invokeEmployeeSync\\("commit-order"/, "client helper must call authenticated order endpoint");
+assert.match(commitBlock, /result\\.ok!==true\\|\\|!result\\.result\\?\\.ok\\|\\|!result\\.payload/, "client helper must reject unconfirmed transactions");
+assert.match(cloud, /commitEmployeeOrder,/, "atomic order helper must be exposed by AtlasCloud");
+
+console.log("PASS: atomic employee order endpoint authorization and client contract checks");
+
