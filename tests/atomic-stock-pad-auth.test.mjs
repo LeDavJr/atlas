@@ -117,3 +117,11 @@ assert.match(cloud, /invokeEmployeeSync\("dismiss-table"/, "cloud helper must in
 console.log("PASS: atomic employee table dismissal, stock restoration and idempotent retry");
 
 
+
+const closeStart = employee.indexOf("async function closeEmployeeTable(");
+const closeEnd = employee.indexOf("\nwindow.addEventListener(\"pagehide\"", closeStart);
+assert.ok(closeStart >= 0 && closeEnd > closeStart, "table close handler must exist");
+const closeBlock = employee.slice(closeStart, closeEnd);
+assert.match(closeBlock, /await window\.AtlasCloud\.flush\(\)/, "table close must wait for the latest cloud state");
+assert.match(closeBlock, /session\.pendingOrderCommit/, "table close must refuse while an order commit is unresolved");
+console.log("PASS: table close cloud preflight and pending-order protection");
