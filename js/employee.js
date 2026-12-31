@@ -4338,8 +4338,11 @@ async function voidTablePayment(session,transactionId,state){
   tx.voidedAt=new Date().toISOString();tx.voidedBy=employeeState.employee?.firstName||"Équipe";
   if((Array.isArray(tx.partIndexes)&&tx.partIndexes.length||Array.isArray(tx.partProgress)&&tx.partProgress.length)&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&((Array.isArray(other.partIndexes)&&other.partIndexes.length)||(Array.isArray(other.partProgress)&&other.partProgress.length)))){data.partCount=0;data.partTotalCents=0;}
   saveEmployeeState({flush:false});
-  const cloudSaved=window.AtlasCloud?.isReady()?(isForeignEmployeeSession(session)?await sharedTableSaveQueue:await window.AtlasCloud.flush()):false;
-  tablePaymentSaveLocks.delete(lockKey);
+  let cloudSaved=false;
+  try{
+    cloudSaved=window.AtlasCloud?.isReady()?(isForeignEmployeeSession(session)?await sharedTableSaveQueue:await window.AtlasCloud.flush()):false;
+  }catch(error){console.warn("Annulation de paiement non confirmée :",error);}
+  finally{tablePaymentSaveLocks.delete(lockKey);}
   if(!cloudSaved){
     tx.voidedAt=null;tx.voidedBy="";
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
