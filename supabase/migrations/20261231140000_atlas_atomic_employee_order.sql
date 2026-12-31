@@ -29,6 +29,8 @@ declare
   v_now text := to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_entry jsonb;
   v_entries jsonb;
+  v_expected_movements jsonb := '{}'::jsonb;
+  v_submitted_movements jsonb := '{}'::jsonb;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'Service role required' using errcode='42501';
@@ -66,6 +68,66 @@ begin
   end if;
   if (v_payload#>array['employeeInvitations',p_actor_invite_id]) is null then
     raise exception 'Employee invitation not found' using errcode='42501';
+  end if;
+
+  -- The server accepts stock movements only when their exact product totals
+  -- are declared by the order lines themselves. This prevents a PAD client
+  -- from attaching unrelated product movements to an otherwise valid ticket.
+  if exists(
+    select 1
+    from jsonb_array_elements(p_order->'items') item
+    where jsonb_typeof(coalesce(item->'stockDeductions','[]'::jsonb)) is distinct from 'array'
+  ) then
+    raise exception 'Invalid order stock deductions' using errcode='22023';
+  end if;
+  begin
+    select coalesce(jsonb_object_agg(product_id,quantity),'{}'::jsonb)
+    into v_expected_movements
+    from (
+      select entry->>'productId' as product_id,
+        sum((entry->>'quantity')::numeric) as quantity
+      from jsonb_array_elements(p_order->'items') item
+      cross join lateral jsonb_array_elements(coalesce(item->'stockDeductions','[]'::jsonb)) entry
+      group by entry->>'productId'
+    ) expected
+    where product_id is not null and product_id<>'';
+
+    if exists(
+      select 1
+      from jsonb_array_elements(p_order->'items') item
+      cross join lateral jsonb_array_elements(coalesce(item->'stockDeductions','[]'::jsonb)) entry
+      where jsonb_typeof(entry) is distinct from 'object'
+         or coalesce(entry->>'productId','')=''
+         or coalesce((entry->>'quantity')::numeric,0)<=0
+    ) then
+      raise exception 'Invalid order stock deduction entry' using errcode='22023';
+    end if;
+
+    if exists(
+      select 1 from jsonb_array_elements(p_movements) movement
+      where movement->>'reason' is distinct from 'order'
+         or movement#>>'{metadata,orderId}' is distinct from v_order_id
+         or coalesce((movement->>'quantityChange')::numeric,0)>=0
+    ) then
+      raise exception 'Stock movement is not bound to this order' using errcode='23514';
+    end if;
+
+    select coalesce(jsonb_object_agg(product_id,quantity),'{}'::jsonb)
+    into v_submitted_movements
+    from (
+      select value->>'productId' as product_id,
+        sum(-(value->>'quantityChange')::numeric) as quantity
+      from jsonb_array_elements(p_movements)
+      group by value->>'productId'
+    ) submitted
+    where product_id is not null and product_id<>'';
+  exception when others then
+    if sqlstate='22023' or sqlstate='23514' then raise; end if;
+    raise exception 'Invalid order stock movement quantities' using errcode='22023';
+  end;
+
+  if v_submitted_movements is distinct from v_expected_movements then
+    raise exception 'Stock movements do not match order line deductions' using errcode='23514';
   end if;
 
   v_sessions := case when jsonb_typeof(v_payload->'employeePadSessionsByEmployee')='object'
