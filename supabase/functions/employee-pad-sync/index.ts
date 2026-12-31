@@ -1095,7 +1095,8 @@ Deno.serve(async (request: Request) => {
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       const valid = Boolean(settings.managerPinHash && settings.managerPinHash === pinHash);
       if (valid) managerPinAttempts.delete(attemptKey);
-      const managerSessionToken = valid ? await createManagerSessionToken(SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""), String(settings.managerPinHash || "")) : "";\n      return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
+      const managerSessionToken = valid ? await createManagerSessionToken(SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""), String(settings.managerPinHash || "")) : "";
+      return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
     }
     if (action === "reset-pin") {
       if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
@@ -1465,8 +1466,13 @@ Deno.serve(async (request: Request) => {
       });
     }
 
-    const managerSessionToken = String(body.managerSessionToken || "");\n    const { data: currentSettingsRow, error: currentSettingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", row.restaurant_id).maybeSingle();\n    if (currentSettingsError) throw currentSettingsError;\n    const currentSettings = isObject(currentSettingsRow?.settings) ? currentSettingsRow.settings : {};\n    const managerAuthorized = Boolean(currentSettings.managerPinHash) && await verifyManagerSessionToken(SERVICE_ROLE_KEY, managerSessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""), String(currentSettings.managerPinHash || ""));
-    if (managerSessionToken && !managerAuthorized) return jsonResponse({ ok: false, error: "Session administrateur expirée. Réactive le mode admin." }, 401);\n    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation, managerAuthorized);
+    const managerSessionToken = String(body.managerSessionToken || "");
+    const { data: currentSettingsRow, error: currentSettingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", row.restaurant_id).maybeSingle();
+    if (currentSettingsError) throw currentSettingsError;
+    const currentSettings = isObject(currentSettingsRow?.settings) ? currentSettingsRow.settings : {};
+    const managerAuthorized = Boolean(currentSettings.managerPinHash) && await verifyManagerSessionToken(SERVICE_ROLE_KEY, managerSessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""), String(currentSettings.managerPinHash || ""));
+    if (managerSessionToken && !managerAuthorized) return jsonResponse({ ok: false, error: "Session administrateur expirée. Réactive le mode admin." }, 401);
+    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation, managerAuthorized);
     const sourceClientId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(body.sourceClientId || ""))
       ? String(body.sourceClientId)
       : null;
