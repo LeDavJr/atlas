@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
-import { createPadSessionToken, verifyPadSessionToken } from "../_shared/pad-session-auth.ts";
+import { createPadSessionToken, verifyPadSessionToken, createManagerSessionToken, verifyManagerSessionToken } from "../_shared/pad-session-auth.ts";
 
 const SUPABASE_URL = "https://tlvnwsttxpqevxuhjtlm.supabase.co";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -920,7 +920,7 @@ function mergeEmployeeTableSnapshots(
   return { activeTables: activeTables.slice(0, 100), completedOrders: [...completed.values()].slice(0, 100) };
 }
 
-function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>): Record<string, any> {
+function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>, managerAuthorized = false): Record<string, any> {
   const next = clone(currentPayload);
   if (invitation.accessEnabled === false) {
     const currentReservations = Array.isArray(next.reservations) ? next.reservations : [];
@@ -954,7 +954,7 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     next.reservations = [...additions, ...currentReservations];
     return next;
   }
-  if (Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
+  if (managerAuthorized && Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
     const quantities = new Map<string, number>();
     for (const product of incoming.stockProducts) {
       if (!isObject(product) || !product.id) continue;
@@ -1095,7 +1095,7 @@ Deno.serve(async (request: Request) => {
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       const valid = Boolean(settings.managerPinHash && settings.managerPinHash === pinHash);
       if (valid) managerPinAttempts.delete(attemptKey);
-      return jsonResponse({ ok: true, valid });
+      const managerSessionToken = valid ? await createManagerSessionToken(SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""), String(settings.managerPinHash || "")) : "";\n      return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
     }
     if (action === "reset-pin") {
       if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
@@ -1465,7 +1465,7 @@ Deno.serve(async (request: Request) => {
       });
     }
 
-    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation);
+    const managerSessionToken = String(body.managerSessionToken || "");\n    const { data: currentSettingsRow, error: currentSettingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", row.restaurant_id).maybeSingle();\n    if (currentSettingsError) throw currentSettingsError;\n    const currentSettings = isObject(currentSettingsRow?.settings) ? currentSettingsRow.settings : {};\n    const managerAuthorized = Boolean(currentSettings.managerPinHash) && await verifyManagerSessionToken(SERVICE_ROLE_KEY, managerSessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""), String(currentSettings.managerPinHash || ""));\n    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation, managerAuthorized);
     const sourceClientId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(body.sourceClientId || ""))
       ? String(body.sourceClientId)
       : null;
