@@ -6,6 +6,16 @@ const auth = readFileSync("supabase/functions/_shared/pad-session-auth.ts", "utf
 const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
 const admin = readFileSync("js/admin-tables.js", "utf8");
+
+const adminCancellationStart = admin.indexOf("function openAdminSentItemCancellation(");
+const adminCancellationEnd = admin.indexOf("function renderAdminSentOrders(", adminCancellationStart);
+assert.ok(adminCancellationStart >= 0 && adminCancellationEnd > adminCancellationStart, "Admin sent-item cancellation flow must exist");
+const adminCancellationBlock = admin.slice(adminCancellationStart, adminCancellationEnd);
+assert.match(adminCancellationBlock, /let cancellationSubmitting=false/, "Admin cancellation must track an in-flight submission");
+assert.match(adminCancellationBlock, /if\(cancellationSubmitting\)return/, "repeated clicks must not start a second cancellation in the same dialog");
+assert.match(adminCancellationBlock, /cancellationSubmitting=true;confirmButton\.disabled=true;close\.disabled=true/, "confirmation and dismissal controls must be locked before local mutation");
+assert.match(adminCancellationBlock, /Ne relance pas cette annulation/, "failed cloud confirmation must warn against submitting a duplicate cancellation");
+
 const atomicOrderSql = readFileSync("supabase/migrations/20261231140000_atlas_atomic_employee_order.sql", "utf8");
 const dismissalSql = readFileSync("supabase/migrations/20261231170000_atlas_server_verified_dismissal_returns.sql", "utf8");
 const cloudFlushStart = cloud.indexOf("async function flushSave()");
