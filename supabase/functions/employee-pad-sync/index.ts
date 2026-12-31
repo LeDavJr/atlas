@@ -584,16 +584,11 @@ async function mutateOwnedEmployeeTable(
       }
     }
     const currentNotes = Array.isArray(currentPaymentData.notes) ? currentPaymentData.notes : [];
-    const incomingNotes = Array.isArray(incomingPaymentData.notes) ? incomingPaymentData.notes : [];
-    if (incomingPaymentData.notes !== undefined && !Array.isArray(incomingPaymentData.notes)) {
+    const incomingNotes = incomingPaymentData.notes === undefined
+      ? currentNotes.slice()
+      : (Array.isArray(incomingPaymentData.notes) ? incomingPaymentData.notes : null);
+    if (!incomingNotes) {
       return { ok: false, error: "Historique des notes de caisse invalide.", status: 400 };
-    }
-    if (incomingNotes.length > 300 || incomingNotes.some((note: any) =>
-      !isObject(note) || !String(note.type || "").trim() ||
-      String(note.text || "").length > 1000 ||
-      !Number.isFinite(Date.parse(String(note.createdAt || "")))
-    )) {
-      return { ok: false, error: "Une note de caisse est invalide.", status: 400 };
     }
     const mergedNotes = currentNotes.map(clone);
     const incomingNoteSnapshot = new Set(incomingNotes.map((note: any) => JSON.stringify(note)));
@@ -602,8 +597,20 @@ async function mutateOwnedEmployeeTable(
         return { ok: false, error: "Une note de caisse déjà enregistrée ne peut pas être modifiée ou supprimée.", status: 409 };
       }
     }
+    const newNotes = incomingNotes.filter((note: any) =>
+      !currentNotes.some((previousNote: any) => JSON.stringify(previousNote) === JSON.stringify(note))
+    );
+    if (mergedNotes.length + newNotes.length > 300 || newNotes.some((note: any) =>
+      !isObject(note) || !String(note.type || "").trim() ||
+      String(note.text || "").length > 1000 ||
+      !Number.isFinite(Date.parse(String(note.createdAt || "")))
+    )) {
+      return { ok: false, error: "Une note de caisse est invalide.", status: 400 };
+    }
     const currentDiscountCents = Number(currentPaymentData.discountCents || 0);
-    const incomingDiscountCents = Number(incomingPaymentData.discountCents ?? currentDiscountCents);
+    const incomingDiscountCents = incomingPaymentData.discountCents === undefined
+      ? currentDiscountCents
+      : Number(incomingPaymentData.discountCents);
     if (!Number.isInteger(incomingDiscountCents) || incomingDiscountCents < 0 || incomingDiscountCents > 1000000000) {
       return { ok: false, error: "Montant de remise invalide.", status: 400 };
     }
@@ -611,9 +618,7 @@ async function mutateOwnedEmployeeTable(
         incomingDiscountCents !== currentDiscountCents) {
       return { ok: false, error: "Une remise ne peut plus être modifiée après un encaissement actif.", status: 409 };
     }
-    mergedNotes.push(...incomingNotes.filter((note: any) =>
-      !currentNotes.some((previousNote: any) => JSON.stringify(previousNote) === JSON.stringify(note))
-    ));
+    mergedNotes.push(...newNotes);
     const paymentData = {
       ...clone(currentPaymentData),
       ...clone(incomingPaymentData),
