@@ -4678,7 +4678,7 @@ function getEmployeeProductOptionGroupIds(product){
   return Array.from(new Set([...inherited,...mirroredCategoryIds,...productIds]));
 }
 
-function selectEmployeeStockProduct(productId){
+async function selectEmployeeStockProduct(productId){
   const product=employeeState.stockProducts.find(item=>item.id===productId);
   if(!product)return;
   if((Number(product.quantity)||0)<=0){alert(product.name+" : stock insuffisant.");return;}
@@ -4690,7 +4690,7 @@ function selectEmployeeStockProduct(productId){
   const hasLegacyRequiredCooking=categoryName.includes("viande")&&!groups.some(group=>String(group.name||"").toLocaleLowerCase("fr-FR").includes("cuisson"));
   if(hasRequired||hasLegacyRequiredCooking){openProductOptions(productId);return;}
   // Les options facultatives restent accessibles uniquement par appui long.
-  addProductToEmployeeOrder(productId);
+  await addProductToEmployeeOrder(productId);
 }
 
 function openProductOptions(productId,lineIndex=null){
@@ -4817,7 +4817,7 @@ function openProductOptions(productId,lineIndex=null){
         return;
       }
     }else{
-      const result=addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen,String(noteArea.value||"").trim());
+      const result=await addProductToEmployeeOrder(productId,legacyMeatCooking?selectedCooking:"",chosen,String(noteArea.value||"").trim());
       if(!result)return;
     }
     overlay.remove();showEmployeeView("service");
@@ -4837,9 +4837,9 @@ function openMeatCookingChoice(productId){
   modal.appendChild(makeNode("p","meat-cooking-hint","Choisis la cuisson avant d’ajouter le plat à la commande."));
   const choices=makeNode("div","meat-cooking-choices");
   ["Bleu","Saignant","À point","Bien cuit"].forEach(cooking=>{
-    choices.appendChild(makeButton(cooking,()=>{
+    choices.appendChild(makeButton(cooking,async()=>{
       overlay.remove();
-      addProductToEmployeeOrder(productId,cooking);
+      await addProductToEmployeeOrder(productId,cooking);
     },"button button-primary meat-cooking-option"));
   });
   const cancel=makeButton("Annuler",()=>overlay.remove(),"small-button meat-cooking-cancel");
@@ -4892,10 +4892,10 @@ function openProductNote(productId){
   modal.append(help,textarea);
   const actions=makeNode("div","product-options-actions");
   actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),
-    makeButton("Ajouter avec cette note",()=>{
+    makeButton("Ajouter avec cette note",async()=>{
       const note=textarea.value.trim();
       if(!note){showToast("Saisis une consigne ou annule.");return;}
-      const result=addProductToEmployeeOrder(productId,"",[],note);
+      const result=await addProductToEmployeeOrder(productId,"",[],note);
       if(result)overlay.remove();
     },"button button-primary"));
   modal.appendChild(actions);overlay.appendChild(modal);
@@ -4903,19 +4903,31 @@ function openProductNote(productId){
   document.body.appendChild(overlay);
   textarea.focus();
 }
-function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
- const session=getCurrentEmployeeSession(),product=employeeState.stockProducts.find(p=>p.id===productId);if(!session||!product)return null;
- const available=getEmployeePreviewStockQuantity(productId);if(available<=0){showStockNotification(product,0);return null;}
- const quantity=1,mainRequirement=getEmployeeStockRequirement(product,quantity),stockDeltas=new Map();if(mainRequirement.quantity>0)stockDeltas.set(String(mainRequirement.product.id),mainRequirement.quantity);const recipeNeeds=getEmployeeRecipeNeeds(product,quantity);if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){alert("Vérifie les unités et les quantités de la recette de "+product.name+".");return null;}if(recipeNeeds)for(const [sid,amount] of recipeNeeds)stockDeltas.set(sid,(stockDeltas.get(sid)||0)+amount);
- const optionKey=list=>JSON.stringify((list||[]).map(o=>[String(o.groupId||""),String(o.id||"")]).sort((a,b)=>(a[0]+"|"+a[1]).localeCompare(b[0]+"|"+b[1])));
- const personId=String(session.activePersonId||"");
- const existingLine=session.items.find(line=>line.dispatchStatus!=="waiting"&&String(line.productId)===String(productId)&&String(line.cuisson||"")===String(cuisson||"")&&optionKey(line.options)===optionKey(options)&&String(line.note||"")===String(note||"")&&String(line.personId||"")===personId);
- (Array.isArray(options)?options:[]).forEach(option=>{const stockId=String(option?.stockProductId||""),amount=(Number(option?.stockQuantity)||0)*quantity;if(stockId&&amount>0)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+amount);});
- if(existingLine){existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));}
- else session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),personId:String(session.activePersonId||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:false,optionStockDeductedQuantity:0});
- // Sauvegarde locale et synchronisation cloud en arrière-plan : ne pas bloquer la cadence de saisie.
- saveEmployeeState();for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);refreshEmployeeOrderCart(session);
- return {line:existingLine||session.items[session.items.length-1],quantity};
+async function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
+  const session=getCurrentEmployeeSession(),product=employeeState.stockProducts.find(p=>p.id===productId);if(!session||!product)return null;
+  const available=getEmployeePreviewStockQuantity(productId);if(available<=0){showStockNotification(product,0);return null;}
+  const previousSession=clone(session),previousStock=clone(employeeState.stockProducts),foreign=isForeignEmployeeSession(session);
+  const quantity=1,mainRequirement=getEmployeeStockRequirement(product,quantity),stockDeltas=new Map();if(mainRequirement.quantity>0)stockDeltas.set(String(mainRequirement.product.id),mainRequirement.quantity);const recipeNeeds=getEmployeeRecipeNeeds(product,quantity);if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){alert("Vérifie les unités et les quantités de la recette de "+product.name+".");return null;}if(recipeNeeds)for(const [sid,amount] of recipeNeeds)stockDeltas.set(sid,(stockDeltas.get(sid)||0)+amount);
+  const optionKey=list=>JSON.stringify((list||[]).map(o=>[String(o.groupId||""),String(o.id||"")]).sort((a,b)=>(a[0]+"|"+a[1]).localeCompare(b[0]+"|"+b[1])));
+  const personId=String(session.activePersonId||"");
+  const existingLine=session.items.find(line=>line.dispatchStatus!=="waiting"&&String(line.productId)===String(productId)&&String(line.cuisson||"")===String(cuisson||"")&&optionKey(line.options)===optionKey(options)&&String(line.note||"")===String(note||"")&&String(line.personId||"")===personId);
+  if(existingLine){existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));}
+  else session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),personId:String(session.activePersonId||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:false,optionStockDeductedQuantity:0});
+  let saved=false;
+  try{
+    if(foreign){const localSaved=saveEmployeeState({flush:false});saved=localSaved&&(await queueSharedEmployeeTableSave("save",session))===true;if(saved&&window.AtlasCloud?.isReady())saved=(await window.AtlasCloud.flush())===true;}
+    else saved=await saveEmployeeStateAndFlush();
+  }catch(error){console.warn("Ajout d'article non confirmé :",error);}
+  if(!saved){
+    Object.keys(session).forEach(key=>delete session[key]);Object.assign(session,previousSession);
+    employeeState.stockProducts=previousStock;
+    try{if(foreign){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}catch(error){console.warn("Restauration après ajout non confirmé :",error);}
+    refreshEmployeeOrderCart(session);previousStock.forEach(item=>refreshEmployeeStockProductButton(item.id));
+    showToast("Ajout non synchronisé : la commande et le stock ont été restaurés. Vérifie la connexion.");
+    return null;
+  }
+  for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);refreshEmployeeOrderCart(session);
+  return {line:existingLine||session.items[session.items.length-1],quantity};
 }
 async function removeEmployeeOrderLine(sessionId,index){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
