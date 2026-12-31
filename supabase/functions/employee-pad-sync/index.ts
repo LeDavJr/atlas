@@ -768,11 +768,42 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       lastName: String(invitation.employee?.lastName || ""),
       role: String(invitation.employee?.role || "équipe")
     };
+    const currentEmployeeSession = isObject(sessions[inviteId]) ? sessions[inviteId] : {};
+    const currentActiveTables = Array.isArray(currentEmployeeSession.activeTables) ? currentEmployeeSession.activeTables : [];
+    const incomingActiveTables = Array.isArray(incomingSessions.activeTables) ? incomingSessions.activeTables.slice(0, 100) : [];
+    const currentCompletedOrders = Array.isArray(currentEmployeeSession.completedOrders) ? currentEmployeeSession.completedOrders : [];
+    const incomingCompletedOrders = Array.isArray(incomingSessions.completedOrders) ? incomingSessions.completedOrders.slice(0, 100) : [];
+    const completedById = new Map<string, any>();
+    for (const order of [...currentCompletedOrders, ...incomingCompletedOrders]) {
+      if (!isObject(order) || !order.id) continue;
+      const id = String(order.id);
+      const previous = completedById.get(id);
+      const previousAt = Date.parse(previous?.closedAt || previous?.updatedAt || "");
+      const nextAt = Date.parse(order.closedAt || order.updatedAt || "");
+      if (!previous || (Number.isFinite(nextAt) && (!Number.isFinite(previousAt) || nextAt >= previousAt))) completedById.set(id, clone(order));
+    }
+    const dismissedIds = new Set<string>();
+    for (const id of [...(Array.isArray(currentEmployeeSession.dismissedTableIds) ? currentEmployeeSession.dismissedTableIds : []), ...(Array.isArray(incomingSessions.dismissedTableIds) ? incomingSessions.dismissedTableIds : [])]) {
+      const value = String(id || "");
+      if (/^session-[A-Za-z0-9_-]{4,100}$/.test(value)) dismissedIds.add(value);
+    }
+    for (const id of completedById.keys()) dismissedIds.add(id);
+    const activeById = new Map<string, any>();
+    for (const table of [...currentActiveTables, ...incomingActiveTables]) {
+      if (!isObject(table) || !table.id) continue;
+      const id = String(table.id);
+      if (dismissedIds.has(id)) continue;
+      const previous = activeById.get(id);
+      const previousAt = Date.parse(previous?.updatedAt || previous?.openedAt || "");
+      const nextAt = Date.parse(table.updatedAt || table.openedAt || "");
+      if (!previous || (Number.isFinite(nextAt) && (!Number.isFinite(previousAt) || nextAt >= previousAt))) activeById.set(id, clone(table));
+    }
     sessions[inviteId] = {
       inviteId,
       employee,
-      activeTables: Array.isArray(incomingSessions.activeTables) ? clone(incomingSessions.activeTables.slice(0, 100)) : [],
-      completedOrders: Array.isArray(incomingSessions.completedOrders) ? clone(incomingSessions.completedOrders.slice(0, 100)) : [],
+      activeTables: [...activeById.values()].slice(0, 100),
+      completedOrders: [...completedById.values()].sort((a: any, b: any) => Date.parse(b.closedAt || b.updatedAt || "") - Date.parse(a.closedAt || a.updatedAt || "")).slice(0, 100),
+      dismissedTableIds: [...dismissedIds].slice(-500),
       preferences: {
         scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "team" ? "team" : "self",
         view: ["home", "reservations", "schedule", "requests", "plan", "service", "more"].includes(incomingSessions.preferences?.view) ? incomingSessions.preferences.view : "home",
