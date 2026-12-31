@@ -305,6 +305,7 @@ begin
       from jsonb_array_elements(coalesce(v_payload->'optionGroups','[]'::jsonb)) og(value)
       cross join lateral jsonb_array_elements(coalesce(og.value->'options','[]'::jsonb)) opt(value)
       where opt.value->>'id'=v_selected_option->>'id'
+        and (coalesce(v_selected_option->>'groupId','')='' or og.value->>'id'=v_selected_option->>'groupId')
         and opt.value->>'stockProductId' is not null
       limit 1;
       if v_option_group is null then continue; end if;
