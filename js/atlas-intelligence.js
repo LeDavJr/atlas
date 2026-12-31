@@ -112,10 +112,12 @@
       const result=await window.AtlasIntelligenceActions?.applyEmployeeSchedule?.(proposal.employeeId,proposal.days);
       if(!result)throw new Error("Le module de planning ATLAS n’est pas disponible. Recharge Admin.");
       const message=messages.find(item=>item.proposal===proposal);if(message)message.proposal=null;
-      messages.push({role:"assistant",content:"Planning enregistré dans ATLAS pour "+result.employeeName+". Total hebdomadaire : "+Math.floor(result.totalMinutes/60)+" h"+(result.totalMinutes%60?" "+String(result.totalMinutes%60).padStart(2,"0"):"")+".",created_at:new Date().toISOString()});
-      messages=messages.slice(-MAX_MESSAGES);renderMessages();await persistConversation();
-      if(speakReply)speakVoice(data.reply);
-      return data.reply;
+      const confirmationText="Planning enregistré dans ATLAS pour "+result.employeeName+". Total hebdomadaire : "+Math.floor(result.totalMinutes/60)+" h"+(result.totalMinutes%60?" "+String(result.totalMinutes%60).padStart(2,"0"):"")+".";
+      messages.push({role:"assistant",content:confirmationText,created_at:new Date().toISOString()});
+      messages=messages.slice(-MAX_MESSAGES);renderMessages();
+      try{await persistConversation();}catch(saveError){console.warn("Historique Alia non sauvegardé après l'enregistrement du planning :",saveError);}
+      if(speakReply)speakVoice(confirmationText);
+      return confirmationText;
     }catch(error){button.disabled=false;button.textContent="Réessayer l’enregistrement";messages.push({role:"assistant",content:"Échec de l’enregistrement : "+(error.message||"erreur inconnue")+". Le planning n’est pas considéré comme enregistré.",created_at:new Date().toISOString()});messages=messages.slice(-MAX_MESSAGES);renderMessages();}
   }
   async function finishActionProposal(proposal,button,action,successText,confirmText){
