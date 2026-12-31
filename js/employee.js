@@ -4797,15 +4797,14 @@ function openEmployeeWaitingQuantity(sessionId,index){
   if(hasRecipe&&!recipeNeeds){showToast("Vérifie la recette et les unités du cocktail.");return;}
   let waitingBaseStockDeducted=line.baseStockDeducted===true||(line.stockDeducted===true&&!hasRecipe);
   let waitingRecipeDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})): [];
-  if(line.stockDeducted!==true){
-    const req=getEmployeeStockRequirement(source,qty);
-    if(!req.product||!Number.isFinite(req.quantity)){showToast("Vérifie le stock de "+(source?.name||"cet article")+".");return;}
-    if(!hasRecipe&&req.quantity>0){deltas.set(String(req.product.id),(deltas.get(String(req.product.id))||0)+req.quantity);waitingBaseStockDeducted=true;}
-    if(recipeNeeds)for(const [sid,amount] of recipeNeeds)deltas.set(sid,(deltas.get(sid)||0)+amount);
+  // New drafts defer every real deduction to the atomic order commit.
+  // Only legacy lines that already carry a recorded local deduction retain
+  // their previous split bookkeeping; never locally deduct a new waiting line.
+  if(line.stockDeducted===true){
+    (line.options||[]).forEach(o=>{const sid=String(o.stockProductId||""),amount=(Number(o.stockQuantity)||0)*untracked;if(sid&&amount>0)deltas.set(sid,(deltas.get(sid)||0)+amount);});
+    for(const [sid,amount] of deltas){const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);if(!stock||Number(stock.quantity||0)<amount){showToast("Stock insuffisant pour "+(stock?.name||line.name)+". Mise en attente annulée.");return;}}
+    deltas.forEach((amount,sid)=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(6));stock.updatedAt=now;});
   }
-  (line.options||[]).forEach(o=>{const sid=String(o.stockProductId||""),amount=(Number(o.stockQuantity)||0)*untracked;if(sid&&amount>0)deltas.set(sid,(deltas.get(sid)||0)+amount);});
-  for(const [sid,amount] of deltas){const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);if(!stock||Number(stock.quantity||0)<amount){showToast("Stock insuffisant pour "+(stock?.name||line.name)+". Mise en attente annulée.");return;}}
-  deltas.forEach((amount,sid)=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(6));stock.updatedAt=now;});
   if(remaining>0){
     const waitingLine=clone(line);
     line.quantity=remaining;waitingLine.quantity=qty;
@@ -4815,16 +4814,16 @@ function openEmployeeWaitingQuantity(sessionId,index){
       line.recipeStockDeductions=remainingNeeds?Array.from(remainingNeeds,([stockProductId,quantity])=>({stockProductId,quantity})): [];
       line.baseStockDeducted=waitingBaseStockDeducted;
     }
-    waitingLine.stockDeducted=true;
+    waitingLine.stockDeducted=line.stockDeducted===true;
     waitingLine.baseStockDeducted=waitingBaseStockDeducted;
-    waitingLine.optionStockDeductedQuantity=waitingTrackedOptionQuantity+untracked;
+    waitingLine.optionStockDeductedQuantity=waitingTrackedOptionQuantity+(line.stockDeducted===true?untracked:0);
     line.optionStockDeductedQuantity=Math.max(0,tracked-waitingTrackedOptionQuantity);
     waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;
     session.items.splice(index+1,0,waitingLine);
   }else{
     line.recipeStockDeductions=waitingRecipeDeductions;
-    line.stockDeducted=true;line.baseStockDeducted=waitingBaseStockDeducted;
-    line.optionStockDeductedQuantity=waitingTrackedOptionQuantity+untracked;
+    line.stockDeducted=line.stockDeducted===true;line.baseStockDeducted=waitingBaseStockDeducted;
+    line.optionStockDeductedQuantity=waitingTrackedOptionQuantity+(line.stockDeducted===true?untracked:0);
     line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;
   }
    saveEmployeeState({flush:true});showEmployeeView("service");overlay.remove();
