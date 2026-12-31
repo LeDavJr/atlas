@@ -81,4 +81,60 @@ begin
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,owner_123456,activeTables,0,sentOrders}')<>1 then raise exception 'foreign owner table was not updated'; end if;
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables}')<>0 then raise exception 'foreign order was written to actor table'; end if;
 end $$;
+
+-- Reusing an order ID with different content must be rejected before stock changes.
+do $$
+declare failed boolean:=false; p jsonb; rev bigint;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":99}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-abc123-different","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-abc123","employeeId":"employee_123456"}]'::jsonb
+  );
+ exception when unique_violation then failed:=true;
+ end;
+ if not failed then raise exception 'order ID reuse with different content was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if (p#>>'{stockProducts,0,quantity}')::numeric<>8 or rev<>3 then raise exception 'conflicting order changed stock or revision'; end if;
+end $$;
+
+-- Missing table and disabled employee access must both reject without side effects.
+insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
+values ('40000000-0000-0000-0000-000000000004',
+'{"employeeInvitations":{"employee_123456":{"accessEnabled":true},"disabled_123456":{"accessEnabled":false}},"employeePadSessionsByEmployee":{"employee_123456":{"activeTables":[],"completedOrders":[]}},"stockProducts":[{"id":"coffee","quantity":5}],"serviceOrders":[]}'::jsonb,7,now());
+
+do $$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '40000000-0000-0000-0000-000000000004','employee_123456','employee_123456','session-missing1',
+   '{"id":"ticket-missing1","source":"employee-pad","employeeSessionId":"session-missing1","items":[{"productId":"coffee","quantity":1}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-missing1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-missing1","employeeId":"employee_123456"}]'::jsonb
+  );
+ exception when no_data_found then failed:=true;
+ end;
+ if not failed then raise exception 'missing table was accepted'; end if;
+
+ failed:=false;
+ begin
+  perform public.atlas_commit_employee_order(
+   '40000000-0000-0000-0000-000000000004','disabled_123456','disabled_123456','session-disabled1',
+   '{"id":"ticket-disabled1","source":"employee-pad","employeeSessionId":"session-disabled1","items":[{"productId":"coffee","quantity":1}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-disabled1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-disabled1","employeeId":"disabled_123456"}]'::jsonb
+  );
+ exception when insufficient_privilege then failed:=true;
+ end;
+ if not failed then raise exception 'disabled employee access was accepted'; end if;
+
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='40000000-0000-0000-0000-000000000004';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='40000000-0000-0000-0000-000000000004';
+ if rev<>7 or n<>0 or (p#>>'{stockProducts,0,quantity}')::numeric<>5 then
+   raise exception 'rejected employee order caused side effects';
+ end if;
+end $$;
 rollback;
