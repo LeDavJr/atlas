@@ -46,6 +46,16 @@ declare
   v_option_group jsonb;
   v_configured_option jsonb;
   v_selected_option jsonb;
+  v_catalog_menu jsonb;
+  v_catalog_option jsonb;
+  v_catalog_price numeric;
+  v_option_price numeric;
+  v_menu_step jsonb;
+  v_menu_step_product jsonb;
+  v_menu_selection jsonb;
+  v_menu_expected_supplement numeric;
+  v_menu_actual_supplement numeric;
+  v_menu_step_count integer;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'Service role required' using errcode='42501';
@@ -83,6 +93,178 @@ begin
   end if;
   if (v_payload#>array['employeeInvitations',p_actor_invite_id]) is null then
     raise exception 'Employee invitation not found' using errcode='42501';
+  end if;
+
+  -- Validate prices against the restaurant catalog instead of trusting
+  -- client-submitted PAD ticket values. This protects both normal products
+  -- and configured option surcharges before the order is persisted.
+  for v_entry in select value from jsonb_array_elements(p_order->'items')
+  loop
+    if coalesce(v_entry->>'menuChild','false')='true' then
+      -- Menu child rows are priced through their parent menu and selected
+      -- supplements; the standalone product's public price is not charged.
+      null;
+    elsif coalesce(v_entry->>'productId','') like 'menu:%' then
+      select value into v_catalog_menu
+      from jsonb_array_elements(coalesce(v_payload->'stockMenus','[]'::jsonb))
+      where value->>'id'=substring(v_entry->>'productId' from 6)
+      limit 1;
+      if v_catalog_menu is null or v_catalog_menu->>'active'='false' then
+        raise exception 'Order menu is not available in the catalog' using errcode='23514';
+      end if;
+      begin
+        v_catalog_price := coalesce(nullif(v_catalog_menu->>'price','')::numeric,0);
+        v_option_price := coalesce(nullif(v_entry->>'menuBasePrice','')::numeric,0);
+      exception when others then
+        raise exception 'Invalid menu catalog price' using errcode='22023';
+      end;
+      if abs(v_catalog_price-v_option_price)>0.000001 then
+        raise exception 'Order menu base price does not match the catalog' using errcode='23514';
+      end if;
+
+      v_menu_actual_supplement := 0;
+      for v_menu_selection in
+        select value from jsonb_array_elements(coalesce(v_entry->'menuSelections','[]'::jsonb))
+      loop
+        select value into v_menu_step
+        from jsonb_array_elements(coalesce(v_catalog_menu->'steps','[]'::jsonb))
+        where (value->>'id'=v_menu_selection->>'stepId')
+           or (value->>'name'=v_menu_selection->>'stepName')
+           or (value->>'name'=v_menu_selection->>'stepName' and coalesce(nullif(value->>'stepIndex','')::integer,-1)=(v_menu_selection->>'stepIndex')::integer)
+        limit 1;
+        if v_menu_step is null then
+          select value into v_menu_step
+          from jsonb_array_elements(coalesce(v_catalog_menu->'steps','[]'::jsonb))
+          with ordinality as steps(value,ord)
+          where ord=(coalesce(nullif(v_menu_selection->>'stepIndex','')::integer,-1)+1)
+          limit 1;
+        end if;
+        if v_menu_step is null then
+          raise exception 'Order menu selection references an unknown step' using errcode='23514';
+        end if;
+
+        select value into v_menu_step_product
+        from jsonb_array_elements(coalesce(v_menu_step->'products','[]'::jsonb))
+        where (value->>'productId'=v_menu_selection->>'productId')
+           or (
+             coalesce(value->>'categoryId','')<>''
+             and exists(
+               select 1 from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb)) category_product
+               where category_product->>'id'=v_menu_selection->>'productId'
+                 and category_product->>'categoryId'=value->>'categoryId'
+             )
+           )
+        limit 1;
+        if v_menu_step_product is null then
+          raise exception 'Order menu selection is not allowed by the catalog step' using errcode='23514';
+        end if;
+
+        v_menu_expected_supplement := case
+          when coalesce(v_menu_step_product->>'included','true')='false'
+          then coalesce(nullif(v_menu_step_product->>'supplement','')::numeric,0)
+          else 0 end;
+        if abs(coalesce(nullif(v_menu_selection->>'supplement','')::numeric,0)-v_menu_expected_supplement)>0.000001 then
+          raise exception 'Order menu supplement does not match the catalog' using errcode='23514';
+        end if;
+        v_menu_actual_supplement := v_menu_actual_supplement + v_menu_expected_supplement;
+        for v_selected_option in
+          select value from jsonb_array_elements(coalesce(v_menu_selection->'options','[]'::jsonb))
+        loop
+          select option_value
+          into v_catalog_option
+          from jsonb_array_elements(coalesce(v_payload->'optionGroups','[]'::jsonb)) option_group
+          cross join lateral jsonb_array_elements(coalesce(option_group->'options','[]'::jsonb)) option_value
+          where option_value->>'id'=v_selected_option->>'id'
+          limit 1;
+          if v_catalog_option is null then
+            raise exception 'Order menu contains an option missing from the catalog' using errcode='23514';
+          end if;
+          v_menu_actual_supplement := v_menu_actual_supplement
+            + coalesce(nullif(v_catalog_option->>'price','')::numeric,0);
+        end loop;
+      end loop;
+
+      for v_menu_step in
+        select value from jsonb_array_elements(coalesce(v_catalog_menu->'steps','[]'::jsonb))
+        with ordinality as menu_steps(value,ord)
+      loop
+        select count(*) into v_menu_step_count
+        from jsonb_array_elements(coalesce(v_entry->'menuSelections','[]'::jsonb)) selected
+        where coalesce(nullif(selected->>'stepIndex','')::integer,-1)
+          = (select ord-1 from jsonb_array_elements(coalesce(v_catalog_menu->'steps','[]'::jsonb))
+             with ordinality as indexed_steps(value,ord)
+             where value=v_menu_step limit 1);
+        if v_menu_step_count < coalesce(nullif(v_menu_step->>'min','')::integer,0)
+           or v_menu_step_count > coalesce(nullif(v_menu_step->>'max','')::integer,2147483647) then
+          raise exception 'Order menu selection count violates catalog step limits' using errcode='23514';
+        end if;
+      end loop;
+
+      if abs(v_menu_actual_supplement-coalesce(nullif(v_entry->>'menuSupplementTotal','')::numeric,0))>0.000001
+         or abs(coalesce(nullif(v_entry->>'price','')::numeric,0)-(v_catalog_price+v_menu_actual_supplement))>0.000001 then
+        raise exception 'Order menu total does not match its catalog composition' using errcode='23514';
+      end if;
+    else
+      select value into v_direct_product
+      from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb))
+      where value->>'id'=v_entry->>'productId'
+      limit 1;
+      if v_direct_product is not null then
+        begin
+          v_catalog_price := coalesce(nullif(v_direct_product->>'price','')::numeric,0);
+          v_option_price := coalesce(nullif(v_entry->>'price','')::numeric,0);
+        exception when others then
+          raise exception 'Invalid product catalog price' using errcode='22023';
+        end;
+        if abs(v_catalog_price-v_option_price)>0.000001 then
+          raise exception 'Order product price does not match the catalog' using errcode='23514';
+        end if;
+      end if;
+    end if;
+
+    for v_selected_option in
+      select value from jsonb_array_elements(coalesce(v_entry->'options','[]'::jsonb))
+    loop
+      select option_value
+      into v_catalog_option
+      from jsonb_array_elements(coalesce(v_payload->'optionGroups','[]'::jsonb)) option_group
+      cross join lateral jsonb_array_elements(coalesce(option_group->'options','[]'::jsonb)) option_value
+      where option_value->>'id'=v_selected_option->>'id'
+      limit 1;
+      if v_catalog_option is null then
+        raise exception 'Order contains an option missing from the catalog' using errcode='23514';
+      end if;
+      begin
+        v_catalog_price := coalesce(nullif(v_catalog_option->>'price','')::numeric,0);
+        v_option_price := coalesce(nullif(v_selected_option->>'price','')::numeric,0);
+      exception when others then
+        raise exception 'Invalid option catalog price' using errcode='22023';
+      end;
+      if abs(v_catalog_price-v_option_price)>0.000001 then
+        raise exception 'Order option price does not match the catalog' using errcode='23514';
+      end if;
+    end loop;
+  end loop;
+
+  -- A menu child row must correspond to a selection on a parent menu
+  -- in the same ticket; clients cannot append arbitrary free menu children.
+  if exists(
+    select 1
+    from jsonb_array_elements(p_order->'items') child
+    where coalesce(child->>'menuChild','false')='true'
+      and not exists(
+        select 1
+        from jsonb_array_elements(p_order->'items') parent
+        cross join lateral jsonb_array_elements(coalesce(parent->'menuSelections','[]'::jsonb)) selected
+        where coalesce(parent->>'menuParent','false')='true'
+          and parent->>'menuId'=substring(parent->>'productId' from 6)
+          and parent->>'menuId'=substring(parent->>'productId' from 6)
+          and selected->>'productId'=child->>'productId'
+          and coalesce(nullif(selected->>'stepIndex','')::integer,-1)
+            = coalesce(nullif(child->>'menuStepIndex','')::integer,-2)
+      )
+  ) then
+    raise exception 'Order menu child does not match a selected menu composition' using errcode='23514';
   end if;
 
   -- The server accepts stock movements only when their exact product totals

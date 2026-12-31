@@ -358,3 +358,17 @@ assert.match(atomicOrderSql, /stockSourceBottleProductId/, "server must verify l
 assert.match(atomicOrderSql, /stockSourceKegProductId/, "server must verify linked keg stock source requirements");
 assert.match(atomicOrderSql, /Order line under-reports linked bottle or keg stock deduction/, "server must reject linked bottle or keg orders that under-report their container stock");
 console.log("PASS: linked bottle and keg stock deductions are recomputed server-side");
+
+assert.match(atomicOrderSql, /Order product price does not match the catalog/, "server must reject PAD product prices that differ from the saved catalog");
+assert.match(atomicOrderSql, /Order option price does not match the catalog/, "server must reject PAD option prices that differ from configured option prices");
+assert.match(atomicOrderSql, /Order menu total does not match its catalog composition/, "server must validate the menu base price and submitted menu total");
+console.log("PASS: PAD order and option prices are checked against the server catalog");
+
+assert.match(atomicOrderSql, /Order menu selection is not allowed by the catalog step/, "server must reject menu choices that are not configured in the saved menu step");
+assert.match(atomicOrderSql, /Order menu supplement does not match the catalog/, "server must recompute menu choice supplements from saved menu configuration");
+assert.match(atomicOrderSql, /Order menu total does not match its catalog composition/, "server must reconcile menu total against validated base price and selected supplements");
+console.log("PASS: menu composition and supplements are validated against the server catalog");
+
+assert.match(atomicOrderSql, /Order menu selection count violates catalog step limits/, "server must enforce required and maximum menu step selection counts");
+assert.match(atomicOrderSql, /Order menu child does not match a selected menu composition/, "server must reject menu child rows not linked to a selected menu composition");
+console.log("PASS: menu step limits and parent-child linkage are validated");
