@@ -54,7 +54,7 @@ assert.match(tableMutationBlock, /paymentData,/, "the server must persist the va
 console.log("PASS: employee table payment history is append-only and server-validated");
 
 const serviceOrderStart = edge.indexOf("function mergeServiceOrders(");
-const serviceOrderEnd = edge.indexOf("\\nfunction mergeEmployeeTableSnapshots(", serviceOrderStart);
+const serviceOrderEnd = edge.indexOf("\nfunction mergeEmployeeTableSnapshots(", serviceOrderStart);
 assert.ok(serviceOrderStart >= 0 && serviceOrderEnd > serviceOrderStart, "service order merge must exist");
 const serviceOrderBlock = edge.slice(serviceOrderStart, serviceOrderEnd);
 assert.match(serviceOrderBlock, /const allowedStations = new Set/, "existing ticket station updates must be restricted to stations assigned by the original ticket items");
