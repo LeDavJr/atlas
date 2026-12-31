@@ -461,8 +461,44 @@ async function mutateOwnedEmployeeTable(
         return { ok: false, error: "Historique de paiement invalide ou identifiant en double.", status: 400 };
       }
       const amountCents = Number(transaction.amountCents);
+      const tenderedCents = Number(transaction.tenderedCents ?? transaction.amountCents);
+      const changeCents = Number(transaction.changeCents ?? 0);
+      const tipCents = Number(transaction.tipCents ?? 0);
+      const method = String(transaction.method || "");
+      const allowedMethods = new Set(["card", "cash", "check", "ancv", "meal_ticket", "meal_card", "other"]);
       if (!Number.isInteger(amountCents) || amountCents < 0 || amountCents > 1000000000) {
         return { ok: false, error: "Montant de paiement invalide.", status: 400 };
+      }
+      if (!allowedMethods.has(method) || !Number.isInteger(tenderedCents) || tenderedCents < amountCents ||
+          !Number.isInteger(changeCents) || changeCents < 0 || !Number.isInteger(tipCents) || tipCents < 0 ||
+          changeCents > 1000000000 || tipCents > 1000000000) {
+        return { ok: false, error: "Détails financiers du paiement invalides.", status: 400 };
+      }
+      if ((method === "cash" && (tipCents !== 0 || changeCents !== Math.max(0, tenderedCents - amountCents))) ||
+          (method === "card" && (changeCents !== 0 || tipCents !== Math.max(0, tenderedCents - amountCents))) ||
+          (!["cash", "card"].includes(method) && (changeCents !== 0 || tipCents !== 0))) {
+        return { ok: false, error: "Monnaie ou pourboire incohérent avec le moyen de paiement.", status: 400 };
+      }
+      if (!Number.isFinite(Date.parse(String(transaction.createdAt || "")))) {
+        return { ok: false, error: "Date de paiement invalide.", status: 400 };
+      }
+      if (transaction.allocations !== undefined && !Array.isArray(transaction.allocations)) {
+        return { ok: false, error: "Répartition de paiement invalide.", status: 400 };
+      }
+      const allocationKeys = new Set<string>();
+      for (const allocation of Array.isArray(transaction.allocations) ? transaction.allocations : []) {
+        const orderId = String(allocation?.orderId || "");
+        const lineIndex = Number(allocation?.lineIndex);
+        const quantity = Number(allocation?.quantity);
+        const unitCents = Number(allocation?.unitCents);
+        const allocationKey = orderId + "|" + lineIndex + "|" + String(allocation?.sharePersonId || "") + "|" + String(allocation?.allocationId || "");
+        if (!orderId || orderId.length > 160 || !Number.isInteger(lineIndex) || lineIndex < 0 ||
+            !Number.isInteger(quantity) || quantity <= 0 || quantity > 100000 ||
+            !Number.isInteger(unitCents) || unitCents < 0 || unitCents > 1000000000 ||
+            allocationKeys.has(allocationKey)) {
+          return { ok: false, error: "Une ligne de répartition du paiement est invalide ou dupliquée.", status: 400 };
+        }
+        allocationKeys.add(allocationKey);
       }
       incomingByPaymentId.set(paymentId, transaction);
     }
