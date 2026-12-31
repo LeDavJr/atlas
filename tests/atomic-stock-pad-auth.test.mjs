@@ -39,6 +39,7 @@ assert.match(orderBlock, /p_restaurant_id: row\.restaurant_id/, "restaurant ID m
 assert.match(orderBlock, /p_actor_invite_id: inviteId/, "actor identity must be derived from signed session");
 assert.match(orderBlock, /p_order: body\.order/, "order must be sent to the atomic transaction RPC");
 assert.match(orderBlock, /p_movements: movements/, "stock movements must be part of the same RPC transaction");
+assert.doesNotMatch(orderBlock, /body\.movements\.length\s*<\s*1/, "zero-stock orders must be accepted by the endpoint");
 assert.match(orderBlock, /employeeId: inviteId/, "movement employee identity must be server-derived");
 assert.match(orderBlock, /admin\.rpc\("atlas_commit_employee_order"/, "endpoint must call the atomic order SQL RPC");
 assert.match(orderBlock, /payload: safeEmployeePayload/, "endpoint must return the authoritative updated PAD payload");
