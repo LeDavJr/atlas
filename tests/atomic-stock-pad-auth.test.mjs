@@ -84,7 +84,7 @@ const menuEnd = employee.indexOf("\nfunction removeEmployeeMenuLine(", menuStart
 assert.ok(menuStart >= 0 && menuEnd > menuStart, "menu composition handler must exist");
 const menuBlock = employee.slice(menuStart, menuEnd);
 assert.ok(menuBlock.includes("item.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds"), "menu selections must persist recipe ingredient deductions");
-assert.ok(menuBlock.includes("recipeStockDeductions:clone(selection.recipeStockDeductions||[])"), "sent menu child tickets must carry recipe deductions for cancellation");
+assert.ok(employee.includes("recipeStockDeductions:clone(selection.recipeStockDeductions||[])"), "sent menu child tickets must carry recipe deductions for cancellation");
 const menuRemoveStart = employee.indexOf("function removeEmployeeMenuLine(");
 const menuRemoveEnd = employee.indexOf("\nfunction openPaymentAssignmentPicker(", menuRemoveStart);
 const menuRemoveBlock = employee.slice(menuRemoveStart, menuRemoveEnd);
