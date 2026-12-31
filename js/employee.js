@@ -3062,16 +3062,19 @@ async function openEmployeeTable(event){
       employeeSessionKey:getEmployeeSessionStorageKey(),items:[]
     };
     if(!await claimPadTableAccess(session))throw new Error("Cette table est déjà utilisée par un autre appareil. Actualise les tables.");
+    const previousState=clone(employeeState);
     if(!Array.isArray(employeeState.activeTables))employeeState.activeTables=[];
     if(reservedMode==="reservation")employeeState.reservations=employeeState.reservations.filter(item=>String(item.id)!==String(reserved.id));
     employeeState.activeTables.unshift(session);
     activeSessionOwnerId=getEmployeeSessionStorageKey();activeSharedTable=null;activeSessionId=session.id;
     selectedStockArea=null;selectedCategoryId=null;
-    if(!saveEmployeeState({flush:true})){
-      employeeState.activeTables=employeeState.activeTables.filter(item=>String(item.id)!==String(session.id));
-      activeSessionId=null;
+    const saved=await saveEmployeeStateAndFlush();
+    if(!saved){
+      employeeState=previousState;
+      activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
+      try{saveEmployeeState({flush:false});}catch(error){}
       try{await window.AtlasCloud.releaseEmployeeTable(employeeTableLockKey(session),session.id,tableName,session.floorTableId||"");}catch(error){}
-      throw new Error("La table n'a pas pu être enregistrée. Réessaie.");
+      throw new Error("La table n'a pas pu être confirmée dans le cloud. La réservation et les tables ont été restaurées. Réessaie.");
     }
     showEmployeeView("service");
     showToast("Table "+tableName+" ouverte.");
