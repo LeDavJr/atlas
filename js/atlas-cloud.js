@@ -600,14 +600,6 @@
     return {saved:result.saved===true,mode:result.mode||mode,payload:result.payload||null};
   }
 
-  async function applyEmployeeStockMovements(movements){
-    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
-    if(!Array.isArray(movements)||movements.length>200)throw new Error("Lot de mouvements de stock invalide.");
-    const result=await invokeEmployeeSync("stock-movements",{movements:clone(movements)});
-    if(result.ok!==true||!result.result?.ok)throw new Error(result.error||"Les mouvements de stock n'ont pas été confirmés par le cloud.");
-    return clone(result.result);
-  }
-
   async function commitEmployeeOrder(ownerInviteId,sessionId,order,remainingItems,movements,options={}){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!/^session-[A-Za-z0-9_-]{4,100}$/.test(String(sessionId||""))||!order||typeof order!=="object"||!Array.isArray(remainingItems)||!Array.isArray(movements)||movements.length>200)throw new Error("Commande PAD invalide.");
@@ -767,7 +759,6 @@
     claimEmployeeTable,
     releaseEmployeeTable,
     updateEmployeeTable,
-    applyEmployeeStockMovements,
     commitEmployeeOrder,
     mergeEmployeeTables,
     verifyEmployeePin,
