@@ -182,3 +182,8 @@ assert.match(recipeSendBlock, /baseStockDeducted:line\.baseStockDeducted===true/
 const recipeReturnBlock = employee.slice(employee.indexOf("const addLineStockReturns="), employee.indexOf("const addMenuSelectionReturns=", employee.indexOf("const addLineStockReturns=")));
 assert.match(recipeReturnBlock, /line\?\.baseStockDeducted===true\|\|\(!recipeDeductions\.length&&typeof line\?\.baseStockDeducted!=="boolean"\)/, "table cancellation must not restore undeducted recipe base stock");
 console.log("PASS: atomic order send and table cancellation preserve recipe-only stock movements");
+
+const orderSourceIndex = recipeSendBlock.indexOf("const source=employeeState.stockProducts.find(item=>String(item.id)===id),hasRecipe=");
+const orderAggregationIndex = recipeSendBlock.indexOf("const current=orderLines.get(key)||");
+assert.ok(orderSourceIndex >= 0 && orderAggregationIndex > orderSourceIndex, "recipe metadata must be initialized before order-line aggregation reads it");
+console.log("PASS: recipe metadata is initialized before aggregation");
