@@ -100,9 +100,14 @@ Deno.serve(async (req: Request) => {
       if (emailError) throw emailError;
       if (byEmail && (!byPhone || byEmail.id !== byPhone.id)) return reply({ ok: false, error: "Cette adresse e-mail est déjà associée à un autre compte de cette enseigne." }, 409);
       if (byPhone) {
-        const { data: linked } = await db.from("atlas_loyalty_accounts").select("id").eq("brand_id", brandId).eq("customer_id", byPhone.id).maybeSingle();
+        const { data: linked, error: linkedError } = await db.from("atlas_loyalty_accounts")
+          .select("id").eq("brand_id", brandId).eq("customer_id", byPhone.id).maybeSingle();
+        if (linkedError) throw linkedError;
         if (linked) return reply({ ok: false, error: "Un compte existe déjà pour ce numéro. Connecte-toi plutôt." }, 409);
-        if (byPhone.email && byPhone.email.toLowerCase() !== email) return reply({ ok: false, error: "Ce numéro est déjà enregistré avec une autre adresse e-mail. Contacte le restaurant." }, 409);
+        // A phone/email match is not proof of identity. Until a verified
+        // one-time challenge is implemented, never let public signup claim
+        // a customer record created earlier by restaurant staff.
+        return reply({ ok: false, error: "Ce numéro est déjà enregistré par le restaurant. Contacte l'équipe pour sécuriser la liaison de ton compte." }, 409);
       }
 
       let authUserId = "";
@@ -121,7 +126,7 @@ Deno.serve(async (req: Request) => {
 
       const { data: sessionData, error: sessionError } = await authClient.auth.signInWithPassword({ email, password });
       if (sessionError || !sessionData.session) throw new Error("Compte créé, mais la connexion automatique a échoué. Essaie de te connecter.");
-      let customerId = byPhone?.id || "";
+      let customerId = "";
       if (customerId) {
         const { error: updateError } = await db.from("atlas_loyalty_customers").update({
           first_name: firstName, last_name: lastName, phone, phone_normalized: phoneNormalized,
