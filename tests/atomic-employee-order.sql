@@ -4,17 +4,17 @@ insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_a
 values ('20000000-0000-0000-0000-000000000002',
 '{
  "employeeInvitations":{"employee_123456":{"accessEnabled":true}},
- "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2}],"sentOrders":[],"pendingOrderCommit":{"order":{"id":"ticket-abc123"}}}],"completedOrders":[]}},
- "stockProducts":[{"id":"coffee","quantity":10},{"id":"milk","quantity":5}],
+ "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}],"sentOrders":[],"pendingOrderCommit":{"order":{"id":"ticket-abc123"}}}],"completedOrders":[]}},
+ "stockProducts":[{"id":"coffee","quantity":10},{"id":"milk","quantity":5,"unit":"L"}],
  "serviceOrders":[]
 }'::jsonb,1,now());
 
 -- The command, table snapshot, stock ledger and stock quantity commit together.
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2}]}'::jsonb,
+ '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","employeeId":"employee_123456"}]'::jsonb
+ '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123"},"employeeId":"employee_123456"}]'::jsonb
 );
 do $$
 declare p jsonb; rev bigint; n integer;
@@ -23,6 +23,7 @@ begin
  if (p#>>'{stockProducts,0,quantity}')::numeric<>8 then raise exception 'stock not deducted'; end if;
  if jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'service order not appended once'; end if;
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,sentOrders}')<>1 then raise exception 'table sentOrders not updated'; end if;
+ if (p#>>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,tableRevision}')::bigint<>1 then raise exception 'atomic order did not advance per-table revision'; end if;
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,items}')<>0 then raise exception 'remaining draft not saved'; end if;
  if (p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0}') ? 'pendingOrderCommit' then raise exception 'committed table retained pending order envelope'; end if;
  if rev<>3 then raise exception 'expected one atomic commit revision delta of 2, got %',rev; end if;
@@ -33,9 +34,9 @@ end $$;
 -- Replaying the exact order and movement must not duplicate or deduct again.
 select public.atlas_commit_employee_order(
  '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
- '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2}]}'::jsonb,
+ '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","employeeId":"employee_123456"}]'::jsonb
+ '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123"},"employeeId":"employee_123456"}]'::jsonb
 );
 do $$
 declare p jsonb; rev bigint;
@@ -53,9 +54,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-fail1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"productId":"milk","quantity":99}]}'::jsonb,
+   '{"id":"ticket-fail1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"productId":"milk","quantity":99,"stockDeductions":[{"productId":"milk","quantity":99}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-fail1-milk","productId":"milk","quantityChange":-99,"reason":"order","sourceEventId":"ticket-fail1","employeeId":"employee_123456"}]'::jsonb
+   '[{"movementId":"ticket-fail1-milk","productId":"milk","quantityChange":-99,"reason":"order","sourceEventId":"ticket-fail1","metadata":{"orderId":"ticket-fail1"},"employeeId":"employee_123456"}]'::jsonb
   );
  exception when others then failed:=true;
  end;
@@ -65,15 +66,36 @@ begin
  if n<>0 or rev<>3 or jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'failed order partially committed'; end if;
 end $$;
 
+-- A valid ticket cannot carry an unrelated product movement.
+do $$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-unrelated1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"productId":"coffee","quantity":1,"recipeStockDeductions":[{"stockProductId":"milk","quantity":1}],"stockDeductions":[{"productId":"milk","quantity":1}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-unrelated1-milk","productId":"milk","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-unrelated1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'unrelated product stock movement was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-unrelated1-milk';
+ if n<>0 or rev<>3 or (p#>>'{stockProducts,1,quantity}')::numeric<>5 then
+   raise exception 'unrelated movement rejection caused stock side effects';
+ end if;
+end $$;
+
 -- Foreign table ownership is resolved by the immutable session ID, not actor ID.
 insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
 values ('30000000-0000-0000-0000-000000000003',
 '{"employeeInvitations":{"employee_123456":{"accessEnabled":true}},"employeePadSessionsByEmployee":{"owner_123456":{"employee":{"firstName":"Owner"},"activeTables":[{"id":"session-foreign1","tableName":"7","items":[],"sentOrders":[]}],"completedOrders":[]},"employee_123456":{"employee":{"firstName":"Actor"},"activeTables":[],"completedOrders":[]}},"stockProducts":[{"id":"coffee","quantity":5}],"serviceOrders":[]}'::jsonb,1,now());
 select public.atlas_commit_employee_order(
  '30000000-0000-0000-0000-000000000003','employee_123456','wrong_owner','session-foreign1',
- '{"id":"ticket-foreign1","source":"employee-pad","employeeSessionId":"session-foreign1","tableName":"7","items":[{"productId":"coffee","quantity":1}]}'::jsonb,
+ '{"id":"ticket-foreign1","source":"employee-pad","employeeSessionId":"session-foreign1","tableName":"7","items":[{"productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-foreign1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-foreign1","employeeId":"employee_123456"}]'::jsonb
+ '[{"movementId":"ticket-foreign1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-foreign1","metadata":{"orderId":"ticket-foreign1"},"employeeId":"employee_123456"}]'::jsonb
 );
 do $$
 declare p jsonb;
@@ -90,11 +112,11 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
-   '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":99}]}'::jsonb,
+   '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":99,"stockDeductions":[{"productId":"coffee","quantity":99}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-abc123-different","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-abc123","employeeId":"employee_123456"}]'::jsonb
+   '[{"movementId":"ticket-abc123-different","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123"},"employeeId":"employee_123456"}]'::jsonb
   );
- exception when unique_violation then failed:=true;
+ exception when check_violation or unique_violation then failed:=true;
  end;
  if not failed then raise exception 'order ID reuse with different content was accepted'; end if;
  select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
@@ -112,9 +134,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '40000000-0000-0000-0000-000000000004','employee_123456','employee_123456','session-missing1',
-   '{"id":"ticket-missing1","source":"employee-pad","employeeSessionId":"session-missing1","items":[{"productId":"coffee","quantity":1}]}'::jsonb,
+   '{"id":"ticket-missing1","source":"employee-pad","employeeSessionId":"session-missing1","items":[{"productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-missing1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-missing1","employeeId":"employee_123456"}]'::jsonb
+   '[{"movementId":"ticket-missing1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-missing1","metadata":{"orderId":"ticket-missing1"},"employeeId":"employee_123456"}]'::jsonb
   );
  exception when no_data_found then failed:=true;
  end;
@@ -124,9 +146,9 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '40000000-0000-0000-0000-000000000004','disabled_123456','disabled_123456','session-disabled1',
-   '{"id":"ticket-disabled1","source":"employee-pad","employeeSessionId":"session-disabled1","items":[{"productId":"coffee","quantity":1}]}'::jsonb,
+   '{"id":"ticket-disabled1","source":"employee-pad","employeeSessionId":"session-disabled1","items":[{"productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
-   '[{"movementId":"ticket-disabled1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-disabled1","employeeId":"disabled_123456"}]'::jsonb
+   '[{"movementId":"ticket-disabled1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-disabled1","metadata":{"orderId":"ticket-disabled1"},"employeeId":"disabled_123456"}]'::jsonb
   );
  exception when insufficient_privilege then failed:=true;
  end;
@@ -156,4 +178,185 @@ begin
  if rev<>5 or jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'order without stock movements did not commit'; end if;
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,sentOrders}')<>1 then raise exception 'no-stock order missing from table'; end if;
 end $$;
+
+-- Menu child tickets must atomically deduct their recipe ingredients.
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{stockProducts}',(payload->'stockProducts')||jsonb_build_array(
+  '{"id":"cocktail","quantity":20,"recipeIngredients":[{"productId":"milk","quantity":0.1,"unit":"L"}]}'::jsonb
+),true)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-menu123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"cocktail","quantity":1,"menuChild":true,"menuName":"Menu midi","stockDeductions":[{"productId":"milk","quantity":0.1}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-menu123-milk","productId":"milk","quantityChange":-0.1,"reason":"order","sourceEventId":"ticket-menu123","metadata":{"orderId":"ticket-menu123"},"employeeId":"employee_123456"}]'::jsonb
+);
+do $menu_test$
+declare p jsonb; rev bigint; n integer;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if (p#>>'{stockProducts,1,quantity}')::numeric<>4.9 then raise exception 'menu recipe ingredient was not deducted exactly'; end if;
+ if jsonb_array_length(p->'serviceOrders')<>2 then raise exception 'menu child ticket was not appended'; end if;
+ select count(*) into n from public.atlas_stock_movement_ledger
+ where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-menu123-milk';
+ if n<>1 or rev<>5 then raise exception 'menu recipe stock ledger did not commit atomically'; end if;
+end $menu_test$;
+
+
+-- A direct stock product cannot be sent with an empty stock deduction list.
+do $direct_stock_guard$
+declare failed boolean:=false; p jsonb; rev bigint;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-underbase","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":1,"stockDeductions":[]}]}'::jsonb,
+   '[]'::jsonb,
+   '[]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'direct stock product was accepted without its base deduction'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if rev<>5 or jsonb_array_length(p->'serviceOrders')<>2 or (p#>>'{stockProducts,0,quantity}')::numeric<>8 then
+   raise exception 'rejected under-reported direct stock order caused side effects';
+ end if;
+end $direct_stock_guard$;
+
+
+-- A modified PAD cannot under-report a persisted recipe's ingredient quantity.
+do $recipe_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-recipe-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"cocktail","quantity":1,"menuChild":true,"stockDeductions":[{"productId":"milk","quantity":0.01}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-recipe-under1-milk","productId":"milk","quantityChange":-0.01,"reason":"order","metadata":{"orderId":"ticket-recipe-under1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'under-reported recipe ingredient deduction was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-recipe-under1-milk';
+ if n<>0 or rev<>5 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.9 then
+   raise exception 'rejected recipe under-report caused stock side effects';
+ end if;
+end $recipe_underreport_guard$;
+
+
+-- Repeated recipe entries for the same stock product must be aggregated.
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{stockProducts,2,recipeIngredients}',
+ '[{"productId":"milk","quantity":0.1,"unit":"L"},{"productId":"milk","quantity":0.1,"unit":"L"}]'::jsonb,true)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
+do $recipe_duplicate_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-recipe-dup-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"cocktail","quantity":1,"menuChild":true,"stockDeductions":[{"productId":"milk","quantity":0.1}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-recipe-dup-under1-milk","productId":"milk","quantityChange":-0.1,"reason":"order","metadata":{"orderId":"ticket-recipe-dup-under1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'duplicate recipe ingredient requirements were not aggregated'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-recipe-dup-under1-milk';
+ if n<>0 or rev<>5 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.9 then
+   raise exception 'rejected duplicate recipe under-report caused stock side effects';
+ end if;
+end $recipe_duplicate_underreport_guard$;
+
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{stockProducts,2,recipeIngredients}',
+ '[{"productId":"milk","quantity":0.1,"unit":"L"}]'::jsonb,true)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
+-- Option stock requirements come from the persisted option-group definition.
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{optionGroups}', '[{"id":"extras","options":[{"id":"extra-milk","name":"Lait","stockProductId":"milk","stockQuantity":0.2}]}]'::jsonb,true)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
+do $option_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-option-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":1,"options":[{"id":"extra-milk","stockProductId":"milk","stockQuantity":0.001}],"stockDeductions":[{"productId":"milk","quantity":0.001}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-option-under1-milk","productId":"milk","quantityChange":-0.001,"reason":"order","metadata":{"orderId":"ticket-option-under1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'under-reported option stock deduction was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-option-under1-milk';
+ if n<>0 or rev<>5 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.9 then
+   raise exception 'rejected option under-report caused stock side effects';
+ end if;
+end $option_underreport_guard$;
+
+
+-- A correctly configured option stock deduction is accepted at its exact amount.
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-option-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":1,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"productId":"milk","quantity":0.2}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-option-valid1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-option-valid1"}}]'::jsonb
+);
+do $option_valid_guard$
+declare p jsonb; rev bigint; n integer;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-option-valid1-milk';
+ if n<>1 or rev<>7 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.7 then
+   raise exception 'valid configured option deduction did not commit exactly';
+ end if;
+end $option_valid_guard$;
+
+
+-- Configured option stock is multiplied by the ordered line quantity.
+do $option_quantity_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-option-qty-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":2,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"productId":"milk","quantity":0.2}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-option-qty-under1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-option-qty-under1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'option stock was not multiplied by ordered quantity'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-option-qty-under1-milk';
+ if n<>0 or rev<>7 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.7 then
+   raise exception 'rejected multiplied option under-report caused stock side effects';
+ end if;
+end $option_quantity_underreport_guard$;
+
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-option-qty-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":2,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"productId":"milk","quantity":0.4}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-option-qty-valid1-milk","productId":"milk","quantityChange":-0.4,"reason":"order","metadata":{"orderId":"ticket-option-qty-valid1"}}]'::jsonb
+);
+do $option_quantity_valid_guard$
+declare p jsonb; rev bigint; n integer;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-option-qty-valid1-milk';
+ if n<>1 or rev<>9 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.3 then
+   raise exception 'valid multiplied option deduction did not commit exactly';
+ end if;
+end $option_quantity_valid_guard$;
+
 rollback;

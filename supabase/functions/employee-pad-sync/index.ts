@@ -420,6 +420,18 @@ async function mutateOwnedEmployeeTable(
       ? ownerSession.employee
       : (isObject(ownerInvitation?.employee) ? ownerInvitation.employee : { firstName: isManagerOwner ? "Responsable" : "Équipe", lastName: "", role: isManagerOwner ? "responsable" : "employé" });
     const currentTable = ownerSession.activeTables[index];
+    // A row-level CAS retry alone is insufficient: after a concurrent write,
+    // retrying a stale full-table snapshot would overwrite the newer table.
+    // Carry a server-issued per-table revision and reject stale snapshots.
+    const currentTableRevision = Math.max(0, Number(currentTable.tableRevision) || 0);
+    const incomingTableRevision = Math.max(0, Number(incomingTable.tableRevision) || 0);
+    if (incomingTableRevision !== currentTableRevision) {
+      return {
+        ok: false,
+        error: "Cette table a été modifiée sur un autre appareil. Recharge la table avant de continuer.",
+        status: 409
+      };
+    }
     const allSessions = isObject(payload.employeePadSessionsByEmployee) ? payload.employeePadSessionsByEmployee : {};
     for (const [otherOwnerId, otherSession] of Object.entries(allSessions)) {
       if (!isObject(otherSession) || !Array.isArray(otherSession.activeTables)) continue;
@@ -435,14 +447,121 @@ async function mutateOwnedEmployeeTable(
         }
       }
     }
+    // Payment history is append-only. A stale or modified PAD snapshot may
+    // add a new transaction or void an existing one, but cannot rewrite or
+    // erase a payment that the server already accepted.
+    const currentPaymentData = isObject(currentTable.paymentData) ? currentTable.paymentData : {};
+    const incomingPaymentData = isObject(incomingTable.paymentData) ? incomingTable.paymentData : {};
+    const currentTransactions = Array.isArray(currentPaymentData.transactions) ? currentPaymentData.transactions.filter(isObject) : [];
+    const incomingTransactions = Array.isArray(incomingPaymentData.transactions) ? incomingPaymentData.transactions.filter(isObject) : [];
+    const incomingByPaymentId = new Map<string, any>();
+    for (const transaction of incomingTransactions) {
+      const paymentId = String(transaction.id || "");
+      if (!/^pay-[A-Za-z0-9_-]{6,100}$/.test(paymentId) || incomingByPaymentId.has(paymentId)) {
+        return { ok: false, error: "Historique de paiement invalide ou identifiant en double.", status: 400 };
+      }
+      const amountCents = Number(transaction.amountCents);
+      if (!Number.isInteger(amountCents) || amountCents < 0 || amountCents > 1000000000) {
+        return { ok: false, error: "Montant de paiement invalide.", status: 400 };
+      }
+      incomingByPaymentId.set(paymentId, transaction);
+    }
+    const incomingTransactionSnapshot = new Map(incomingByPaymentId);
+    const mergedTransactions: any[] = [];
+    for (const previous of currentTransactions) {
+      const paymentId = String(previous.id || "");
+      const candidate = incomingByPaymentId.get(paymentId);
+      if (!candidate) {
+        mergedTransactions.push(clone(previous));
+        continue;
+      }
+      const immutableKeys = ["method", "methodLabel", "allocationType", "amountCents", "tenderedCents", "changeCents", "tipCents", "allocations", "creditUses", "partsCount", "partsPaid", "partCount", "partSplitId", "partIndexes", "partProgress", "createdAt", "employeeName"];
+      for (const key of immutableKeys) {
+        if (JSON.stringify(candidate[key] ?? null) !== JSON.stringify(previous[key] ?? null)) {
+          return { ok: false, error: "Un paiement déjà enregistré ne peut pas être modifié.", status: 409 };
+        }
+      }
+      const previousVoidedAt = String(previous.voidedAt || "");
+      const incomingVoidedAt = String(candidate.voidedAt || "");
+      if (previousVoidedAt && incomingVoidedAt !== previousVoidedAt) {
+        return { ok: false, error: "L'annulation de ce paiement est déjà enregistrée.", status: 409 };
+      }
+      if (!previousVoidedAt && incomingVoidedAt && !Number.isFinite(Date.parse(incomingVoidedAt))) {
+        return { ok: false, error: "Date d'annulation invalide.", status: 400 };
+      }
+      const creditRemaining = Number(candidate.creditRemainingCents ?? previous.creditRemainingCents ?? previous.amountCents);
+      if (!Number.isInteger(creditRemaining) || creditRemaining < 0 || creditRemaining > Math.max(0, Number(previous.amountCents) || 0)) {
+        return { ok: false, error: "Solde de paiement invalide.", status: 400 };
+      }
+      mergedTransactions.push({
+        ...clone(previous),
+        creditRemainingCents: creditRemaining,
+        ...(incomingVoidedAt && !previousVoidedAt ? { voidedAt: incomingVoidedAt, voidedBy: String(candidate.voidedBy || "").slice(0, 120) } : {})
+      });
+      incomingByPaymentId.delete(paymentId);
+    }
+    // Credit balances are derived from accepted payment history. A client cannot
+    // refill an old credit arbitrarily: only a newly accepted credit use reduces
+    // it, and voiding that exact consuming payment restores it once.
+    const creditDeltas = new Map<string, number>();
+    const existingIds = new Set(currentTransactions.map((transaction: any) => String(transaction.id || "")));
+    for (const [paymentId, transaction] of incomingByPaymentId) {
+      if (transaction.voidedAt) return { ok: false, error: "Un nouveau paiement ne peut pas être créé déjà annulé.", status: 400 };
+      const uses = Array.isArray(transaction.creditUses) ? transaction.creditUses : [];
+      const seenCredits = new Set<string>();
+      for (const use of uses) {
+        const creditId = String(use?.transactionId || "");
+        const usedCents = Number(use?.amountCents);
+        const creditTransaction = currentTransactions.find((item: any) => String(item.id || "") === creditId);
+        const creditCandidate = incomingTransactionSnapshot.get(creditId);
+        if (!creditTransaction || creditTransaction.voidedAt || creditCandidate?.voidedAt ||
+            seenCredits.has(creditId) || !Number.isInteger(usedCents) || usedCents <= 0) {
+          return { ok: false, error: "Utilisation d'avoir invalide.", status: 400 };
+        }
+        seenCredits.add(creditId);
+        creditDeltas.set(creditId, (creditDeltas.get(creditId) || 0) - usedCents);
+      }
+      mergedTransactions.push(clone(transaction));
+    }
+    for (const previous of currentTransactions) {
+      const candidate = incomingTransactionSnapshot.get(String(previous.id || ""));
+      if (!candidate || previous.voidedAt || !candidate.voidedAt) continue;
+      const uses = Array.isArray(previous.creditUses) ? previous.creditUses : [];
+      for (const use of uses) {
+        const creditId = String(use?.transactionId || "");
+        const usedCents = Number(use?.amountCents);
+        if (!existingIds.has(creditId) || !Number.isInteger(usedCents) || usedCents <= 0) {
+          return { ok: false, error: "Historique d'avoir incohérent.", status: 409 };
+        }
+        creditDeltas.set(creditId, (creditDeltas.get(creditId) || 0) + usedCents);
+      }
+    }
+    for (const transaction of mergedTransactions) {
+      if (!existingIds.has(String(transaction.id || ""))) continue;
+      const previous = currentTransactions.find((item: any) => String(item.id || "") === String(transaction.id || ""));
+      if (!previous) continue;
+      const baseline = Number(previous.creditRemainingCents ?? previous.amountCents);
+      const expected = baseline + (creditDeltas.get(String(transaction.id)) || 0);
+      if (!Number.isInteger(expected) || expected < 0 || expected > Math.max(0, Number(previous.amountCents) || 0) ||
+          Number(transaction.creditRemainingCents ?? previous.creditRemainingCents ?? previous.amountCents) !== expected) {
+        return { ok: false, error: "Le solde d'avoir ne correspond pas à l'historique des paiements.", status: 409 };
+      }
+    }
+    const paymentData = {
+      ...clone(currentPaymentData),
+      ...clone(incomingPaymentData),
+      transactions: mergedTransactions
+    };
     const nextTable = {
       ...clone(incomingTable),
       id: sessionId,
+      tableRevision: currentTableRevision + 1,
       employeeSessionKey: resolvedOwnerInviteId,
       ownerInviteId: resolvedOwnerInviteId,
       employeeName: isManagerOwner ? "Responsable" : [ownerEmployee.firstName, ownerEmployee.lastName].filter(Boolean).join(" "),
       items: (Array.isArray(incomingTable.items) ? incomingTable.items : []).slice(0, 300),
       sentOrders: (Array.isArray(incomingTable.sentOrders) ? incomingTable.sentOrders : []).slice(0, 200),
+      paymentData,
       updatedAt: new Date().toISOString()
     };
     ownerSession.activeTables = ownerSession.activeTables.slice();
@@ -562,8 +681,15 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
         const stationCompletedAt = { ...(isObject(existingOrder.stationCompletedAt) ? existingOrder.stationCompletedAt : {}) };
         const stationAcknowledgedAt = { ...(isObject(existingOrder.stationAcknowledgedAt) ? existingOrder.stationAcknowledgedAt : {}) };
 
-        const stations = [...new Set([...Object.keys(stationStatus), ...Object.keys(isObject(raw.stationStatus) ? raw.stationStatus : {})])];
+        const allowedStations = new Set((Array.isArray(existingOrder.items) ? existingOrder.items : [])
+          .flatMap((item: any) => Array.isArray(item?.stationIds) && item.stationIds.length
+            ? item.stationIds.map((value: any) => String(value || ""))
+            : (item?.station && item.station !== "none" ? [String(item.station)] : []))
+          .filter(Boolean));
         for (const station of Object.keys(isObject(raw.stationStatus) ? raw.stationStatus : {})) {
+          // A ticket's station set is fixed by its original items. Ignore
+          // unrelated keys injected by stale or malformed PAD snapshots.
+          if (!allowedStations.has(station)) continue;
           stationStatus[station] = mergedStatus(stationStatus[station], raw.stationStatus?.[station]);
           const receivedAt = validTimestamp(raw.stationReceivedAt?.[station]);
           if (!validTimestamp(stationReceivedAt[station]) && receivedAt) {
@@ -572,7 +698,9 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
           const completedAt = validTimestamp(raw.stationCompletedAt?.[station]);
           if (stationStatus[station] === "done" && completedAt) {
             const previousCompletedAt = validTimestamp(stationCompletedAt[station]);
-            if (!previousCompletedAt || Date.parse(completedAt) < Date.parse(previousCompletedAt)) {
+            if (!previousCompletedAt) {
+              // Keep the first server-accepted ready timestamp. A later stale
+              // snapshot must not backdate the alert or rewrite its history.
               stationCompletedAt[station] = completedAt;
             }
           }
@@ -598,13 +726,12 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
       continue;
     }
 
-    const stations = [...new Set([
-      ...Object.keys(isObject(raw.stationStatus) ? raw.stationStatus : {}),
-      ...Object.keys(isObject(raw.stationReceivedAt) ? raw.stationReceivedAt : {}),
-      ...Object.keys(isObject(raw.stationCompletedAt) ? raw.stationCompletedAt : {}),
-      ...Object.keys(isObject(raw.stationAcknowledgedAt) ? raw.stationAcknowledgedAt : {})
-    ])];
     const items = Array.isArray(raw.items) ? raw.items.slice(0, 100).filter((item: any) => isObject(item)) : [];
+    const stations = [...new Set(items.flatMap((item: any) =>
+      Array.isArray(item.stationIds) && item.stationIds.length
+        ? item.stationIds.map((value: any) => String(value || ""))
+        : (item.station && item.station !== "none" ? [String(item.station)] : [])
+    ).filter(Boolean))];
     const stationStatus: Record<string, string> = {};
     const stationReceivedAt: Record<string, string | null> = {};
     const stationCompletedAt: Record<string, string> = {};
@@ -661,6 +788,56 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   }
   return output;
 }
+function mergeEmployeeTableSnapshots(
+  currentTables: unknown,
+  incomingTables: unknown,
+  currentCompleted: unknown,
+  incomingCompleted: unknown,
+  dismissedSessions: unknown
+): { activeTables: any[]; completedOrders: any[] } {
+  const current = Array.isArray(currentTables) ? currentTables.filter(isObject) : [];
+  const incoming = Array.isArray(incomingTables) ? incomingTables.filter(isObject) : [];
+  const completed = new Map<string, any>();
+  for (const order of Array.isArray(currentCompleted) ? currentCompleted : []) {
+    if (isObject(order) && String(order.id || "")) completed.set(String(order.id), clone(order));
+  }
+  for (const order of Array.isArray(incomingCompleted) ? incomingCompleted : []) {
+    const id = isObject(order) ? String(order.id || "") : "";
+    if (id && !completed.has(id)) completed.set(id, clone(order));
+  }
+  const completedIds = new Set(completed.keys());
+  const dismissedIds = new Set((Array.isArray(dismissedSessions) ? dismissedSessions : []).map((id: unknown) => String(id || "")).filter(Boolean));
+  const currentById = new Map<string, any>(current.map(table => [String(table.id || ""), table] as [string, any]).filter(([id]) => Boolean(id)));
+  const incomingById = new Map<string, any>(incoming.map(table => [String(table.id || ""), table] as [string, any]).filter(([id]) => Boolean(id)));
+  const activeTables: any[] = [];
+
+  for (const existing of current) {
+    const id = String(existing.id || "");
+    if (!id || completedIds.has(id) || dismissedIds.has(id)) continue;
+    const candidate = incomingById.get(id);
+    if (!candidate) {
+      // A stale device must not delete an active table merely by omitting it.
+      activeTables.push(clone(existing));
+      continue;
+    }
+    const currentRevision = Math.max(0, Number(existing.tableRevision) || 0);
+    const incomingRevision = Math.max(0, Number(candidate.tableRevision) || 0);
+    if (incomingRevision !== currentRevision) {
+      activeTables.push(clone(existing));
+      continue;
+    }
+    activeTables.push({ ...clone(candidate), tableRevision: currentRevision + 1 });
+  }
+
+  for (const candidate of incoming) {
+    const id = String(candidate.id || "");
+    if (!id || currentById.has(id) || completedIds.has(id) || dismissedIds.has(id)) continue;
+    const revision = Math.max(0, Number(candidate.tableRevision) || 0);
+    activeTables.push({ ...clone(candidate), tableRevision: revision + 1 });
+  }
+  return { activeTables: activeTables.slice(0, 100), completedOrders: [...completed.values()].slice(0, 100) };
+}
+
 function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>): Record<string, any> {
   const next = clone(currentPayload);
   if (invitation.accessEnabled === false) {
@@ -743,11 +920,18 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       lastName: String(invitation.employee?.lastName || ""),
       role: String(invitation.employee?.role || "équipe")
     };
+    const mergedTables = mergeEmployeeTableSnapshots(
+      sessions[inviteId]?.activeTables,
+      incomingSessions.activeTables,
+      sessions[inviteId]?.completedOrders,
+      incomingSessions.completedOrders,
+      next.employeeDismissedTableSessions
+    );
     sessions[inviteId] = {
       inviteId,
       employee,
-      activeTables: Array.isArray(incomingSessions.activeTables) ? clone(incomingSessions.activeTables.slice(0, 100)) : [],
-      completedOrders: Array.isArray(incomingSessions.completedOrders) ? clone(incomingSessions.completedOrders.slice(0, 100)) : [],
+      activeTables: mergedTables.activeTables,
+      completedOrders: mergedTables.completedOrders,
       preferences: {
         scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "team" ? "team" : "self",
         view: ["home", "reservations", "schedule", "requests", "plan", "service", "more"].includes(incomingSessions.preferences?.view) ? incomingSessions.preferences.view : "home",
@@ -913,7 +1097,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
     }
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "stock-movements" && action !== "commit-order") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "close-table" && action !== "commit-order") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
@@ -937,59 +1121,6 @@ Deno.serve(async (request: Request) => {
     }
     if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized) {
       return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
-    }
-    if (action === "stock-movements") {
-      if (invitation.accessEnabled === false) {
-        return jsonResponse({ ok: false, error: "Accès PAD désactivé." }, 403);
-      }
-      if (!Array.isArray(body.movements) || body.movements.length > 200) {
-        return jsonResponse({ ok: false, error: "Lot de mouvements invalide." }, 400);
-      }
-      const movements: Record<string, unknown>[] = [];
-      const seen = new Set<string>();
-      for (const raw of body.movements) {
-        if (!isObject(raw)) return jsonResponse({ ok: false, error: "Mouvement de stock invalide." }, 400);
-        const movementId = String(raw.movementId || "").trim();
-        const productId = String(raw.productId || "").trim();
-        const reason = String(raw.reason || "").trim();
-        const quantityChange = Number(raw.quantityChange);
-        const sourceEventId = String(raw.sourceEventId || "").trim();
-        if (!movementId || movementId.length > 160 || !productId || productId.length > 160 ||
-            !reason || reason.length > 120 || !Number.isFinite(quantityChange) || quantityChange === 0 ||
-            sourceEventId.length > 160 || seen.has(movementId)) {
-          return jsonResponse({ ok: false, error: "Champs de mouvement invalides ou identifiant répété." }, 400);
-        }
-        seen.add(movementId);
-        movements.push({
-          movementId,
-          productId,
-          quantityChange,
-          reason,
-          sourceEventId: sourceEventId || null,
-          // L'identité employé provient exclusivement de la session PAD signée.
-          employeeId: inviteId,
-          metadata: isObject(raw.metadata) ? raw.metadata : {}
-        });
-      }
-      const { data, error } = await admin.rpc("atlas_apply_stock_movements", {
-        p_restaurant_id: row.restaurant_id,
-        p_movements: movements
-      });
-      if (error) {
-        const message = String(error.message || "");
-        if (message.includes("Insufficient stock")) {
-          return jsonResponse({ ok: false, error: "Stock insuffisant. Actualise le stock avant de renvoyer la commande." }, 409);
-        }
-        if (message.includes("Stock product not found")) {
-          return jsonResponse({ ok: false, error: "Un produit du catalogue n'existe plus. Actualise le PAD." }, 409);
-        }
-        if (message.includes("Duplicate stock product id")) {
-          return jsonResponse({ ok: false, error: "Le catalogue contient un identifiant produit en double. Contacte le responsable." }, 409);
-        }
-        console.error("Atomic stock movement RPC failed:", message);
-        return jsonResponse({ ok: false, error: "Impossible de confirmer les mouvements de stock." }, 500);
-      }
-      return jsonResponse({ ok: true, result: data });
     }
     if (action === "commit-order") {
       if (invitation.accessEnabled === false) {
@@ -1095,14 +1226,28 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, result: data, revision: Number((latest.row as Record<string, any>).revision) || 0,
         payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
     }
+    if (action === "close-table") {
+      const ownerInviteId = String(body.ownerInviteId || "");
+      const sessionId = String(body.sessionId || "");
+      if (!/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId) ||
+          (ownerInviteId && !/^[A-Za-z0-9_-]{6,80}$/.test(ownerInviteId)) ||
+          !isObject(body.table) || String(body.table.id || "") !== sessionId) {
+        return jsonResponse({ ok: false, error: "Contenu de clôture invalide." }, 400);
+      }
+      const result = await mutateOwnedEmployeeTable(admin, inviteId, ownerInviteId, sessionId, body.table, "close");
+      if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
+      const latest = await findInviteState(admin, inviteId);
+      if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
+      return jsonResponse({ ...result, payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
+    }
     if (action === "update-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
       const sessionId = String(body.sessionId || "");
-      const mode = body.mode === "close" || body.mode === "dismiss" ? body.mode : "save";
-      if (!isObject(body.table) || String(body.table.id || "") !== sessionId) {
-        return jsonResponse({ ok: false, error: "Contenu de table invalide." }, 400);
+      const mode = body.mode === undefined || body.mode === "save" ? "save" : "";
+      if (!mode || !isObject(body.table) || String(body.table.id || "") !== sessionId) {
+        return jsonResponse({ ok: false, error: "Contenu de table invalide. Les clôtures et annulations doivent utiliser leur parcours atomique dédié." }, 400);
       }
-      const result = await mutateOwnedEmployeeTable(admin, inviteId, ownerInviteId, sessionId, body.table, mode);
+      const result = await mutateOwnedEmployeeTable(admin, inviteId, ownerInviteId, sessionId, body.table, "save");
       if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
       const latest = await findInviteState(admin, inviteId);
       if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);

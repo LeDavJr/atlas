@@ -477,6 +477,9 @@
         break;
       }
     }catch(error){
+      // Keep the failed employee snapshot queued so the next explicit flush
+      // cannot mistake a failed write for an idle, synchronized queue.
+      if(!saved&&!pendingPayload)pendingPayload=clone(payload);
       console.error("Erreur de synchronisation du PAD:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
@@ -540,6 +543,9 @@
         throw new Error("Supabase n'a pas confirmé la sauvegarde d'Atlas.");
       }
     }catch(error){
+      // Never discard a failed snapshot. A later explicit flush (for example
+      // before closing a table) must retry it instead of reporting an idle queue.
+      if(!saved&&!pendingPayload)pendingPayload=clone(payload);
       console.error("Erreur de synchronisation Atlas:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
@@ -589,23 +595,16 @@
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!table||!table.id)throw new Error("Table invalide.");
     await flushEmployeeSave();
-    const result=await invokeEmployeeSync("update-table",{
+    const action=mode==="close"?"close-table":"update-table";
+    const result=await invokeEmployeeSync(action,{
       ownerInviteId:String(ownerInviteId||""),
       sessionId:String(table.id),
       table:clone(table),
-      mode:mode==="close"||mode==="dismiss"?mode:"save"
+      mode:mode==="close"?"close":"save"
     });
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
     if(result.payload)persistPayload(result.payload);
     return {saved:result.saved===true,mode:result.mode||mode,payload:result.payload||null};
-  }
-
-  async function applyEmployeeStockMovements(movements){
-    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
-    if(!Array.isArray(movements)||movements.length>200)throw new Error("Lot de mouvements de stock invalide.");
-    const result=await invokeEmployeeSync("stock-movements",{movements:clone(movements)});
-    if(result.ok!==true||!result.result?.ok)throw new Error(result.error||"Les mouvements de stock n'ont pas été confirmés par le cloud.");
-    return clone(result.result);
   }
 
   async function commitEmployeeOrder(ownerInviteId,sessionId,order,remainingItems,movements,options={}){
@@ -767,7 +766,6 @@
     claimEmployeeTable,
     releaseEmployeeTable,
     updateEmployeeTable,
-    applyEmployeeStockMovements,
     commitEmployeeOrder,
     mergeEmployeeTables,
     verifyEmployeePin,

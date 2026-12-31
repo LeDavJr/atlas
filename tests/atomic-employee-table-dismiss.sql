@@ -10,7 +10,7 @@ values ('60000000-0000-0000-0000-000000000006',
      {"id":"ticket-dismiss1","source":"employee-pad","items":[{"productId":"coffee","quantity":2}]}
    ],"paymentData":{"transactions":[]}}
  ],"completedOrders":[]}},
- "serviceOrders":[{"id":"ticket-dismiss1","source":"employee-pad","cancelledAt":null,"stockReturnedAt":null,"items":[{"productId":"coffee","quantity":2}]}],
+ "serviceOrders":[{"id":"ticket-dismiss1","source":"employee-pad","employeeSessionId":"session-dismiss1","cancelledAt":null,"stockReturnedAt":null,"items":[{"productId":"coffee","quantity":2}]}],
  "stockProducts":[{"id":"coffee","quantity":3}],
  "floorPlanTableStates":{"floor-9":true},
  "activeTableLocks":{"floor:floor-9":{"ownerInviteId":"owner_123456","sessionId":"session-dismiss1","floorTableId":"floor-9"}}
@@ -50,6 +50,7 @@ begin
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,owner_123456,activeTables}')<>0 then raise exception 'dismissal did not remove the owner table'; end if;
  if p#>>'{serviceOrders,0,cancelled}'<>'true' or not (p#>'{serviceOrders,0}' ? 'stockReturnedAt') then raise exception 'sent order was not cancelled and marked returned'; end if;
  if p#>>'{floorPlanTableStates,floor-9}'<>'false' then raise exception 'floor plan table was not released'; end if;
+ if not (p->'employeeDismissedTableSessions' ? 'session-dismiss1') then raise exception 'dismissed table session tombstone missing'; end if;
  if p ? 'activeTableLocks' and (p->'activeTableLocks') ? 'floor:floor-9' then raise exception 'table lock was not released'; end if;
  select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='60000000-0000-0000-0000-000000000006';
  if n<>2 then raise exception 'dismissal stock movement ledger entry missing or unexpected'; end if;
@@ -127,5 +128,38 @@ begin
    raise exception 'unverified draft return changed table or revision';
  end if;
 end $draft$;
+
+
+-- A new versioned menu draft has not deducted stock and can be safely
+-- discarded with its table without fabricating a stock return.
+insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
+values ('90000000-0000-0000-0000-000000000009',
+'{
+ "employeeInvitations":{"employee_123456":{"accessEnabled":true}},
+ "employeePadSessionsByEmployee":{"owner_123456":{"activeTables":[
+  {"id":"session-menu-draft1","tableName":"11","items":[
+   {"type":"menu","menuStockLedgerVersion":1,"stockDeducted":false,"menuSelections":[{"productId":"coffee","name":"Cafe","baseStockDeductions":[{"stockProductId":"coffee","quantity":1}]}]}
+  ],"sentOrders":[],"paymentData":{"transactions":[]}}
+ ],"completedOrders":[]}},
+ "stockProducts":[{"id":"coffee","quantity":5}],
+ "serviceOrders":[]
+}'::jsonb,3,now());
+
+select public.atlas_dismiss_employee_table(
+ '90000000-0000-0000-0000-000000000009','employee_123456','owner_123456','session-menu-draft1','[]'::jsonb
+);
+do $versioned_menu_draft$
+declare p jsonb; rev bigint; n integer;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='90000000-0000-0000-0000-000000000009';
+ if jsonb_array_length(p#>'{employeePadSessionsByEmployee,owner_123456,activeTables}')<>0 then
+   raise exception 'versioned undeducted menu draft prevented safe table dismissal';
+ end if;
+ if (p#>>'{stockProducts,0,quantity}')::numeric<>5 then
+   raise exception 'undeducted menu draft fabricated a stock return';
+ end if;
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='90000000-0000-0000-0000-000000000009';
+ if n<>0 or rev<>4 then raise exception 'undeducted menu dismissal unexpectedly changed stock ledger'; end if;
+end $versioned_menu_draft$;
 
 rollback;

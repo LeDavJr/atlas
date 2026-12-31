@@ -4,31 +4,89 @@ import { readFileSync } from "node:fs";
 const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
 const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
+const admin = readFileSync("js/admin-tables.js", "utf8");
+const atomicOrderSql = readFileSync("supabase/migrations/20261231140000_atlas_atomic_employee_order.sql", "utf8");
+const dismissalSql = readFileSync("supabase/migrations/20261231170000_atlas_server_verified_dismissal_returns.sql", "utf8");
+const cloudFlushStart = cloud.indexOf("async function flushSave()");
+const cloudFlushEnd = cloud.indexOf("function queueSave(", cloudFlushStart);
+assert.ok(cloudFlushStart >= 0 && cloudFlushEnd > cloudFlushStart, "cloud flush implementation must exist");
+const cloudFlushBlock = cloud.slice(cloudFlushStart, cloudFlushEnd);
+assert.match(cloudFlushBlock, /if\(!saved&&!pendingPayload\)pendingPayload=clone\(payload\)/, "failed cloud saves must retain their payload for explicit retry");
+const employeeFlushStart = cloud.indexOf("async function flushEmployeeSave()");
+const employeeFlushEnd = cloud.indexOf("async function flushSave()", employeeFlushStart);
+assert.ok(employeeFlushStart >= 0 && employeeFlushEnd > employeeFlushStart, "employee cloud flush implementation must exist");
+const employeeFlushBlock = cloud.slice(employeeFlushStart, employeeFlushEnd);
+assert.match(employeeFlushBlock, /if\(!saved&&!pendingPayload\)pendingPayload=clone\(payload\)/, "failed employee cloud saves must retain their payload for explicit retry");
+
+
 
 const sessionGate = edge.indexOf('if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized)');
-const stockAction = edge.indexOf('if (action === "stock-movements")');
-assert.ok(sessionGate >= 0 && stockAction > sessionGate, "stock movement action must remain behind the signed PAD session gate");
+assert.ok(sessionGate >= 0, "atomic employee actions must remain behind the signed PAD session gate");
+assert.equal(edge.includes('if (action === "stock-movements")'), false, "generic arbitrary stock movement endpoint must be removed");
+assert.doesNotMatch(edge.slice(0, edge.indexOf("const found = await findInviteState")), /action !== "stock-movements"/, "retired stock-movements action must not remain in the PAD action allowlist");
+assert.equal(cloud.includes("applyEmployeeStockMovements"), false, "unused generic stock movement client API must be removed");
+console.log("PASS: generic employee stock movement endpoint is removed");
 
-const stockBlockEnd = edge.indexOf('if (action === "update-table")', stockAction);
-assert.ok(stockBlockEnd > stockAction, "stock movement action block must be present");
-const stockBlock = edge.slice(stockAction, stockBlockEnd);
-assert.match(stockBlock, /invitation\.accessEnabled === false/, "disabled employee access must be rejected");
-assert.match(stockBlock, /body\.movements\.length > 200/, "movement batches must be bounded");
-assert.match(stockBlock, /seen\.has\(movementId\)/, "duplicate movement IDs in a batch must be rejected");
-assert.match(stockBlock, /employeeId: inviteId/, "employee identity must come from the authenticated invitation, not the client");
-assert.match(stockBlock, /p_restaurant_id: row\.restaurant_id/, "restaurant identity must come from the server-loaded row");
-assert.match(stockBlock, /admin\.rpc\("atlas_apply_stock_movements"/, "the action must call the atomic SQL RPC");
-assert.match(stockBlock, /return jsonResponse\(\{ ok: true, result: data \}\)/, "the action must return the authoritative RPC result");
 
-const clientStart = cloud.indexOf("async function applyEmployeeStockMovements(");
-assert.ok(clientStart >= 0, "client helper must exist");
-const clientEnd = cloud.indexOf("\n  async function ", clientStart + 10);
-const clientBlock = cloud.slice(clientStart, clientEnd > clientStart ? clientEnd : clientStart + 1500);
-assert.match(clientBlock, /invokeEmployeeSync\("stock-movements"/, "client helper must use the authenticated PAD endpoint");
-assert.match(clientBlock, /result\.ok!==true\|\|!result\.result\?\.ok/, "client helper must reject unconfirmed RPC results");
-assert.match(cloud, /applyEmployeeStockMovements/, "stock movement helper must be exposed by AtlasCloud");
+const tableMutationStart = edge.indexOf("async function mutateOwnedEmployeeTable(");
+const tableMutationEnd = edge.indexOf("\nfunction mergeServiceOrders(", tableMutationStart);
+assert.ok(tableMutationStart >= 0 && tableMutationEnd > tableMutationStart, "employee table mutation handler must exist");
+const tableMutationBlock = edge.slice(tableMutationStart, tableMutationEnd);
+assert.match(tableMutationBlock, /incomingTableRevision !== currentTableRevision/, "server must reject stale full-table snapshots instead of overwriting concurrent edits after a row-level CAS retry");
+assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "successful table writes must advance a server-issued per-table revision");
+assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
+console.log("PASS: stale cross-device employee table snapshots are rejected");
 
-console.log("PASS: atomic stock PAD endpoint authorization and client contract checks");
+const paymentGuardStart = tableMutationBlock.indexOf("const currentPaymentData =");
+const paymentGuardEnd = tableMutationBlock.indexOf("const nextTable =", paymentGuardStart);
+assert.ok(paymentGuardStart >= 0 && paymentGuardEnd > paymentGuardStart, "employee table mutation must validate payment history before accepting the snapshot");
+const paymentGuard = tableMutationBlock.slice(paymentGuardStart, paymentGuardEnd);
+assert.match(paymentGuard, /if \(!candidate\) \{\s*mergedTransactions\.push\(clone\(previous\)\)/, "a stale PAD snapshot must not erase existing payments");
+assert.match(paymentGuard, /immutableKeys = \["method".*"createdAt"/, "accepted payments must keep their financial details immutable");
+assert.match(paymentGuard, /incomingVoidedAt && !previousVoidedAt/, "a payment can only transition once into voided state");
+assert.match(paymentGuard, /new payment cannot be created already annulled|Un nouveau paiement ne peut pas être créé déjà annulé/, "new payment records must not arrive pre-voided");
+assert.match(paymentGuard, /const creditDeltas = new Map/, "payment credit balances must be derived from accepted payment history");
+assert.match(paymentGuard, /Utilisation d'avoir invalide/, "new payments must reference valid existing credit transactions");
+assert.match(paymentGuard, /creditTransaction\.voidedAt \|\| creditCandidate\?\.voidedAt/, "a voided payment cannot be reused as credit, including in the same update");
+assert.match(paymentGuard, /Le solde d'avoir ne correspond pas à l'historique des paiements/, "clients must not arbitrarily refill or consume payment credit balances");
+assert.match(paymentGuard, /creditDeltas\.set\(creditId, \(creditDeltas\.get\(creditId\) \|\| 0\) \+ usedCents\)/, "voiding a payment must restore its consumed credit exactly once");
+
+assert.match(tableMutationBlock, /paymentData,/, "the server must persist the validated payment history rather than the untrusted incoming snapshot");
+console.log("PASS: employee table payment history is append-only and server-validated");
+
+const serviceOrderStart = edge.indexOf("function mergeServiceOrders(");
+const serviceOrderEnd = edge.indexOf("\nfunction mergeEmployeeTableSnapshots(", serviceOrderStart);
+assert.ok(serviceOrderStart >= 0 && serviceOrderEnd > serviceOrderStart, "service order merge must exist");
+const serviceOrderBlock = edge.slice(serviceOrderStart, serviceOrderEnd);
+assert.match(serviceOrderBlock, /const allowedStations = new Set/, "existing ticket station updates must be restricted to stations assigned by the original ticket items");
+assert.match(serviceOrderBlock, /const stations = \[\.\.\.new Set\(items\.flatMap/, "new tickets must derive station keys only from their immutable order items");
+
+assert.match(serviceOrderBlock, /if \(!allowedStations\.has\(station\)\) continue/, "unrelated or forged station status keys must be ignored");
+assert.match(serviceOrderBlock, /if \(!previousCompletedAt\)/, "the first accepted station-ready timestamp must remain immutable");
+console.log("PASS: kitchen and bar ticket status updates are restricted to original stations and preserve ready timestamps");
+
+
+
+const tableSnapshotMergeStart = edge.indexOf("function mergeEmployeeTableSnapshots(");
+const tableSnapshotMergeEnd = edge.indexOf("\nfunction mergeEmployeePayload(", tableSnapshotMergeStart);
+assert.ok(tableSnapshotMergeStart >= 0 && tableSnapshotMergeEnd > tableSnapshotMergeStart, "employee table snapshot merge must exist");
+const tableSnapshotMergeBlock = edge.slice(tableSnapshotMergeStart, tableSnapshotMergeEnd);
+assert.match(tableSnapshotMergeBlock, /incomingRevision !== currentRevision/, "generic PAD saves must reject stale table snapshots");
+assert.match(tableSnapshotMergeBlock, /activeTables\.push\(clone\(existing\)\)/, "generic PAD saves must preserve an active table omitted by a stale device");
+assert.match(tableSnapshotMergeBlock, /completedIds\.has\(id\)/, "completed tables must not be resurrected by stale PAD saves");
+assert.match(tableSnapshotMergeBlock, /dismissedIds\.has\(id\)/, "dismissed tables must not be resurrected by stale PAD saves");
+assert.match(tableSnapshotMergeBlock, /tableRevision: currentRevision \+ 1/, "accepted generic table saves must advance per-table revision");
+console.log("PASS: generic employee PAD saves preserve table revisions and closed-table tombstones");
+
+
+assert.match(cloud, /const action=mode==="close"\?"close-table":"update-table"/, "shared employee table closure must use its dedicated server action");
+assert.match(edge, /action !== "close-table"/, "employee PAD edge function must explicitly allow the dedicated close action");
+const closeRouteStart = edge.indexOf('if (action === "close-table")');
+const closeRouteEnd = edge.indexOf('if (action === "update-table")', closeRouteStart);
+assert.ok(closeRouteStart >= 0 && closeRouteEnd > closeRouteStart, "dedicated shared employee table close route must exist");
+assert.match(edge.slice(closeRouteStart, closeRouteEnd), /mutateOwnedEmployeeTable\(admin, inviteId, ownerInviteId, sessionId, body\.table, "close"\)/, "shared table close must archive and remove the table through the server mutation");
+console.log("PASS: shared employee table closure reaches its dedicated server route");
+
 
 const orderAction = edge.indexOf('if (action === "commit-order")');
 assert.ok(orderAction > sessionGate, "atomic order action must remain behind the signed PAD session gate");
@@ -65,14 +123,15 @@ assert.ok(dismissStart >= 0 && dismissEnd > dismissStart, "table cancellation ha
 const dismissBlock = employee.slice(dismissStart, dismissEnd);
 assert.ok(dismissBlock.includes("addLineStockReturns(line);"), "draft recipe ingredients or base stock must be restored exactly once");
 assert.ok(dismissBlock.includes("addLineStockReturns(item,true);"), "sent-order recipe ingredients and base stock must both be restored");
-assert.ok(dismissBlock.includes('if(line.type==="menu"){\n      addMenuSelectionReturns(line.menuSelections);'), "draft menu selections must restore their individual stock");
+assert.ok(dismissBlock.includes('if(line.type==="menu"){\n      // Versioned menu drafts have not deducted stock yet; only legacy\n      // lines with a recorded deduction may contribute a local return.\n      if(line.stockDeducted===true)addMenuSelectionReturns(line.menuSelections);'), "only menu drafts with recorded stock deductions may return stock on dismissal");
 assert.ok(dismissBlock.includes("if(item.menuParent===true)return;"), "menu parent ticket must not create a fake stock return");
 const waitingStart = employee.indexOf("function openEmployeeWaitingQuantity(");
 const waitingEnd = employee.indexOf("\nfunction setEmployeeDraftWaiting(", waitingStart);
 assert.ok(waitingStart >= 0 && waitingEnd > waitingStart, "waiting quantity handler must exist");
 const waitingBlock = employee.slice(waitingStart, waitingEnd);
-assert.ok(waitingBlock.includes("deltas.set(String(req.product.id)"), "waiting recipe items must deduct the base product as well as ingredients");
-assert.ok(waitingBlock.includes("baseStockDeducted=true"), "waiting items must record whether base stock was deducted");
+assert.ok(waitingBlock.includes("if(line.stockDeducted===true)"), "new waiting drafts must defer stock deduction to the atomic order commit");
+assert.ok(waitingBlock.includes("waitingLine.stockDeducted=line.stockDeducted===true"), "waiting items must not be marked locally deducted when their stock is still pending atomic commit");
+assert.ok(waitingBlock.includes("waitingLine.optionStockDeductedQuantity=waitingTrackedOptionQuantity+(line.stockDeducted===true?untracked:0)"), "new waiting lines must not claim option stock deductions that have not happened");
 const removeStart = employee.indexOf("function removeEmployeeOrderLine(");
 const removeEnd = employee.indexOf("\nfunction getEmployeeOrderStations(", removeStart);
 const removeBlock = employee.slice(removeStart, removeEnd);
@@ -103,6 +162,17 @@ assert.doesNotMatch(employee.slice(sendAtomicStart, employee.indexOf("async func
 assert.match(cloud, /emit\(payload,\{revision,source:"atomic-order"\}\)/, "atomic commit must publish the authoritative cloud payload to PAD state listeners");
 console.log("PASS: PAD atomic order retries and double-submit protection");
 
+assert.match(employee, /function canMutateEmployeeDraft\(session\)\{if\(session\?\.pendingOrderCommit\)/, "draft mutations must be blocked while a prior atomic order commit is unresolved");
+assert.match(employee, /function addProductToEmployeeOrder[\s\S]*?canMutateEmployeeDraft\(session\)/, "adding products must not mutate a draft with an unresolved commit");
+assert.match(employee, /function removeEmployeeOrderLine[\s\S]*?canMutateEmployeeDraft\(session\)/, "removing products must not mutate a draft with an unresolved commit");
+assert.match(employee, /function removeEmployeeMenuLine[\s\S]*?canMutateEmployeeDraft\(session\)/, "removing menu drafts must not mutate a draft with an unresolved commit");
+assert.match(employee, /function adjustEmployeeOrderLine[\s\S]*?canMutateEmployeeDraft\(session\)/, "quantity adjustments must not mutate a draft with an unresolved commit");
+assert.match(employee, /function openEmployeeWaitingQuantity[\s\S]*?canMutateEmployeeDraft\(session\)/, "waiting quantity changes must not mutate a draft with an unresolved commit");
+assert.match(employee, /function setEmployeeDraftWaiting[\s\S]*?canMutateEmployeeDraft\(session\)/, "dispatch status changes must not mutate a draft with an unresolved commit");
+assert.match(employee, /const session=getCurrentEmployeeSession\(\);if\(!session\)\{showToast\("Aucune table active\."\);return;\}if\(!canMutateEmployeeDraft\(session\)\)return;/, "menu confirmation must re-check the pending commit before mutating the draft");
+console.log("PASS: unresolved atomic order commits freeze all employee draft mutations");
+
+
 const atomicDismissStart = employee.indexOf("async function dismissEmptyEmployeeTable(");
 const atomicDismissEnd = employee.indexOf("async function closeEmployeeTable(", atomicDismissStart);
 assert.ok(atomicDismissStart >= 0 && atomicDismissEnd > atomicDismissStart, "employee table dismissal handler must exist");
@@ -110,11 +180,16 @@ const atomicDismissBlock = employee.slice(atomicDismissStart, atomicDismissEnd);
 assert.match(atomicDismissBlock, /await window\.AtlasCloud\.dismissEmployeeTable\(ownerInviteId,session\.id,movements\)/, "employee PAD table dismissal must use the atomic cloud transaction");
 assert.match(atomicDismissBlock, /movementId:"dismiss-"/, "dismissal stock returns must use stable idempotency keys");
 assert.match(atomicDismissBlock, /const addBaseStockReturn=\(productId,quantity\)=>\{[\s\S]*?getEmployeeStockRequirement\(source,Number\(quantity\)\|\|0\)/, "dismissal must restore linked bottle/keg quantities rather than blindly adding one catalogue item");
-assert.match(atomicDismissBlock, /addBaseStockReturn\(selection\.productId,1\)/, "menu recipe selections must use the same base-stock calculation");
+assert.match(atomicDismissBlock, /addLineStockReturns\(\{\.\.\.selection,quantity:1\}\)/, "menu selections must restore exact linked base-stock deductions when recorded and retain legacy fallback");
 assert.match(edge, /action === "dismiss-table"/, "signed PAD edge endpoint must expose atomic dismissal");
 assert.match(edge, /atlas_dismiss_employee_table/, "edge endpoint must call the atomic SQL RPC");
 assert.match(cloud, /invokeEmployeeSync\("dismiss-table"/, "cloud helper must invoke the signed atomic dismissal endpoint");
 console.log("PASS: atomic employee table dismissal, stock restoration and idempotent retry");
+
+assert.match(dismissalSql, /menuStockLedgerVersion\'\)::integer,0\)<>1/, "server dismissal must allow versioned menu drafts that have not deducted stock");
+assert.match(dismissalSql, /coalesce\(\(draft->>'stockDeducted'\)::boolean,false\)/, "server dismissal must still reject locally deducted drafts without a ledger proof");
+console.log("PASS: versioned undeducted menu drafts can be dismissed without fake stock returns");
+
 
 
 
@@ -162,3 +237,108 @@ const linkedMenuReturnBlock = employee.slice(menuAddEnd, employee.indexOf("\n\nf
 assert.match(linkedMenuReturnBlock, /selection\.baseStockDeductions\|\|\[\]/, "menu removal must restore the exact linked base stock quantity");
 assert.doesNotMatch(linkedMenuReturnBlock, /product\.quantity=Number\(\(\(Number\(product\.quantity\)\|\|0\)\+1\)/, "menu removal must not blindly add one unit to the catalogue product");
 console.log("PASS: menu selection and removal preserve linked base-stock quantities");
+
+const waitingRecipeStart = employee.indexOf("function openEmployeeWaitingQuantity(");
+const waitingRecipeEnd = employee.indexOf("\nfunction setEmployeeDraftWaiting(", waitingRecipeStart);
+assert.ok(waitingRecipeStart >= 0 && waitingRecipeEnd > waitingRecipeStart, "waiting quantity handler must exist");
+const waitingRecipeBlock = employee.slice(waitingRecipeStart, waitingRecipeEnd);
+assert.match(waitingRecipeBlock, /const hasRecipe=Array\.isArray\(source\?\.recipeIngredients\)/, "waiting quantity must distinguish recipe products from direct-stock products");
+assert.match(waitingRecipeBlock, /if\(line\.stockDeducted===true\)/, "new waiting recipe lines must defer stock deduction to the atomic order commit");
+assert.match(waitingRecipeBlock, /waitingLine\.baseStockDeducted=waitingBaseStockDeducted/, "waiting lines must persist whether base stock was actually deducted");
+assert.match(waitingRecipeBlock, /line\.baseStockDeducted=waitingBaseStockDeducted/, "fully waiting lines must persist accurate base-stock deduction state");
+console.log("PASS: waiting recipe quantities do not double-deduct base stock");
+
+const recipeSendStart = employee.indexOf("async function sendEmployeeOrderAtomic(");
+const recipeSendEnd = employee.indexOf("\nasync function editEmployeeTable(", recipeSendStart);
+assert.ok(recipeSendStart >= 0 && recipeSendEnd > recipeSendStart, "atomic order send handler must exist");
+const recipeSendBlock = employee.slice(recipeSendStart, recipeSendEnd);
+assert.match(recipeSendBlock, /if\(!hasRecipe&&req\.quantity>0\)/, "atomic order send must not deduct a recipe catalogue product in addition to its ingredients");
+assert.match(recipeSendBlock, /baseStockDeducted:line\.baseStockDeducted===true/, "sent tickets must persist whether base stock was actually deducted");
+const recipeReturnBlock = employee.slice(employee.indexOf("const addLineStockReturns="), employee.indexOf("const addMenuSelectionReturns=", employee.indexOf("const addLineStockReturns=")));
+assert.match(recipeReturnBlock, /line\?\.baseStockDeducted===true\|\|\(!recipeDeductions\.length&&typeof line\?\.baseStockDeducted!=="boolean"\)/, "table cancellation must not restore undeducted recipe base stock");
+console.log("PASS: atomic order send and table cancellation preserve recipe-only stock movements");
+
+const orderSourceIndex = recipeSendBlock.indexOf("const source=employeeState.stockProducts.find(item=>String(item.id)===id),hasRecipe=");
+const orderAggregationIndex = recipeSendBlock.indexOf("const current=orderLines.get(key)||");
+assert.ok(orderSourceIndex >= 0 && orderAggregationIndex > orderSourceIndex, "recipe metadata must be initialized before order-line aggregation reads it");
+console.log("PASS: recipe metadata is initialized before aggregation");
+
+const waitingStartForFocus = employee.indexOf("function openEmployeeWaitingQuantity(");
+const waitingEndForFocus = employee.indexOf("\nfunction setEmployeeDraftWaiting(", waitingStartForFocus);
+const waitingFocusBlock = employee.slice(waitingStartForFocus, waitingEndForFocus);
+assert.match(waitingFocusBlock, /stepper\.element\.querySelector\("button"\)\?\.focus\(\)/, "waiting quantity modal must focus its own stepper control");
+assert.doesNotMatch(waitingFocusBlock, /input\.focus\(\)|input\.select\(\)/, "waiting quantity modal must not reference an undefined input");
+console.log("PASS: waiting quantity modal focuses an existing control");
+
+assert.match(waitingBlock, /waitingTrackedOptionQuantity=Math\.min\(qty,tracked\)/, "waiting split must allocate only the already deducted option quantity to the waiting portion");
+assert.match(waitingBlock, /line\.optionStockDeductedQuantity=Math\.max\(0,tracked-waitingTrackedOptionQuantity\)/, "waiting split must leave the remaining option deduction count on the remaining draft");
+assert.match(waitingBlock, /const remainingNeeds=getEmployeeRecipeNeeds\(source,remaining\)/, "waiting split must partition recipe deductions between waiting and remaining quantities");
+assert.match(waitingBlock, /line\.recipeStockDeductions=remainingNeeds\?Array\.from\(remainingNeeds/, "remaining draft must retain only its own recipe ingredient deductions");
+console.log("PASS: partial waiting splits partition previously deducted recipe and option stock");
+
+assert.match(waitingBlock, /if\(line\.stockDeducted===true\)[\s\S]*?deltas\.forEach/, "only legacy lines with an existing local deduction may adjust stock during a waiting split");
+assert.doesNotMatch(waitingBlock, /if\(line\.stockDeducted!==true\)\{[\s\S]*?stock\.quantity=Number\(\(\(Number\(stock\.quantity\)\|\|0\)-amount\)/, "new waiting drafts must not deduct stock locally before atomic send");
+console.log("PASS: waiting drafts preserve the atomic stock ledger contract");
+
+
+assert.match(dismissBlock, /baseDeductions=Array\.isArray\(line\?\.baseStockDeductions\)/, "menu and ticket returns must prefer exact linked base-stock deductions");
+assert.match(dismissBlock, /addLineStockReturns\(\{\.\.\.selection,quantity:1\}\)/, "draft menu cancellation must restore the exact linked base stock recorded by each selection");
+assert.match(employee, /baseStockDeductions:clone\(selection\.baseStockDeductions\|\|\[\]\),recipeStockDeductions:/, "sent menu child tickets must retain linked base-stock deductions for later cancellation");
+console.log("PASS: menu draft and sent-ticket cancellation restore linked base stock exactly");
+
+const adminCloseStart = admin.indexOf("async function closeTable(");
+const adminCloseEnd = admin.indexOf("\nfunction reservationForCurrentService(", adminCloseStart);
+assert.ok(adminCloseStart >= 0 && adminCloseEnd > adminCloseStart, "Admin integrated table close handler must exist");
+const adminCloseBlock = admin.slice(adminCloseStart, adminCloseEnd);
+assert.match(adminCloseBlock, /await cloud\.flush\(\)/, "Admin integrated close must wait for pending cloud writes before changing the table");
+assert.match(adminCloseBlock, /if\(!cloudReady\|\|typeof cloud\?\.flush!=="function"\)/, "Admin integrated close must block when cloud sync is unavailable");
+assert.match(adminCloseBlock, /if\(!await cloud\.flush\(\)\)/, "Admin integrated close must require cloud confirmation after writing");
+assert.match(adminCloseBlock, /cloud\.queueSave\(restored\)/, "unconfirmed Admin close must queue a compensating restore of the prior table snapshot");
+assert.match(adminCloseBlock, /alert\(rollbackConfirmed/, "Admin close must distinguish confirmed rollback from uncertain synchronization");
+console.log("PASS: Admin integrated table close waits for cloud confirmation and compensates an unconfirmed close");
+
+const menuDraftStart = employee.indexOf("function openEmployeeMenuSelection(");
+const menuDraftEnd = employee.indexOf("\nfunction removeEmployeeMenuLine(", menuDraftStart);
+assert.ok(menuDraftStart >= 0 && menuDraftEnd > menuDraftStart, "menu draft selection flow must exist");
+const menuDraftBlock = employee.slice(menuDraftStart, menuDraftEnd);
+assert.match(menuDraftBlock, /menuStockLedgerVersion:1/, "new menu drafts must carry the atomic stock ledger version");
+assert.match(menuDraftBlock, /stockDeducted:false/, "new menu drafts must not deduct stock before atomic send");
+assert.doesNotMatch(menuDraftBlock, /deductions\.forEach\(\(qty,id\)=>\{const product=employeeState\.stockProducts\.find\(item=>String\(item\.id\)===id\);product\.quantity=/, "menu selection must not mutate stock locally");
+
+const menuCommitStart = employee.indexOf("// Menu selections are now deducted in the same atomic transaction");
+const menuCommitEnd = employee.indexOf("const productsToDeduct=[];", menuCommitStart);
+assert.ok(menuCommitStart >= 0 && menuCommitEnd > menuCommitStart, "menu atomic deduction block must exist");
+const menuCommitBlock = employee.slice(menuCommitStart, menuCommitEnd);
+assert.match(menuCommitBlock, /line\.menuStockLedgerVersion!==1/, "legacy menu drafts must be blocked from unsafe ledger replay");
+assert.match(menuCommitBlock, /selection\.baseStockDeductions/, "atomic menu send must include exact base stock deductions");
+assert.match(menuCommitBlock, /selection\.recipeStockDeductions/, "atomic menu send must include recipe ingredient deductions");
+assert.match(menuCommitBlock, /pendingDeductions\.set\(stockId/, "menu deductions must join the atomic stock movement batch");
+console.log("PASS: new menu drafts defer stock deduction to the atomic order ledger");
+
+assert.match(employee, /stockDeductions:clone\(line\.stockDeductions\|\|\[\]\)/, "employee order lines must carry exact stock deductions");
+assert.match(employee, /stockDeductions:\[\.\.\.\(selection\.baseStockDeductions/, "menu child lines must carry their stock deductions");
+assert.match(atomicOrderSql, /Stock movements do not match order line deductions/, "server must reject movement totals not declared by order lines");
+assert.match(atomicOrderSql, /movement#>>'\{metadata,orderId\}' is distinct from v_order_id/, "server must bind stock movement metadata to the committed order");
+console.log("PASS: employee order stock movements are bound to ticket line deductions");
+
+assert.ok(employee.includes('dispatchItems.some(line=>line.type!=="menu"&&(line.stockDeducted===true||Number(line.optionStockDeductedQuantity)>0))'), "legacy locally deducted drafts must not bypass the server stock ledger");
+
+assert.match(employee, /\.map\(entry=>\(\{productId:String\(entry\.stockProductId\|\|entry\.productId\)/, "menu deduction entries must be normalized to the server ledger productId field");
+
+assert.match(employee, /if\(line\.type==="menu"\)\{if\(line\.stockDeducted!==true\)/, "menu draft deductions must be reserved in the PAD stock availability preview");
+
+assert.match(employee, /if\(line\.stockDeducted!==true&&trackedOptionQuantity===0\)/, "new draft quantity changes must defer stock deduction until atomic send");
+assert.match(employee, /delta=trackedOptionQuantity>0\?\(newPerUnit-oldPerUnit\)\*applyQuantity:0/, "editing options on new drafts must not deduct option stock locally");
+assert.match(employee, /recipeNeeds=getEmployeeRecipeNeeds\(lineProduct,Number\(line\.quantity\)\|\|0\)/, "stock preview must reserve recipe ingredients used by draft lines");
+
+assert.doesNotMatch(edge, /action === "stock-movements"/, "signed employee sessions must not expose a generic arbitrary stock movement endpoint");
+assert.doesNotMatch(cloud, /applyEmployeeStockMovements/, "unused generic employee stock movement client API must remain removed");
+
+assert.match(atomicOrderSql, /Order stock deduction is unrelated to its product line/, "server must ensure each deduction belongs to the order line product, recipe, base source or option");
+assert.match(employee, /baseStockDeductions:\(Array\.isArray\(product\.recipeIngredients\)/, "standard order lines must serialize their exact base stock source");
+
+assert.match(atomicOrderSql, /recipeIngredients/, "server must validate recipe stock sources against restaurant product configuration");
+assert.match(atomicOrderSql, /optionGroups/, "server must validate option stock sources against configured options");
+
+assert.match(edge, /body\.mode === undefined \|\| body\.mode === "save"/, "shared table save endpoint must not accept direct close or dismissal modes");
+assert.match(edge, /clôtures et annulations doivent utiliser leur parcours atomique dédié/, "table close and dismissal must use their dedicated atomic server routes");
