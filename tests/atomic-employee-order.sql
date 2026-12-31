@@ -202,4 +202,25 @@ begin
  if n<>1 or rev<>5 then raise exception 'menu recipe stock ledger did not commit atomically'; end if;
 end $menu_test$;
 
+
+-- A direct stock product cannot be sent with an empty stock deduction list.
+do $direct_stock_guard$
+declare failed boolean:=false; p jsonb; rev bigint;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-underbase","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":1,"stockDeductions":[]}]}'::jsonb,
+   '[]'::jsonb,
+   '[]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'direct stock product was accepted without its base deduction'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if rev<>5 or jsonb_array_length(p->'serviceOrders')<>2 or (p#>>'{stockProducts,0,quantity}')::numeric<>8 then
+   raise exception 'rejected under-reported direct stock order caused side effects';
+ end if;
+end $direct_stock_guard$;
+
 rollback;
