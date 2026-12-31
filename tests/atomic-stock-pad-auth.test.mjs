@@ -12,6 +12,10 @@ const cloudFlushEnd = cloud.indexOf("function queueSave(", cloudFlushStart);
 assert.ok(cloudFlushStart >= 0 && cloudFlushEnd > cloudFlushStart, "cloud flush implementation must exist");
 const cloudFlushBlock = cloud.slice(cloudFlushStart, cloudFlushEnd);
 assert.match(cloudFlushBlock, /if\(!saved&&!pendingPayload\)pendingPayload=clone\(payload\)/, "failed cloud saves must retain their payload for explicit retry");
+assert.match(cloud, /let deferredRemoteRow=null/, "remote state events must be retained while a manager save is in flight");
+assert.match(cloud, /if\(sending\)\{[\s\S]{0,260}deferredRemoteRow=clone\(row\)/, "realtime events must not overwrite local storage while the in-flight save owns its snapshot");
+assert.match(cloud, /if\(Number\(row\.revision\)>revision\)applyRemoteStateRow\(row\)/, "deferred remote state must be applied after save completion only when it is newer than the committed revision");
+
 const employeeFlushStart = cloud.indexOf("async function flushEmployeeSave()");
 const employeeFlushEnd = cloud.indexOf("async function flushSave()", employeeFlushStart);
 assert.ok(employeeFlushStart >= 0 && employeeFlushEnd > employeeFlushStart, "employee cloud flush implementation must exist");
