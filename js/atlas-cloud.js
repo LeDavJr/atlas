@@ -477,6 +477,9 @@
         break;
       }
     }catch(error){
+      // Keep the failed employee snapshot queued so the next explicit flush
+      // cannot mistake a failed write for an idle, synchronized queue.
+      if(!saved&&!pendingPayload)pendingPayload=clone(payload);
       console.error("Erreur de synchronisation du PAD:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
