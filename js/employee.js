@@ -5117,10 +5117,19 @@ async function dismissEmptyEmployeeTable(sessionId){
     :"Table fermée. Aucun couvert ne sera comptabilisé.");
 }
 async function closeEmployeeTable(sessionId){
+  // La clôture ne doit pas partir d'un état local en retard sur le cloud.
+  if(window.AtlasCloud?.isReady()){
+    const synced=await window.AtlasCloud.flush();
+    if(!synced){showToast("Synchronisation non confirmée. Réessaie avant de clôturer la table.");return;}
+  }
   const session=getEmployeeSessionById(sessionId);
   const foreign=isForeignEmployeeSession(session);
   const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
   if(!session){showToast("Cette table n'est plus ouverte.");return;}
+  if(session.pendingOrderCommit){
+    showToast("Une commande est encore en attente de confirmation. Termine son envoi avant de clôturer la table.");
+    return;
+  }
   const paymentTotals=getTablePaymentTotals(session);
   if(paymentTotals.dueCents>0){
     alert("Impossible de clôturer cette table : il reste "+paymentEuro(paymentTotals.dueCents)+" à encaisser. Ouvre Paiement pour terminer l'encaissement.");
