@@ -245,6 +245,38 @@ begin
  end if;
 end $recipe_underreport_guard$;
 
+
+-- Repeated recipe entries for the same stock product must be aggregated.
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{stockProducts,2,recipeIngredients}',
+ '[{"productId":"milk","quantity":0.1,"unit":"L"},{"productId":"milk","quantity":0.1,"unit":"L"}]'::jsonb,true)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
+do $recipe_duplicate_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-recipe-dup-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"cocktail","quantity":1,"menuChild":true,"stockDeductions":[{"productId":"milk","quantity":0.1}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-recipe-dup-under1-milk","productId":"milk","quantityChange":-0.1,"reason":"order","metadata":{"orderId":"ticket-recipe-dup-under1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'duplicate recipe ingredient requirements were not aggregated'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-recipe-dup-under1-milk';
+ if n<>0 or rev<>5 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.9 then
+   raise exception 'rejected duplicate recipe under-report caused stock side effects';
+ end if;
+end $recipe_duplicate_underreport_guard$;
+
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{stockProducts,2,recipeIngredients}',
+ '[{"productId":"milk","quantity":0.1,"unit":"L"}]'::jsonb,true)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
 -- Option stock requirements come from the persisted option-group definition.
 update public.restaurant_app_state
 set payload=jsonb_set(payload,'{optionGroups}', '[{"id":"extras","options":[{"id":"extra-milk","name":"Lait","stockProductId":"milk","stockQuantity":0.2}]}]'::jsonb,true)
