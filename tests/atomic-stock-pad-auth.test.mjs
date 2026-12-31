@@ -247,3 +247,7 @@ assert.match(employee, /dispatchItems\.some\(line=>line\.type!=="menu"&&line\.st
 assert.match(employee, /\.map\(entry=>\(\{productId:String\(entry\.stockProductId\|\|entry\.productId\)/, "menu deduction entries must be normalized to the server ledger productId field");
 
 assert.match(employee, /if\(line\.type==="menu"\)\{if\(line\.stockDeducted!==true\)/, "menu draft deductions must be reserved in the PAD stock availability preview");
+
+assert.match(employee, /if\(line\.stockDeducted!==true&&trackedOptionQuantity===0\)/, "new draft quantity changes must defer stock deduction until atomic send");
+assert.match(employee, /delta=trackedOptionQuantity>0\?\(newPerUnit-oldPerUnit\)\*applyQuantity:0/, "editing options on new drafts must not deduct option stock locally");
+assert.match(employee, /recipeNeeds=getEmployeeRecipeNeeds\(lineProduct,Number\(line\.quantity\)\|\|0\)/, "stock preview must reserve recipe ingredients used by draft lines");
