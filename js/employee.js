@@ -5147,7 +5147,9 @@ async function dismissEmptyEmployeeTable(sessionId){
   };
   draftItems.forEach(line=>{
     if(line.type==="menu"){
-      addMenuSelectionReturns(line.menuSelections);
+      // Versioned menu drafts have not deducted stock yet; only legacy
+      // lines with a recorded deduction may contribute a local return.
+      if(line.stockDeducted===true)addMenuSelectionReturns(line.menuSelections);
       return;
     }
     if(line.stockDeducted===true){
