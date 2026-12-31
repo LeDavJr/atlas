@@ -5136,24 +5136,35 @@ async function closeEmployeeTable(sessionId){
     openTablePayment(session.id);return;
   }
   if(!(await showPadActionConfirmation("Clôturer la table")))return;
-  const tableTickets=getPadOrdersForSession(session);
   const tableRevenue=Number((getTablePaymentTotals(session).totalCents/100).toFixed(2));
   if(foreign){
     session.revenue=tableRevenue;
     activeSessionId=session.id;
     saveEmployeeState({flush:true,sharedTableMode:"close"});
     const committed=await sharedTableSaveQueue;
-    if(!committed)return;
+    if(!committed){showToast("La clôture n'a pas été confirmée par le cloud. La table reste ouverte.");return;}
     await releasePadTableAccess();
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
     selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
   }else{
+    const previousState=clone(employeeState);
+    const previousSessionId=activeSessionId;
+    const previousOwnerId=activeSessionOwnerId;
+    const previousSharedTable=activeSharedTable?clone(activeSharedTable):null;
     employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
     if(index>=0)employeeState.activeTables.splice(index,1);
     if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
     selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
-    saveEmployeeState();showEmployeeView("home");saveEmployeeState({flush:true});
+    const saved=await saveEmployeeStateAndFlush();
+    if(!saved){
+      employeeState=previousState;
+      activeSessionId=previousSessionId;activeSessionOwnerId=previousOwnerId;activeSharedTable=previousSharedTable;
+      saveEmployeeState({flush:false});
+      showEmployeeView("service");
+      showToast("La clôture n'a pas été confirmée par le cloud. La table reste ouverte.");
+      return;
+    }
     try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
     catch(error){console.warn("Libération du verrou de table impossible:",error);}
   }
