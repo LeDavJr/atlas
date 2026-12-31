@@ -3245,10 +3245,37 @@ function openEmployeeMenuSelection(menuId){
   },"button button-primary");
   actions.append(cancel,confirmButton);modal.appendChild(actions);overlay.appendChild(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
 }
-function removeEmployeeMenuLine(sessionId,lineIndex){
-  const session=getEmployeeSessionById(sessionId),line=session?.items?.[lineIndex];if(!session||line?.type!=="menu")return;
-  (line.menuSelections||[]).forEach(selection=>{const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));(selection.options||[]).forEach(o=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===String(o.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(o.stockQuantity)||1)).toFixed(3));});});
-  session.items.splice(lineIndex,1);saveEmployeeState({flush:true});showEmployeeView("service");
+async function removeEmployeeMenuLine(sessionId,lineIndex){
+  const session=getEmployeeSessionById(sessionId),line=session?.items?.[lineIndex];
+  if(!session||line?.type!=="menu")return;
+  const previousItems=clone(session.items);
+  const stockBefore=new Map();
+  const rememberStock=id=>{
+    const product=employeeState.stockProducts.find(item=>String(item.id)===String(id));
+    if(product&&!stockBefore.has(String(id)))stockBefore.set(String(id),Number(product.quantity)||0);
+    return product;
+  };
+  (line.menuSelections||[]).forEach(selection=>{
+    const product=rememberStock(selection.productId);
+    if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+    (selection.options||[]).forEach(option=>{
+      const stock=rememberStock(option.stockProductId);
+      if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));
+    });
+  });
+  session.items.splice(lineIndex,1);
+  if(!(await saveEmployeeStateAndFlush())){
+    stockBefore.forEach((quantity,id)=>{
+      const product=employeeState.stockProducts.find(item=>String(item.id)===id);
+      if(product)product.quantity=quantity;
+    });
+    session.items=previousItems;
+    saveEmployeeState();
+    if(window.AtlasCloud?.isReady())try{await window.AtlasCloud.flush();}catch(error){console.warn("Rollback de suppression de menu non confirmé :",error);}
+    showToast("La suppression du menu n’a pas été synchronisée. Les articles et le stock ont été restaurés.");
+    return;
+  }
+  showEmployeeView("service");
 }
 
 function openPaymentAssignmentPicker(session,line,onSave){
@@ -4893,11 +4920,24 @@ async function sendEmployeeOrder(sessionId,selection=null){
   session.sentOrders.push(clone(order));
   session.items=remainingDraft;
   const foreignTable=isForeignEmployeeSession(session);
-  const saved=saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:!foreignTable});
+  const saved=foreignTable
+    ?saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:false})
+    :await saveEmployeeStateAndFlush({serviceOrder:order});
   if(!saved){
     productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
     session.items=previousDraft;
     session.sentOrders=previousSentOrders;
+    if(!foreignTable){
+      try{
+        const shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}");
+        if(Array.isArray(shared.serviceOrders))shared.serviceOrders=shared.serviceOrders.filter(item=>String(item.id)!==String(order.id));
+        localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
+        window.AtlasCloud?.queueSave(shared);
+        await window.AtlasCloud?.flush();
+      }catch(error){console.warn("Rollback de commande non confirmé :",error);}
+      saveEmployeeState({syncShared:false});
+    }
+    showToast("L’envoi n’a pas été confirmé par le cloud. Le panier a été restauré.");
     return;
   }
   if(foreignTable){
