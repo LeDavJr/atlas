@@ -68,7 +68,7 @@ begin
 end $$;
 
 
--- A revoked employee must not receive a successful idempotent replay.
+-- A revoked employee must not receive a successful idempotent replay (authorization is checked first).
 update public.restaurant_app_state
 set payload=jsonb_set(payload,'{employeeInvitations,employee_123456,accessEnabled}','false'::jsonb,true)
 where restaurant_id='60000000-0000-0000-0000-000000000006';
