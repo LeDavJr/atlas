@@ -607,7 +607,8 @@
     });
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
     if(result.payload)persistPayload(result.payload);
-    return {saved:result.saved===true,payload:result.payload||null};
+    if(result.saved!==true)throw new Error(result.error||"La fusion des tables n’a pas été confirmée par le cloud.");
+    return {saved:true,payload:result.payload||null};
   }
   async function registerEmployeePinHash(pinHash){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
