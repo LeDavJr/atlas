@@ -463,6 +463,10 @@ assert.match(adminCancelBlock, /matchingLines\.length===1\?matchingLines\[0\]:nu
 assert.match(adminCancelBlock, /freshMatches\.length===1\?freshMatches\[0\]:null/, "Admin cancellation must re-resolve the same stable line ID against the latest state");
 assert.match(admin, /openAdminSentItemCancellation\(s\.id,order\.id,itemIndex,String\(item\.lineId\|\|""\)\)/, "Admin cancellation buttons must pass the stable sent line identifier");
 assert.match(employee, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "PAD tickets must persist stable identifiers for each sent item");
+assert.match(admin, /menuInstanceId:String\(line\.menuInstanceId\|\|""\)/, "Admin menu parent and child ticket lines must share a stable menu instance identifier");
+assert.match(admin, /item\.menuChild&&item\.menuInstanceId[\s\S]*?item\.menuParentLineId=parentLineId/, "Admin menu child ticket lines must reference their parent line when present");
+assert.match(employee, /menuInstanceId:String\(line\.menuInstanceId\|\|""\)/, "PAD menu parent and child ticket lines must share a stable menu instance identifier");
+assert.match(employee, /item\.menuChild&&item\.menuInstanceId[\s\S]*?item\.menuParentLineId=parentLineId/, "PAD menu child ticket lines must reference their parent line when present");
 assert.match(adminCancelBlock, /stockRestored:restore\.checked/, "Admin cancellation history must record whether stock was restored");
 console.log("PASS: Admin item cancellation rechecks remaining quantity and records stock restoration");
 
