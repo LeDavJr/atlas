@@ -194,3 +194,9 @@ const waitingFocusBlock = employee.slice(waitingStartForFocus, waitingEndForFocu
 assert.match(waitingFocusBlock, /stepper\.element\.querySelector\("button"\)\?\.focus\(\)/, "waiting quantity modal must focus its own stepper control");
 assert.doesNotMatch(waitingFocusBlock, /input\.focus\(\)|input\.select\(\)/, "waiting quantity modal must not reference an undefined input");
 console.log("PASS: waiting quantity modal focuses an existing control");
+
+assert.match(waitingBlock, /waitingTrackedOptionQuantity=Math\.min\(qty,tracked\)/, "waiting split must allocate only the already deducted option quantity to the waiting portion");
+assert.match(waitingBlock, /line\.optionStockDeductedQuantity=Math\.max\(0,tracked-waitingTrackedOptionQuantity\)/, "waiting split must leave the remaining option deduction count on the remaining draft");
+assert.match(waitingBlock, /const remainingNeeds=getEmployeeRecipeNeeds\(source,remaining\)/, "waiting split must partition recipe deductions between waiting and remaining quantities");
+assert.match(waitingBlock, /line\.recipeStockDeductions=remainingNeeds\?Array\.from\(remainingNeeds/, "remaining draft must retain only its own recipe ingredient deductions");
+console.log("PASS: partial waiting splits partition previously deducted recipe and option stock");
