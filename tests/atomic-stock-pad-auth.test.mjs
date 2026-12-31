@@ -149,3 +149,16 @@ assert.ok(removeMenuStart >= 0 && removeMenuEnd > removeMenuStart, "menu removal
 const removeMenuBlock = employee.slice(removeMenuStart, removeMenuEnd);
 assert.match(removeMenuBlock, /if\(line\.stockDeducted===true\)\(line\.menuSelections\|\|\[\]\)\.forEach/, "dedicated menu removal must not create stock from an untracked deduction");
 console.log("PASS: menu removal only restores stock when the menu line records a prior deduction");
+
+const menuAddStart = employee.indexOf("function openEmployeeMenuSelection(");
+const menuAddEnd = employee.indexOf("\nfunction removeEmployeeMenuLine(", menuAddStart);
+assert.ok(menuAddStart >= 0 && menuAddEnd > menuAddStart, "menu selection handler must exist");
+const menuAddBlock = employee.slice(menuAddStart, menuAddEnd);
+assert.match(menuAddBlock, /getEmployeeStockRequirement\(product,1\)/, "menu selection must use linked bottle/keg stock requirements");
+assert.match(menuAddBlock, /item\.baseStockDeductions=baseRequirement\.quantity>0/, "menu selections must persist exact base stock deductions");
+assert.match(menuAddBlock, /item\.baseStockDeductions\.forEach/, "menu stock availability and deduction must use linked base stock");
+
+const menuRemoveBlock = employee.slice(menuAddEnd, employee.indexOf("\n\nfunction openPaymentAssignmentPicker(", menuAddEnd));
+assert.match(menuRemoveBlock, /selection\.baseStockDeductions\|\|\[\]/, "menu removal must restore the exact linked base stock quantity");
+assert.doesNotMatch(menuRemoveBlock, /product\.quantity=Number\(\(\(Number\(product\.quantity\)\|\|0\)\+1\)/, "menu removal must not blindly add one unit to the catalogue product");
+console.log("PASS: menu selection and removal preserve linked base-stock quantities");
