@@ -3091,7 +3091,7 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
   const session=getEmployeeSessionById(sessionId);
   const line=session?.items?.[index];
-  if(!session||!line||![-1,1].includes(delta)||!canMutateEmployeeDraft(session))return;
+  if(!session||!line||![-1,1].includes(delta)||!canMutateEmployeeDraft(session)||!canMutateEmployeeDraftLine(line))return;
   const product=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
   if(!product){alert("Produit introuvable dans le stock.");return;}
   const current=Number(line.quantity)||0;
@@ -3278,7 +3278,7 @@ function openEmployeeMenuSelection(menuId){
   actions.append(cancel,confirmButton);modal.appendChild(actions);overlay.appendChild(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
 }
 function removeEmployeeMenuLine(sessionId,lineIndex){
-  const session=getEmployeeSessionById(sessionId),line=session?.items?.[lineIndex];if(!session||line?.type!=="menu"||!canMutateEmployeeDraft(session))return;
+  const session=getEmployeeSessionById(sessionId),line=session?.items?.[lineIndex];if(!session||line?.type!=="menu"||!canMutateEmployeeDraft(session)||!canMutateEmployeeDraftLine(line))return;
   if(line.stockDeducted===true)(line.menuSelections||[]).forEach(selection=>{(selection.baseStockDeductions||[]).forEach(entry=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(entry.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(entry.quantity)||0)).toFixed(6));});(selection.recipeStockDeductions||[]).forEach(entry=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(entry.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(entry.quantity)||0)).toFixed(6));});(selection.options||[]).forEach(o=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===String(o.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(o.stockQuantity)||1)).toFixed(3));});});
   session.items.splice(lineIndex,1);saveEmployeeState({flush:true});showEmployeeView("service");
 }
@@ -3311,7 +3311,7 @@ function openEmployeeWaitingPicker(session){
  modal.append(makeNode("p","kicker","MISE EN ATTENTE"),makeNode("h2","","Choisir les quantités à mettre en attente"),makeNode("p","product-help","Indique combien d’unités de chaque produit doivent rester en attente. Le reste pourra être envoyé normalement."));
  const choices=makeNode("div","product-option-choices-list"),selected={};
  (session.items||[]).forEach((line,index)=>{if(line.dispatchStatus==="waiting"||line.type==="menu")return;const total=Math.max(0,Number(line.quantity)||0),row=makeNode("div","product-option-choice"),label=makeNode("span","",total+" × "+(line.name||"Article")+((line.options||[]).length?" · Option : "+line.options.map(option=>option.name).join(", "):" · Sans option"));row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:14px;";label.style.cssText="flex:1;min-width:0;";const stepper=createEmployeeQuantityStepper(0,0,total,value=>{selected[index]=value;});stepper.element.setAttribute("aria-label","Quantité à mettre en attente pour "+(line.name||"Article"));row.append(label,stepper.element);choices.appendChild(row);});
- const actions=makeNode("div","product-options-actions");actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",()=>{const entries=Object.entries(selected).filter(([,qty])=>qty>0);if(!entries.length){alert("Indique au moins une quantité à mettre en attente.");return;}const now=new Date().toISOString();entries.map(([index,qty])=>({index:Number(index),qty})).sort((a,b)=>b.index-a.index).forEach(({index,qty})=>{const line=session.items[index];if(!line)return;const total=Number(line.quantity)||0;if(qty>=total){line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}else{const waitingLine=clone(line),tracked=Math.max(0,Number(line.optionStockDeductedQuantity)||0),waitingTracked=Math.min(qty,tracked);line.quantity=total-qty;line.optionStockDeductedQuantity=Math.max(0,tracked-waitingTracked);waitingLine.quantity=qty;waitingLine.optionStockDeductedQuantity=waitingTracked;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}});saveEmployeeState({flush:true});overlay.remove();showEmployeeView("service");},"button button-primary"));
+ const actions=makeNode("div","product-options-actions");actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",()=>{const entries=Object.entries(selected).filter(([,qty])=>qty>0);if(!entries.length){alert("Indique au moins une quantité à mettre en attente.");return;}if(entries.some(([index])=>!canMutateEmployeeDraftLine(session.items[Number(index)])))return;const now=new Date().toISOString();entries.map(([index,qty])=>({index:Number(index),qty})).sort((a,b)=>b.index-a.index).forEach(({index,qty})=>{const line=session.items[index];if(!line)return;const total=Number(line.quantity)||0;if(qty>=total){line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}else{const waitingLine=clone(line),tracked=Math.max(0,Number(line.optionStockDeductedQuantity)||0),waitingTracked=Math.min(qty,tracked);line.quantity=total-qty;line.optionStockDeductedQuantity=Math.max(0,tracked-waitingTracked);waitingLine.quantity=qty;waitingLine.optionStockDeductedQuantity=waitingTracked;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}});saveEmployeeState({flush:true});overlay.remove();showEmployeeView("service");},"button button-primary"));
  modal.append(choices,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
 function openEmployeeDispatchPicker(session){
@@ -4533,6 +4533,7 @@ function openProductOptions(productId,lineIndex=null){
   const groups=assignedGroups.filter(group=>Array.isArray(group.options)&&group.options.length);
   const resolvedLineIndex=lineIndex!==null&&session.items[lineIndex]?.productId===productId?lineIndex:session.items.findIndex(item=>String(item.productId)===String(productId)&&item.type!=="menu");
   const existing=resolvedLineIndex<0?null:session.items[resolvedLineIndex];
+  if(existing&&!canMutateEmployeeDraftLine(existing))return;
   lineIndex=resolvedLineIndex<0?null:resolvedLineIndex;
   const category=employeeState.stockCategories.find(item=>item.id===product.categoryId);
   const categoryName=String(category?.name||"").toLocaleLowerCase("fr-FR");
@@ -4734,6 +4735,7 @@ function removeEmployeeOrderLine(sessionId,index){
   const session=getEmployeeSessionById(sessionId);
   if(!session||!session.items[index]||!canMutateEmployeeDraft(session))return;
   const line=session.items[index];
+  if(!canMutateEmployeeDraftLine(line))return;
   if(line.type==="menu"){
     // Legacy or partially saved menu lines must never create stock from a
     // removal unless the corresponding deduction was actually recorded.
@@ -4782,7 +4784,7 @@ function getPadStationName(station){return (employeeState?.productionScreens||[]
 function getPadOrderStationKeys(order){return [...new Set((order?.items||[]).flatMap(item=>Array.isArray(item?.stationIds)&&item.stationIds.length?item.stationIds:(item?.station&&item.station!=="none"?[item.station]:[])).map(String))];}
 function createEmployeeQuantityStepper(initial,min,max,onChange){let value=Math.max(min,Math.min(max,Number(initial)||0));const wrap=makeNode("div","atlas-quantity-stepper");wrap.style.cssText="display:inline-flex;align-items:center;gap:10px;flex-shrink:0;padding:4px;border:1px solid #354158;border-radius:14px;background:#111827;";const make=(label,delta)=>{const button=makeButton(label,()=>{value=Math.max(min,Math.min(max,value+delta));render();onChange(value);},"small-button");button.setAttribute("aria-label",delta<0?"Diminuer la quantité":"Augmenter la quantité");button.style.cssText="width:42px;height:42px;min-width:42px;padding:0;border:0;border-radius:10px;background:#263247;color:#fff;font-size:25px;font-weight:700;line-height:1;touch-action:manipulation;";return button;};const number=makeNode("strong","","");number.style.cssText="min-width:30px;text-align:center;font-size:19px;font-variant-numeric:tabular-nums;color:#fff;";const minus=make("−",-1),plus=make("+",1);function render(){number.textContent=String(value);minus.disabled=value<=min;plus.disabled=value>=max;minus.style.opacity=minus.disabled?".35":"1";plus.style.opacity=plus.disabled?".35":"1";}wrap.append(minus,number,plus);render();return {element:wrap,getValue:()=>value};}
 function openEmployeeWaitingQuantity(sessionId,index){
- const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line||line.type==="menu"||!canMutateEmployeeDraft(session))return;
+ const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line||line.type==="menu"||!canMutateEmployeeDraft(session)||!canMutateEmployeeDraftLine(line))return;
  const total=Math.max(0,Number(line.quantity)||0),overlay=makeNode("div","product-options-overlay"),modal=makeNode("section","product-options-modal");
  modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");
  modal.append(makeNode("p","kicker","MISE EN ATTENTE"),makeNode("h2","",line.name),makeNode("p","product-help","Quelle quantité veux-tu mettre en attente ?"));
@@ -4831,11 +4833,18 @@ function openEmployeeWaitingQuantity(sessionId,index){
  modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);stepper.element.querySelector("button")?.focus();
 }
 function setEmployeeDraftWaiting(sessionId,index,waiting){
- const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line||!canMutateEmployeeDraft(session))return;
+ const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line||!canMutateEmployeeDraft(session)||!canMutateEmployeeDraftLine(line))return;
  if(waiting){openEmployeeWaitingQuantity(sessionId,index);return;}
  line.dispatchStatus="ready";line.dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");
 }
 function canMutateEmployeeDraft(session){if(session?.pendingOrderCommit){showToast("Un envoi précédent attend encore sa confirmation cloud. Réessaie l’envoi avant de modifier ce brouillon.");return false;}return true;}
+function canMutateEmployeeDraftLine(line){
+ if(line?.stockDeducted===true||Number(line?.optionStockDeductedQuantity)>0){
+  showToast("Cet article appartient à un ancien brouillon avec une déduction de stock locale non vérifiable. Retire-le puis ajoute-le à nouveau avant de le modifier.");
+  return false;
+ }
+ return true;
+}
 const employeeOrderCommitLocks=new Set();
 async function sendEmployeeOrder(sessionId,selection=null){
   const key=String(sessionId||"");
