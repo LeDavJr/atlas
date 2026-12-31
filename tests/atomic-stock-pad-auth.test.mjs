@@ -205,3 +205,13 @@ assert.match(dismissBlock, /baseDeductions=Array\.isArray\(line\?\.baseStockDedu
 assert.match(dismissBlock, /addLineStockReturns\(\{\.\.\.selection,quantity:1\}\)/, "draft menu cancellation must restore the exact linked base stock recorded by each selection");
 assert.match(employee, /baseStockDeductions:clone\(selection\.baseStockDeductions\|\|\[\]\),recipeStockDeductions:/, "sent menu child tickets must retain linked base-stock deductions for later cancellation");
 console.log("PASS: menu draft and sent-ticket cancellation restore linked base stock exactly");
+
+const adminCloseStart = admin.indexOf("async function closeTable(");
+const adminCloseEnd = admin.indexOf("\nfunction reservationForCurrentService(", adminCloseStart);
+assert.ok(adminCloseStart >= 0 && adminCloseEnd > adminCloseStart, "Admin integrated table close handler must exist");
+const adminCloseBlock = admin.slice(adminCloseStart, adminCloseEnd);
+assert.match(adminCloseBlock, /await cloud\.flush\(\)/, "Admin integrated close must wait for pending cloud writes before changing the table");
+assert.match(adminCloseBlock, /if\(cloudReady&&!await cloud\.flush\(\)\)/, "Admin integrated close must require cloud confirmation after writing");
+assert.match(adminCloseBlock, /cloud\.queueSave\(restored\)/, "unconfirmed Admin close must queue a compensating restore of the prior table snapshot");
+assert.match(adminCloseBlock, /rollbackConfirmed\?/, "Admin close must distinguish confirmed rollback from uncertain synchronization");
+console.log("PASS: Admin integrated table close waits for cloud confirmation and compensates an unconfirmed close");
