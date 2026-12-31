@@ -4983,7 +4983,7 @@ function showPadActionConfirmation(title){
     yes.focus();
   });
 }
-async async function dismissEmptyEmployeeTable(sessionId){
+async function dismissEmptyEmployeeTable(sessionId){
   if(window.AtlasCloud?.isReady()){
     const synced=await window.AtlasCloud.flush();
     if(!synced){showToast("La synchronisation du PAD n'est pas confirmée. Réessaie avant d'annuler la table.");return;}
