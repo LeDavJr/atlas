@@ -145,32 +145,73 @@ function mergeAdminTableSessions(source,target,p){
  const targetOrders=Array.isArray(target.sentOrders)?target.sentOrders:[];
  const sourceIds=new Set(sourceOrders.map(o=>String(o?.id||"")).filter(Boolean));
  const sourceName=String(source.tableName||"").toLocaleLowerCase("fr-FR").trim();
+
+ // A merged table must keep the people of both original tables distinct.
+ // PAD/admin sessions commonly start with person-1, person-2, etc.
+ const targetPeople=Array.isArray(target.people)?target.people.slice():[];
+ const sourcePeople=Array.isArray(source.people)?source.people:[];
+ const referencedPeople=new Set();
+ const collectPeople=items=>(Array.isArray(items)?items:[]).forEach(item=>{
+   if(!item||typeof item!=="object")return;
+   if(item.personId)referencedPeople.add(String(item.personId));
+   if(Array.isArray(item.sharePersonIds))item.sharePersonIds.forEach(id=>id&&referencedPeople.add(String(id)));
+   if(Array.isArray(item.shareAllocations))item.shareAllocations.forEach(a=>(a?.personIds||[]).forEach(id=>id&&referencedPeople.add(String(id))));
+ });
+ collectPeople(source.items);
+ sourceOrders.forEach(order=>collectPeople(order?.items));
+ const sourcePeopleById=new Map(sourcePeople.filter(person=>person?.id).map(person=>[String(person.id),person]));
+ referencedPeople.forEach(id=>{if(!sourcePeopleById.has(id))sourcePeopleById.set(id,{id,name:"Personne"});});
+ const personRemap=new Map();
+ let personIndex=targetPeople.length;
+ for(const [oldId,person] of sourcePeopleById){
+   let newId;
+   do{personIndex++;newId="person-merge-"+String(source.id||"table").replace(/[^A-Za-z0-9_-]/g,"").slice(0,32)+"-"+personIndex;}while(targetPeople.some(item=>String(item?.id||"")===newId));
+   personRemap.set(oldId,newId);
+   targetPeople.push({...person,id:newId,name:String(person.name||("Personne "+personIndex))});
+ }
+ const remapItem=item=>{
+   if(!item||typeof item!=="object")return item;
+   const next={...item};
+   if(next.personId&&personRemap.has(String(next.personId)))next.personId=personRemap.get(String(next.personId));
+   if(Array.isArray(next.sharePersonIds))next.sharePersonIds=next.sharePersonIds.map(id=>personRemap.get(String(id))||id);
+   if(Array.isArray(next.shareAllocations))next.shareAllocations=next.shareAllocations.map(a=>a&&typeof a==="object"?{...a,personIds:Array.isArray(a.personIds)?a.personIds.map(id=>personRemap.get(String(id))||id):a.personIds}:a);
+   return next;
+ };
+ const remapOrder=order=>({...order,items:(Array.isArray(order?.items)?order.items:[]).map(remapItem)});
  const globalSourceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).filter(o=>o&&o.source==="employee-pad"&&(
    String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||
    (!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===sourceName)
  ));
  const usedOrderIds=new Set(targetOrders.map(o=>String(o?.id||"")).filter(Boolean));
- const incoming=[...sourceOrders,...globalSourceOrders].filter(o=>!usedOrderIds.has(String(o?.id||""))).map(o=>({...o,employeeSessionId:target.id,tableName:target.tableName}));
+ const incoming=[...sourceOrders,...globalSourceOrders].filter(o=>!usedOrderIds.has(String(o?.id||""))).map(o=>({...remapOrder(o),employeeSessionId:target.id,tableName:target.tableName}));
  target.sentOrders=[...targetOrders,...incoming];
  p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(o=>o&&(
    String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||
    (!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===sourceName)
- )?{...o,employeeSessionId:target.id,tableName:target.tableName}:o);
- const targetIdentityId=target.id;
- target.items=[...(Array.isArray(target.items)?target.items:[]),...(Array.isArray(source.items)?source.items:[])];
+ )?{...remapOrder(o),employeeSessionId:target.id,tableName:target.tableName}:o);
+ target.items=[...(Array.isArray(target.items)?target.items:[]),...(Array.isArray(source.items)?source.items.map(remapItem):[])];
  const td=paymentData(target),sd=paymentData(source);
  const usedTxIds=new Set(td.transactions.map(t=>String(t.id||"")).filter(Boolean));
  const remap=new Map();
  const incomingTx=sd.transactions.map(t=>{
    const z={...t};
    if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);z.id=old+"-merge-"+Math.random().toString(36).slice(2,8);remap.set(old,z.id);}
-   if(z.id)usedTxIds.add(String(z.id));return z;
+   if(z.id)usedTxIds.add(String(z.id));
+   if(Array.isArray(z.creditUses))z.creditUses=z.creditUses.map(use=>remap.has(String(use.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);
+   if(Array.isArray(z.allocations))z.allocations=z.allocations.map(a=>a&&typeof a==="object"&&a.sharePersonId&&personRemap.has(String(a.sharePersonId))?{...a,sharePersonId:personRemap.get(String(a.sharePersonId))}:a);
+   return z;
+ });
+ // Rewrite references after all transaction IDs have been assigned.
+ incomingTx.forEach(tx=>{
+   if(Array.isArray(tx.creditUses))tx.creditUses=tx.creditUses.map(use=>remap.has(String(use.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);
  });
  td.transactions=[...td.transactions,...incomingTx];
  td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
- td.notes=[String(td.notes||"").trim(),String(sd.notes||"").trim()].filter(Boolean).join("\n");
- td.creditUses=[...(td.creditUses||[]),...(sd.creditUses||[]).map(u=>remap.has(String(u.transactionId||""))?{...u,transactionId:remap.get(String(u.transactionId))}:u)];
+ // Payment notes are an array throughout the application; preserve their records.
+ td.notes=[...(Array.isArray(td.notes)?td.notes:[]),...(Array.isArray(sd.notes)?sd.notes:[])];
+ td.creditUses=[...(Array.isArray(td.creditUses)?td.creditUses:[]),...(Array.isArray(sd.creditUses)?sd.creditUses:[]).map(u=>remap.has(String(u.transactionId||""))?{...u,transactionId:remap.get(String(u.transactionId))}:u)];
  target.paymentData=td;
+ target.people=targetPeople;
  target.guests=Math.max(0,Number(target.guests)||0)+Math.max(0,Number(source.guests)||0);
  target.notes=[String(target.notes||"").trim(),String(source.notes||"").trim()].filter(Boolean).join("\n");
  Object.assign(target,targetIdentity);target.updatedAt=new Date().toISOString();
@@ -182,7 +223,6 @@ function mergeAdminTableSessions(source,target,p){
  if(source.floorTableId&&p.floorPlanTableStates&&typeof p.floorPlanTableStates==="object")p.floorPlanTableStates[source.floorTableId]=false;
  return target;
 }
-
 function persist(s,mutate){
  const p=read(),map=p.employeePadSessionsByEmployee||{},owner=String(s.ownerInviteId||s.employeeSessionKey||"");
  if(!owner||!map[owner]||!Array.isArray(map[owner].activeTables)){alert("Le propriétaire de cette table n'est plus disponible. Actualise les tables.");return false;}
