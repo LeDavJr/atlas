@@ -238,3 +238,6 @@ assert.doesNotMatch(cloud, /applyEmployeeStockMovements/, "unused generic employ
 
 assert.match(atomicOrderSql, /Order stock deduction is unrelated to its product line/, "server must ensure each deduction belongs to the order line product, recipe, base source or option");
 assert.match(employee, /baseStockDeductions:\(Array\.isArray\(product\.recipeIngredients\)/, "standard order lines must serialize their exact base stock source");
+
+assert.match(atomicOrderSql, /recipeIngredients/, "server must validate recipe stock sources against restaurant product configuration");
+assert.match(atomicOrderSql, /optionGroups/, "server must validate option stock sources against configured options");
