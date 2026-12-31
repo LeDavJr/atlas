@@ -51,6 +51,11 @@ assert.match(paymentGuard, /creditTransaction\.voidedAt \|\| creditCandidate\?\.
 assert.match(paymentGuard, /Le solde d'avoir ne correspond pas à l'historique des paiements/, "clients must not arbitrarily refill or consume payment credit balances");
 assert.match(paymentGuard, /creditDeltas\.set\(creditId, \(creditDeltas\.get\(creditId\) \|\| 0\) \+ usedCents\)/, "voiding a payment must restore its consumed credit exactly once");
 
+assert.match(paymentGuard, /Une remise ne peut plus être modifiée après un encaissement actif/, "discount changes must be rejected after an active payment");
+assert.match(paymentGuard, /Une note de caisse déjà enregistrée ne peut pas être modifiée ou supprimée/, "cash register notes must be append-only");
+assert.match(paymentGuard, /Une note de caisse est invalide/, "new cash register notes must be validated before persistence");
+
+
 assert.match(tableMutationBlock, /paymentData,/, "the server must persist the validated payment history rather than the untrusted incoming snapshot");
 
 assert.match(paymentGuard, /const allowedMethods = new Set\(\["card", "cash", "check", "ancv", "meal_ticket", "meal_card", "other"\]\)/, "server must whitelist payment methods");
