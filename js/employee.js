@@ -5079,7 +5079,7 @@ async function dismissEmptyEmployeeTable(sessionId){
   const addLineStockReturns=(line,includeBase=false)=>{
     const recipeDeductions=Array.isArray(line?.recipeStockDeductions)?line.recipeStockDeductions:[];
     const baseDeductions=Array.isArray(line?.baseStockDeductions)?line.baseStockDeductions:[];
-    if(baseDeductions.length)baseDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
+    if(Array.isArray(line?.baseStockDeductions))baseDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
     else if(line?.baseStockDeducted===true||(!recipeDeductions.length&&typeof line?.baseStockDeducted!=="boolean"))addBaseStockReturn(line?.productId,line?.quantity);
     recipeDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
   };
