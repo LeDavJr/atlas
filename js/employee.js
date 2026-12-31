@@ -2792,7 +2792,7 @@ function choosePadReservationOwner(reservation){
 }
 async function markEmployeeReservationArrived(id){
   const index=employeeState.reservations.findIndex(item=>item.id===id);if(index<0)return;
-  const reservation=employeeState.reservations[index];
+  const reservation=employeeState.reservations[index],previousState=clone(employeeState);
   const ownerId=await choosePadReservationOwner(reservation);if(!ownerId)return;
   const owner=(employeeState.teamEmployees||[]).find(item=>String(item.id)===String(ownerId));if(!owner)return;
   let tableName=String(reservation.table||"").trim();
@@ -2804,17 +2804,29 @@ async function markEmployeeReservationArrived(id){
   const configuredTable=getConfiguredEmployeeTables().find(item=>item.name.toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
   if(configuredTable)employeeState.floorPlanTableStates[configuredTable.id]=true;
   const ownerName=[owner.firstName,owner.lastName].filter(Boolean).join(" ").trim();
+  let arrivedSession=null;
   if(isCurrentOwner){
-    if(existingSession){existingSession.guests=(Number(existingSession.guests)||0)+(Number(reservation.guests)||0);existingSession.reservationIds=[...(existingSession.reservationIds||[]),reservation.id];existingSession.reservationNames=[...(existingSession.reservationNames||[]),reservation.name];}
-    else employeeState.activeTables.unshift({id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),floorTableId:configuredTable?.id||"",items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name});
-    activeSessionOwnerId=String(ownerId);activeSharedTable=null;activeSessionId=employeeState.activeTables[0].id;
-    saveEmployeeState({flush:true});
+    if(existingSession){existingSession.guests=(Number(existingSession.guests)||0)+(Number(reservation.guests)||0);existingSession.reservationIds=[...(existingSession.reservationIds||[]),reservation.id];existingSession.reservationNames=[...(existingSession.reservationNames||[]),reservation.name];arrivedSession=existingSession;}
+    else{arrivedSession={id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),floorTableId:configuredTable?.id||"",items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name};employeeState.activeTables.unshift(arrivedSession);}
+    activeSessionOwnerId=String(ownerId);activeSharedTable=null;activeSessionId=arrivedSession.id;
   }else{
-    const session={id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),floorTableId:configuredTable?.id||"",items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name};
-    try{const result=await window.AtlasCloud.updateEmployeeTable(String(ownerId),session,"save");if(!result?.saved){showToast("Impossible d'attribuer la table à cet employé dans le cloud.");return;}syncEmployeeSharedFromAtlas(false);activeSessionOwnerId=String(ownerId);activeSharedTable=clone(session);activeSessionId=session.id;}
+    arrivedSession={id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),floorTableId:configuredTable?.id||"",items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name};
+    try{const result=await window.AtlasCloud.updateEmployeeTable(String(ownerId),arrivedSession,"save");if(!result?.saved){showToast("Impossible d'attribuer la table à cet employé dans le cloud.");return;}syncEmployeeSharedFromAtlas(false);activeSessionOwnerId=String(ownerId);activeSharedTable=clone(arrivedSession);activeSessionId=arrivedSession.id;}
     catch(error){showToast(error?.message||"Impossible d'ouvrir la table pour cet employé.");return;}
   }
-  employeeState.reservations.splice(index,1);saveEmployeeState({flush:true,syncForeignTable:false});showEmployeeView("service");showToast("Réservation arrivée. Table "+tableName+" attribuée à "+ownerName+".");
+  employeeState.reservations.splice(index,1);
+  let saved=false;
+  try{saved=await saveEmployeeStateAndFlush({syncForeignTable:false});}
+  catch(error){console.warn("Arrivée de réservation non confirmée :",error);}
+  if(!saved){
+    employeeState=previousState;
+    try{await saveEmployeeStateAndFlush({syncForeignTable:false});}
+    catch(error){console.warn("Restauration de réservation non confirmée :",error);}
+    if(isCurrentOwner){activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;showEmployeeView("reservations");showToast("L'arrivée n'a pas été confirmée. La réservation et les tables ont été restaurées.");}
+    else{showEmployeeView("service");showToast("La table a été créée pour "+ownerName+", mais le retrait de la réservation n'a pas été confirmé. Vérifie la liste avant de recommencer.");}
+    return;
+  }
+  showEmployeeView("service");showToast("Réservation arrivée. Table "+tableName+" attribuée à "+ownerName+".");
 }
 function nextDateTime(){
   const date=new Date(Date.now()+60*60*1000);
