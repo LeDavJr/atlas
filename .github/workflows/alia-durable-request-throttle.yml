@@ -1,0 +1,24 @@
+name: Alia durable request-throttle tests
+
+on:
+  push:
+    branches:
+      - fix/alia-durable-request-throttle-stack
+  pull_request:
+    paths:
+      - "supabase/functions/atlas-intelligence/**"
+      - "tests/alia-durable-request-throttle.test.mjs"
+      - ".github/workflows/alia-durable-request-throttle.yml"
+
+jobs:
+  alia-throttle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Alia Edge Function
+        run: deno check supabase/functions/atlas-intelligence/index.ts
+      - name: Run Alia request-throttle regression checks
+        run: node tests/alia-durable-request-throttle.test.mjs
