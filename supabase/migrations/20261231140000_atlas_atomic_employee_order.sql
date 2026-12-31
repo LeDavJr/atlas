@@ -148,6 +148,8 @@ begin
     v_table := jsonb_set(v_table,'{sentOrders}',
       coalesce(v_table->'sentOrders','[]'::jsonb) || jsonb_build_array(p_order),true);
   end if;
+  -- A committed order no longer needs its local retry envelope.
+  v_table := v_table - 'pendingOrderCommit';
   v_table := jsonb_set(v_table,'{items}',p_remaining_items,true);
   v_table := jsonb_set(v_table,'{updatedAt}',to_jsonb(v_now),true);
   v_tables := jsonb_set(v_tables,array[v_table_index::text],v_table,true);
