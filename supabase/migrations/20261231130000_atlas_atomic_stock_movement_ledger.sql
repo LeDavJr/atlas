@@ -50,6 +50,7 @@ declare
   v_current numeric;
   v_product_matches integer;
   v_seen text[] := array[]::text[];
+  v_applied text[] := array[]::text[];
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'Service role required' using errcode = '42501';
@@ -113,6 +114,7 @@ begin
         raise exception 'Movement id reused with different content' using errcode = '23505';
       end if;
     else
+      v_applied := array_append(v_applied,v_id);
       v_totals := jsonb_set(
         v_totals,
         array[v_product_id],
@@ -123,7 +125,7 @@ begin
   end loop;
 
   if v_totals = '{}'::jsonb then
-    return jsonb_build_object('ok',true,'revision',v_state.revision,'applied_movement_ids',to_jsonb(v_seen),'updated_products','[]'::jsonb,'replayed',true);
+    return jsonb_build_object('ok',true,'revision',v_state.revision,'applied_movement_ids',to_jsonb(v_applied),'updated_products','[]'::jsonb,'replayed',true);
   end if;
 
   v_products := case when jsonb_typeof(v_state.payload->'stockProducts')='array'
@@ -176,7 +178,7 @@ begin
   return jsonb_build_object(
     'ok',true,
     'revision',v_state.revision+1,
-    'applied_movement_ids',to_jsonb(v_seen),
+    'applied_movement_ids',to_jsonb(v_applied),
     'updated_products',(
       select coalesce(jsonb_agg(jsonb_build_object('id',value->>'id','quantity',value->'quantity')),'[]'::jsonb)
       from jsonb_array_elements(v_updated_products) value
