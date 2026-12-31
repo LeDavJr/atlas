@@ -385,3 +385,33 @@ console.log("PASS: menu composition and supplements are validated against the se
 assert.match(atomicOrderSql, /Order menu selection count violates catalog step limits/, "server must enforce required and maximum menu step selection counts");
 assert.match(atomicOrderSql, /Order menu child does not match a selected menu composition/, "server must reject menu child rows not linked to a selected menu composition");
 console.log("PASS: menu step limits and parent-child linkage are validated");
+
+
+const adminCloseStart = admin.indexOf("async function closeTable(id){");
+const adminCloseEnd = admin.indexOf("\nfunction reservationForCurrentService", adminCloseStart);
+assert.ok(adminCloseStart >= 0 && adminCloseEnd > adminCloseStart, "admin table close handler must exist");
+const adminCloseBlock = admin.slice(adminCloseStart, adminCloseEnd);
+assert.match(adminCloseBlock, /if\(!await cloud\.flush\(\)\)/, "admin must confirm the latest cloud state before closing a table");
+assert.match(adminCloseBlock, /if\(t\.dueCents>0\)/, "admin must reject table closure while any amount remains due");
+assert.match(adminCloseBlock, /entry\.activeTables=\(entry\.activeTables\|\|\[\]\)\.filter/, "admin closure must remove the table from active sessions");
+assert.match(adminCloseBlock, /entry\.completedOrders\.unshift/, "admin closure must preserve the completed table in history");
+assert.match(adminCloseBlock, /if\(previousRaw!==null\)/, "an unconfirmed admin close must restore the previous local snapshot");
+assert.match(adminCloseBlock, /rollbackConfirmed/, "admin close rollback must report uncertain cloud state rather than claim success");
+console.log("PASS: admin table closure requires payment completion and handles uncertain cloud commits");
+
+const employeeCloseStart = employee.indexOf("async function closeEmployeeTable(sessionId){");
+const employeeCloseEnd = employee.indexOf("\nwindow.addEventListener(\"pagehide\"", employeeCloseStart);
+assert.ok(employeeCloseStart >= 0 && employeeCloseEnd > employeeCloseStart, "employee table close handler must exist");
+const employeeCloseBlock = employee.slice(employeeCloseStart, employeeCloseEnd);
+assert.match(employeeCloseBlock, /if\(!synced\)/, "employee closure must stop when the cloud preflight is not confirmed");
+assert.match(employeeCloseBlock, /if\(session\.pendingOrderCommit\)/, "employee closure must not race an unresolved atomic order commit");
+assert.match(employeeCloseBlock, /if\(paymentTotals\.dueCents>0\)/, "employee closure must reject unpaid tables");
+assert.match(employeeCloseBlock, /sharedTableMode:"close"/, "shared employee closure must use the dedicated server-side close mutation");
+assert.match(employeeCloseBlock, /if\(!committed\)return/, "shared employee closure must not report success before server confirmation");
+assert.match(employeeCloseBlock, /employeeState\.completedOrders\.unshift/, "owner employee closure must archive the completed table");
+assert.match(employeeCloseBlock, /if\(!saved\)/, "owner employee closure must not report success after an unconfirmed save");
+console.log("PASS: employee table closure protects pending orders, unpaid balances and server confirmation");
+
+assert.match(serviceOrderBlock, /\.\.\.existingOrder,[\s\S]{0,180}stationStatus/, "merging a stale ticket must preserve existing server-owned order fields, including cancellation state");
+assert.match(serviceOrderBlock, /if \(seen\.has\(id\)\)[\s\S]*?continue;/, "a stale PAD snapshot must not recreate or overwrite an existing ticket record");
+console.log("PASS: stale service-order snapshots cannot overwrite existing cancellation fields");
