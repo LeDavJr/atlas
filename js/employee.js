@@ -3352,7 +3352,28 @@ function openEmployeeWaitingPicker(session){
  modal.append(makeNode("p","kicker","MISE EN ATTENTE"),makeNode("h2","","Choisir les quantités à mettre en attente"),makeNode("p","product-help","Indique combien d’unités de chaque produit doivent rester en attente. Le reste pourra être envoyé normalement."));
  const choices=makeNode("div","product-option-choices-list"),selected={};
  (session.items||[]).forEach((line,index)=>{if(line.dispatchStatus==="waiting"||line.type==="menu")return;const total=Math.max(0,Number(line.quantity)||0),row=makeNode("div","product-option-choice"),label=makeNode("span","",total+" × "+(line.name||"Article")+((line.options||[]).length?" · Option : "+line.options.map(option=>option.name).join(", "):" · Sans option"));row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:14px;";label.style.cssText="flex:1;min-width:0;";const stepper=createEmployeeQuantityStepper(0,0,total,value=>{selected[index]=value;});stepper.element.setAttribute("aria-label","Quantité à mettre en attente pour "+(line.name||"Article"));row.append(label,stepper.element);choices.appendChild(row);});
- const actions=makeNode("div","product-options-actions");actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",()=>{const entries=Object.entries(selected).filter(([,qty])=>qty>0);if(!entries.length){alert("Indique au moins une quantité à mettre en attente.");return;}const now=new Date().toISOString();entries.map(([index,qty])=>({index:Number(index),qty})).sort((a,b)=>b.index-a.index).forEach(({index,qty})=>{const line=session.items[index];if(!line)return;const total=Number(line.quantity)||0;if(qty>=total){line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}else{const waitingLine=clone(line),tracked=Math.max(0,Number(line.optionStockDeductedQuantity)||0),waitingTracked=Math.min(qty,tracked);line.quantity=total-qty;line.optionStockDeductedQuantity=Math.max(0,tracked-waitingTracked);waitingLine.quantity=qty;waitingLine.optionStockDeductedQuantity=waitingTracked;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}});saveEmployeeState({flush:true});overlay.remove();showEmployeeView("service");},"button button-primary"));
+ const actions=makeNode("div","product-options-actions");
+ actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",async()=>{
+  const entries=Object.entries(selected).filter(([,qty])=>qty>0);if(!entries.length){alert("Indique au moins une quantité à mettre en attente.");return;}
+  const previous=clone(session),foreign=isForeignEmployeeSession(session),now=new Date().toISOString();
+  entries.map(([index,qty])=>({index:Number(index),qty})).sort((a,b)=>b.index-a.index).forEach(({index,qty})=>{
+   const line=session.items[index];if(!line)return;const total=Number(line.quantity)||0;
+   if(qty>=total){line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
+   else{const waitingLine=clone(line),tracked=Math.max(0,Number(line.optionStockDeductedQuantity)||0),waitingTracked=Math.min(qty,tracked);line.quantity=total-qty;line.optionStockDeductedQuantity=Math.max(0,tracked-waitingTracked);waitingLine.quantity=qty;waitingLine.optionStockDeductedQuantity=waitingTracked;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}
+  });
+  let saved=false;
+  try{
+   if(foreign){const localSaved=saveEmployeeState({flush:false});saved=localSaved&&(await queueSharedEmployeeTableSave("save",session))===true;if(saved&&window.AtlasCloud?.isReady())saved=(await window.AtlasCloud.flush())===true;}
+   else saved=await saveEmployeeStateAndFlush();
+  }catch(error){console.warn("Mise en attente partielle non confirmée :",error);}
+  if(!saved){
+   Object.keys(session).forEach(key=>delete session[key]);Object.assign(session,previous);
+   try{if(foreign){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}
+   catch(error){console.warn("Restauration de la mise en attente partielle non confirmée :",error);}
+   showToast("La mise en attente n’a pas été synchronisée. La commande a été restaurée.");return;
+  }
+  overlay.remove();showEmployeeView("service");
+ },"button button-primary"));
  modal.append(choices,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
 function openEmployeeDispatchPicker(session){
