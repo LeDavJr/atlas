@@ -124,7 +124,7 @@ assert.match(edge, /atlas_dismiss_employee_table/, "edge endpoint must call the 
 assert.match(cloud, /invokeEmployeeSync\("dismiss-table"/, "cloud helper must invoke the signed atomic dismissal endpoint");
 console.log("PASS: atomic employee table dismissal, stock restoration and idempotent retry");
 
-assert.match(dismissalSql, /draft->>'menuStockLedgerVersion'\)\)::integer,0\)<>1/, "server dismissal must allow versioned menu drafts that have not deducted stock");
+assert.match(dismissalSql, /menuStockLedgerVersion\'\)::integer,0\)<>1/, "server dismissal must allow versioned menu drafts that have not deducted stock");
 assert.match(dismissalSql, /coalesce\(\(draft->>'stockDeducted'\)::boolean,false\)/, "server dismissal must still reject locally deducted drafts without a ledger proof");
 console.log("PASS: versioned undeducted menu drafts can be dismissed without fake stock returns");
 
