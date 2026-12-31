@@ -5076,8 +5076,10 @@ async function dismissEmptyEmployeeTable(sessionId){
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
   });
+  const previousState=foreign?null:clone(employeeState);
+  const previousSharedRaw=localStorage.getItem(ATLAS_SHARED_STORAGE_KEY);
   let shared={};
-  try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
+  try{shared=JSON.parse(previousSharedRaw||"{}")||{};}catch(error){}
   if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
   const orderIds=new Set(sentOrders.map(order=>String(order.id)));
   const cancelOrder=order=>{
@@ -5108,15 +5110,24 @@ async function dismissEmptyEmployeeTable(sessionId){
   if(foreign){
     // Reattach the owner context while the queued cloud mutation is committed.
     activeSessionId=session.id;activeSessionOwnerId=String(session.ownerInviteId||session.employeeSessionKey||"");activeSharedTable=session;
-    const saved=saveEmployeeState({flush:true,sharedTableMode:"dismiss"});
-    if(!saved){showToast("La fermeture n'a pas pu être sauvegardée.");return;}
+    saveEmployeeState({flush:true,sharedTableMode:"dismiss"});
     const committed=await sharedTableSaveQueue;
-    if(!committed)return;
+    if(!committed){
+      showToast("La fermeture n'a pas été confirmée par le cloud. Vérifie la table avant de recommencer.");
+      return;
+    }
     await releasePadTableAccess();
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
   }else{
-    const saved=saveEmployeeState({flush:true});
-    if(!saved){showToast("La fermeture n'a pas pu être sauvegardée. Vérifie la table avant de recommencer.");return;}
+    const saved=await saveEmployeeStateAndFlush();
+    if(!saved){
+      employeeState=previousState;
+      try{if(previousSharedRaw===null)localStorage.removeItem(ATLAS_SHARED_STORAGE_KEY);else localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,previousSharedRaw);}catch(error){}
+      saveEmployeeState({syncShared:false,flush:false});
+      showEmployeeView("service");
+      showToast("La fermeture n'a pas été confirmée par le cloud. La table reste ouverte et le stock a été restauré.");
+      return;
+    }
     await releasePadTableAccess();
   }
   showEmployeeView("home");
