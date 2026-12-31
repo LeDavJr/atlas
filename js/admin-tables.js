@@ -1617,6 +1617,7 @@ function showTablePaymentNotice(title,message){
 async function recordTablePayment(session,method,methodLabel,state){
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey)){alert("Un encaissement est déjà en cours de validation.");return;}
+  if(!window.AtlasCloud?.isReady?.()){alert("Connexion cloud indisponible : aucun paiement n’a été enregistré. Reconnecte-toi puis réessaie.");return;}
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
   let amountCents=0,tenderedCents=0,changeCents=0,tipCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
   if(state.mode==="items"){
@@ -1761,6 +1762,7 @@ async function recordTablePayment(session,method,methodLabel,state){
 async function voidTablePayment(session,transactionId,state){
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey))return;
+  if(!window.AtlasCloud?.isReady?.()){alert("Connexion cloud indisponible : le paiement reste inchangé.");return;}
   const data=getTablePaymentData(session),tx=data.transactions.find(item=>item.id===transactionId);
   if(!tx||tx.voidedAt)return;
   if(data.transactions.some(other=>!other.voidedAt&&(other.creditUses||[]).some(use=>use.transactionId===transactionId))){
