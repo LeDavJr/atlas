@@ -4984,6 +4984,10 @@ function showPadActionConfirmation(title){
   });
 }
 async function dismissEmptyEmployeeTable(sessionId){
+  if(window.AtlasCloud?.isReady()){
+    const synced=await window.AtlasCloud.flush();
+    if(!synced){showToast("La synchronisation du PAD n'est pas confirmée. Réessaie avant d'annuler la table.");return;}
+  }
   const session=getEmployeeSessionById(sessionId);
   const foreign=isForeignEmployeeSession(session);
   const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
@@ -5007,14 +5011,22 @@ async function dismissEmptyEmployeeTable(sessionId){
     const id=String(productId||"");const amount=Number(quantity)||0;
     if(id&&amount>0)returnedByProduct.set(id,(returnedByProduct.get(id)||0)+amount);
   };
+  const addBaseStockReturn=(productId,quantity)=>{
+    const source=employeeState.stockProducts.find(item=>String(item.id)===String(productId||""));
+    if(!source)return;
+    const requirement=getEmployeeStockRequirement(source,Number(quantity)||0);
+    if(requirement.product&&Number.isFinite(requirement.quantity)&&requirement.quantity>0){
+      addReturn(requirement.product.id,requirement.quantity);
+    }
+  };
   const addLineStockReturns=(line,includeBase=false)=>{
     const recipeDeductions=Array.isArray(line?.recipeStockDeductions)?line.recipeStockDeductions:[];
-    if(includeBase||line?.baseStockDeducted===true||!recipeDeductions.length)addReturn(line?.productId,line?.quantity);
+    if(includeBase||line?.baseStockDeducted===true||!recipeDeductions.length)addBaseStockReturn(line?.productId,line?.quantity);
     recipeDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
   };
   const addMenuSelectionReturns=selections=>{
     (Array.isArray(selections)?selections:[]).forEach(selection=>{
-      addReturn(selection.productId,1);
+      addBaseStockReturn(selection.productId,1);
       (selection.recipeStockDeductions||[]).forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
       (selection.options||[]).forEach(option=>addReturn(option.stockProductId,option.stockQuantity));
     });
@@ -5034,6 +5046,30 @@ async function dismissEmptyEmployeeTable(sessionId){
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
   if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
   const orderIds=new Set(sentOrders.map(order=>String(order.id)));
+  if(!adminTableMode){
+    const movements=[...returnedByProduct.entries()].map(([productId,quantity])=>({
+      movementId:"dismiss-"+String(session.id)+"-"+String(productId).slice(0,100),
+      productId:String(productId),
+      quantityChange:Number(quantity),
+      metadata:{sessionId:String(session.id),tableName:String(session.tableName||"")}
+    }));
+    try{
+      if(!window.AtlasCloud?.dismissEmployeeTable)throw new Error("L'annulation atomique n'est pas disponible. Actualise le PAD.");
+      const ownerInviteId=String(foreign?(session.ownerInviteId||activeSessionOwnerId||""):getEmployeeSessionStorageKey());
+      await window.AtlasCloud.dismissEmployeeTable(ownerInviteId,session.id,movements);
+      await releasePadTableAccess();
+      activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
+      selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
+      showEmployeeView("home");
+      const returnedCount=[...returnedByProduct.values()].reduce((sum,value)=>sum+value,0);
+      showToast(hasArticles
+        ?"Table fermée. "+returnedCount+" article(s) remis en stock et commandes annulées."
+        :"Table fermée. Aucun couvert ne sera comptabilisé.");
+    }catch(error){
+      showToast(error.message||"Impossible de confirmer l'annulation de la table. Aucune restitution locale n'a été appliquée.");
+    }
+    return;
+  }
   const cancelOrder=order=>{
     if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
     (order.items||[]).forEach(item=>{

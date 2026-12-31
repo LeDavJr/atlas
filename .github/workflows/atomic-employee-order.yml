@@ -63,3 +63,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/atomic-employee-order.sql
+      - name: Apply atomic employee table dismissal migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261231150000_atlas_atomic_employee_table_dismiss.sql
+      - name: Test atomic table dismissal, stock restoration and idempotency
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/atomic-employee-table-dismiss.sql

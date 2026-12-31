@@ -626,6 +626,22 @@
     return {result:clone(result.result),payload:clone(payload),revision};
   }
 
+  async function dismissEmployeeTable(ownerInviteId,sessionId,movements){
+    if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
+    if(!/^session-[A-Za-z0-9_-]{4,100}$/.test(String(sessionId||""))||!Array.isArray(movements)||movements.length>200)throw new Error("Annulation de table invalide.");
+    await flushEmployeeSave();
+    const result=await invokeEmployeeSync("dismiss-table",{
+      ownerInviteId:String(ownerInviteId||""),
+      sessionId:String(sessionId),
+      movements:clone(movements)
+    });
+    if(result.ok!==true||!result.result?.ok||!result.payload)throw new Error(result.error||"L'annulation de la table n'a pas été confirmée par le cloud.");
+    if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
+    const payload=persistPayload(result.payload);
+    emit(payload,{revision,source:"atomic-table-dismiss"});
+    return {result:clone(result.result),payload:clone(payload),revision};
+  }
+
   async function mergeEmployeeTables(sourceOwnerId,sourceSessionId,targetOwnerId,targetSessionId){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     await flushEmployeeSave();
