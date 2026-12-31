@@ -3247,11 +3247,12 @@ function openEmployeeMenuSelection(menuId){
     });
     if(invalidRecipe){showToast(invalidRecipe);return;}
     for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||!Number.isFinite(qty)||qty<0||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}}
-    deductions.forEach((qty,id)=>{const product=employeeState.stockProducts.find(item=>String(item.id)===id);product.quantity=Number(((Number(product.quantity)||0)-qty).toFixed(3));product.updatedAt=new Date().toISOString();});
     const supplement=selected.reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);
     const session=getCurrentEmployeeSession();if(!session){showToast("Aucune table active.");return;}
     session.items=Array.isArray(session.items)?session.items:[];
-    session.items.push({type:"menu",productId:"menu:"+menu.id,menuId:menu.id,name:menu.name,price:Number(menu.price||0)+supplement,menuBasePrice:Number(menu.price||0),menuSupplementTotal:supplement,quantity:1,menuSelections:selected,stockDeducted:true,options:[],cuisson:"",note:"",personId:String(session.activePersonId||"")});
+    // Menu stock is reserved for preview only. The real deduction is committed
+    // with the order and its server ledger movements, not during draft editing.
+    session.items.push({type:"menu",productId:"menu:"+menu.id,menuId:menu.id,name:menu.name,price:Number(menu.price||0)+supplement,menuBasePrice:Number(menu.price||0),menuSupplementTotal:supplement,quantity:1,menuSelections:selected,stockDeducted:false,menuStockLedgerVersion:1,options:[],cuisson:"",note:"",personId:String(session.activePersonId||"")});
     saveEmployeeState({flush:true});overlay.remove();showEmployeeView("service");
   },"button button-primary");
   actions.append(cancel,confirmButton);modal.appendChild(actions);overlay.appendChild(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
@@ -4884,6 +4885,29 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
         if(stockId&&needed>0)pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+needed);
       });
     }
+  });
+  if(deductionError){alert(deductionError);return;}
+
+  // Menu selections are now deducted in the same atomic transaction as the
+  // ticket. Legacy drafts were already deducted locally and cannot safely be
+  // replayed into the ledger without a migration/reconciliation step.
+  dispatchItems.filter(line=>line.type==="menu").forEach(line=>{
+    if(line.menuStockLedgerVersion!==1){deductionError="Ce menu provient d'un ancien brouillon. Retire-le puis ajoute-le à nouveau avant l'envoi pour éviter une double déduction de stock.";return;}
+    const selections=line._dispatchSelections||line.menuSelections||[];
+    selections.forEach(selection=>{
+      const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
+      if(!product){deductionError="Un article de ce menu n'existe plus dans le stock.";return;}
+      const entries=[...(selection.baseStockDeductions||[]),...(selection.recipeStockDeductions||[])];
+      entries.forEach(entry=>{
+        const stockId=String(entry.stockProductId||""),amount=Number(entry.quantity);
+        if(!stockId||!Number.isFinite(amount)||amount<0){deductionError="Une déduction de stock du menu est invalide.";return;}
+        if(amount>0)pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+amount);
+      });
+      (selection.options||[]).forEach(option=>{
+        const stockId=String(option.stockProductId||""),amount=Number(option.stockQuantity)||1;
+        if(stockId&&amount>0)pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+amount);
+      });
+    });
   });
   if(deductionError){alert(deductionError);return;}
 
