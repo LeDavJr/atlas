@@ -251,3 +251,6 @@ assert.match(employee, /if\(line\.type==="menu"\)\{if\(line\.stockDeducted!==tru
 assert.match(employee, /if\(line\.stockDeducted!==true&&trackedOptionQuantity===0\)/, "new draft quantity changes must defer stock deduction until atomic send");
 assert.match(employee, /delta=trackedOptionQuantity>0\?\(newPerUnit-oldPerUnit\)\*applyQuantity:0/, "editing options on new drafts must not deduct option stock locally");
 assert.match(employee, /recipeNeeds=getEmployeeRecipeNeeds\(lineProduct,Number\(line\.quantity\)\|\|0\)/, "stock preview must reserve recipe ingredients used by draft lines");
+
+assert.doesNotMatch(edge, /action === "stock-movements"/, "signed employee sessions must not expose a generic arbitrary stock movement endpoint");
+assert.doesNotMatch(cloud, /applyEmployeeStockMovements/, "unused generic employee stock movement client API must remain removed");
