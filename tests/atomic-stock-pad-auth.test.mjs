@@ -51,7 +51,18 @@ assert.match(paymentGuard, /creditTransaction\.voidedAt \|\| creditCandidate\?\.
 assert.match(paymentGuard, /Le solde d'avoir ne correspond pas à l'historique des paiements/, "clients must not arbitrarily refill or consume payment credit balances");
 assert.match(paymentGuard, /creditDeltas\.set\(creditId, \(creditDeltas\.get\(creditId\) \|\| 0\) \+ usedCents\)/, "voiding a payment must restore its consumed credit exactly once");
 
+assert.match(paymentGuard, /Une remise ne peut plus être modifiée après un encaissement actif/, "discount changes must be rejected after an active payment");
+assert.match(paymentGuard, /Une note de caisse déjà enregistrée ne peut pas être modifiée ou supprimée/, "cash register notes must be append-only");
+assert.match(paymentGuard, /Une note de caisse est invalide/, "new cash register notes must be validated before persistence");
+
+
 assert.match(tableMutationBlock, /paymentData,/, "the server must persist the validated payment history rather than the untrusted incoming snapshot");
+
+assert.match(paymentGuard, /const allowedMethods = new Set\(\["card", "cash", "check", "ancv", "meal_ticket", "meal_card", "other"\]\)/, "server must whitelist payment methods");
+assert.match(paymentGuard, /Détails financiers du paiement invalides/, "server must validate tendered, received, change and tip amounts as integer cents");
+assert.match(paymentGuard, /Monnaie ou pourboire incohérent avec le moyen de paiement/, "cash change and card tips must match the payment method and amount difference");
+assert.match(paymentGuard, /Date de paiement invalide/, "server must reject malformed payment timestamps");
+assert.match(paymentGuard, /Une ligne de répartition du paiement est invalide ou dupliquée/, "server must reject malformed or duplicate payment allocations");
 console.log("PASS: employee table payment history is append-only and server-validated");
 
 const serviceOrderStart = edge.indexOf("function mergeServiceOrders(");
@@ -81,6 +92,8 @@ console.log("PASS: generic employee PAD saves preserve table revisions and close
 
 assert.match(cloud, /const action=mode==="close"\?"close-table":"update-table"/, "shared employee table closure must use its dedicated server action");
 assert.match(edge, /action !== "close-table"/, "employee PAD edge function must explicitly allow the dedicated close action");
+assert.match(edge, /payload\.employeeClosedTableSessions = Array\.from\(closedSessions\)/, "closed table tombstones must outlive the capped completed-order history");
+assert.match(edge, /employeeDismissedTableSessions[\s\S]{0,300}employeeClosedTableSessions/, "generic PAD snapshot merges must reject both closed and dismissed table sessions");
 const closeRouteStart = edge.indexOf('if (action === "close-table")');
 const closeRouteEnd = edge.indexOf('if (action === "update-table")', closeRouteStart);
 assert.ok(closeRouteStart >= 0 && closeRouteEnd > closeRouteStart, "dedicated shared employee table close route must exist");
@@ -372,3 +385,62 @@ console.log("PASS: menu composition and supplements are validated against the se
 assert.match(atomicOrderSql, /Order menu selection count violates catalog step limits/, "server must enforce required and maximum menu step selection counts");
 assert.match(atomicOrderSql, /Order menu child does not match a selected menu composition/, "server must reject menu child rows not linked to a selected menu composition");
 console.log("PASS: menu step limits and parent-child linkage are validated");
+
+
+const adminCloseAuditStart = admin.indexOf("async function closeTable(id){");
+const adminCloseAuditEnd = admin.indexOf("\nfunction reservationForCurrentService", adminCloseAuditStart);
+assert.ok(adminCloseAuditStart >= 0 && adminCloseAuditEnd > adminCloseAuditStart, "admin table close handler must exist");
+const adminCloseAuditBlock = admin.slice(adminCloseAuditStart, adminCloseAuditEnd);
+assert.match(adminCloseAuditBlock, /if\(!await cloud\.flush\(\)\)/, "admin must confirm the latest cloud state before closing a table");
+assert.match(adminCloseAuditBlock, /if\(t\.dueCents>0\)/, "admin must reject table closure while any amount remains due");
+assert.match(adminCloseAuditBlock, /entry\.activeTables=\(entry\.activeTables\|\|\[\]\)\.filter/, "admin closure must remove the table from active sessions");
+assert.match(adminCloseAuditBlock, /entry\.completedOrders\.unshift/, "admin closure must preserve the completed table in history");
+assert.match(adminCloseAuditBlock, /if\(previousRaw!==null\)/, "an unconfirmed admin close must restore the previous local snapshot");
+assert.match(adminCloseAuditBlock, /rollbackConfirmed/, "admin close rollback must report uncertain cloud state rather than claim success");
+console.log("PASS: admin table closure requires payment completion and handles uncertain cloud commits");
+
+const employeeCloseAuditStart = employee.indexOf("async function closeEmployeeTable(sessionId){");
+const employeeCloseAuditEnd = employee.indexOf("\nwindow.addEventListener(\"pagehide\"", employeeCloseAuditStart);
+assert.ok(employeeCloseAuditStart >= 0 && employeeCloseAuditEnd > employeeCloseAuditStart, "employee table close handler must exist");
+const employeeCloseAuditBlock = employee.slice(employeeCloseAuditStart, employeeCloseAuditEnd);
+assert.match(employeeCloseAuditBlock, /if\(!synced\)/, "employee closure must stop when the cloud preflight is not confirmed");
+assert.match(employeeCloseAuditBlock, /if\(session\.pendingOrderCommit\)/, "employee closure must not race an unresolved atomic order commit");
+assert.match(employeeCloseAuditBlock, /if\(paymentTotals\.dueCents>0\)/, "employee closure must reject unpaid tables");
+assert.match(employeeCloseAuditBlock, /sharedTableMode:"close"/, "shared employee closure must use the dedicated server-side close mutation");
+assert.match(employeeCloseAuditBlock, /if\(!committed\)return/, "shared employee closure must not report success before server confirmation");
+assert.match(employeeCloseAuditBlock, /employeeState\.completedOrders\.unshift/, "owner employee closure must archive the completed table");
+assert.match(employeeCloseAuditBlock, /if\(!saved\)/, "owner employee closure must not report success after an unconfirmed save");
+console.log("PASS: employee table closure protects pending orders, unpaid balances and server confirmation");
+
+assert.match(serviceOrderBlock, /\.\.\.existingOrder,[\s\S]{0,180}stationStatus/, "merging a stale ticket must preserve existing server-owned order fields, including cancellation state");
+assert.match(serviceOrderBlock, /if \(seen\.has\(id\)\)[\s\S]*?continue;/, "a stale PAD snapshot must not recreate or overwrite an existing ticket record");
+console.log("PASS: stale service-order snapshots cannot overwrite existing cancellation fields");
+
+
+const adminCancelStart = admin.indexOf("function openAdminSentItemCancellation(");
+const adminCancelEnd = admin.indexOf("\nfunction renderAdminSentOrders(", adminCancelStart);
+assert.ok(adminCancelStart >= 0 && adminCancelEnd > adminCancelStart, "Admin sent-item cancellation handler must exist");
+const adminCancelBlock = admin.slice(adminCancelStart, adminCancelEnd);
+assert.match(adminCancelBlock, /const fresh=current\(\)/, "Admin cancellation must re-read the latest table state at confirmation time");
+assert.match(adminCancelBlock, /freshOriginalQuantity[\s\S]{0,250}freshCancelledQuantity[\s\S]{0,250}freshAvailableQuantity/, "Admin cancellation must recompute remaining cancellable quantity from original and already-cancelled quantities");
+assert.doesNotMatch(adminCancelBlock, /\\\\n\\s+const freshOriginalQuantity/, "Admin cancellation handler must use real source line breaks rather than escaped newline text");
+assert.match(adminCancelBlock, /qty>freshAvailableQuantity/, "a stale second cancellation dialog must not cancel an already-cancelled quantity again");
+assert.match(adminCancelBlock, /if\(!Number\.isInteger\(qty\)\|\|qty<1\|\|qty>freshAvailableQuantity\)/, "Admin cancellation must reject fractional, zero and excessive quantities after re-reading");
+assert.match(adminCancelBlock, /stockDeltas=new Map/, "Admin cancellation stock returns must be accumulated before changing inventory");
+assert.match(adminCancelBlock, /if\(!stock\)\{alert\(/, "Admin cancellation must abort all stock restoration if a linked component is missing");
+assert.match(adminCancelBlock, /Number\.isFinite\(amount\)\|\|amount<0/, "Admin cancellation must reject malformed recipe deduction quantities before restoring stock");
+assert.match(adminCancelBlock, /Number\.isFinite\(perUnit\)\|\|perUnit<0/, "Admin cancellation must reject malformed option component quantities before restoring stock");
+assert.match(adminCancelBlock, /if\(!Number\.isFinite\(amount\)\|\|amount<0(?:\|\|[^)]*)?\)/, "Admin cancellation must validate every accumulated stock return before changing inventory");
+assert.match(adminCancelBlock, /!Number\.isFinite\(currentQuantity\)\|\|currentQuantity<0/, "Admin cancellation must reject an invalid current stock balance before applying any return");
+assert.match(adminCancelBlock, /Number\(stock\.quantity\)\+amount/, "Admin cancellation must apply validated returns without silently coercing invalid stock balances to zero");
+assert.match(adminCancelBlock, /for\(const \[stockId,amount\] of stockDeltas\)[\s\S]*?for\(const \[stockId,amount\] of stockDeltas\)/, "Admin cancellation must validate the complete stock return set before applying any quantity changes");
+assert.match(adminCancelBlock, /freshLine\.cancellationHistory\.push/, "Admin cancellation must retain an item-level audit event");
+assert.match(adminCancelBlock, /stockRestored:restore\.checked/, "Admin cancellation history must record whether stock was restored");
+console.log("PASS: Admin item cancellation rechecks remaining quantity and records stock restoration");
+
+assert.match(dismissalSql, /atlas_employee_table_dismissals/, "employee dismissal must have a durable idempotency record");
+assert.match(dismissalSql, /primary key \(restaurant_id, session_id\)/, "employee dismissal must be unique per restaurant and table session");
+assert.match(dismissalSql, /Dismissal stock returns do not match committed stock deductions/, "dismissal stock returns must exactly match server-committed order deductions");
+assert.match(dismissalSql, /metadata->>'orderId'=any\(v_order_ids\)/, "dismissal returns must be derived from the server stock ledger for this table session");
+assert.match(dismissalSql, /where not \(value->>'ownerInviteId'=v_owner_id and value->>'sessionId'=p_session_id\)/, "dismissal must release only the matching table lock");
+console.log("PASS: employee dismissal stock returns are server-derived and idempotent");

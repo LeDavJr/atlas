@@ -461,8 +461,44 @@ async function mutateOwnedEmployeeTable(
         return { ok: false, error: "Historique de paiement invalide ou identifiant en double.", status: 400 };
       }
       const amountCents = Number(transaction.amountCents);
+      const tenderedCents = Number(transaction.tenderedCents ?? transaction.amountCents);
+      const changeCents = Number(transaction.changeCents ?? 0);
+      const tipCents = Number(transaction.tipCents ?? 0);
+      const method = String(transaction.method || "");
+      const allowedMethods = new Set(["card", "cash", "check", "ancv", "meal_ticket", "meal_card", "other"]);
       if (!Number.isInteger(amountCents) || amountCents < 0 || amountCents > 1000000000) {
         return { ok: false, error: "Montant de paiement invalide.", status: 400 };
+      }
+      if (!allowedMethods.has(method) || !Number.isInteger(tenderedCents) || tenderedCents < amountCents ||
+          !Number.isInteger(changeCents) || changeCents < 0 || !Number.isInteger(tipCents) || tipCents < 0 ||
+          changeCents > 1000000000 || tipCents > 1000000000) {
+        return { ok: false, error: "Détails financiers du paiement invalides.", status: 400 };
+      }
+      if ((method === "cash" && (tipCents !== 0 || changeCents !== Math.max(0, tenderedCents - amountCents))) ||
+          (method === "card" && (changeCents !== 0 || tipCents !== Math.max(0, tenderedCents - amountCents))) ||
+          (!["cash", "card"].includes(method) && (changeCents !== 0 || tipCents !== 0))) {
+        return { ok: false, error: "Monnaie ou pourboire incohérent avec le moyen de paiement.", status: 400 };
+      }
+      if (!Number.isFinite(Date.parse(String(transaction.createdAt || "")))) {
+        return { ok: false, error: "Date de paiement invalide.", status: 400 };
+      }
+      if (transaction.allocations !== undefined && !Array.isArray(transaction.allocations)) {
+        return { ok: false, error: "Répartition de paiement invalide.", status: 400 };
+      }
+      const allocationKeys = new Set<string>();
+      for (const allocation of Array.isArray(transaction.allocations) ? transaction.allocations : []) {
+        const orderId = String(allocation?.orderId || "");
+        const lineIndex = Number(allocation?.lineIndex);
+        const quantity = Number(allocation?.quantity);
+        const unitCents = Number(allocation?.unitCents);
+        const allocationKey = orderId + "|" + lineIndex + "|" + String(allocation?.sharePersonId || "") + "|" + String(allocation?.allocationId || "");
+        if (!orderId || orderId.length > 160 || !Number.isInteger(lineIndex) || lineIndex < 0 ||
+            !Number.isInteger(quantity) || quantity <= 0 || quantity > 100000 ||
+            !Number.isInteger(unitCents) || unitCents < 0 || unitCents > 1000000000 ||
+            allocationKeys.has(allocationKey)) {
+          return { ok: false, error: "Une ligne de répartition du paiement est invalide ou dupliquée.", status: 400 };
+        }
+        allocationKeys.add(allocationKey);
       }
       incomingByPaymentId.set(paymentId, transaction);
     }
@@ -547,9 +583,47 @@ async function mutateOwnedEmployeeTable(
         return { ok: false, error: "Le solde d'avoir ne correspond pas à l'historique des paiements.", status: 409 };
       }
     }
+    const currentNotes = Array.isArray(currentPaymentData.notes) ? currentPaymentData.notes : [];
+    const incomingNotes = incomingPaymentData.notes === undefined
+      ? currentNotes.slice()
+      : (Array.isArray(incomingPaymentData.notes) ? incomingPaymentData.notes : null);
+    if (!incomingNotes) {
+      return { ok: false, error: "Historique des notes de caisse invalide.", status: 400 };
+    }
+    const mergedNotes = currentNotes.map(clone);
+    const incomingNoteSnapshot = new Set(incomingNotes.map((note: any) => JSON.stringify(note)));
+    for (const previousNote of currentNotes) {
+      if (!incomingNoteSnapshot.has(JSON.stringify(previousNote))) {
+        return { ok: false, error: "Une note de caisse déjà enregistrée ne peut pas être modifiée ou supprimée.", status: 409 };
+      }
+    }
+    const newNotes = incomingNotes.filter((note: any) =>
+      !currentNotes.some((previousNote: any) => JSON.stringify(previousNote) === JSON.stringify(note))
+    );
+    if (mergedNotes.length + newNotes.length > 300 || newNotes.some((note: any) =>
+      !isObject(note) || !String(note.type || "").trim() ||
+      String(note.text || "").length > 1000 ||
+      !Number.isFinite(Date.parse(String(note.createdAt || "")))
+    )) {
+      return { ok: false, error: "Une note de caisse est invalide.", status: 400 };
+    }
+    const currentDiscountCents = Number(currentPaymentData.discountCents || 0);
+    const incomingDiscountCents = incomingPaymentData.discountCents === undefined
+      ? currentDiscountCents
+      : Number(incomingPaymentData.discountCents);
+    if (!Number.isInteger(incomingDiscountCents) || incomingDiscountCents < 0 || incomingDiscountCents > 1000000000) {
+      return { ok: false, error: "Montant de remise invalide.", status: 400 };
+    }
+    if (currentTransactions.some((transaction: any) => !transaction.voidedAt) &&
+        incomingDiscountCents !== currentDiscountCents) {
+      return { ok: false, error: "Une remise ne peut plus être modifiée après un encaissement actif.", status: 409 };
+    }
+    mergedNotes.push(...newNotes);
     const paymentData = {
       ...clone(currentPaymentData),
       ...clone(incomingPaymentData),
+      discountCents: incomingDiscountCents,
+      notes: mergedNotes,
       transactions: mergedTransactions
     };
     const nextTable = {
@@ -599,6 +673,14 @@ async function mutateOwnedEmployeeTable(
       const revenue = Number(incomingTable.revenue) || 0;
       ownerSession.completedOrders.unshift({ ...nextTable, revenue, closedAt: new Date().toISOString() });
       ownerSession.completedOrders = ownerSession.completedOrders.slice(0, 100);
+      // Keep a server-owned permanent tombstone independently from the
+      // 100-entry UI history so an old PAD snapshot cannot reopen a closed table.
+      const closedSessions = new Set(
+        (Array.isArray(payload.employeeClosedTableSessions) ? payload.employeeClosedTableSessions : [])
+          .map((id: unknown) => String(id || "")).filter(Boolean)
+      );
+      closedSessions.add(sessionId);
+      payload.employeeClosedTableSessions = Array.from(closedSessions);
     } else if (mode === "dismiss") {
       ownerSession.activeTables.splice(index, 1);
       const now = new Date().toISOString();
@@ -925,7 +1007,10 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       incomingSessions.activeTables,
       sessions[inviteId]?.completedOrders,
       incomingSessions.completedOrders,
-      next.employeeDismissedTableSessions
+      [
+        ...(Array.isArray(next.employeeDismissedTableSessions) ? next.employeeDismissedTableSessions : []),
+        ...(Array.isArray(next.employeeClosedTableSessions) ? next.employeeClosedTableSessions : [])
+      ]
     );
     sessions[inviteId] = {
       inviteId,
