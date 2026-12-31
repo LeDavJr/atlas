@@ -176,7 +176,7 @@ const waitingRecipeEnd = employee.indexOf("\nfunction setEmployeeDraftWaiting(",
 assert.ok(waitingRecipeStart >= 0 && waitingRecipeEnd > waitingRecipeStart, "waiting quantity handler must exist");
 const waitingRecipeBlock = employee.slice(waitingRecipeStart, waitingRecipeEnd);
 assert.match(waitingRecipeBlock, /const hasRecipe=Array\.isArray\(source\?\.recipeIngredients\)/, "waiting quantity must distinguish recipe products from direct-stock products");
-assert.match(waitingRecipeBlock, /if\(!hasRecipe&&req\.quantity>0\)/, "waiting recipe lines must not deduct the catalogue product in addition to ingredients");
+assert.match(waitingRecipeBlock, /if\(line\.stockDeducted===true\)/, "new waiting recipe lines must defer stock deduction to the atomic order commit");
 assert.match(waitingRecipeBlock, /waitingLine\.baseStockDeducted=waitingBaseStockDeducted/, "waiting lines must persist whether base stock was actually deducted");
 assert.match(waitingRecipeBlock, /line\.baseStockDeducted=waitingBaseStockDeducted/, "fully waiting lines must persist accurate base-stock deduction state");
 console.log("PASS: waiting recipe quantities do not double-deduct base stock");
