@@ -913,7 +913,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
     }
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "stock-movements") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "stock-movements" && action !== "commit-order") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
@@ -990,6 +990,62 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Impossible de confirmer les mouvements de stock." }, 500);
       }
       return jsonResponse({ ok: true, result: data });
+    }
+    if (action === "commit-order") {
+      if (invitation.accessEnabled === false) {
+        return jsonResponse({ ok: false, error: "Accès PAD désactivé." }, 403);
+      }
+      const ownerInviteId = String(body.ownerInviteId || "");
+      const sessionId = String(body.sessionId || "");
+      if (!/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId) ||
+          (ownerInviteId && !/^[A-Za-z0-9_-]{6,80}$/.test(ownerInviteId)) ||
+          !isObject(body.order) || String(body.order.employeeSessionId || "") !== sessionId ||
+          !Array.isArray(body.remainingItems) || !Array.isArray(body.movements) ||
+          body.movements.length < 1 || body.movements.length > 200) {
+        return jsonResponse({ ok: false, error: "Commande ou mouvements invalides." }, 400);
+      }
+      const movements: Record<string, unknown>[] = [];
+      const seen = new Set<string>();
+      for (const raw of body.movements) {
+        if (!isObject(raw)) return jsonResponse({ ok: false, error: "Mouvement de stock invalide." }, 400);
+        const movementId = String(raw.movementId || "").trim();
+        const productId = String(raw.productId || "").trim();
+        const reason = String(raw.reason || "order").trim();
+        const quantityChange = Number(raw.quantityChange);
+        if (!movementId || movementId.length > 160 || !productId || productId.length > 160 ||
+            !Number.isFinite(quantityChange) || quantityChange >= 0 || seen.has(movementId)) {
+          return jsonResponse({ ok: false, error: "Mouvements de commande invalides." }, 400);
+        }
+        seen.add(movementId);
+        movements.push({
+          movementId, productId, quantityChange, reason,
+          sourceEventId: String(body.order.id || ""),
+          employeeId: inviteId,
+          metadata: isObject(raw.metadata) ? raw.metadata : {}
+        });
+      }
+      const { data, error } = await admin.rpc("atlas_commit_employee_order", {
+        p_restaurant_id: row.restaurant_id,
+        p_actor_invite_id: inviteId,
+        p_owner_invite_id: ownerInviteId,
+        p_session_id: sessionId,
+        p_order: body.order,
+        p_remaining_items: body.remainingItems,
+        p_movements: movements
+      });
+      if (error) {
+        const message = String(error.message || "");
+        if (message.includes("Insufficient stock")) return jsonResponse({ ok: false, error: "Stock insuffisant. Actualise le PAD avant de renvoyer la commande." }, 409);
+        if (message.includes("not found") || message.includes("not exist")) return jsonResponse({ ok: false, error: "La table ou un produit n'existe plus. Actualise le PAD." }, 409);
+        if (message.includes("access disabled") || message.includes("invitation not found")) return jsonResponse({ ok: false, error: "Accès PAD désactivé ou invitation introuvable." }, 403);
+        if (message.includes("different content") || message.includes("cannot accept new stock movements")) return jsonResponse({ ok: false, error: "Identifiant de commande déjà utilisé avec un contenu différent." }, 409);
+        console.error("Atomic employee order RPC failed:", message);
+        return jsonResponse({ ok: false, error: "Impossible de confirmer la commande dans le cloud." }, 500);
+      }
+      const latest = await findInviteState(admin, inviteId);
+      if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
+      return jsonResponse({ ok: true, result: data, revision: Number((latest.row as Record<string, any>).revision) || 0,
+        payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
     }
     if (action === "update-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
