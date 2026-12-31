@@ -938,59 +938,6 @@ Deno.serve(async (request: Request) => {
     if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized) {
       return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
     }
-    if (action === "stock-movements") {
-      if (invitation.accessEnabled === false) {
-        return jsonResponse({ ok: false, error: "Accès PAD désactivé." }, 403);
-      }
-      if (!Array.isArray(body.movements) || body.movements.length > 200) {
-        return jsonResponse({ ok: false, error: "Lot de mouvements invalide." }, 400);
-      }
-      const movements: Record<string, unknown>[] = [];
-      const seen = new Set<string>();
-      for (const raw of body.movements) {
-        if (!isObject(raw)) return jsonResponse({ ok: false, error: "Mouvement de stock invalide." }, 400);
-        const movementId = String(raw.movementId || "").trim();
-        const productId = String(raw.productId || "").trim();
-        const reason = String(raw.reason || "").trim();
-        const quantityChange = Number(raw.quantityChange);
-        const sourceEventId = String(raw.sourceEventId || "").trim();
-        if (!movementId || movementId.length > 160 || !productId || productId.length > 160 ||
-            !reason || reason.length > 120 || !Number.isFinite(quantityChange) || quantityChange === 0 ||
-            sourceEventId.length > 160 || seen.has(movementId)) {
-          return jsonResponse({ ok: false, error: "Champs de mouvement invalides ou identifiant répété." }, 400);
-        }
-        seen.add(movementId);
-        movements.push({
-          movementId,
-          productId,
-          quantityChange,
-          reason,
-          sourceEventId: sourceEventId || null,
-          // L'identité employé provient exclusivement de la session PAD signée.
-          employeeId: inviteId,
-          metadata: isObject(raw.metadata) ? raw.metadata : {}
-        });
-      }
-      const { data, error } = await admin.rpc("atlas_apply_stock_movements", {
-        p_restaurant_id: row.restaurant_id,
-        p_movements: movements
-      });
-      if (error) {
-        const message = String(error.message || "");
-        if (message.includes("Insufficient stock")) {
-          return jsonResponse({ ok: false, error: "Stock insuffisant. Actualise le stock avant de renvoyer la commande." }, 409);
-        }
-        if (message.includes("Stock product not found")) {
-          return jsonResponse({ ok: false, error: "Un produit du catalogue n'existe plus. Actualise le PAD." }, 409);
-        }
-        if (message.includes("Duplicate stock product id")) {
-          return jsonResponse({ ok: false, error: "Le catalogue contient un identifiant produit en double. Contacte le responsable." }, 409);
-        }
-        console.error("Atomic stock movement RPC failed:", message);
-        return jsonResponse({ ok: false, error: "Impossible de confirmer les mouvements de stock." }, 500);
-      }
-      return jsonResponse({ ok: true, result: data });
-    }
     if (action === "commit-order") {
       if (invitation.accessEnabled === false) {
         return jsonResponse({ ok: false, error: "Accès PAD désactivé." }, 403);
