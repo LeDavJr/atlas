@@ -103,3 +103,15 @@ assert.doesNotMatch(employee.slice(sendAtomicStart, employee.indexOf("async func
 assert.match(cloud, /emit\(payload,\{revision,source:"atomic-order"\}\)/, "atomic commit must publish the authoritative cloud payload to PAD state listeners");
 console.log("PASS: PAD atomic order retries and double-submit protection");
 
+const dismissStart = employee.indexOf("async function dismissEmptyEmployeeTable(");
+const dismissEnd = employee.indexOf("async function closeEmployeeTable(", dismissStart);
+assert.ok(dismissStart >= 0 && dismissEnd > dismissStart, "employee table dismissal handler must exist");
+const dismissBlock = employee.slice(dismissStart, dismissEnd);
+assert.match(dismissBlock, /await window\.AtlasCloud\.dismissEmployeeTable\(ownerInviteId,session\.id,movements\)/, "employee PAD table dismissal must use the atomic cloud transaction");
+assert.match(dismissBlock, /movementId:"dismiss-"/, "dismissal stock returns must use stable idempotency keys");
+assert.match(edge, /action === "dismiss-table"/, "signed PAD edge endpoint must expose atomic dismissal");
+assert.match(edge, /atlas_dismiss_employee_table/, "edge endpoint must call the atomic SQL RPC");
+assert.match(cloud, /invokeEmployeeSync\("dismiss-table"/, "cloud helper must invoke the signed atomic dismissal endpoint");
+console.log("PASS: atomic employee table dismissal, stock restoration and idempotent retry");
+
+
