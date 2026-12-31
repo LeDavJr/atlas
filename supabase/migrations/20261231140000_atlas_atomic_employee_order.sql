@@ -103,7 +103,7 @@ begin
     if coalesce(v_entry->>'menuChild','false')='true' then
       -- Menu child rows are priced through their parent menu and selected
       -- supplements; the standalone product's public price is not charged.
-      continue;
+      null;
     elsif coalesce(v_entry->>'productId','') like 'menu:%' then
       select value into v_catalog_menu
       from jsonb_array_elements(coalesce(v_payload->'stockMenus','[]'::jsonb))
