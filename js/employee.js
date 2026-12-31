@@ -4466,29 +4466,53 @@ async function saveEmployeeTableField(event){
       }catch(error){showToast(error.message||"Impossible de fusionner les tables.");}
       return;
     }
+    const previousSession=clone(session);
     const previousTableName=session.tableName;
     const previousTableKey=employeeTableLockKey(session);
     const nextSession={...session,tableName:value};
     const nextTableKey=employeeTableLockKey(nextSession);
-    if(!isForeignEmployeeSession(session)){
+    const foreign=isForeignEmployeeSession(session);
+    const keyChanged=Boolean(!foreign&&previousTableKey&&previousTableKey!==nextTableKey);
+    if(keyChanged){
       try{
         const claim=await window.AtlasCloud?.claimEmployeeTable(nextTableKey,session.id,value,session.floorTableId||"");
         if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}
       }catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
     }
     session.tableName=value;
+    const saved=foreign
+      ?(saveEmployeeState(),await sharedTableSaveQueue)
+      :await saveEmployeeStateAndFlush();
+    if(!saved){
+      Object.keys(session).forEach(key=>delete session[key]);
+      Object.assign(session,previousSession);
+      saveEmployeeState({syncShared:false});
+      if(keyChanged)try{await window.AtlasCloud?.releaseEmployeeTable(nextTableKey,session.id,value,"");}catch(error){console.warn("Libération du nouveau verrou après échec :",error);}
+      showToast("Le changement de table n’a pas été confirmé par le cloud. Les anciennes informations ont été restaurées.");
+      showEmployeeView("service");
+      return;
+    }
     editingEmployeeTableField=null;
-    saveEmployeeState({flush:true});
-    if(!isForeignEmployeeSession(session)&&previousTableKey&&previousTableKey!==employeeTableLockKey(session)){
+    if(keyChanged){
       try{await window.AtlasCloud?.releaseEmployeeTable(previousTableKey,session.id,previousTableName,"");}
       catch(error){console.warn("Libération de l'ancien numéro de table impossible:",error);}
     }
   }else if(field==="guests"){
     const guests=Number(value);
     if(!Number.isInteger(guests)||guests<1){showToast("Le nombre de couverts doit être un entier positif.");return;}
+    const previousGuests=session.guests;
     session.guests=guests;
+    const saved=isForeignEmployeeSession(session)
+      ?(saveEmployeeState(),await sharedTableSaveQueue)
+      :await saveEmployeeStateAndFlush();
+    if(!saved){
+      session.guests=previousGuests;
+      saveEmployeeState({syncShared:false});
+      showToast("Le nombre de couverts n’a pas été confirmé par le cloud. L’ancienne valeur a été restaurée.");
+      showEmployeeView("service");
+      return;
+    }
     editingEmployeeTableField=null;
-    saveEmployeeState({flush:true});
   }
   showEmployeeView("service");showToast("Table mise à jour.");
 }
