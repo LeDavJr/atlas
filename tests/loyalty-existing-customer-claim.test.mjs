@@ -10,4 +10,5 @@ assert.match(block,/if \(linked\) return reply/,"existing linked accounts must b
 assert.match(block,/return reply\(\{ ok: false, error: "Ce numéro est déjà enregistré par le restaurant/,"+
   "un unverified public signup must not claim a staff-created customer record");
 assert.doesNotMatch(block,/byPhone\.email\.toLowerCase\(\) !== email/,"matching phone and email must not be treated as identity proof");
+assert.match(source,/let customerId = ""/,"only brand-new customer records may be created by public signup");
 console.log("PASS: loyalty existing-customer claim protection regression checks");
