@@ -5026,13 +5026,30 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
   };
 
   const foreignTable=isForeignEmployeeSession(session);
-  const movements=productsToDeduct.map(({product,quantity})=>({
-    movementId:order.id+"-stock-"+String(product.id).slice(0,100),
-    productId:String(product.id),
-    quantityChange:-Number(quantity),
-    reason:"order",
-    metadata:{orderId:order.id,productName:String(product.name||"")}
-  }));
+  // Keep each stock deduction attached to the exact ticket line. This
+  // preserves product-level totals while making later partial cancellations
+  // auditable without guessing which line consumed the stock.
+  const movements=[];
+  order.items.forEach((item,index)=>{
+    const lineId=String(item.lineId||"");
+    const lineTotals=new Map();
+    (Array.isArray(item.stockDeductions)?item.stockDeductions:[]).forEach(entry=>{
+      const productId=String(entry.productId||"");
+      const quantity=Number(entry.quantity);
+      if(!productId||!Number.isFinite(quantity)||quantity<=0)return;
+      lineTotals.set(productId,(lineTotals.get(productId)||0)+quantity);
+    });
+    for(const [productId,quantity] of lineTotals){
+      const product=employeeState.stockProducts.find(candidate=>String(candidate.id)===productId);
+      movements.push({
+        movementId:order.id+"-"+String(index+1)+"-"+productId.slice(0,70),
+        productId,
+        quantityChange:-Number(quantity),
+        reason:"order",
+        metadata:{orderId:order.id,lineId,productName:String(product?.name||"")}
+      });
+    }
+  });
   session.pendingOrderCommit={order:clone(order),remainingItems:clone(remainingDraft),movements:clone(movements)};
   if(foreignTable){
     const saved=await queueSharedEmployeeTableSave("save",session);
