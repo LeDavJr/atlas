@@ -2060,7 +2060,14 @@ async function acknowledgePadOrderStation(orderId,station){
   }
   try{
     localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
-    const saved=await saveEmployeeStateAndFlush({syncShared:true});
+    const foreignTable=isForeignEmployeeSession();
+    let saved=saveEmployeeState({syncShared:true,flush:false});
+    if(saved&&foreignTable){
+      saved=await queueSharedEmployeeTableSave("save",activeSharedTable);
+      if(saved&&window.AtlasCloud?.isReady())saved=(await window.AtlasCloud.flush())===true;
+    }else if(saved){
+      saved=await saveEmployeeStateAndFlush({syncShared:true});
+    }
     if(!saved)throw new Error("La confirmation n'a pas été confirmée par le cloud.");
     showEmployeeView(employeeView);
     showToast("Commande de "+getPadStationName(station)+" envoyée à la table.");
