@@ -595,11 +595,12 @@
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!table||!table.id)throw new Error("Table invalide.");
     await flushEmployeeSave();
-    const result=await invokeEmployeeSync("update-table",{
+    const action=mode==="close"?"close-table":"update-table";
+    const result=await invokeEmployeeSync(action,{
       ownerInviteId:String(ownerInviteId||""),
       sessionId:String(table.id),
       table:clone(table),
-      mode:mode==="close"||mode==="dismiss"?mode:"save"
+      mode:mode==="close"?"close":"save"
     });
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
     if(result.payload)persistPayload(result.payload);
