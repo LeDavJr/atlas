@@ -93,9 +93,9 @@ values ('30000000-0000-0000-0000-000000000003',
 '{"employeeInvitations":{"employee_123456":{"accessEnabled":true}},"employeePadSessionsByEmployee":{"owner_123456":{"employee":{"firstName":"Owner"},"activeTables":[{"id":"session-foreign1","tableName":"7","items":[],"sentOrders":[]}],"completedOrders":[]},"employee_123456":{"employee":{"firstName":"Actor"},"activeTables":[],"completedOrders":[]}},"stockProducts":[{"id":"coffee","quantity":5}],"serviceOrders":[]}'::jsonb,1,now());
 select public.atlas_commit_employee_order(
  '30000000-0000-0000-0000-000000000003','employee_123456','wrong_owner','session-foreign1',
- '{"id":"ticket-foreign1","source":"employee-pad","employeeSessionId":"session-foreign1","tableName":"7","items":[{"productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+ '{"id":"ticket-foreign1","source":"employee-pad","employeeSessionId":"session-foreign1","tableName":"7","items":[{"lineId":"line-foreign-coffee","productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
  '[]'::jsonb,
- '[{"movementId":"ticket-foreign1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-foreign1","metadata":{"orderId":"ticket-foreign1"},"employeeId":"employee_123456"}]'::jsonb
+ '[{"movementId":"ticket-foreign1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-foreign1","metadata":{"orderId":"ticket-foreign1","lineId":"line-foreign-coffee"},"employeeId":"employee_123456"}]'::jsonb
 );
 do $$
 declare p jsonb;
