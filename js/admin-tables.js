@@ -815,7 +815,11 @@ async function closeTable(id){
  busy=true;
  try{
   const cloud=window.AtlasCloud,cloudReady=Boolean(cloud?.isReady?.());
-  if(cloudReady&&!await cloud.flush()){
+  if(!cloudReady||typeof cloud?.flush!=="function"){
+   alert("Connexion cloud indisponible. La table reste ouverte ; rétablis la connexion puis réessaie.");
+   return;
+  }
+  if(!await cloud.flush()){
    alert("Synchronisation non confirmée. La table reste ouverte. Réessaie avant de clôturer.");
    return;
   }
