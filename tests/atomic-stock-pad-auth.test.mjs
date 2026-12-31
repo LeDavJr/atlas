@@ -241,3 +241,6 @@ assert.match(employee, /baseStockDeductions:\(Array\.isArray\(product\.recipeIng
 
 assert.match(atomicOrderSql, /recipeIngredients/, "server must validate recipe stock sources against restaurant product configuration");
 assert.match(atomicOrderSql, /optionGroups/, "server must validate option stock sources against configured options");
+
+assert.match(edge, /body\.mode === undefined \|\| body\.mode === "save"/, "shared table save endpoint must not accept direct close or dismissal modes");
+assert.match(edge, /clôtures et annulations doivent utiliser leur parcours atomique dédié/, "table close and dismissal must use their dedicated atomic server routes");
