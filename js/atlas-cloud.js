@@ -602,7 +602,7 @@
 
   async function applyEmployeeStockMovements(movements){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
-    if(!Array.isArray(movements)||movements.length<1||movements.length>200)throw new Error("Lot de mouvements de stock invalide.");
+    if(!Array.isArray(movements)||movements.length>200)throw new Error("Lot de mouvements de stock invalide.");
     const result=await invokeEmployeeSync("stock-movements",{movements:clone(movements)});
     if(result.ok!==true||!result.result?.ok)throw new Error(result.error||"Les mouvements de stock n'ont pas été confirmés par le cloud.");
     return clone(result.result);
