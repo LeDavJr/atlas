@@ -1722,8 +1722,10 @@ async function changeEmployeePinFromSettings(event){
   }catch(err){error.textContent=err.message||"Impossible de modifier le code PIN.";submit.disabled=false;}
 }
 function leaveManagerAdminMode(){
-  managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
-  window.AtlasCloud?.clearManagerAuthorization?.();
+  managerAdminMode=false;
+  const cloud=window.AtlasCloud;
+  if(cloud?.flush)cloud.flush().catch(error=>console.warn("Sauvegarde du mode admin incomplète :",error)).finally(()=>cloud.clearManagerAuthorization?.());
+  else cloud?.clearManagerAuthorization?.();
   adminSelectedAreaId=null;adminSelectedCategoryId=null;editingAdminProductId=null;adminPendingDelete=null;
   showEmployeeView("more");
   showToast("Mode administrateur fermé.");
