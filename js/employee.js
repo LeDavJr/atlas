@@ -3157,10 +3157,22 @@ function openMenuProductCustomization(product, existing, onSave, adminState){
 function isEmployeeMenuAvailableNow(menu, now=new Date()){
   const availability=menu?.availability;
   if(!availability||availability.enabled!==true)return true;
-  const day=(now.getDay()+6)%7;const today=(availability.days||[]).find(item=>Number(item.day)===day);
-  if(!today||!Array.isArray(today.ranges)||!today.ranges.length)return false;
+  const days=Array.isArray(availability.days)?availability.days:[];
+  const day=(now.getDay()+6)%7,previousDay=(day+6)%7;
   const time=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
-  return today.ranges.some(range=>{const start=String(range.start||"");const end=String(range.end||"");if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(end))return false;return start<end?time>=start&&time<end:time>=start||time<end;});
+  const validTime=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value||""));
+  const today=days.find(item=>Number(item.day)===day);
+  const previous=days.find(item=>Number(item.day)===previousDay);
+  const activeToday=Array.isArray(today?.ranges)&&today.ranges.some(range=>{
+    const start=String(range?.start||""),end=String(range?.end||"");
+    return validTime(start)&&validTime(end)&&(start<end?time>=start&&time<end:time>=start);
+  });
+  if(activeToday)return true;
+  // A range that crosses midnight belongs to the day on which it starts.
+  return Array.isArray(previous?.ranges)&&previous.ranges.some(range=>{
+    const start=String(range?.start||""),end=String(range?.end||"");
+    return validTime(start)&&validTime(end)&&start>end&&time<end;
+  });
 }
 function openEmployeeMenuSelection(menuId){
   const menu=(employeeState.stockMenus||[]).find(item=>String(item.id)===String(menuId)&&item.active!==false&&isEmployeeMenuAvailableNow(item));
