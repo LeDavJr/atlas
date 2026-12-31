@@ -1135,7 +1135,11 @@ function closeServiceOrder(orderId) {
   const order = serviceOrdersData.find(item => item.id === orderId && !item.closed);
   if (!order) return;
   const unfinished = Object.values(order.stationStatus || {}).some(status => status === "pending" || status === "preparing");
+  const readyUnacknowledged = Object.entries(order.stationStatus || {}).some(([station, status]) =>
+    status === "done" && !order.stationAcknowledgedAt?.[station]
+  );
   if (unfinished && !confirm("Des préparations sont encore en cours. Clôturer quand même la table ?")) return;
+  if (!unfinished && readyUnacknowledged && !confirm("Un ou plusieurs tickets sont terminés mais pas encore confirmés comme récupérés par le PAD. Clôturer quand même la table ?")) return;
   order.closed = true;
   const anotherOpenTicket = serviceOrdersData.some(item => item.id !== orderId && !item.closed &&
     normalizeTableName(item.tableName) === normalizeTableName(order.tableName));
