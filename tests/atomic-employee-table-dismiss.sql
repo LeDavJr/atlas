@@ -72,7 +72,7 @@ end $$;
 update public.restaurant_app_state
 set payload=jsonb_set(payload,'{employeeInvitations,employee_123456,accessEnabled}','false'::jsonb,true)
 where restaurant_id='60000000-0000-0000-0000-000000000006';
-do $
+do $guard$
 declare failed boolean:=false;
 begin
  begin
@@ -83,6 +83,6 @@ begin
  exception when insufficient_privilege then failed:=true;
  end;
  if not failed then raise exception 'revoked employee received successful dismissal replay'; end if;
-end $;
+end $guard$;
 
 rollback;
