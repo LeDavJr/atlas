@@ -5006,15 +5006,16 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
   });
   orderItems.push(...menuOrderItems);
   const now=new Date().toISOString();
+  const orderId="ticket-"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
   const order={
-    id:"ticket-"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),
+    id:orderId,
     tableName:String(session.tableName||"Table"),
     guests:Math.max(1,Number(session.guests)||1),
     roomName:session.roomName||"",
     createdAt:now,
     serverSentAt:now,
     employeeSessionId:session.id,
-    items:orderItems,
+    items:orderItems.map((item,index)=>({...item,lineId:String(item.lineId||orderId+"-line-"+(index+1))})),
     stationStatus:Object.fromEntries((employeeState.productionScreens||[{id:"bar"},{id:"cuisine"}]).map(screen=>[screen.id,orderItems.some(item=>(item.stationIds||[item.station]).includes(screen.id))?"pending":"none"])),
     stationReceivedAt:Object.fromEntries((employeeState.productionScreens||[{id:"bar"},{id:"cuisine"}]).map(screen=>[screen.id,orderItems.some(item=>(item.stationIds||[item.station]).includes(screen.id))?now:null])),
     stationCompletedAt:{},
