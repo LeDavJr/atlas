@@ -430,6 +430,8 @@ assert.match(adminCancelBlock, /if\(!stock\)\{alert\(/, "Admin cancellation must
 assert.match(adminCancelBlock, /Number\.isFinite\(amount\)\|\|amount<0/, "Admin cancellation must reject malformed recipe deduction quantities before restoring stock");
 assert.match(adminCancelBlock, /Number\.isFinite\(perUnit\)\|\|perUnit<0/, "Admin cancellation must reject malformed option component quantities before restoring stock");
 assert.match(adminCancelBlock, /if\(!Number\.isFinite\(amount\)\|\|amount<0\)/, "Admin cancellation must validate every accumulated stock return before changing inventory");
+assert.match(adminCancelBlock, /!Number\.isFinite\(currentQuantity\)\|\|currentQuantity<0/, "Admin cancellation must reject an invalid current stock balance before applying any return");
+assert.match(adminCancelBlock, /Number\(stock\.quantity\)\+amount/, "Admin cancellation must apply validated returns without silently coercing invalid stock balances to zero");
 assert.match(adminCancelBlock, /for\(const \[stockId,amount\] of stockDeltas\)[\s\S]*?for\(const \[stockId,amount\] of stockDeltas\)/, "Admin cancellation must validate the complete stock return set before applying any quantity changes");
 assert.match(adminCancelBlock, /freshLine\.cancellationHistory\.push/, "Admin cancellation must retain an item-level audit event");
 assert.match(adminCancelBlock, /stockRestored:restore\.checked/, "Admin cancellation history must record whether stock was restored");
