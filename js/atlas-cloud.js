@@ -540,6 +540,9 @@
         throw new Error("Supabase n'a pas confirmé la sauvegarde d'Atlas.");
       }
     }catch(error){
+      // Never discard a failed snapshot. A later explicit flush (for example
+      // before closing a table) must retry it instead of reporting an idle queue.
+      if(!saved&&!pendingPayload)pendingPayload=clone(payload);
       console.error("Erreur de synchronisation Atlas:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
