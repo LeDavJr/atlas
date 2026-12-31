@@ -10,7 +10,7 @@ values ('60000000-0000-0000-0000-000000000006',
      {"id":"ticket-dismiss1","source":"employee-pad","items":[{"productId":"coffee","quantity":2}]}
    ],"paymentData":{"transactions":[]}}
  ],"completedOrders":[]}},
- "serviceOrders":[{"id":"ticket-dismiss1","source":"employee-pad","cancelledAt":null,"stockReturnedAt":null,"items":[{"productId":"coffee","quantity":2}]}],
+ "serviceOrders":[{"id":"ticket-dismiss1","source":"employee-pad","employeeSessionId":"session-dismiss1","cancelledAt":null,"stockReturnedAt":null,"items":[{"productId":"coffee","quantity":2}]}],
  "stockProducts":[{"id":"coffee","quantity":3}],
  "floorPlanTableStates":{"floor-9":true},
  "activeTableLocks":{"floor:floor-9":{"ownerInviteId":"owner_123456","sessionId":"session-dismiss1","floorTableId":"floor-9"}}
