@@ -467,6 +467,8 @@ assert.match(admin, /menuInstanceId:String\(line\.menuInstanceId\|\|""\)/, "Admi
 assert.match(admin, /item\.menuChild&&item\.menuInstanceId[\s\S]*?item\.menuParentLineId=parentLineId/, "Admin menu child ticket lines must reference their parent line when present");
 assert.match(employee, /menuInstanceId:String\(line\.menuInstanceId\|\|""\)/, "PAD menu parent and child ticket lines must share a stable menu instance identifier");
 assert.match(employee, /item\.menuChild&&item\.menuInstanceId[\s\S]*?item\.menuParentLineId=parentLineId/, "PAD menu child ticket lines must reference their parent line when present");
+assert.match(admin, /remainingDraft\.forEach\(line=>\{if\(line\.type==="menu"&&line\.menuParentSent&&line\.menuInstanceId\)[\s\S]*?line\.menuParentLineId=parentLineId/, "Admin partial menu drafts must retain the original parent line identifier for later component sends");
+assert.match(employee, /remainingDraft\.forEach\(line=>\{if\(line\.type==="menu"&&line\.menuParentSent&&line\.menuInstanceId\)[\s\S]*?line\.menuParentLineId=parentLineId/, "PAD partial menu drafts must retain the original parent line identifier for later component sends");
 assert.match(adminCancelBlock, /stockRestored:restore\.checked/, "Admin cancellation history must record whether stock was restored");
 console.log("PASS: Admin item cancellation rechecks remaining quantity and records stock restoration");
 
