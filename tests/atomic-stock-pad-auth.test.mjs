@@ -216,3 +216,21 @@ assert.match(adminCloseBlock, /if\(cloudReady&&!await cloud\.flush\(\)\)/, "Admi
 assert.match(adminCloseBlock, /cloud\.queueSave\(restored\)/, "unconfirmed Admin close must queue a compensating restore of the prior table snapshot");
 assert.match(adminCloseBlock, /alert\(rollbackConfirmed/, "Admin close must distinguish confirmed rollback from uncertain synchronization");
 console.log("PASS: Admin integrated table close waits for cloud confirmation and compensates an unconfirmed close");
+
+const menuDraftStart = employee.indexOf("function openEmployeeMenuSelection(");
+const menuDraftEnd = employee.indexOf("\nfunction removeEmployeeMenuLine(", menuDraftStart);
+assert.ok(menuDraftStart >= 0 && menuDraftEnd > menuDraftStart, "menu draft selection flow must exist");
+const menuDraftBlock = employee.slice(menuDraftStart, menuDraftEnd);
+assert.match(menuDraftBlock, /menuStockLedgerVersion:1/, "new menu drafts must carry the atomic stock ledger version");
+assert.match(menuDraftBlock, /stockDeducted:false/, "new menu drafts must not deduct stock before atomic send");
+assert.doesNotMatch(menuDraftBlock, /deductions\.forEach\(\(qty,id\)=>\{const product=employeeState\.stockProducts\.find\(item=>String\(item\.id\)===id\);product\.quantity=/, "menu selection must not mutate stock locally");
+
+const menuCommitStart = employee.indexOf("// Menu selections are now deducted in the same atomic transaction");
+const menuCommitEnd = employee.indexOf("const productsToDeduct=[];", menuCommitStart);
+assert.ok(menuCommitStart >= 0 && menuCommitEnd > menuCommitStart, "menu atomic deduction block must exist");
+const menuCommitBlock = employee.slice(menuCommitStart, menuCommitEnd);
+assert.match(menuCommitBlock, /line\.menuStockLedgerVersion!==1/, "legacy menu drafts must be blocked from unsafe ledger replay");
+assert.match(menuCommitBlock, /selection\.baseStockDeductions/, "atomic menu send must include exact base stock deductions");
+assert.match(menuCommitBlock, /selection\.recipeStockDeductions/, "atomic menu send must include recipe ingredient deductions");
+assert.match(menuCommitBlock, /pendingDeductions\.set\(stockId/, "menu deductions must join the atomic stock movement batch");
+console.log("PASS: new menu drafts defer stock deduction to the atomic order ledger");
