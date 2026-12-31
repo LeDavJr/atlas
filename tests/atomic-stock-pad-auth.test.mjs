@@ -172,3 +172,13 @@ assert.match(waitingRecipeBlock, /if\(!hasRecipe&&req\.quantity>0\)/, "waiting r
 assert.match(waitingRecipeBlock, /waitingLine\.baseStockDeducted=waitingBaseStockDeducted/, "waiting lines must persist whether base stock was actually deducted");
 assert.match(waitingRecipeBlock, /line\.baseStockDeducted=waitingBaseStockDeducted/, "fully waiting lines must persist accurate base-stock deduction state");
 console.log("PASS: waiting recipe quantities do not double-deduct base stock");
+
+const recipeSendStart = employee.indexOf("async function sendEmployeeOrderAtomic(");
+const recipeSendEnd = employee.indexOf("\nasync function editEmployeeTable(", recipeSendStart);
+assert.ok(recipeSendStart >= 0 && recipeSendEnd > recipeSendStart, "atomic order send handler must exist");
+const recipeSendBlock = employee.slice(recipeSendStart, recipeSendEnd);
+assert.match(recipeSendBlock, /if\(!hasRecipe&&req\.quantity>0\)/, "atomic order send must not deduct a recipe catalogue product in addition to its ingredients");
+assert.match(recipeSendBlock, /baseStockDeducted:line\.baseStockDeducted===true/, "sent tickets must persist whether base stock was actually deducted");
+const recipeReturnBlock = employee.slice(employee.indexOf("const addLineStockReturns="), employee.indexOf("const addMenuSelectionReturns=", employee.indexOf("const addLineStockReturns=")));
+assert.match(recipeReturnBlock, /line\?\.baseStockDeducted===true\|\|\(!recipeDeductions\.length&&typeof line\?\.baseStockDeducted!=="boolean"\)/, "table cancellation must not restore undeducted recipe base stock");
+console.log("PASS: atomic order send and table cancellation preserve recipe-only stock movements");
