@@ -2437,7 +2437,11 @@ async function openConfiguredEmployeeTable(table){
     activeSharedTable=clone(existingShared);activeSessionId=existingShared.id;
     selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");return;
   }
-  const reserved=padReservationForCurrentService(table.name);let reservedMode="open";if(reserved){reservedMode=await confirmPadReservedTable(reserved,table.name);if(reservedMode==="cancel")return;if(reservedMode==="reservation"){reserved.status="arrived";reserved.arrivedAt=new Date().toISOString();}}
+  const reserved=padReservationForCurrentService(table.name);let reservedMode="open";
+  if(reserved){reservedMode=await confirmPadReservedTable(reserved,table.name);if(reservedMode==="cancel")return;}
+  const previousState=clone(employeeState);
+  const previousActiveSessionId=activeSessionId,previousActiveOwnerId=activeSessionOwnerId,previousSharedTable=activeSharedTable?clone(activeSharedTable):null;
+  if(reservedMode==="reservation"){reserved.status="arrived";reserved.arrivedAt=new Date().toISOString();}
   let session=employeeState.activeTables.find(item=>item.floorTableId===table.id||
     (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
   const isNew=!session;
@@ -2454,7 +2458,21 @@ async function openConfiguredEmployeeTable(table){
   else{session.floorTableId=table.id;session.roomId=table.roomId;session.roomName=table.roomName;}
   activeSessionOwnerId=getEmployeeSessionStorageKey();activeSharedTable=null;
   activeSessionId=session.id;employeeState.floorPlanTableStates[table.id]=true;
-  selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");saveEmployeeState({flush:true});
+  selectedStockArea=null;selectedCategoryId=null;
+  let saved=false;
+  try{saved=await saveEmployeeStateAndFlush();}
+  catch(error){console.warn("Ouverture de table non confirmée :",error);}
+  if(!saved){
+    employeeState=previousState;
+    activeSessionId=previousActiveSessionId;activeSessionOwnerId=previousActiveOwnerId;activeSharedTable=previousSharedTable;
+    try{saveEmployeeState({syncShared:false,flush:false});}catch(error){}
+    try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
+    catch(error){console.warn("Libération du verrou après échec d'ouverture impossible :",error);}
+    showEmployeeView("plan");
+    showToast("L'ouverture de la table n'a pas été confirmée par le cloud. La réservation et le plan ont été restaurés.");
+    return;
+  }
+  showEmployeeView("service");
 }
 function inputField(label,name,value,type,placeholder){
   const wrap=makeNode("label","field");
