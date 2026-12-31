@@ -211,6 +211,19 @@ begin
   insert into public.atlas_employee_table_dismissals(restaurant_id,session_id,owner_invite_id,actor_invite_id)
   values(p_restaurant_id,p_session_id,v_owner_id,p_actor_invite_id);
 
+  -- Keep a bounded tombstone so a stale PAD save cannot resurrect a
+  -- table after this atomic dismissal has removed it from activeTables.
+  v_payload:=jsonb_set(v_payload,'{employeeDismissedTableSessions}',(
+    select coalesce(jsonb_agg(value order by ordinality desc),'[]'::jsonb)
+    from (
+      select value,ordinality
+      from jsonb_array_elements(coalesce(v_payload->'employeeDismissedTableSessions','[]'::jsonb)) with ordinality
+      where value<>to_jsonb(p_session_id)
+      order by ordinality desc
+      limit 499
+    ) recent
+  ) || jsonb_build_array(to_jsonb(p_session_id)),true);
+
   update public.restaurant_app_state
   set payload=v_payload,revision=revision+1,updated_at=clock_timestamp()
   where restaurant_id=p_restaurant_id;
