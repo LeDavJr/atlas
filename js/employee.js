@@ -4982,13 +4982,10 @@ async function dismissEmptyEmployeeTable(sessionId){
     const id=String(productId||"");const amount=Number(quantity)||0;
     if(id&&amount>0)returnedByProduct.set(id,(returnedByProduct.get(id)||0)+amount);
   };
-  const addLineStockReturns=line=>{
+  const addLineStockReturns=(line,includeBase=false)=>{
     const recipeDeductions=Array.isArray(line?.recipeStockDeductions)?line.recipeStockDeductions:[];
-    if(recipeDeductions.length){
-      recipeDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
-    }else{
-      addReturn(line?.productId,line?.quantity);
-    }
+    if(includeBase||line?.baseStockDeducted===true||!recipeDeductions.length)addReturn(line?.productId,line?.quantity);
+    recipeDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
   };
   const addMenuSelectionReturns=selections=>{
     (Array.isArray(selections)?selections:[]).forEach(selection=>{
@@ -5015,7 +5012,7 @@ async function dismissEmptyEmployeeTable(sessionId){
     if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
     (order.items||[]).forEach(item=>{
       if(item.menuParent===true)return;
-      addLineStockReturns(item);
+      addLineStockReturns(item,true);
       const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
         ?Math.min(Number(item.quantity)||0,Math.max(0,Number(item.optionStockDeductedQuantity)||0))
         :(item.options||[]).some(option=>option.stockProductId)?Math.max(0,Number(item.quantity)||0):0;
