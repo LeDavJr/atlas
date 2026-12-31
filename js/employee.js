@@ -1498,6 +1498,7 @@ function openEmployeeStockLossModal(preselectedProductId=""){
   const products=Array.isArray(employeeState.stockProducts)?employeeState.stockProducts.filter(item=>item&&item.id&&item.name):[];
   if(!products.length){showToast("Aucun article de stock disponible.");return;}
   const overlay=makeNode("div","edit-overlay stock-loss-overlay");
+  let pendingLossSync=false;
   const modal=makeNode("section","panel-card edit-modal stock-loss-modal");
   modal.setAttribute("role","dialog");modal.setAttribute("aria-modal","true");modal.setAttribute("aria-labelledby","employeeStockLossTitle");
   const heading=makeNode("div","stock-loss-heading");
@@ -1552,6 +1553,12 @@ function openEmployeeStockLossModal(preselectedProductId=""){
   };
   productSelect.addEventListener("change",refresh);quantity.addEventListener("input",refresh);refresh();
   confirmButton.onclick=async()=>{
+    if(pendingLossSync){
+      confirmButton.disabled=true;confirmButton.textContent="Synchronisation…";
+      try{const synced=await window.AtlasCloud.flush();if(!synced)throw new Error("Synchronisation toujours en attente.");overlay.remove();showToast("Perte synchronisée. Le stock est à jour.");}
+      catch(error){confirmButton.disabled=false;confirmButton.textContent="Réessayer la synchronisation";showToast("Synchronisation toujours en attente. Ne redéclare pas cette perte.");}
+      return;
+    }
     const selection=getSelection();
     if(!selection||selection.error){refresh();return;}
     if(!window.AtlasCloud?.isReady()){showToast("Connexion cloud indisponible. Reconnecte le PAD avant de déclarer une perte.");return;}
@@ -1576,8 +1583,9 @@ function openEmployeeStockLossModal(preselectedProductId=""){
       if(!synced)throw new Error("La synchronisation cloud n'a pas été confirmée.");
       overlay.remove();showToast("Perte enregistrée. Le stock a été mis à jour.");
     }catch(error){
-      overlay.remove();
-      showToast("Perte enregistrée sur ce PAD, synchronisation cloud en attente. Vérifie la connexion avant une nouvelle déclaration.");
+      pendingLossSync=true;
+      confirmButton.disabled=false;confirmButton.textContent="Réessayer la synchronisation";
+      showToast("Perte enregistrée localement. Réessaie la synchronisation sans redéclarer la perte.");
     }
   };
   close.focus();
