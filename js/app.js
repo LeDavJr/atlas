@@ -6787,17 +6787,29 @@ async function resetService() {
   alert("Service remis à zéro et synchronisé : tous les tickets bar/cuisine, commandes, paiements, sessions et verrous ont été supprimés. Le restaurant est prêt pour un nouveau service.");
 }
 
-function resetAtlas() {
+async function resetAtlas() {
   if (!confirm("ATTENTION : toutes les commandes, réservations, demandes, plans de salle, tables, stocks, catégories et produits, notifications et messages seront supprimés. Continuer ?")) return;
 
+  const resetAt=new Date().toISOString();
   ordersData = [];
   serviceOrdersData = [];
-  employeePadSessionsData = { activeTables: [], completedOrders: [], employee: null, updatedAt: "" };
+  employeePadSessionsData = { activeTables: [], completedOrders: [], employee: null, updatedAt: resetAt };
   try{
     const shared=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};
+    // Advance the service generation so an offline PAD cannot republish old
+    // sessions or tickets after this full reset.
+    shared.serviceResetAt=resetAt;
     shared.employeePadSessionsByEmployee={};
+    shared.activeTableLocks={};
+    shared.serviceOrders=[];
+    shared.orders=[];
+    shared.employeePadSessions=employeePadSessionsData;
+    shared.updatedAt=resetAt;
     localStorage.setItem(STORAGE_KEY,JSON.stringify(shared));
-  }catch(error){}
+  }catch(error){
+    alert("Impossible de préparer la remise à zéro : "+(error?.message||"stockage indisponible"));
+    return;
+  }
   serviceOrderDraftItems = [];
   tablesData = Array(20).fill(false);
   tableCapacitiesData = Array(20).fill(4);
@@ -6823,6 +6835,27 @@ function resetAtlas() {
   floorPlanPendingTable = null;
 
   saveData();
+  try{
+    const saved=await cloud.flush();
+    if(!saved)throw new Error("Le cloud n'a pas confirmé l'enregistrement.");
+  }catch(error){
+    renderOrders();
+    initializeTables();
+    renderTableCapacities();
+    renderReservations();
+    renderRequests();
+    renderWeeklyPlanning();
+    renderExceptionList();
+    renderNotifications();
+    renderMessages();
+    renderEmployees();
+    renderPointage();
+    renderStock();
+    renderFloorPlanOverview();
+    updateDashboard();
+    alert("Atlas a été réinitialisé sur cet appareil, mais la synchronisation cloud n'a pas été confirmée : "+(error?.message||"erreur inconnue")+". Ne relance pas la remise à zéro avant vérification.");
+    return;
+  }
   renderOrders();
   initializeTables();
   renderTableCapacities();
@@ -6834,11 +6867,10 @@ function resetAtlas() {
   renderMessages();
   renderEmployees();
   renderPointage();
-  window.setInterval(renderPointage,10000);
   renderStock();
   renderFloorPlanOverview();
   updateDashboard();
-  alert("Atlas a été réinitialisé.");
+  alert("Atlas a été réinitialisé et la remise à zéro a été confirmée par le cloud.");
 }
 
 // ==========================================
