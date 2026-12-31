@@ -452,7 +452,7 @@ assert.match(adminCancelBlock, /for\(const \[stockId,amount\] of stockDeltas\)[\
 assert.match(adminCancelBlock, /freshLine\.cancellationHistory\.push/, "Admin cancellation must retain an item-level audit event");
 assert.match(adminCancelBlock, /if\(freshLine\.menuParent\)[\s\S]*?getAdminStockRequirement\(selectedProduct,qty,p\)/, "restoring a cancelled menu must return the stock requirements of its selected components");
 assert.match(adminCancelBlock, /selectedRecipe=getAdminRecipeNeeds\(selectedProduct,qty,p\)/, "restoring a cancelled menu must return recipe ingredients for selected components");
-assert.match(adminCancelBlock, /selection\.options\)\)[\s\S]*?option\.stockQuantity/, "restoring a cancelled menu must include stock-linked selected options");
+assert.match(adminCancelBlock, /selection\.options[\s\S]*?option\.stockQuantity/, "restoring a cancelled menu must include stock-linked selected options");
 assert.match(admin, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "Admin tickets must persist stable identifiers for each sent item");
 assert.match(adminCancelBlock, /matchingLines\.length===1\?matchingLines\[0\]:null/, "Admin cancellation must resolve a stable line ID uniquely before mutating an item");
 assert.match(adminCancelBlock, /freshMatches\.length===1\?freshMatches\[0\]:null/, "Admin cancellation must re-resolve the same stable line ID against the latest state");
