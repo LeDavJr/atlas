@@ -4981,8 +4981,25 @@ async function dismissEmptyEmployeeTable(sessionId){
     const id=String(productId||"");const amount=Number(quantity)||0;
     if(id&&amount>0)returnedByProduct.set(id,(returnedByProduct.get(id)||0)+amount);
   };
+  const addRecipeReturns=(line,quantity)=>{
+    if(!Array.isArray(line?.recipeStockDeductions))return;
+    line.recipeStockDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
+  };
+  const addMenuSelectionReturns=selections=>{
+    (Array.isArray(selections)?selections:[]).forEach(selection=>{
+      addReturn(selection.productId,1);
+      (selection.options||[]).forEach(option=>addReturn(option.stockProductId,option.stockQuantity));
+    });
+  };
   draftItems.forEach(line=>{
-    if(line.stockDeducted===true)addReturn(line.productId,line.quantity);
+    if(line.type==="menu"){
+      addMenuSelectionReturns(line.menuSelections);
+      return;
+    }
+    if(line.stockDeducted===true){
+      addReturn(line.productId,line.quantity);
+      addRecipeReturns(line,line.quantity);
+    }
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
   });
@@ -4993,7 +5010,9 @@ async function dismissEmptyEmployeeTable(sessionId){
   const cancelOrder=order=>{
     if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
     (order.items||[]).forEach(item=>{
+      if(item.menuParent===true)return;
       addReturn(item.productId,item.quantity);
+      addRecipeReturns(item,item.quantity);
       const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
         ?Math.min(Number(item.quantity)||0,Math.max(0,Number(item.optionStockDeductedQuantity)||0))
         :(item.options||[]).some(option=>option.stockProductId)?Math.max(0,Number(item.quantity)||0):0;
