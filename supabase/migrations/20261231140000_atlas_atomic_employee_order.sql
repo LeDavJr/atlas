@@ -31,6 +31,9 @@ declare
   v_entries jsonb;
   v_expected_movements jsonb := '{}'::jsonb;
   v_submitted_movements jsonb := '{}'::jsonb;
+  v_direct_product jsonb;
+  v_direct_quantity numeric;
+  v_line_deduction numeric;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'Service role required' using errcode='42501';
@@ -181,6 +184,37 @@ begin
   if v_submitted_movements is distinct from v_expected_movements then
     raise exception 'Stock movements do not match order line deductions' using errcode='23514';
   end if;
+
+  -- For ordinary stock products without a recipe or linked bottle/keg source,
+  -- the line must declare at least its full ordered quantity as a base deduction.
+  -- This prevents a modified PAD client from sending a real stock item with
+  -- an empty (or under-reported) deduction list and silently bypassing stock.
+  for v_entry in select value from jsonb_array_elements(p_order->'items')
+  loop
+    select value into v_direct_product
+    from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb))
+    where value->>'id'=v_entry->>'productId'
+    limit 1;
+
+    if v_direct_product is not null
+       and jsonb_array_length(coalesce(v_direct_product->'recipeIngredients','[]'::jsonb))=0
+       and coalesce(v_direct_product->>'stockSourceBottleProductId','')=''
+       and coalesce(v_direct_product->>'wineSourceProductId','')=''
+       and coalesce(v_direct_product->>'stockSourceKegProductId','')='' then
+      begin
+        v_direct_quantity := (v_entry->>'quantity')::numeric;
+        select coalesce(sum((deduction->>'quantity')::numeric),0)
+        into v_line_deduction
+        from jsonb_array_elements(coalesce(v_entry->'stockDeductions','[]'::jsonb)) deduction
+        where deduction->>'productId'=v_entry->>'productId';
+      exception when others then
+        raise exception 'Invalid direct stock deduction quantity' using errcode='22023';
+      end;
+      if v_direct_quantity<=0 or v_line_deduction<v_direct_quantity then
+        raise exception 'Order line under-reports its direct stock deduction' using errcode='23514';
+      end if;
+    end if;
+  end loop;
 
   v_sessions := case when jsonb_typeof(v_payload->'employeePadSessionsByEmployee')='object'
     then v_payload->'employeePadSessionsByEmployee' else '{}'::jsonb end;
