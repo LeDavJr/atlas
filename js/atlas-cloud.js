@@ -29,6 +29,7 @@
   let employeeSaveWaiters=[];
   let saveFlushWaiters=[];
   let lastSaveSucceeded=false;
+  let deferredRemoteRow=null;
 
   let subscription=null;
   let employeeInviteId="";
@@ -333,6 +334,29 @@
     lastSyncedPayload=clone(payload);
     return payload;
   }
+  function applyRemoteStateRow(row){
+    if(!row?.payload)return;
+    const hasPendingLocalSave=Boolean(saveTimer||pendingPayload);
+    const pendingLocal=hasPendingLocalSave&&pendingPayload?clone(pendingPayload):null;
+    if(pendingLocal){
+      clearTimeout(saveTimer);
+      saveTimer=null;
+      pendingPayload=null;
+    }
+    revision=Number(row.revision)||revision;
+    const previousBase=clone(lastSyncedPayload||{});
+    const remotePayload=clone(row.payload||{});
+    lastSyncedPayload=clone(remotePayload);
+    let payload=persistPayload(remotePayload);
+    if(pendingLocal){
+      // Fusion à trois voies : garder les champs réellement modifiés localement,
+      // récupérer les changements distants et fusionner les collections par identifiant.
+      payload=mergeConcurrentPayload(previousBase,pendingLocal,remotePayload);
+      payload=persistPayload(payload);
+      queueSave(payload);
+    }
+    emit(payload,{revision,source:pendingLocal?"remote-merged":"remote"});
+  }
   function subscribeToState(){
     if(subscription)client.removeChannel(subscription);
     subscription=client.channel("atlas-state-"+context.restaurantId)
@@ -344,28 +368,16 @@
       },event=>{
         const row=event.new||{};
         if(!row.payload||row.source_client_id===clientId())return;
-        const hasPendingLocalSave=Boolean(saveTimer||pendingPayload||sending);
-        const pendingLocal=hasPendingLocalSave&&pendingPayload?clone(pendingPayload):null;
-        if(pendingLocal){
-          clearTimeout(saveTimer);
-          saveTimer=null;
-          pendingPayload=null;
+        // Ne pas remplacer le localStorage pendant qu'une sauvegarde utilise
+        // précisément son snapshot. Le RPC CAS arbitre d'abord le conflit ;
+        // l'événement distant sera appliqué ensuite si sa révision est plus récente.
+        if(sending){
+          if(!deferredRemoteRow||Number(row.revision)>Number(deferredRemoteRow.revision)){
+            deferredRemoteRow=clone(row);
+          }
+          return;
         }
-        revision=Number(row.revision)||revision;
-        const previousBase=clone(lastSyncedPayload||{});
-        const remotePayload=clone(row.payload||{});
-        lastSyncedPayload=clone(remotePayload);
-        let payload=persistPayload(remotePayload);
-        if(pendingLocal){
-          // Fusion à trois voies : garder les champs réellement modifiés localement,
-          // récupérer les changements distants et fusionner les collections par identifiant.
-          payload=mergeConcurrentPayload(previousBase,pendingLocal,remotePayload);
-          payload=persistPayload(payload);
-          queueSave(payload);
-        }
-        // Si une sauvegarde est déjà en vol, elle traitera elle-même le retour
-        // "revision conflict" et réessaiera après fusion. Pas de faux conflit utilisateur.
-        emit(payload,{revision,source:pendingLocal?"remote-merged":"remote"});
+        applyRemoteStateRow(row);
       })
       .subscribe(status=>{
         global.dispatchEvent(new CustomEvent("atlascloud:connection",{detail:{status}}));
@@ -551,6 +563,11 @@
     }finally{
       lastSaveSucceeded=saved;
       sending=false;
+      if(deferredRemoteRow){
+        const row=deferredRemoteRow;
+        deferredRemoteRow=null;
+        if(Number(row.revision)>revision)applyRemoteStateRow(row);
+      }
       const waiters=saveFlushWaiters.splice(0);
       waiters.forEach(resolve=>resolve());
       if(pendingPayload&&!saveTimer)saveTimer=setTimeout(flushSave,100);
