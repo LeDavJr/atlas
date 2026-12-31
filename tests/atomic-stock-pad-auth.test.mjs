@@ -456,4 +456,7 @@ assert.match(edge, /verifyManagerSessionToken\(SERVICE_ROLE_KEY, managerSessionT
 assert.match(edge, /managerAuthorized && Array\.isArray\(incoming\.stockProducts\)/, "employee saves must not overwrite stock quantities without manager authorization");
 assert.match(cloud, /sourceClientId:clientId\(\),\s*managerSessionToken/, "employee saves must carry the in-memory manager authorization token");
 assert.match(auth, /payload\?\.scope === "manager"/, "manager tokens must be scope-separated from ordinary PAD sessions");
-console.log("PASS: manager-only stock quantity synchronization is server-authorized");
+assert.match(cloud, /managerSessionToken=result\.valid===true\?String\(result\.managerSessionToken\|\|""\):""/, "PAD must retain the manager token returned by the server");
+assert.match(cloud, /function clearManagerAuthorization\(\)\s*\{\s*managerSessionToken="";\s*\}/, "manager authorization must be explicitly clearable");
+assert.doesNotMatch(edge, /\\\\n/, "edge function source must not contain escaped newline text in executable statements");
+console.log("PASS: manager-only stock quantity synchronization is server-authorized and token lifecycle is wired");
