@@ -4845,7 +4845,7 @@ function openEmployeeWaitingQuantity(sessionId,index){
   else{const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);line.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
    saveEmployeeState({flush:true});showEmployeeView("service");overlay.remove();
  },"button button-primary"));
- modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);input.focus();input.select();
+ modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
 function setEmployeeDraftWaiting(sessionId,index,waiting){
  const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line)return;
