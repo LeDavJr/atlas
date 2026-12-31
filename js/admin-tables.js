@@ -183,7 +183,8 @@ function mergeAdminTableSessions(source,target,p){
    (!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===sourceName)
  ));
  const usedOrderIds=new Set(targetOrders.map(o=>String(o?.id||"")).filter(Boolean));
- const incoming=[...sourceOrders,...globalSourceOrders].filter(o=>!usedOrderIds.has(String(o?.id||""))).map(o=>({...remapOrder(o),employeeSessionId:target.id,tableName:target.tableName}));
+ const incomingIds=new Set(usedOrderIds);
+ const incoming=[...sourceOrders,...globalSourceOrders].filter(o=>{const id=String(o?.id||"");if(!id||incomingIds.has(id))return false;incomingIds.add(id);return true;}).map(o=>({...remapOrder(o),employeeSessionId:target.id,tableName:target.tableName}));
  target.sentOrders=[...targetOrders,...incoming];
  p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(o=>o&&(
    String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||
