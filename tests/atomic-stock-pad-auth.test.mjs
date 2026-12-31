@@ -61,7 +61,7 @@ assert.ok(dismissStart >= 0 && dismissEnd > dismissStart, "table cancellation ha
 const dismissBlock = employee.slice(dismissStart, dismissEnd);
 assert.ok(dismissBlock.includes("addLineStockReturns(line);"), "draft recipe ingredients or base stock must be restored exactly once");
 assert.ok(dismissBlock.includes("addLineStockReturns(item,true);"), "sent-order recipe ingredients and base stock must both be restored");
-assert.ok(dismissBlock.includes('if(line.type==="menu"){\n      addMenuSelectionReturns(line.menuSelections);'), "draft menu selections must restore their individual stock");
+assert.ok(dismissBlock.includes('if(line.type==="menu"){\n      // Versioned menu drafts have not deducted stock yet; only legacy\n      // lines with a recorded deduction may contribute a local return.\n      if(line.stockDeducted===true)addMenuSelectionReturns(line.menuSelections);'), "only menu drafts with recorded stock deductions may return stock on dismissal");
 assert.ok(dismissBlock.includes("if(item.menuParent===true)return;"), "menu parent ticket must not create a fake stock return");
 const waitingStart = employee.indexOf("function openEmployeeWaitingQuantity(");
 const waitingEnd = employee.indexOf("\nfunction setEmployeeDraftWaiting(", waitingStart);
@@ -123,6 +123,11 @@ assert.match(edge, /action === "dismiss-table"/, "signed PAD edge endpoint must 
 assert.match(edge, /atlas_dismiss_employee_table/, "edge endpoint must call the atomic SQL RPC");
 assert.match(cloud, /invokeEmployeeSync\("dismiss-table"/, "cloud helper must invoke the signed atomic dismissal endpoint");
 console.log("PASS: atomic employee table dismissal, stock restoration and idempotent retry");
+
+assert.match(dismissalSql, /draft->>'menuStockLedgerVersion'\)\)::integer,0\)<>1/, "server dismissal must allow versioned menu drafts that have not deducted stock");
+assert.match(dismissalSql, /coalesce\(\(draft->>'stockDeducted'\)::boolean,false\)/, "server dismissal must still reject locally deducted drafts without a ledger proof");
+console.log("PASS: versioned undeducted menu drafts can be dismissed without fake stock returns");
+
 
 
 
