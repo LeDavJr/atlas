@@ -621,8 +621,9 @@
     });
     if(result.ok!==true||!result.result?.ok||!result.payload)throw new Error(result.error||"La commande n'a pas été confirmée par le cloud.");
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
-    persistPayload(result.payload);
-    return {result:clone(result.result),payload:clone(result.payload),revision};
+    const payload=persistPayload(result.payload);
+    emit(payload,{revision,source:"atomic-order"});
+    return {result:clone(result.result),payload:clone(payload),revision};
   }
 
   async function mergeEmployeeTables(sourceOwnerId,sourceSessionId,targetOwnerId,targetSessionId){
