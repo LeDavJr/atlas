@@ -4916,8 +4916,9 @@ function openEmployeeWaitingQuantity(sessionId,index){
  modal.append(makeNode("p","kicker","MISE EN ATTENTE"),makeNode("h2","",line.name),makeNode("p","product-help","Quelle quantité veux-tu mettre en attente ?"));
  const label=makeNode("div","product-option-choice");label.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:14px;";label.append(makeNode("span","","Quantité à mettre en attente"));const stepper=createEmployeeQuantityStepper(total,1,total,()=>{});label.appendChild(stepper.element);modal.append(label,makeNode("small","product-help","Sur "+total+" · le reste restera envoyable normalement."));
  const actions=makeNode("div","product-options-actions");
- actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",()=>{
+ actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",async()=>{
   const qty=stepper.getValue();if(!Number.isInteger(qty)||qty<1||qty>total){alert("Choisis une quantité comprise entre 1 et "+total+".");return;}
+  const previousSession=clone(session),previousStock=clone(employeeState.stockProducts),foreign=isForeignEmployeeSession(session);
   const now=new Date().toISOString(),remaining=total-qty,tracked=Math.min(total,Math.max(0,Number(line.optionStockDeductedQuantity)||0)),untracked=Math.max(0,qty-tracked),deltas=new Map();
   if(line.stockDeducted!==true){const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length){if(!recipeNeeds){showToast("Vérifie la recette et les unités du cocktail.");return;}for(const [sid,amount] of recipeNeeds)deltas.set(sid,(deltas.get(sid)||0)+amount);}else{const req=getEmployeeStockRequirement(source,qty);if(!req.product||!Number.isFinite(req.quantity)){showToast("Vérifie le stock de "+(source?.name||"cet article")+".");return;}if(req.quantity>0)deltas.set(String(req.product.id),req.quantity);}}
   (line.options||[]).forEach(o=>{const sid=String(o.stockProductId||""),amount=(Number(o.stockQuantity)||0)*untracked;if(sid&&amount>0)deltas.set(sid,(deltas.get(sid)||0)+amount);});
@@ -4925,7 +4926,18 @@ function openEmployeeWaitingQuantity(sessionId,index){
   deltas.forEach((amount,sid)=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(3));stock.updatedAt=now;});
   if(remaining>0){const waitingLine=clone(line);line.quantity=remaining;waitingLine.quantity=qty;const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);waitingLine.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];waitingLine.stockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}
   else{const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);line.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
-   saveEmployeeState({flush:true});showEmployeeView("service");overlay.remove();
+  let saved=false;
+  try{
+   if(foreign){const localSaved=saveEmployeeState({flush:false});saved=localSaved&&(await queueSharedEmployeeTableSave("save",session))===true;if(saved&&window.AtlasCloud?.isReady())saved=(await window.AtlasCloud.flush())===true;}
+   else saved=await saveEmployeeStateAndFlush();
+  }catch(error){console.warn("Mise en attente de quantité non confirmée :",error);}
+  if(!saved){
+   Object.keys(session).forEach(key=>delete session[key]);Object.assign(session,previousSession);employeeState.stockProducts=previousStock;
+   try{if(foreign){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}
+   catch(error){console.warn("Restauration de mise en attente non confirmée :",error);}
+   showToast("La mise en attente n’a pas été synchronisée. Le panier et le stock ont été restaurés.");return;
+  }
+  showEmployeeView("service");overlay.remove();
  },"button button-primary"));
  modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
