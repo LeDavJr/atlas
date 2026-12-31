@@ -37,6 +37,18 @@ assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "su
 assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
 
+const tableSnapshotMergeStart = edge.indexOf("function mergeEmployeeTableSnapshots(");
+const tableSnapshotMergeEnd = edge.indexOf("\nfunction mergeEmployeePayload(", tableSnapshotMergeStart);
+assert.ok(tableSnapshotMergeStart >= 0 && tableSnapshotMergeEnd > tableSnapshotMergeStart, "employee table snapshot merge must exist");
+const tableSnapshotMergeBlock = edge.slice(tableSnapshotMergeStart, tableSnapshotMergeEnd);
+assert.match(tableSnapshotMergeBlock, /incomingRevision !== currentRevision/, "generic PAD saves must reject stale table snapshots");
+assert.match(tableSnapshotMergeBlock, /activeTables\.push\(clone\(existing\)\)/, "generic PAD saves must preserve an active table omitted by a stale device");
+assert.match(tableSnapshotMergeBlock, /completedIds\.has\(id\)/, "completed tables must not be resurrected by stale PAD saves");
+assert.match(tableSnapshotMergeBlock, /dismissedIds\.has\(id\)/, "dismissed tables must not be resurrected by stale PAD saves");
+assert.match(tableSnapshotMergeBlock, /tableRevision: currentRevision \+ 1/, "accepted generic table saves must advance per-table revision");
+console.log("PASS: generic employee PAD saves preserve table revisions and closed-table tombstones");
+
+
 assert.match(cloud, /const action=mode==="close"\?"close-table":"update-table"/, "shared employee table closure must use its dedicated server action");
 assert.match(edge, /action !== "close-table"/, "employee PAD edge function must explicitly allow the dedicated close action");
 const closeRouteStart = edge.indexOf('if (action === "close-table")');
