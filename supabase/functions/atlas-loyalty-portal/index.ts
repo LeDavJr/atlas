@@ -74,6 +74,7 @@ Deno.serve(async (req: Request) => {
       const email = clean(body.email, 160).toLowerCase();
       const birthDate = clean(body.birth_date, 10), password = String(body.password || "");
       if (!firstName || !lastName || !phone || !email || !birthDate || !password) return reply({ ok: false, error: "Tous les champs sont obligatoires." }, 400);
+      if (body.consent_loyalty !== true) return reply({ ok: false, error: "Tu dois accepter l'inscription au programme fidélité pour créer ton compte." }, 400);
       if (!validEmail(email)) return reply({ ok: false, error: "Adresse e-mail invalide." }, 400);
       if (phoneNormalized.length < 8 || phoneNormalized.length > 16) return reply({ ok: false, error: "Numéro de téléphone invalide." }, 400);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate) || new Date(birthDate + "T00:00:00") > new Date()) return reply({ ok: false, error: "Date de naissance invalide." }, 400);
@@ -112,14 +113,14 @@ Deno.serve(async (req: Request) => {
       if (customerId) {
         const { error: updateError } = await db.from("atlas_loyalty_customers").update({
           first_name: firstName, last_name: lastName, phone, phone_normalized: phoneNormalized,
-          email, birth_date: birthDate, consent_loyalty: true, consent_marketing: body.marketing === true, activated_at: new Date().toISOString(), updated_at: new Date().toISOString()
+          email, birth_date: birthDate, consent_loyalty: body.consent_loyalty === true, consent_marketing: body.marketing === true, activated_at: new Date().toISOString(), updated_at: new Date().toISOString()
         }).eq("id", customerId);
         if (updateError) throw updateError;
       } else {
         const token = makeQrToken();
         const { data: customer, error: insertError } = await db.from("atlas_loyalty_customers").insert({
           brand_id: brandId, first_name: firstName, last_name: lastName, phone, phone_normalized: phoneNormalized,
-          email, birth_date: birthDate, qr_token_hash: await sha256(token), consent_loyalty: true,
+          email, birth_date: birthDate, qr_token_hash: await sha256(token), consent_loyalty: body.consent_loyalty === true,
           consent_marketing: body.marketing === true, activated_at: new Date().toISOString()
         }).select("id").single();
         if (insertError) throw insertError;
