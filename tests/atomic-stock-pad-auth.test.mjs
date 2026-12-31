@@ -415,3 +415,25 @@ console.log("PASS: employee table closure protects pending orders, unpaid balanc
 assert.match(serviceOrderBlock, /\.\.\.existingOrder,[\s\S]{0,180}stationStatus/, "merging a stale ticket must preserve existing server-owned order fields, including cancellation state");
 assert.match(serviceOrderBlock, /if \(seen\.has\(id\)\)[\s\S]*?continue;/, "a stale PAD snapshot must not recreate or overwrite an existing ticket record");
 console.log("PASS: stale service-order snapshots cannot overwrite existing cancellation fields");
+
+
+const adminCancelStart = admin.indexOf("function openAdminSentItemCancellation(");
+const adminCancelEnd = admin.indexOf("\nfunction renderAdminSentOrders(", adminCancelStart);
+assert.ok(adminCancelStart >= 0 && adminCancelEnd > adminCancelStart, "Admin sent-item cancellation handler must exist");
+const adminCancelBlock = admin.slice(adminCancelStart, adminCancelEnd);
+assert.match(adminCancelBlock, /const fresh=current\(\)/, "Admin cancellation must re-read the latest table state at confirmation time");
+assert.match(adminCancelBlock, /freshOriginalQuantity[\s\S]{0,250}freshCancelledQuantity[\s\S]{0,250}freshAvailableQuantity/, "Admin cancellation must recompute remaining cancellable quantity from original and already-cancelled quantities");
+assert.match(adminCancelBlock, /qty>freshAvailableQuantity/, "a stale second cancellation dialog must not cancel an already-cancelled quantity again");
+assert.match(adminCancelBlock, /if\(!Number\.isInteger\(qty\)\|\|qty<1\|\|qty>freshAvailableQuantity\)/, "Admin cancellation must reject fractional, zero and excessive quantities after re-reading");
+assert.match(adminCancelBlock, /stockDeltas=new Map/, "Admin cancellation stock returns must be accumulated before changing inventory");
+assert.match(adminCancelBlock, /if\(!stock\)\{alert\(/, "Admin cancellation must abort all stock restoration if a linked component is missing");
+assert.match(adminCancelBlock, /freshLine\.cancellationHistory\.push/, "Admin cancellation must retain an item-level audit event");
+assert.match(adminCancelBlock, /stockRestored:restore\.checked/, "Admin cancellation history must record whether stock was restored");
+console.log("PASS: Admin item cancellation rechecks remaining quantity and records stock restoration");
+
+assert.match(dismissalSql, /atlas_employee_table_dismissals/, "employee dismissal must have a durable idempotency record");
+assert.match(dismissalSql, /primary key \(restaurant_id, session_id\)/, "employee dismissal must be unique per restaurant and table session");
+assert.match(dismissalSql, /Dismissal stock returns do not match committed stock deductions/, "dismissal stock returns must exactly match server-committed order deductions");
+assert.match(dismissalSql, /metadata->>'orderId'=any\(v_order_ids\)/, "dismissal returns must be derived from the server stock ledger for this table session");
+assert.match(dismissalSql, /where not \(value->>'ownerInviteId'=v_owner_id and value->>'sessionId'=p_session_id\)/, "dismissal must release only the matching table lock");
+console.log("PASS: employee dismissal stock returns are server-derived and idempotent");
