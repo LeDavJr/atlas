@@ -4847,10 +4847,21 @@ function openEmployeeWaitingQuantity(sessionId,index){
  },"button button-primary"));
  modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
-function setEmployeeDraftWaiting(sessionId,index,waiting){
+async function setEmployeeDraftWaiting(sessionId,index,waiting){
  const session=getEmployeeSessionById(sessionId),line=session?.items?.[index];if(!session||!line)return;
  if(waiting){openEmployeeWaitingQuantity(sessionId,index);return;}
- line.dispatchStatus="ready";line.dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");
+ const previous=clone(session),foreign=isForeignEmployeeSession(session);
+ line.dispatchStatus="ready";line.dispatchUpdatedAt=new Date().toISOString();
+ let saved=false;
+ try{saved=foreign?await queueSharedEmployeeTableSave("save",session):await saveEmployeeStateAndFlush();}
+ catch(error){console.warn("Sortie de mise en attente non confirmée :",error);}
+ if(!saved){
+  Object.keys(session).forEach(key=>delete session[key]);Object.assign(session,previous);
+  try{if(foreign)await queueSharedEmployeeTableSave("save",session);else await saveEmployeeStateAndFlush();}
+  catch(error){console.warn("Restauration de la mise en attente impossible :",error);}
+  showToast("La modification n’a pas été confirmée. L’article reste en attente.");return;
+ }
+ showEmployeeView("service");
 }
 async function sendEmployeeOrder(sessionId,selection=null){
   // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
