@@ -5245,7 +5245,7 @@ async function dismissEmptyEmployeeTable(sessionId){
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
   });
-  const previousState=foreign?null:clone(employeeState);
+  const previousState=clone(employeeState);
   const previousSharedRaw=localStorage.getItem(ATLAS_SHARED_STORAGE_KEY);
   let shared={};
   try{shared=JSON.parse(previousSharedRaw||"{}")||{};}catch(error){}
@@ -5279,13 +5279,21 @@ async function dismissEmptyEmployeeTable(sessionId){
   if(foreign){
     // Reattach the owner context while the queued cloud mutation is committed.
     activeSessionId=session.id;activeSessionOwnerId=String(session.ownerInviteId||session.employeeSessionKey||"");activeSharedTable=session;
-    saveEmployeeState({flush:true,sharedTableMode:"dismiss"});
-    const committed=await sharedTableSaveQueue;
+    let committed=false;
+    try{
+      saveEmployeeState({flush:true,sharedTableMode:"dismiss"});
+      committed=await sharedTableSaveQueue;
+    }catch(error){console.warn("Fermeture d'une table partagée non confirmée :",error);}
     if(!committed){
-      showToast("La fermeture n'a pas été confirmée par le cloud. Vérifie la table avant de recommencer.");
+      employeeState=previousState;
+      try{if(previousSharedRaw===null)localStorage.removeItem(ATLAS_SHARED_STORAGE_KEY);else localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,previousSharedRaw);}catch(error){}
+      activeSessionId=session.id;activeSessionOwnerId=String(session.ownerInviteId||session.employeeSessionKey||"");activeSharedTable=clone(previousState.activeTables.find(item=>String(item.id)===String(session.id))||session);
+      saveEmployeeState({syncShared:false,flush:false});
+      showEmployeeView("service");
+      showToast("La fermeture n'a pas été confirmée par le cloud. La table et le stock ont été restaurés ; vérifie la synchronisation avant de recommencer.");
       return;
     }
-    await releasePadTableAccess();
+    try{await releasePadTableAccess();}catch(error){console.warn("Libération de l'accès à la table partagée impossible :",error);}
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
   }else{
     const saved=await saveEmployeeStateAndFlush();
