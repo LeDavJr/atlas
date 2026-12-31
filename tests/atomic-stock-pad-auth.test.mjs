@@ -124,4 +124,5 @@ assert.ok(closeStart >= 0 && closeEnd > closeStart, "table close handler must ex
 const closeBlock = employee.slice(closeStart, closeEnd);
 assert.match(closeBlock, /await window\.AtlasCloud\.flush\(\)/, "table close must wait for the latest cloud state");
 assert.match(closeBlock, /session\.pendingOrderCommit/, "table close must refuse while an order commit is unresolved");
-console.log("PASS: table close cloud preflight and pending-order protection");
+assert.match(closeBlock, /const saved=await window\.AtlasCloud\.flush\(\)/, "table close must await the final cloud write before reporting success");
+console.log("PASS: table close cloud preflight, pending-order protection and final write confirmation");
