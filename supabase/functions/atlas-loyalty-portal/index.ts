@@ -126,7 +126,7 @@ Deno.serve(async (req: Request) => {
 
       const { data: sessionData, error: sessionError } = await authClient.auth.signInWithPassword({ email, password });
       if (sessionError || !sessionData.session) throw new Error("Compte créé, mais la connexion automatique a échoué. Essaie de te connecter.");
-      let customerId = byPhone?.id || "";
+      let customerId = "";
       if (customerId) {
         const { error: updateError } = await db.from("atlas_loyalty_customers").update({
           first_name: firstName, last_name: lastName, phone, phone_normalized: phoneNormalized,
