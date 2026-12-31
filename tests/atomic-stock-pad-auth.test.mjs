@@ -58,3 +58,13 @@ assert.match(employee, /if\(deductionError\)\{alert\(deductionError\);return;\}/
 
 console.log("PASS: atomic employee order endpoint authorization and client contract checks");
 
+
+const dismissStart = employee.indexOf("async function dismissEmptyEmployeeTable(");
+const dismissEnd = employee.indexOf("\nasync function closeEmployeeTable(", dismissStart);
+assert.ok(dismissStart >= 0 && dismissEnd > dismissStart, "table cancellation handler must exist");
+const dismissBlock = employee.slice(dismissStart, dismissEnd);
+assert.match(dismissBlock, /addRecipeReturns\(line,line\.quantity\)/, "draft recipe ingredients must be restored on cancellation");
+assert.match(dismissBlock, /addRecipeReturns\(item,item\.quantity\)/, "sent-order recipe ingredients must be restored on cancellation");
+assert.match(dismissBlock, /if\(line\.type==="menu"\)[\\s\\S]*?addMenuSelectionReturns\(line\.menuSelections\)/, "draft menu selections must restore their individual stock");
+assert.match(dismissBlock, /if\(item\.menuParent===true\)return/, "menu parent ticket must not create a fake stock return");
+console.log("PASS: table cancellation restores recipe and menu stock without fake menu-product movements");
