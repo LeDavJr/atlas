@@ -26,7 +26,25 @@ for round in $(seq 1 12); do
     exit 1
   fi
 
-  psql -v ON_ERROR_STOP=1 -q -c "do \\$\\$ declare q numeric; n integer; begin select (payload#>>'{stockProducts,0,quantity}')::numeric into q from public.restaurant_app_state where restaurant_id='${restaurant_id}'; select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='${restaurant_id}'; if q not in (1,2) or n <> 1 then raise exception 'concurrent stock invariant failed: quantity %, ledger %', q, n; end if; end \\$\\$"
+  psql -v ON_ERROR_STOP=1 -q <<SQL
+do \$\$
+declare
+  q numeric;
+  n integer;
+begin
+  select (payload#>>'{stockProducts,0,quantity}')::numeric
+    into q
+    from public.restaurant_app_state
+    where restaurant_id=''${restaurant_id}'';
+  select count(*) into n
+    from public.atlas_stock_movement_ledger
+    where restaurant_id=''${restaurant_id}'';
+  if q not in (1,2) or n <> 1 then
+    raise exception 'concurrent stock invariant failed: quantity %, ledger %', q, n;
+  end if;
+end
+\$\$;
+SQL
 done
 
 echo "12 concurrent two-PAD stock races passed."
