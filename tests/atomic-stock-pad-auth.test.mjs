@@ -112,6 +112,7 @@ assert.match(atomicDismissBlock, /movementId:"dismiss-"/, "dismissal stock retur
 assert.match(atomicDismissBlock, /const addBaseStockReturn=\(productId,quantity\)=>\{[\s\S]*?getEmployeeStockRequirement\(source,Number\(quantity\)\|\|0\)/, "dismissal must restore linked bottle/keg quantities rather than blindly adding one catalogue item");
 assert.match(atomicDismissBlock, /addBaseStockReturn\(selection\.productId,1\)/, "menu recipe selections must use the same base-stock calculation");
 assert.match(edge, /action === "dismiss-table"/, "signed PAD edge endpoint must expose atomic dismissal");
+assert.match(edge, /action !== "commit-order" && action !== "dismiss-table"/, "signed PAD action allowlist must permit atomic dismissal requests");
 assert.match(edge, /atlas_dismiss_employee_table/, "edge endpoint must call the atomic SQL RPC");
 assert.match(cloud, /invokeEmployeeSync\("dismiss-table"/, "cloud helper must invoke the signed atomic dismissal endpoint");
 console.log("PASS: atomic employee table dismissal, stock restoration and idempotent retry");
