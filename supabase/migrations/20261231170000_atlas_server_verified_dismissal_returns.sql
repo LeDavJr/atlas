@@ -104,7 +104,9 @@ begin
   if exists(
     select 1 from jsonb_array_elements(coalesce(v_table->'items','[]'::jsonb)) draft
     where coalesce((draft->>'stockDeducted')::boolean,false)
-       or (draft->>'type'='menu' and jsonb_array_length(coalesce(draft->'menuSelections','[]'::jsonb))>0)
+       or (draft->>'type'='menu'
+         and jsonb_array_length(coalesce(draft->'menuSelections','[]'::jsonb))>0
+         and coalesce((draft->>'menuStockLedgerVersion')::integer,0)<>1)
   ) then
     raise exception 'Table contains draft stock deductions without a server ledger proof; send or resolve these items before dismissal'
       using errcode='23514';
