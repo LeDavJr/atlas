@@ -16,6 +16,27 @@ values ('60000000-0000-0000-0000-000000000006',
  "activeTableLocks":{"floor:floor-9":{"ownerInviteId":"owner_123456","sessionId":"session-dismiss1","floorTableId":"floor-9"}}
 }'::jsonb,10,now());
 
+insert into public.atlas_stock_movement_ledger
+ (restaurant_id,movement_id,product_id,quantity_change,reason,source_event_id,employee_id,metadata)
+values
+ ('60000000-0000-0000-0000-000000000006','ticket-dismiss1-stock-coffee','coffee',-2,'order',null,'employee_123456','{"orderId":"ticket-dismiss1"}'::jsonb);
+
+-- A forged over-return must be rejected before the stock ledger is changed.
+do $forged$
+declare failed boolean:=false; p jsonb; rev bigint;
+begin
+ begin
+  perform public.atlas_dismiss_employee_table(
+   '60000000-0000-0000-0000-000000000006','employee_123456','wrong-owner','session-dismiss1',
+   '[{"movementId":"forged-return","productId":"coffee","quantityChange":200,"reason":"table-dismiss","sourceEventId":"session-dismiss1","employeeId":"employee_123456"}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'forged over-return was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='60000000-0000-0000-0000-000000000006';
+ if (p#>>'{stockProducts,0,quantity}')::numeric<>3 or rev<>10 then raise exception 'forged return changed stock or revision'; end if;
+end $forged$;
+
 select public.atlas_dismiss_employee_table(
  '60000000-0000-0000-0000-000000000006','employee_123456','wrong-owner','session-dismiss1',
  '[{"movementId":"dismiss-session-dismiss1-coffee","productId":"coffee","quantityChange":2,"reason":"table-dismiss","sourceEventId":"session-dismiss1","employeeId":"employee_123456"}]'::jsonb
@@ -31,7 +52,7 @@ begin
  if p#>>'{floorPlanTableStates,floor-9}'<>'false' then raise exception 'floor plan table was not released'; end if;
  if p ? 'activeTableLocks' and (p->'activeTableLocks') ? 'floor:floor-9' then raise exception 'table lock was not released'; end if;
  select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='60000000-0000-0000-0000-000000000006';
- if n<>1 then raise exception 'dismissal stock movement ledger entry missing'; end if;
+ if n<>2 then raise exception 'dismissal stock movement ledger entry missing or unexpected'; end if;
  if rev<>12 then raise exception 'unexpected revision after atomic stock + dismissal: %',rev; end if;
 end $$;
 
