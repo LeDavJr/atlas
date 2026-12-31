@@ -347,6 +347,11 @@ assert.match(employee, /stockDeductions:clone\(line\.stockDeductions\|\|\[\]\)/,
 assert.match(employee, /stockDeductions:\[\.\.\.\(selection\.baseStockDeductions/, "menu child lines must carry their stock deductions");
 assert.match(atomicOrderSql, /Stock movements do not match order line deductions/, "server must reject movement totals not declared by order lines");
 assert.match(atomicOrderSql, /movement#>>'\{metadata,orderId\}' is distinct from v_order_id/, "server must bind stock movement metadata to the committed order");
+assert.match(employee, /metadata:\{orderId:order\.id,lineId,productName:/, "PAD ledger movements must retain the exact sent ticket line id");
+assert.match(atomicOrderSql, /v_expected_line_movements/, "server must compute expected stock deductions per ticket line");
+assert.match(atomicOrderSql, /v_submitted_line_movements is distinct from v_expected_line_movements/, "server must reject line-level stock movement mismatches");
+assert.match(atomicOrderSql, /Order line identifiers must be present and unique/, "server must require unique stable line identifiers for stock-bearing orders");
+
 console.log("PASS: employee order stock movements are bound to ticket line deductions");
 
 assert.ok(employee.includes('dispatchItems.some(line=>line.type!=="menu"&&(line.stockDeducted===true||Number(line.optionStockDeductedQuantity)>0))'), "legacy locally deducted drafts must not bypass the server stock ledger");
