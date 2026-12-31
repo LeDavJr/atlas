@@ -817,6 +817,13 @@ Deno.serve(async (request: Request) => {
     }
     if (action === "reset-pin") {
       if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
+      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
+      const attemptKey = "manager:" + ip;
+      const now = Date.now();
+      const attempt = managerPinAttempts.get(attemptKey);
+      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
+      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const adminPinHash = String(body.adminPinHash || "");
       if (!/^[a-f0-9]{64}$/i.test(adminPinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
       const found = await findInviteState(admin, inviteId);
@@ -825,6 +832,7 @@ Deno.serve(async (request: Request) => {
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       if (!settings.managerPinHash || settings.managerPinHash !== adminPinHash) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
+      managerPinAttempts.delete(attemptKey);
       const payload = isObject(found.row.payload) ? clone(found.row.payload) : {};
       const hashes = isObject(payload.employeePinHashes) ? { ...payload.employeePinHashes } : {};
       delete hashes[inviteId];
@@ -850,8 +858,12 @@ Deno.serve(async (request: Request) => {
       if (!/^\d{4}$/.test(pin) || (direction !== "arrival" && direction !== "departure")) {
         return jsonResponse({ ok: false, error: "Code ou opération invalide." }, 400);
       }
+      const restaurantId = String(body?.restaurantId || "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)) {
+        return jsonResponse({ ok: false, error: "Lien de pointeuse invalide." }, 400);
+      }
       const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const auth = await authenticateKioskPin(admin, pin, ip);
+      const auth = await authenticateKioskPin(admin, pin, ip, restaurantId);
       if (auth.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!auth.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
       const found = await findInviteState(admin, auth.inviteId);
@@ -899,6 +911,62 @@ Deno.serve(async (request: Request) => {
       if (!updated) return jsonResponse({ ok: false, error: "Les données ont changé simultanément. Réessaie." }, 409);
       return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
     }
+    if (action === "pointage-status") {
+      const restaurantId = String(body?.restaurantId || "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)) {
+        return jsonResponse({ ok: false, error: "Lien de pointeuse invalide." }, 400);
+      }
+      const { data: row, error } = await admin.from("restaurant_app_state")
+        .select("restaurant_id,payload")
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+      if (error) throw error;
+      if (!row) return jsonResponse({ ok: false, error: "Restaurant introuvable." }, 404);
+      const payload = isObject(row.payload) ? row.payload : {};
+      const people = new Map<string, Record<string, unknown>>();
+      if (Array.isArray(payload.employees)) {
+        for (const raw of payload.employees.slice(0, 200)) {
+          if (!isObject(raw)) continue;
+          const id = String(raw.id || "");
+          const firstName = String(raw.firstName || "").slice(0, 80);
+          const lastName = String(raw.lastName || "").slice(0, 80);
+          if (!/^[A-Za-z0-9_-]{6,80}$/.test(id) || (!firstName && !lastName)) continue;
+          people.set(id, { id, firstName, lastName, role: String(raw.role || "équipe").slice(0, 80) });
+        }
+      }
+      const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
+      for (const [id, raw] of Object.entries(invitations)) {
+        if (people.has(id) || !isObject(raw) || !isObject(raw.employee) || !/^[A-Za-z0-9_-]{6,80}$/.test(id)) continue;
+        people.set(id, {
+          id,
+          firstName: String(raw.employee.firstName || "").slice(0, 80),
+          lastName: String(raw.employee.lastName || "").slice(0, 80),
+          role: String(raw.employee.role || "équipe").slice(0, 80)
+        });
+      }
+      const employeeIds = new Set(people.keys());
+      const entries = (Array.isArray(payload.employeeTimeEntries) ? payload.employeeTimeEntries : [])
+        .slice(-5000)
+        .filter((entry: any) => isObject(entry) && employeeIds.has(String(entry.employeeId || "")))
+        .map((entry: any) => ({
+          id: String(entry.id || "").slice(0, 120),
+          employeeId: String(entry.employeeId || ""),
+          startedAt: String(entry.startedAt || "").slice(0, 60),
+          endedAt: entry.endedAt ? String(entry.endedAt).slice(0, 60) : null
+        }));
+      const employees = Array.from(people.values()).sort((left: any, right: any) =>
+        String(left.lastName || "").localeCompare(String(right.lastName || ""), "fr") ||
+        String(left.firstName || "").localeCompare(String(right.firstName || ""), "fr")
+      );
+      return jsonResponse({
+        ok: true,
+        employees,
+        entries,
+        schedules: safeEmployeeSchedules(payload, employees),
+        periodStartedAt: String(payload.employeeTimePeriodStartedAt || "")
+      });
+    }
+
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
     if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
