@@ -132,7 +132,7 @@ end $draft$;
 -- A new versioned menu draft has not deducted stock and can be safely
 -- discarded with its table without fabricating a stock return.
 insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
-values ('80000000-0000-0000-0000-000000000008',
+values ('90000000-0000-0000-0000-000000000009',
 '{
  "employeeInvitations":{"employee_123456":{"accessEnabled":true}},
  "employeePadSessionsByEmployee":{"owner_123456":{"activeTables":[
@@ -145,19 +145,19 @@ values ('80000000-0000-0000-0000-000000000008',
 }'::jsonb,3,now());
 
 select public.atlas_dismiss_employee_table(
- '80000000-0000-0000-0000-000000000008','employee_123456','owner_123456','session-menu-draft1','[]'::jsonb
+ '90000000-0000-0000-0000-000000000009','employee_123456','owner_123456','session-menu-draft1','[]'::jsonb
 );
 do $versioned_menu_draft$
 declare p jsonb; rev bigint; n integer;
 begin
- select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='80000000-0000-0000-0000-000000000008';
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='90000000-0000-0000-0000-000000000009';
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,owner_123456,activeTables}')<>0 then
    raise exception 'versioned undeducted menu draft prevented safe table dismissal';
  end if;
  if (p#>>'{stockProducts,0,quantity}')::numeric<>5 then
    raise exception 'undeducted menu draft fabricated a stock return';
  end if;
- select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='80000000-0000-0000-0000-000000000008';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='90000000-0000-0000-0000-000000000009';
  if n<>0 or rev<>4 then raise exception 'undeducted menu dismissal unexpectedly changed stock ledger'; end if;
 end $versioned_menu_draft$;
 
