@@ -5,6 +5,7 @@ const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8
 const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
 const admin = readFileSync("js/admin-tables.js", "utf8");
+const atomicOrderSql = readFileSync("supabase/migrations/20261231140000_atlas_atomic_employee_order.sql", "utf8");
 
 const sessionGate = edge.indexOf('if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized)');
 const stockAction = edge.indexOf('if (action === "stock-movements")');
@@ -234,3 +235,9 @@ assert.match(menuCommitBlock, /selection\.baseStockDeductions/, "atomic menu sen
 assert.match(menuCommitBlock, /selection\.recipeStockDeductions/, "atomic menu send must include recipe ingredient deductions");
 assert.match(menuCommitBlock, /pendingDeductions\.set\(stockId/, "menu deductions must join the atomic stock movement batch");
 console.log("PASS: new menu drafts defer stock deduction to the atomic order ledger");
+
+assert.match(employee, /stockDeductions:clone\(line\.stockDeductions\|\|\[\]\)/, "employee order lines must carry exact stock deductions");
+assert.match(employee, /stockDeductions:\[\.\.\.\(selection\.baseStockDeductions/, "menu child lines must carry their stock deductions");
+assert.match(atomicOrderSql, /Stock movements do not match order line deductions/, "server must reject movement totals not declared by order lines");
+assert.match(atomicOrderSql, /movement#>>'\{metadata,orderId\}' is distinct from v_order_id/, "server must bind stock movement metadata to the committed order");
+console.log("PASS: employee order stock movements are bound to ticket line deductions");
