@@ -54,3 +54,7 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/atomic-stock-movements.sql
+      - name: Test concurrent PAD deductions
+        env:
+          PGPASSWORD: postgres
+        run: bash tests/atomic-stock-concurrency.sh
