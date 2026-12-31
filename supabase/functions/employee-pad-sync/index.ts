@@ -974,6 +974,12 @@ Deno.serve(async (request: Request) => {
 
     const row = found.row as Record<string, any>;
     const invitation = found.invitation as Record<string, any>;
+    // Hors service, le PAD reste consultable pour les réservations et le planning,
+    // mais ne doit plus pouvoir ouvrir/modifier des tables ni gérer un PIN.
+    if (invitation.accessEnabled === false &&
+      ["register-pin", "change-pin", "validate-pin-change", "verify-pin", "claim-table", "release-table", "update-table"].includes(action)) {
+      return jsonResponse({ ok: false, accessEnabled: false, error: "Accès employé désactivé." }, 403);
+    }
     if (action === "update-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
       const sessionId = String(body.sessionId || "");
