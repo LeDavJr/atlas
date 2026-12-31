@@ -1,0 +1,25 @@
+name: Public reservation rate-limit tests
+
+on:
+  push:
+    branches:
+      - fix/public-reservation-rate-limit-stack
+  pull_request:
+    paths:
+      - "supabase/functions/public-reservation/**"
+      - "supabase/migrations/**"
+      - "tests/public-reservation-rate-limit.test.mjs"
+      - ".github/workflows/public-reservation-rate-limit.yml"
+
+jobs:
+  public-reservation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check public reservation Edge Function
+        run: deno check supabase/functions/public-reservation/index.ts
+      - name: Run public reservation rate-limit regression checks
+        run: node tests/public-reservation-rate-limit.test.mjs

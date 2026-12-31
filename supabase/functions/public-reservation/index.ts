@@ -4,6 +4,19 @@ const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"au
 const reply=(body:Record<string,unknown>,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 const uuid=(v:unknown)=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const clean=(v:unknown,n:number)=>String(v??"").trim().slice(0,n);
+async function rateLimitKey(scope:string,ip:string,secret:string){
+ const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(scope+":"+ip));
+ return Array.from(new Uint8Array(sig)).map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function allowPublicRequest(db:any,scope:string,ip:string,secret:string,maxAttempts:number){
+ const attemptKey=await rateLimitKey(scope,ip,secret);
+ const {data,error}=await db.rpc("atlas_update_employee_pad_pin_rate_limit",{
+  p_attempt_key:attemptKey,p_action:"failure",p_max_attempts:maxAttempts,p_window_seconds:900
+ });
+ if(error)throw error;
+ return data?.allowed===true;
+}
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return reply({ok:false,error:"Méthode non autorisée."},405);
@@ -13,6 +26,10 @@ Deno.serve(async(req:Request)=>{
   const url=Deno.env.get("SUPABASE_URL")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   if(!url||!key)throw new Error("Configuration serveur indisponible.");
   const db=createClient(url,key,{auth:{persistSession:false}});
+  const ip=String(req.headers.get("cf-connecting-ip")||req.headers.get("x-forwarded-for")||"unknown").split(",")[0].trim().slice(0,100);
+  const action=body.action==="submit"?"submit":"info";
+  const allowed=await allowPublicRequest(db,"public-reservation:"+action+":"+restaurantId,ip,key,action==="submit"?6:61);
+  if(!allowed)return reply({ok:false,error:"Trop de demandes. Réessayez dans 15 minutes."},429);
   const {data:restaurant,error:re}=await db.from("restaurants").select("id,name,phone").eq("id",restaurantId).maybeSingle();
   if(re||!restaurant)return reply({ok:false,error:"Restaurant introuvable."},404);
   if(body.action==="info"){
