@@ -223,4 +223,51 @@ begin
  end if;
 end $direct_stock_guard$;
 
+
+-- A modified PAD cannot under-report a persisted recipe's ingredient quantity.
+do $recipe_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-recipe-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"cocktail","quantity":1,"menuChild":true,"stockDeductions":[{"productId":"milk","quantity":0.01}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-recipe-under1-milk","productId":"milk","quantityChange":-0.01,"reason":"order","metadata":{"orderId":"ticket-recipe-under1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'under-reported recipe ingredient deduction was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-recipe-under1-milk';
+ if n<>0 or rev<>5 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.9 then
+   raise exception 'rejected recipe under-report caused stock side effects';
+ end if;
+end $recipe_underreport_guard$;
+
+-- Option stock requirements come from the persisted option-group definition.
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{optionGroups}', '[{"id":"extras","options":[{"id":"extra-milk","name":"Lait","stockProductId":"milk","stockQuantity":0.2}]}]'::jsonb,true)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
+do $option_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-option-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":1,"options":[{"id":"extra-milk","stockProductId":"milk","stockQuantity":0.001}],"stockDeductions":[{"productId":"milk","quantity":0.001}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-option-under1-milk","productId":"milk","quantityChange":-0.001,"reason":"order","metadata":{"orderId":"ticket-option-under1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'under-reported option stock deduction was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-option-under1-milk';
+ if n<>0 or rev<>5 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.9 then
+   raise exception 'rejected option under-report caused stock side effects';
+ end if;
+end $option_underreport_guard$;
+
 rollback;
