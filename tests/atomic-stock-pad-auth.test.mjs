@@ -342,3 +342,14 @@ assert.match(atomicOrderSql, /optionGroups/, "server must validate option stock 
 
 assert.match(edge, /body\.mode === undefined \|\| body\.mode === "save"/, "shared table save endpoint must not accept direct close or dismissal modes");
 assert.match(edge, /clôtures et annulations doivent utiliser leur parcours atomique dédié/, "table close and dismissal must use their dedicated atomic server routes");
+
+const legacyDraftGuardStart = employee.indexOf("function canMutateEmployeeDraftLine(");
+const legacyDraftGuardEnd = employee.indexOf("\nconst employeeOrderCommitLocks", legacyDraftGuardStart);
+assert.ok(legacyDraftGuardStart >= 0 && legacyDraftGuardEnd > legacyDraftGuardStart, "legacy draft stock guard must exist");
+const legacyDraftGuard = employee.slice(legacyDraftGuardStart, legacyDraftGuardEnd);
+assert.match(legacyDraftGuard, /stockDeducted===true/, "legacy base and recipe stock deductions must be detected");
+assert.match(legacyDraftGuard, /optionStockDeductedQuantity/, "legacy option stock deductions must be detected");
+assert.match(employee, /!canMutateEmployeeDraftLine\(line\)/, "quantity edits and removals must reject legacy locally-deducted draft lines");
+assert.match(employee, /existing&&!canMutateEmployeeDraftLine\(existing\)/, "option editing must reject a legacy locally-deducted draft line");
+assert.match(employee, /entries\.some\(\(\[index\]\)=>!canMutateEmployeeDraftLine\(session\.items\[Number\(index\)\]\)\)/, "bulk waiting must reject selected legacy locally-deducted draft lines before changing them");
+console.log("PASS: legacy draft stock mutations are blocked until the line is safely re-added");
