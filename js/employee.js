@@ -4785,7 +4785,7 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
     try{
       if(!window.AtlasCloud?.commitEmployeeOrder)throw new Error("L'envoi atomique n'est pas disponible. Actualise le PAD.");
       const ownerInviteId=String(session.ownerInviteId||(isForeignEmployeeSession(session)?activeSessionOwnerId:"")||getEmployeeSessionStorageKey());
-      await window.AtlasCloud.commitEmployeeOrder(ownerInviteId,session.id,pending.order,pending.remainingItems,pending.movements);
+      await window.AtlasCloud.commitEmployeeOrder(ownerInviteId,session.id,pending.order,pending.remainingItems,pending.movements,{skipFlush:true});
       syncEmployeeSharedFromAtlas(false);
       showEmployeeView("service");
       showToast("Commande envoyée ! Stock et tickets confirmés par le cloud.");
