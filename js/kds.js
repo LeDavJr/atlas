@@ -272,7 +272,11 @@ function kdsUpdateTimers(){
     if(Number.isFinite(start))timer.textContent=kdsFormatDuration(Date.now()-start);
   });
 }
-function kdsCompleteTicket(orderId){
+async function kdsCompleteTicket(orderId){
+  if(!window.AtlasCloud?.isReady()){
+    alert("Écran non connecté au cloud : impossible de confirmer la préparation.");
+    return;
+  }
   const state=kdsReadState();
   if(!Array.isArray(state.serviceOrders))state.serviceOrders=[];
   let order=state.serviceOrders.find(item=>item.id===orderId&&!item.closed);
@@ -289,6 +293,9 @@ function kdsCompleteTicket(orderId){
   if(!order||order.closed)return;
   const current=order.stationStatus?.[kdsStation]||"none";
   if(current!=="pending"&&current!=="preparing")return;
+  const previousStatus=order.stationStatus?.[kdsStation]||"none";
+  const previousCompletedAt=order.stationCompletedAt?.[kdsStation]||null;
+  const previousUpdatedAt=order.updatedAt||"";
   const completedAt=new Date().toISOString();
   if(!order.stationStatus)order.stationStatus={};
   if(!order.stationCompletedAt)order.stationCompletedAt={};
@@ -297,10 +304,18 @@ function kdsCompleteTicket(orderId){
   order.updatedAt=completedAt;
   try{
     localStorage.setItem(ATLAS_KDS_STORAGE_KEY,JSON.stringify(state));
-    if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(state);
+    window.AtlasCloud.queueSave(state);
+    const saved=await window.AtlasCloud.flush();
+    if(!saved)throw new Error("La sauvegarde cloud n'a pas été confirmée.");
     kdsRender();
   }catch(error){
-    alert("Impossible d'enregistrer l'état de cette commande.");
+    order.stationStatus[kdsStation]=previousStatus;
+    if(previousCompletedAt)order.stationCompletedAt[kdsStation]=previousCompletedAt;
+    else delete order.stationCompletedAt[kdsStation];
+    order.updatedAt=previousUpdatedAt;
+    try{localStorage.setItem(ATLAS_KDS_STORAGE_KEY,JSON.stringify(state));}catch(_){}
+    alert("La préparation n'a pas été confirmée dans le cloud. Le ticket reste à traiter ; réessaie.");
+    kdsRender();
   }
 }
 kdsElement("kdsConnection").textContent="Connexion au cloud…";
