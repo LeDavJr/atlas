@@ -162,3 +162,13 @@ const linkedMenuReturnBlock = employee.slice(menuAddEnd, employee.indexOf("\n\nf
 assert.match(linkedMenuReturnBlock, /selection\.baseStockDeductions\|\|\[\]/, "menu removal must restore the exact linked base stock quantity");
 assert.doesNotMatch(linkedMenuReturnBlock, /product\.quantity=Number\(\(\(Number\(product\.quantity\)\|\|0\)\+1\)/, "menu removal must not blindly add one unit to the catalogue product");
 console.log("PASS: menu selection and removal preserve linked base-stock quantities");
+
+const waitingStart = employee.indexOf("function openEmployeeWaitingQuantity(");
+const waitingEnd = employee.indexOf("\nfunction setEmployeeDraftWaiting(", waitingStart);
+assert.ok(waitingStart >= 0 && waitingEnd > waitingStart, "waiting quantity handler must exist");
+const waitingBlock = employee.slice(waitingStart, waitingEnd);
+assert.match(waitingBlock, /const hasRecipe=Array\.isArray\(source\?\.recipeIngredients\)/, "waiting quantity must distinguish recipe products from direct-stock products");
+assert.match(waitingBlock, /if\(!hasRecipe&&req\.quantity>0\)/, "waiting recipe lines must not deduct the catalogue product in addition to ingredients");
+assert.match(waitingBlock, /waitingLine\.baseStockDeducted=waitingBaseStockDeducted/, "waiting lines must persist whether base stock was actually deducted");
+assert.match(waitingBlock, /line\.baseStockDeducted=waitingBaseStockDeducted/, "fully waiting lines must persist accurate base-stock deduction state");
+console.log("PASS: waiting recipe quantities do not double-deduct base stock");
