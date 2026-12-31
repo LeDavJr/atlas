@@ -46,6 +46,10 @@ declare
   v_option_group jsonb;
   v_configured_option jsonb;
   v_selected_option jsonb;
+  v_catalog_menu jsonb;
+  v_catalog_option jsonb;
+  v_catalog_price numeric;
+  v_option_price numeric;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'Service role required' using errcode='42501';
@@ -84,6 +88,72 @@ begin
   if (v_payload#>array['employeeInvitations',p_actor_invite_id]) is null then
     raise exception 'Employee invitation not found' using errcode='42501';
   end if;
+
+  -- Validate prices against the restaurant catalog instead of trusting
+  -- client-submitted PAD ticket values. This protects both normal products
+  -- and configured option surcharges before the order is persisted.
+  for v_entry in select value from jsonb_array_elements(p_order->'items')
+  loop
+    if coalesce(v_entry->>'productId','') like 'menu:%' then
+      select value into v_catalog_menu
+      from jsonb_array_elements(coalesce(v_payload->'stockMenus','[]'::jsonb))
+      where value->>'id'=substring(v_entry->>'productId' from 6)
+      limit 1;
+      if v_catalog_menu is null or v_catalog_menu->>'active'='false' then
+        raise exception 'Order menu is not available in the catalog' using errcode='23514';
+      end if;
+      begin
+        v_catalog_price := coalesce(nullif(v_catalog_menu->>'price','')::numeric,0);
+        v_option_price := coalesce(nullif(v_entry->>'menuBasePrice','')::numeric,0);
+      exception when others then
+        raise exception 'Invalid menu catalog price' using errcode='22023';
+      end;
+      if abs(v_catalog_price-v_option_price)>0.000001
+         or abs(coalesce(nullif(v_entry->>'price','')::numeric,0)
+           -(v_catalog_price+coalesce(nullif(v_entry->>'menuSupplementTotal','')::numeric,0)))>0.000001 then
+        raise exception 'Order menu price does not match the catalog' using errcode='23514';
+      end if;
+    else
+      select value into v_direct_product
+      from jsonb_array_elements(coalesce(v_payload->'stockProducts','[]'::jsonb))
+      where value->>'id'=v_entry->>'productId'
+      limit 1;
+      if v_direct_product is not null then
+        begin
+          v_catalog_price := coalesce(nullif(v_direct_product->>'price','')::numeric,0);
+          v_option_price := coalesce(nullif(v_entry->>'price','')::numeric,0);
+        exception when others then
+          raise exception 'Invalid product catalog price' using errcode='22023';
+        end;
+        if abs(v_catalog_price-v_option_price)>0.000001 then
+          raise exception 'Order product price does not match the catalog' using errcode='23514';
+        end if;
+      end if;
+    end if;
+
+    for v_selected_option in
+      select value from jsonb_array_elements(coalesce(v_entry->'options','[]'::jsonb))
+    loop
+      select option_value
+      into v_catalog_option
+      from jsonb_array_elements(coalesce(v_payload->'optionGroups','[]'::jsonb)) option_group
+      cross join lateral jsonb_array_elements(coalesce(option_group->'options','[]'::jsonb)) option_value
+      where option_value->>'id'=v_selected_option->>'id'
+      limit 1;
+      if v_catalog_option is null then
+        raise exception 'Order contains an option missing from the catalog' using errcode='23514';
+      end if;
+      begin
+        v_catalog_price := coalesce(nullif(v_catalog_option->>'price','')::numeric,0);
+        v_option_price := coalesce(nullif(v_selected_option->>'price','')::numeric,0);
+      exception when others then
+        raise exception 'Invalid option catalog price' using errcode='22023';
+      end;
+      if abs(v_catalog_price-v_option_price)>0.000001 then
+        raise exception 'Order option price does not match the catalog' using errcode='23514';
+      end if;
+    end loop;
+  end loop;
 
   -- The server accepts stock movements only when their exact product totals
   -- are declared by the order lines themselves. This prevents a PAD client
