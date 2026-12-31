@@ -71,6 +71,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261231160000_atlas_dismissal_replay_auth_guard.sql
+      - name: Apply server-verified dismissal return guard migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261231170000_atlas_server_verified_dismissal_returns.sql
       - name: Test atomic table dismissal, stock restoration and idempotency
         env:
           PGPASSWORD: postgres
