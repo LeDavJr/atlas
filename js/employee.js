@@ -5042,11 +5042,21 @@ async function setEmployeeDraftWaiting(sessionId,index,waiting){
  showEmployeeView("service");
 }
 async function sendEmployeeOrder(sessionId,selection=null){
+  // L'envoi d'un ticket doit être confirmé par le cloud : ne pas créer
+  // une commande uniquement locale lorsque la connexion est indisponible.
+  if(!window.AtlasCloud?.isReady()){
+    showToast("Connexion cloud indisponible : le ticket n’a pas été envoyé. Vérifie la connexion puis réessaie.");
+    return;
+  }
   // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
   // On attend leur enregistrement, sans recharger un ancien panier depuis le cloud.
-  if(window.AtlasCloud?.isReady()){
+  try{
     const synced=await window.AtlasCloud.flush();
-    if(!synced){showToast("La synchronisation du panier n’est pas confirmée. Réessaie dans un instant.");return;}
+    if(!synced){showToast("La synchronisation du panier n’est pas confirmée. Le ticket n’a pas été envoyé.");return;}
+  }catch(error){
+    console.warn("Synchronisation du panier avant envoi impossible :",error);
+    showToast("Impossible de confirmer le panier dans le cloud. Le ticket n’a pas été envoyé.");
+    return;
   }
   const session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
