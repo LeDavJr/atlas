@@ -255,6 +255,17 @@ begin
       raise exception 'Linked bottle or keg stock source not found' using errcode='23514';
     end if;
 
+    if coalesce(nullif(v_direct_product->>'servingVolumeCl','')::numeric,0)<=0 then
+      raise exception 'Invalid linked product serving volume' using errcode='23514';
+    end if;
+    if coalesce(nullif(v_direct_product->>'stockSourceKegProductId',''),'')<>'' then
+      if coalesce(nullif(v_stock_source->>'kegVolumeL','')::numeric,0)<=0 then
+        raise exception 'Invalid linked keg volume' using errcode='23514';
+      end if;
+    elsif coalesce(nullif(v_stock_source->>'bottleVolumeCl','')::numeric,0)<=0 then
+      raise exception 'Invalid linked bottle volume' using errcode='23514';
+    end if;
+
     begin
       v_direct_quantity := (v_entry->>'quantity')::numeric;
       if coalesce(nullif(v_direct_product->>'stockSourceKegProductId',''),'')<>'' then
