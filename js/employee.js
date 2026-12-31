@@ -3442,7 +3442,7 @@ function renderEmployeeOrderCart(session){
   const groupedLines=new Map();
   session.items.forEach((line,lineIndex)=>{
     const optionKey=JSON.stringify((line.options||[]).map(option=>[option.groupId||"",option.id||option.name,Number(option.price)||0]).sort());
-    const key=JSON.stringify([line.productId||line.name,line.name,line.type||"",Number(line.price)||0,optionKey,line.cuisson||"",line.note||"",line.dispatchStatus||"",JSON.stringify(line.menuSelections||[])]);
+    const key=JSON.stringify([line.productId||line.name,line.name,line.type||"",Number(line.price)||0,optionKey,line.cuisson||"",line.note||"",line.personId||"",Array.isArray(line.sharePersonIds)?line.sharePersonIds.map(String).sort():[],line.dispatchStatus||"",JSON.stringify(line.menuSelections||[])]);
     const amount=((Number(line.price)||0)+(line.options||[]).reduce((sum,option)=>sum+(Number(option.price)||0),0))*(Number(line.quantity)||0);
     const group=groupedLines.get(key)||{line,lineIndex,quantity:0,subtotal:0};
     group.quantity+=Number(line.quantity)||0;group.subtotal+=amount;groupedLines.set(key,group);
