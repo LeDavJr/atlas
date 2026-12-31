@@ -5246,6 +5246,7 @@ async function dismissEmptyEmployeeTable(sessionId){
     (line.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
   });
   const previousState=clone(employeeState);
+  const previousSession=clone(session);
   const previousSharedRaw=localStorage.getItem(ATLAS_SHARED_STORAGE_KEY);
   let shared={};
   try{shared=JSON.parse(previousSharedRaw||"{}")||{};}catch(error){}
@@ -5287,7 +5288,7 @@ async function dismissEmptyEmployeeTable(sessionId){
     if(!committed){
       employeeState=previousState;
       try{if(previousSharedRaw===null)localStorage.removeItem(ATLAS_SHARED_STORAGE_KEY);else localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,previousSharedRaw);}catch(error){}
-      activeSessionId=session.id;activeSessionOwnerId=String(session.ownerInviteId||session.employeeSessionKey||"");activeSharedTable=clone(previousState.activeTables.find(item=>String(item.id)===String(session.id))||session);
+      activeSessionId=session.id;activeSessionOwnerId=String(session.ownerInviteId||session.employeeSessionKey||"");activeSharedTable=previousSession;
       saveEmployeeState({syncShared:false,flush:false});
       showEmployeeView("service");
       showToast("La fermeture n'a pas été confirmée par le cloud. La table et le stock ont été restaurés ; vérifie la synchronisation avant de recommencer.");
