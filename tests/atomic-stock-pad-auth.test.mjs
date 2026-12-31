@@ -200,3 +200,8 @@ assert.match(waitingBlock, /line\.optionStockDeductedQuantity=Math\.max\(0,track
 assert.match(waitingBlock, /const remainingNeeds=getEmployeeRecipeNeeds\(source,remaining\)/, "waiting split must partition recipe deductions between waiting and remaining quantities");
 assert.match(waitingBlock, /line\.recipeStockDeductions=remainingNeeds\?Array\.from\(remainingNeeds/, "remaining draft must retain only its own recipe ingredient deductions");
 console.log("PASS: partial waiting splits partition previously deducted recipe and option stock");
+
+assert.match(dismissBlock, /baseDeductions=Array\.isArray\(line\?\.baseStockDeductions\)/, "menu and ticket returns must prefer exact linked base-stock deductions");
+assert.match(dismissBlock, /addLineStockReturns\(\{\.\.\.selection,quantity:1\}\)/, "draft menu cancellation must restore the exact linked base stock recorded by each selection");
+assert.match(employee, /baseStockDeductions:clone\(selection\.baseStockDeductions\|\|\[\]\),recipeStockDeductions:/, "sent menu child tickets must retain linked base-stock deductions for later cancellation");
+console.log("PASS: menu draft and sent-ticket cancellation restore linked base stock exactly");
