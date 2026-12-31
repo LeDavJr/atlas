@@ -555,7 +555,8 @@
   const employeeTableHolderId=()=>String(employeeInviteId||"pad")+":"+tableLockTabId();
   async function claimEmployeeTable(tableKey,sessionId,tableName,floorTableId=""){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
-    await flushEmployeeSave();
+    const flushed=await flushEmployeeSave();
+    if(!flushed)throw new Error("La dernière modification n’a pas été confirmée par le cloud. Réessaie après la synchronisation.");
     const result=await invokeEmployeeSync("claim-table",{
       tableKey:String(tableKey||""),
       sessionId:String(sessionId||""),
@@ -568,7 +569,8 @@
   }
   async function releaseEmployeeTable(tableKey,sessionId,tableName,floorTableId=""){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
-    await flushEmployeeSave();
+    const flushed=await flushEmployeeSave();
+    if(!flushed)throw new Error("La dernière modification n’a pas été confirmée par le cloud. Réessaie après la synchronisation.");
     const result=await invokeEmployeeSync("release-table",{
       tableKey:String(tableKey||""),
       sessionId:String(sessionId||""),
@@ -582,7 +584,8 @@
   async function updateEmployeeTable(ownerInviteId,table,mode="save"){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!table||!table.id)throw new Error("Table invalide.");
-    await flushEmployeeSave();
+    const flushed=await flushEmployeeSave();
+    if(!flushed)throw new Error("La dernière modification n’a pas été confirmée par le cloud. Réessaie après la synchronisation.");
     const result=await invokeEmployeeSync("update-table",{
       ownerInviteId:String(ownerInviteId||""),
       sessionId:String(table.id),
@@ -596,7 +599,8 @@
 
   async function mergeEmployeeTables(sourceOwnerId,sourceSessionId,targetOwnerId,targetSessionId){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
-    await flushEmployeeSave();
+    const flushed=await flushEmployeeSave();
+    if(!flushed)throw new Error("La dernière modification n’a pas été confirmée par le cloud. Réessaie après la synchronisation.");
     const result=await invokeEmployeeSync("merge-table",{
       sourceOwnerId:String(sourceOwnerId||""),sourceSessionId:String(sourceSessionId||""),
       targetOwnerId:String(targetOwnerId||""),targetSessionId:String(targetSessionId||"")
