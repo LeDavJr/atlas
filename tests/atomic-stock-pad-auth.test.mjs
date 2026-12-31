@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
 const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
+const admin = readFileSync("js/admin-tables.js", "utf8");
 
 const sessionGate = edge.indexOf('if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized)');
 const stockAction = edge.indexOf('if (action === "stock-movements")');
