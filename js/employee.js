@@ -4497,6 +4497,7 @@ function openEmployeeTableDetails(session){
   if(!nextName){showToast("Le numéro de table est obligatoire.");tableInput.focus();return;}
   if(!Number.isInteger(nextGuests)||nextGuests<1){showToast("Le nombre de couverts doit être un entier positif.");guestsInput.focus();return;}
   const fresh=getEmployeeSessionById(session.id);if(!fresh){overlay.remove();showToast("Cette table n'est plus disponible.");return;}
+  const previousSession=clone(fresh),previousState=clone(employeeState);
   const sourceOwnerId=isForeignEmployeeSession(fresh)?String(activeSessionOwnerId||""):getEmployeeSessionStorageKey();
   if(String(fresh.tableName||"")!==nextName){
    const duplicate=getAllEmployeeActiveTables().find(item=>!(String(item.ownerInviteId||"")===sourceOwnerId&&String(item.id)===String(fresh.id))&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===nextName.toLocaleLowerCase("fr-FR"));
@@ -4512,18 +4513,35 @@ function openEmployeeTableDetails(session){
     }catch(error){showToast(error.message||"Impossible de fusionner les tables.");}
     return;
    }
-   const previousName=fresh.tableName,previousKey=employeeTableLockKey(fresh),nextSession={...fresh,tableName:nextName},nextKey=employeeTableLockKey(nextSession);
-   if(!isForeignEmployeeSession(fresh)){
-    try{const claim=await window.AtlasCloud?.claimEmployeeTable(nextKey,fresh.id,nextName,fresh.floorTableId||"");if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}}
-    catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
-   }
-   fresh.tableName=nextName;
-   if(!isForeignEmployeeSession(fresh)&&previousKey&&previousKey!==nextKey){try{await window.AtlasCloud?.releaseEmployeeTable(previousKey,fresh.id,previousName,"");}catch(error){console.warn("Libération de l'ancien numéro de table impossible:",error);}}
   }
-  fresh.guests=nextGuests;overlay.remove();saveEmployeeState({flush:true});showEmployeeView("service");showToast("Table mise à jour.");
+  const foreign=isForeignEmployeeSession(fresh);
+  const previousName=fresh.tableName,previousKey=employeeTableLockKey(fresh);
+  const nextSession={...fresh,tableName:nextName,guests:nextGuests},nextKey=employeeTableLockKey(nextSession);
+  const keyChanged=!foreign&&previousKey&&previousKey!==nextKey;
+  if(keyChanged){
+   try{const claim=await window.AtlasCloud?.claimEmployeeTable(nextKey,fresh.id,nextName,fresh.floorTableId||"");if(!claim?.claimed){showToast("Impossible de renommer : cette table est déjà ouverte"+(claim?.ownerName?" par "+claim.ownerName:"")+".");return;}}
+   catch(error){showToast(error.message||"Impossible de réserver le nouveau numéro de table.");return;}
+  }
+  fresh.tableName=nextName;fresh.guests=nextGuests;
+  let saved=false;
+  try{
+   if(foreign){saveEmployeeState();saved=await sharedTableSaveQueue;}
+   else saved=await saveEmployeeStateAndFlush();
+  }catch(error){console.warn("Modification de table non confirmée :",error);}
+  if(!saved){
+   Object.keys(fresh).forEach(key=>delete fresh[key]);Object.assign(fresh,previousSession);
+   employeeState=previousState;
+   try{saveEmployeeState({syncShared:false,flush:false});}catch(error){}
+   if(keyChanged)try{await window.AtlasCloud?.releaseEmployeeTable(nextKey,fresh.id,nextName,fresh.floorTableId||"");}catch(error){console.warn("Libération du nouveau verrou impossible :",error);}
+   showToast("La modification n'a pas été confirmée. Les anciennes informations ont été restaurées.");
+   return;
+  }
+  if(keyChanged)try{await window.AtlasCloud?.releaseEmployeeTable(previousKey,fresh.id,previousName,fresh.floorTableId||"");}catch(error){console.warn("Libération de l'ancien verrou impossible :",error);}
+  overlay.remove();showEmployeeView("service");showToast("Table mise à jour.");
  });
  tableInput.focus();
 }
+
 function appendEditableTableField(host,session,field,value){
   if(editingEmployeeTableField&&editingEmployeeTableField.sessionId===session.id&&editingEmployeeTableField.field===field){
     const form=makeNode("form","inline-table-edit");
