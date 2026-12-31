@@ -270,4 +270,22 @@ begin
  end if;
 end $option_underreport_guard$;
 
+
+-- A correctly configured option stock deduction is accepted at its exact amount.
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-option-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":1,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"productId":"milk","quantity":0.2}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-option-valid1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-option-valid1"}}]'::jsonb
+);
+do $option_valid_guard$
+declare p jsonb; rev bigint; n integer;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-option-valid1-milk';
+ if n<>1 or rev<>7 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.7 then
+   raise exception 'valid configured option deduction did not commit exactly';
+ end if;
+end $option_valid_guard$;
+
 rollback;
