@@ -4983,7 +4983,11 @@ function showPadActionConfirmation(title){
     yes.focus();
   });
 }
-async function dismissEmptyEmployeeTable(sessionId){
+async async function dismissEmptyEmployeeTable(sessionId){
+  if(window.AtlasCloud?.isReady()){
+    const synced=await window.AtlasCloud.flush();
+    if(!synced){showToast("La synchronisation du PAD n'est pas confirmée. Réessaie avant d'annuler la table.");return;}
+  }
   const session=getEmployeeSessionById(sessionId);
   const foreign=isForeignEmployeeSession(session);
   const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
@@ -5034,6 +5038,30 @@ async function dismissEmptyEmployeeTable(sessionId){
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
   if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
   const orderIds=new Set(sentOrders.map(order=>String(order.id)));
+  if(!adminTableMode){
+    const movements=[...returnedByProduct.entries()].map(([productId,quantity])=>({
+      movementId:"dismiss-"+String(session.id)+"-"+String(productId).slice(0,100),
+      productId:String(productId),
+      quantityChange:Number(quantity),
+      metadata:{sessionId:String(session.id),tableName:String(session.tableName||"")}
+    }));
+    try{
+      if(!window.AtlasCloud?.dismissEmployeeTable)throw new Error("L'annulation atomique n'est pas disponible. Actualise le PAD.");
+      const ownerInviteId=String(foreign?(session.ownerInviteId||activeSessionOwnerId||""):getEmployeeSessionStorageKey());
+      await window.AtlasCloud.dismissEmployeeTable(ownerInviteId,session.id,movements);
+      await releasePadTableAccess();
+      activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
+      selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
+      showEmployeeView("home");
+      const returnedCount=[...returnedByProduct.values()].reduce((sum,value)=>sum+value,0);
+      showToast(hasArticles
+        ?"Table fermée. "+returnedCount+" article(s) remis en stock et commandes annulées."
+        :"Table fermée. Aucun couvert ne sera comptabilisé.");
+    }catch(error){
+      showToast(error.message||"Impossible de confirmer l'annulation de la table. Aucune restitution locale n'a été appliquée.");
+    }
+    return;
+  }
   const cancelOrder=order=>{
     if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
     (order.items||[]).forEach(item=>{
