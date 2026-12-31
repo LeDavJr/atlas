@@ -58,7 +58,7 @@ const serviceOrderEnd = edge.indexOf("\nfunction mergeEmployeeTableSnapshots(", 
 assert.ok(serviceOrderStart >= 0 && serviceOrderEnd > serviceOrderStart, "service order merge must exist");
 const serviceOrderBlock = edge.slice(serviceOrderStart, serviceOrderEnd);
 assert.match(serviceOrderBlock, /const allowedStations = new Set/, "existing ticket station updates must be restricted to stations assigned by the original ticket items");
-assert.match(serviceOrderBlock, /const stations = \\[\.\.\.new Set\(items\.flatMap/, "new tickets must derive station keys only from their immutable order items");
+assert.match(serviceOrderBlock, /const stations = \[\.\.\.new Set\(items\.flatMap/, "new tickets must derive station keys only from their immutable order items");
 
 assert.match(serviceOrderBlock, /if \(!allowedStations\.has\(station\)\) continue/, "unrelated or forged station status keys must be ignored");
 assert.match(serviceOrderBlock, /if \(!previousCompletedAt\)/, "the first accepted station-ready timestamp must remain immutable");
