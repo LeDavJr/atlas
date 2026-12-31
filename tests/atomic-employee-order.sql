@@ -66,7 +66,7 @@ begin
 end $$;
 
 -- A valid ticket cannot carry an unrelated product movement.
-do $
+do $$
 declare failed boolean:=false; p jsonb; rev bigint; n integer;
 begin
  begin
@@ -84,7 +84,7 @@ begin
  if n<>0 or rev<>3 or (p#>>'{stockProducts,1,quantity}')::numeric<>5 then
    raise exception 'unrelated movement rejection caused stock side effects';
  end if;
-end $;
+end $$;
 
 -- Foreign table ownership is resolved by the immutable session ID, not actor ID.
 insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
