@@ -67,4 +67,22 @@ begin
  end if;
 end $$;
 
+
+-- A revoked employee must not receive a successful idempotent replay.
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{employeeInvitations,employee_123456,accessEnabled}','false'::jsonb,true)
+where restaurant_id='60000000-0000-0000-0000-000000000006';
+do $
+declare failed boolean:=false;
+begin
+ begin
+  perform public.atlas_dismiss_employee_table(
+   '60000000-0000-0000-0000-000000000006','employee_123456','owner_123456','session-dismiss1',
+   '[{"movementId":"dismiss-session-dismiss1-coffee","productId":"coffee","quantityChange":2,"reason":"table-dismiss","sourceEventId":"session-dismiss1","employeeId":"employee_123456"}]'::jsonb
+  );
+ exception when insufficient_privilege then failed:=true;
+ end;
+ if not failed then raise exception 'revoked employee received successful dismissal replay'; end if;
+end $;
+
 rollback;
