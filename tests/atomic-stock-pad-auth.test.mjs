@@ -47,6 +47,7 @@ assert.match(paymentGuard, /incomingVoidedAt && !previousVoidedAt/, "a payment c
 assert.match(paymentGuard, /new payment cannot be created already annulled|Un nouveau paiement ne peut pas être créé déjà annulé/, "new payment records must not arrive pre-voided");
 assert.match(paymentGuard, /const creditDeltas = new Map/, "payment credit balances must be derived from accepted payment history");
 assert.match(paymentGuard, /Utilisation d'avoir invalide/, "new payments must reference valid existing credit transactions");
+assert.match(paymentGuard, /creditTransaction\.voidedAt \|\| creditCandidate\?\.voidedAt/, "a voided payment cannot be reused as credit, including in the same update");
 assert.match(paymentGuard, /Le solde d'avoir ne correspond pas à l'historique des paiements/, "clients must not arbitrarily refill or consume payment credit balances");
 assert.match(paymentGuard, /creditDeltas\.set\(creditId, \(creditDeltas\.get\(creditId\) \|\| 0\) \+ usedCents\)/, "voiding a payment must restore its consumed credit exactly once");
 
