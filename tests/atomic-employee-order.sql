@@ -438,4 +438,55 @@ begin
  end if;
 end $linked_keg_valid_guard$;
 
+
+-- PAD cannot change the catalog price of a normal stock product.
+update public.restaurant_app_state
+set payload=jsonb_set(
+  jsonb_set(payload,'{stockProducts,0,price}','2.50'::jsonb,true),
+  '{optionGroups,0,options,0,price}','1.50'::jsonb,true
+)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
+do $catalog_product_price_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-price-product1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":1,"price":0.01,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-price-product1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-price-product1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'tampered product price was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-price-product1-coffee';
+ if n<>0 or (p#>>'{stockProducts,0,quantity}')::numeric<>8 then
+   raise exception 'rejected product price tampering caused stock side effects';
+ end if;
+end $catalog_product_price_guard$;
+
+-- PAD cannot change the surcharge of a configured option.
+do $catalog_option_price_guard$
+declare failed boolean:=false; p jsonb; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-price-option1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":1,"price":0,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2,"price":99}],"stockDeductions":[{"productId":"milk","quantity":0.2}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-price-option1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-price-option1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'tampered option price was accepted'; end if;
+ select payload into p from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-price-option1-milk';
+ if n<>0 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.3 then
+   raise exception 'rejected option price tampering caused stock side effects';
+ end if;
+end $catalog_option_price_guard$;
+
 rollback;
