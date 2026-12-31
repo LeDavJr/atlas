@@ -3083,13 +3083,14 @@ async function openEmployeeTable(event){
   }
 }
 
-function adjustEmployeeOrderLine(sessionId,index,delta){
+async function adjustEmployeeOrderLine(sessionId,index,delta){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
   const session=getEmployeeSessionById(sessionId);
   const line=session?.items?.[index];
   if(!session||!line||![-1,1].includes(delta))return;
   const product=employeeState.stockProducts.find(item=>item.id===line.productId);
   if(!product){alert("Produit introuvable dans le stock.");return;}
+  const previousSession=clone(session),previousStock=clone(employeeState.stockProducts),foreign=isForeignEmployeeSession(session);
   const current=Number(line.quantity)||0;
   const trackedOptionQuantity=Math.min(current,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
   const optionStockDeltas=new Map();
@@ -3131,10 +3132,24 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
   const now=new Date().toISOString();
   product.updatedAt=now;
   session.updatedAt=now;
-  saveEmployeeState({flush:true});
+  let saved=false;
+  try{
+    if(foreign){
+      const localSaved=saveEmployeeState({flush:false});
+      saved=localSaved&&(await queueSharedEmployeeTableSave("save",session))===true;
+      if(saved&&window.AtlasCloud?.isReady())saved=(await window.AtlasCloud.flush())===true;
+    }else saved=await saveEmployeeStateAndFlush();
+  }catch(error){console.warn("Modification de quantité non confirmée :",error);}
+  if(!saved){
+    Object.keys(session).forEach(key=>delete session[key]);Object.assign(session,previousSession);
+    employeeState.stockProducts=previousStock;
+    try{if(foreign){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}
+    catch(error){console.warn("Restauration de quantité non confirmée :",error);}
+    showToast("La quantité n’a pas été synchronisée. Le panier et le stock ont été restaurés.");
+    return;
+  }
   showEmployeeView("service");
 }
-
 
 function openMenuProductCustomization(product, existing, onSave, adminState){
   const stock=adminState||employeeState;
