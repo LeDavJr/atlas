@@ -20,7 +20,7 @@ create index if not exists atlas_stock_movement_ledger_product_created_idx
 
 alter table public.atlas_stock_movement_ledger enable row level security;
 revoke all on public.atlas_stock_movement_ledger from public, anon, authenticated;
-grant select, insert on public.atlas_stock_movement_ledger to service_role;
+revoke all on public.atlas_stock_movement_ledger from service_role;
 
 create or replace function public.atlas_apply_stock_movements(
   p_restaurant_id uuid,
@@ -120,6 +120,10 @@ begin
       );
     end if;
   end loop;
+
+  if v_totals = '{}'::jsonb then
+    return jsonb_build_object('ok',true,'revision',v_state.revision,'applied_movement_ids',to_jsonb(v_seen),'updated_products','[]'::jsonb,'replayed',true);
+  end if;
 
   v_products := case when jsonb_typeof(v_state.payload->'stockProducts')='array'
     then v_state.payload->'stockProducts' else '[]'::jsonb end;
