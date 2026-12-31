@@ -72,7 +72,7 @@ const waitingEnd = employee.indexOf("\nfunction setEmployeeDraftWaiting(", waiti
 assert.ok(waitingStart >= 0 && waitingEnd > waitingStart, "waiting quantity handler must exist");
 const waitingBlock = employee.slice(waitingStart, waitingEnd);
 assert.ok(waitingBlock.includes("if(!hasRecipe&&req.quantity>0)"), "waiting recipe items must deduct ingredients without double-deducting the catalogue product");
-assert.ok(waitingBlock.includes("baseStockDeducted=true"), "waiting items must record whether base stock was deducted");
+assert.ok(waitingBlock.includes("waitingLine.baseStockDeducted=waitingBaseStockDeducted"), "waiting items must record whether base stock was actually deducted");
 const removeStart = employee.indexOf("function removeEmployeeOrderLine(");
 const removeEnd = employee.indexOf("\nfunction getEmployeeOrderStations(", removeStart);
 const removeBlock = employee.slice(removeStart, removeEnd);
