@@ -6295,16 +6295,31 @@ function populatePointagePeriodSelect(select){
   (employeeTimePeriodsData||[]).slice().reverse().forEach(period=>{const option=document.createElement("option");option.value=String(period.id);option.textContent=period.label||"Période clôturée";select.appendChild(option);});
   select.value=[...select.options].some(option=>option.value===previous)?previous:"current";
 }
-function resetPointagePeriod(){
+async function resetPointagePeriod(){
   const activeEntries=(employeeTimeEntriesData||[]).filter(entry=>entry&&!entry.endedAt);
   if(activeEntries.length){alert("Impossible de clôturer la période : au moins un employé est encore pointé. Enregistre d'abord tous les départs.");return;}
   if(!confirm("Clôturer la période actuelle et remettre les compteurs à zéro ? Les anciens pointages seront conservés dans les périodes archivées."))return;
-  const now=new Date().toISOString(),entries=JSON.parse(JSON.stringify(employeeTimeEntriesData||[]));
-  const periodStart=employeeTimePeriodStartedAtData||(entries[0]?.startedAt)||now;
-  employeeTimePeriodsData=Array.isArray(employeeTimePeriodsData)?employeeTimePeriodsData:[];
-  employeeTimePeriodsData.push({id:"pointage-period-"+makeId(),startedAt:periodStart,endedAt:now,label:new Date(periodStart).toLocaleDateString("fr-FR")+" au "+new Date(now).toLocaleDateString("fr-FR"),entries});
+  const previousEntries=JSON.parse(JSON.stringify(employeeTimeEntriesData||[]));
+  const previousPeriods=JSON.parse(JSON.stringify(Array.isArray(employeeTimePeriodsData)?employeeTimePeriodsData:[]));
+  const previousPeriodStart=employeeTimePeriodStartedAtData;
+  const now=new Date().toISOString(),entries=JSON.parse(JSON.stringify(previousEntries));
+  const periodStart=previousPeriodStart||(entries[0]?.startedAt)||now;
+  employeeTimePeriodsData=[...previousPeriods,{id:"pointage-period-"+makeId(),startedAt:periodStart,endedAt:now,label:new Date(periodStart).toLocaleDateString("fr-FR")+" au "+new Date(now).toLocaleDateString("fr-FR"),entries}];
   employeeTimeEntriesData=[];employeeTimePeriodStartedAtData=now;saveData();renderPointage();
-  const status=el("pointageStatus");if(status)status.textContent="Période clôturée. Les compteurs sont repartis à zéro et l'ancien relevé est archivé.";
+  if(window.AtlasCloud?.isReady()){
+    try{
+      const saved=await window.AtlasCloud.flush();
+      if(!saved)throw new Error("Le cloud n'a pas confirmé la clôture.");
+    }catch(error){
+      employeeTimeEntriesData=previousEntries;employeeTimePeriodsData=previousPeriods;employeeTimePeriodStartedAtData=previousPeriodStart;
+      saveData();renderPointage();
+      try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Restauration du pointage non confirmée :",rollbackError);}
+      alert("La clôture de la période n'a pas été confirmée par le cloud. Les compteurs précédents ont été restaurés sur cet appareil. Vérifie la synchronisation avant de réessayer.");
+      return;
+    }
+  }
+  const status=el("pointageStatus");
+  if(status)status.textContent=window.AtlasCloud?.isReady()?"Période clôturée et synchronisée. Les anciens pointages sont archivés.":"Période clôturée sur cet appareil. La synchronisation cloud n'est pas disponible.";
 }
 function downloadPointagePdf(employeeId=null,periodId="current"){
   const JsPDF=window.jspdf?.jsPDF;if(!JsPDF){alert("Le générateur PDF n'est pas encore chargé. Vérifie ta connexion puis réessaie.");return;}
