@@ -3165,7 +3165,7 @@ function isEmployeeMenuAvailableNow(menu, now=new Date()){
   const previous=days.find(item=>Number(item.day)===previousDay);
   const activeToday=Array.isArray(today?.ranges)&&today.ranges.some(range=>{
     const start=String(range?.start||""),end=String(range?.end||"");
-    return validTime(start)&&validTime(end)&&(start<end?time>=start&&time<end:time>=start);
+    return validTime(start)&&validTime(end)&&start!==end&&(start<end?time>=start&&time<end:time>=start);
   });
   if(activeToday)return true;
   // A range that crosses midnight belongs to the day on which it starts.
