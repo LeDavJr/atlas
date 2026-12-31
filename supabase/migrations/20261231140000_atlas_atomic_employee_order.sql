@@ -258,10 +258,17 @@ begin
         cross join lateral jsonb_array_elements(coalesce(parent->'menuSelections','[]'::jsonb)) selected
         where coalesce(parent->>'menuParent','false')='true'
           and parent->>'menuId'=substring(parent->>'productId' from 6)
-          and parent->>'menuId'=substring(parent->>'productId' from 6)
           and selected->>'productId'=child->>'productId'
           and coalesce(nullif(selected->>'stepIndex','')::integer,-1)
             = coalesce(nullif(child->>'menuStepIndex','')::integer,-2)
+          and (
+            coalesce(child->>'menuInstanceId','')=''
+            or parent->>'menuInstanceId'=child->>'menuInstanceId'
+          )
+          and (
+            coalesce(child->>'menuParentLineId','')=''
+            or parent->>'lineId'=child->>'menuParentLineId'
+          )
       )
   ) then
     raise exception 'Order menu child does not match a selected menu composition' using errcode='23514';
