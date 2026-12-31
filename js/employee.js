@@ -4831,12 +4831,12 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
     const optionKey=options.map(option=>String(option.id)).sort().join(",");
     const note=String(line.note||"").trim();
     const personId=String(line.personId||""),sharePersonIds=Array.isArray(line.sharePersonIds)?line.sharePersonIds.map(String).sort():[];const key=id+"|"+cuisson+"|"+optionKey+"|"+note+"|"+personId+"|"+sharePersonIds.join(",");
+    const source=employeeState.stockProducts.find(item=>String(item.id)===id),hasRecipe=Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length>0;
     const current=orderLines.get(key)||{productId:id,quantity:0,optionStockDeductedQuantity:0,baseStockDeducted:false,cuisson,options,note,personId,sharePersonIds};
     current.baseStockDeducted=current.baseStockDeducted||line.baseStockDeducted===true||!hasRecipe;
     current.quantity+=quantity;
     current.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     orderLines.set(key,current);
-    const source=employeeState.stockProducts.find(item=>String(item.id)===id),hasRecipe=Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length>0;
     const recipeNeeds=getEmployeeRecipeNeeds(source,quantity);
     if(hasRecipe&&!recipeNeeds){deductionError="La recette de "+(source?.name||"ce cocktail")+" contient une unité ou une quantité invalide.";return;}
     if(line.stockDeducted!==true){
