@@ -4763,7 +4763,15 @@ function setEmployeeDraftWaiting(sessionId,index,waiting){
  if(waiting){openEmployeeWaitingQuantity(sessionId,index);return;}
  line.dispatchStatus="ready";line.dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");
 }
+const employeeOrderCommitLocks=new Set();
 async function sendEmployeeOrder(sessionId,selection=null){
+  const key=String(sessionId||"");
+  if(!key||employeeOrderCommitLocks.has(key))return;
+  employeeOrderCommitLocks.add(key);
+  try{return await sendEmployeeOrderAtomic(sessionId,selection);}
+  finally{employeeOrderCommitLocks.delete(key);}
+}
+async function sendEmployeeOrderAtomic(sessionId,selection=null){
   // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
   // On attend leur enregistrement, sans recharger un ancien panier depuis le cloud.
   if(window.AtlasCloud?.isReady()){
@@ -4772,6 +4780,18 @@ async function sendEmployeeOrder(sessionId,selection=null){
   }
   const session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n’est plus ouverte.");return;}
+  if(session.pendingOrderCommit){
+    const pending=clone(session.pendingOrderCommit);
+    try{
+      if(!window.AtlasCloud?.commitEmployeeOrder)throw new Error("L'envoi atomique n'est pas disponible. Actualise le PAD.");
+      const ownerInviteId=String(session.ownerInviteId||(isForeignEmployeeSession(session)?activeSessionOwnerId:"")||getEmployeeSessionStorageKey());
+      await window.AtlasCloud.commitEmployeeOrder(ownerInviteId,session.id,pending.order,pending.remainingItems,pending.movements,{skipFlush:true});
+      syncEmployeeSharedFromAtlas(false);
+      showEmployeeView("service");
+      showToast("Commande envoyée ! Stock et tickets confirmés par le cloud.");
+    }catch(error){showToast(error.message||"La commande reste en attente de confirmation. Réessaie sans la recréer.");}
+    return;
+  }
   if(!Array.isArray(session.items)||!session.items.length){showToast("Ajoute au moins un article avant d’envoyer.");return;}
   const previousDraft=clone(session.items),selected=new Set(selection?(selection.lines||[]):session.items.map((x,i)=>x.dispatchStatus==="waiting"?-1:i).filter(i=>i>=0)),steps=selection?.menuSteps||{},remainingDraft=[],dispatchItems=[];
   session.items.forEach((line,index)=>{if(line.type==="menu"&&(line.menuSelections||[]).length){const chosen=new Set((steps[index]||[]).map(Number)),all=line.menuSelections||[];if(!chosen.size){if(!selection&&line.dispatchStatus!=="waiting")dispatchItems.push(clone(line));else remainingDraft.push(clone(line));return;}const picked=all.filter((x,i)=>chosen.has(i)),left=all.filter((x,i)=>!chosen.has(i));if(picked.length){const part=clone(line);part._dispatchSelections=clone(picked);dispatchItems.push(part);if(left.length){const rest=clone(line);rest.menuSelections=clone(left);rest.menuParentSent=true;remainingDraft.push(rest);}}else remainingDraft.push(clone(line));}else if(selected.has(index)){const total=Number(line.quantity)||0,requested=selection?.quantities?.[index]??total,qty=Math.min(total,Math.max(0,Number(requested)||0));if(qty>0){const part=clone(line);part.quantity=qty;part.optionStockDeductedQuantity=Math.min(qty,Math.max(0,Number(line.optionStockDeductedQuantity)||0));dispatchItems.push(part);}if(total>qty){const rest=clone(line),tracked=Math.max(0,Number(line.optionStockDeductedQuantity)||0),sentTracked=Math.min(qty,tracked);rest.quantity=total-qty;rest.optionStockDeductedQuantity=Math.max(0,tracked-sentTracked);remainingDraft.push(rest);}}else remainingDraft.push(clone(line));});
@@ -4878,44 +4898,33 @@ async function sendEmployeeOrder(sessionId,selection=null){
     employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")
   };
 
-  productsToDeduct.forEach(({product,quantity})=>{
-    product.quantity=Number(((Number(product.quantity)||0)-quantity).toFixed(3));
-    product.updatedAt=now;
-  });
-  const previousSentOrders=Array.isArray(session.sentOrders)?clone(session.sentOrders):[];
-  if(!Array.isArray(session.sentOrders))session.sentOrders=[];
-  session.sentOrders.push(clone(order));
-  session.items=remainingDraft;
   const foreignTable=isForeignEmployeeSession(session);
-  const saved=saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:!foreignTable});
-  if(!saved){
-    productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
-    session.items=previousDraft;
-    session.sentOrders=previousSentOrders;
+  const movements=productsToDeduct.map(({product,quantity})=>({
+    movementId:order.id+"-stock-"+String(product.id).slice(0,100),
+    productId:String(product.id),
+    quantityChange:-Number(quantity),
+    reason:"order",
+    metadata:{orderId:order.id,productName:String(product.name||"")}
+  }));
+  session.pendingOrderCommit={order:clone(order),remainingItems:clone(remainingDraft),movements:clone(movements)};
+  if(foreignTable){
+    const saved=await queueSharedEmployeeTableSave("save",session);
+    if(!saved){showToast("Impossible de sauvegarder la commande en attente. Le panier reste intact.");return;}
+  }else if(!saveEmployeeState({flush:true})){
+    delete session.pendingOrderCommit;
     return;
   }
-  if(foreignTable){
-    const cloudSaved=await queueSharedEmployeeTableSave("save",session);
-    if(!cloudSaved){
-      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
-      session.items=previousDraft;
-      session.sentOrders=previousSentOrders;
-      try{
-        const shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}");
-        if(Array.isArray(shared.serviceOrders))shared.serviceOrders=shared.serviceOrders.filter(item=>String(item.id)!==String(order.id));
-        localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
-        window.AtlasCloud?.queueSave(shared);
-        await window.AtlasCloud?.flush();
-      }catch(error){console.warn("Rollback commande partagée impossible:",error);}
-      saveEmployeeState({syncShared:false});
-      showEmployeeView("service");
-      return;
-    }
+  try{
+    if(!window.AtlasCloud?.commitEmployeeOrder)throw new Error("L'envoi atomique n'est pas disponible. Actualise le PAD.");
+    const ownerInviteId=String(session.ownerInviteId||(foreignTable?activeSessionOwnerId:"")||getEmployeeSessionStorageKey());
+    await window.AtlasCloud.commitEmployeeOrder(ownerInviteId,session.id,order,remainingDraft,movements);
+    syncEmployeeSharedFromAtlas(false);
+    showEmployeeView("service");
+    showToast("Commande envoyée ! Stock et tickets confirmés par le cloud.");
+  }catch(error){
+    showToast(error.message||"La commande reste en attente de confirmation. Réessaie sans la recréer.");
   }
-  showEmployeeView("service");
-  showToast("Commande envoyée ! Stock déduit et tickets transmis aux écrans.");
 }
-
 
 async function editEmployeeTable(sessionId){
   const session=getEmployeeSessionById(sessionId);
@@ -4979,6 +4988,10 @@ async function dismissEmptyEmployeeTable(sessionId){
   const foreign=isForeignEmployeeSession(session);
   const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
   if(!session){showToast("Cette table n'est plus ouverte.");return;}
+  if(session.pendingOrderCommit){
+    showToast("Une commande est en attente de confirmation. Termine d'abord son envoi depuis la table.");
+    return;
+  }
   if((session.paymentData?.transactions||[]).some(tx=>!tx.voidedAt)){alert("Cette table possède déjà des encaissements. Utilise Paiement puis Clôturer la table pour conserver la traçabilité.");return;}
   const sentOrders=getPadOrdersForSession(session);
   const draftItems=Array.isArray(session.items)?session.items:[];

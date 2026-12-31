@@ -90,3 +90,16 @@ const menuRemoveEnd = employee.indexOf("\nfunction openPaymentAssignmentPicker("
 const menuRemoveBlock = employee.slice(menuRemoveStart, menuRemoveEnd);
 assert.ok(menuRemoveBlock.includes("selection.recipeStockDeductions||[]"), "removing a menu from the draft must restore recipe ingredients");
 console.log("PASS: menu recipe ingredients are deducted, persisted and restored");
+
+const sendAtomicStart = employee.indexOf("async function sendEmployeeOrderAtomic(");
+assert.ok(sendAtomicStart >= 0, "employee order sender must use the atomic path");
+assert.match(employee, /const employeeOrderCommitLocks=new Set\(\)/, "rapid repeated sends must be serialized per table");
+assert.match(employee, /if\(session\.pendingOrderCommit\)/, "an uncertain prior send must be retried from its persisted request");
+assert.match(employee, /pending\.movements,\{skipFlush:true\}\)/, "retry must not overwrite an already committed cloud state with its stale local pending envelope");
+assert.match(cloud, /options\.skipFlush!==true/, "cloud helper must support retry without flushing stale pending state");
+assert.match(employee, /session\.pendingOrderCommit=\{order:clone\(order\),remainingItems:clone\(remainingDraft\),movements:clone\(movements\)\}/, "the exact order, remainder and stock movements must be persisted before commit");
+assert.match(employee, /commitEmployeeOrder\(ownerInviteId,session\.id,order,remainingDraft,movements\)/, "the live PAD send path must call the atomic order RPC");
+assert.doesNotMatch(employee.slice(sendAtomicStart, employee.indexOf("async function editEmployeeTable(", sendAtomicStart)), /session\.sentOrders\.push\(clone\(order\)\)/, "the PAD must not locally append an order before the cloud transaction confirms it");
+assert.match(cloud, /emit\(payload,\{revision,source:"atomic-order"\}\)/, "atomic commit must publish the authoritative cloud payload to PAD state listeners");
+console.log("PASS: PAD atomic order retries and double-submit protection");
+

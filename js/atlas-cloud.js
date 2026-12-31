@@ -608,10 +608,10 @@
     return clone(result.result);
   }
 
-  async function commitEmployeeOrder(ownerInviteId,sessionId,order,remainingItems,movements){
+  async function commitEmployeeOrder(ownerInviteId,sessionId,order,remainingItems,movements,options={}){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
     if(!/^session-[A-Za-z0-9_-]{4,100}$/.test(String(sessionId||""))||!order||typeof order!=="object"||!Array.isArray(remainingItems)||!Array.isArray(movements)||movements.length>200)throw new Error("Commande PAD invalide.");
-    await flushEmployeeSave();
+    if(options.skipFlush!==true)await flushEmployeeSave();
     const result=await invokeEmployeeSync("commit-order",{
       ownerInviteId:String(ownerInviteId||""),
       sessionId:String(sessionId),
@@ -621,8 +621,9 @@
     });
     if(result.ok!==true||!result.result?.ok||!result.payload)throw new Error(result.error||"La commande n'a pas été confirmée par le cloud.");
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
-    persistPayload(result.payload);
-    return {result:clone(result.result),payload:clone(result.payload),revision};
+    const payload=persistPayload(result.payload);
+    emit(payload,{revision,source:"atomic-order"});
+    return {result:clone(result.result),payload:clone(payload),revision};
   }
 
   async function mergeEmployeeTables(sourceOwnerId,sourceSessionId,targetOwnerId,targetSessionId){

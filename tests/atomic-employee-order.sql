@@ -4,7 +4,7 @@ insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_a
 values ('20000000-0000-0000-0000-000000000002',
 '{
  "employeeInvitations":{"employee_123456":{"accessEnabled":true}},
- "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2}],"sentOrders":[]}],"completedOrders":[]}},
+ "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2}],"sentOrders":[],"pendingOrderCommit":{"order":{"id":"ticket-abc123"}}}],"completedOrders":[]}},
  "stockProducts":[{"id":"coffee","quantity":10},{"id":"milk","quantity":5}],
  "serviceOrders":[]
 }'::jsonb,1,now());
@@ -24,6 +24,7 @@ begin
  if jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'service order not appended once'; end if;
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,sentOrders}')<>1 then raise exception 'table sentOrders not updated'; end if;
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,items}')<>0 then raise exception 'remaining draft not saved'; end if;
+ if (p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0}') ? 'pendingOrderCommit' then raise exception 'committed table retained pending order envelope'; end if;
  if rev<>3 then raise exception 'expected one atomic commit revision delta of 2, got %',rev; end if;
  select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002';
  if n<>1 then raise exception 'ledger entry missing'; end if;
