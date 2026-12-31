@@ -58,3 +58,35 @@ assert.match(employee, /if\(deductionError\)\{alert\(deductionError\);return;\}/
 
 console.log("PASS: atomic employee order endpoint authorization and client contract checks");
 
+
+const dismissStart = employee.indexOf("async function dismissEmptyEmployeeTable(");
+const dismissEnd = employee.indexOf("\nasync function closeEmployeeTable(", dismissStart);
+assert.ok(dismissStart >= 0 && dismissEnd > dismissStart, "table cancellation handler must exist");
+const dismissBlock = employee.slice(dismissStart, dismissEnd);
+assert.ok(dismissBlock.includes("addLineStockReturns(line);"), "draft recipe ingredients or base stock must be restored exactly once");
+assert.ok(dismissBlock.includes("addLineStockReturns(item,true);"), "sent-order recipe ingredients and base stock must both be restored");
+assert.ok(dismissBlock.includes('if(line.type==="menu"){\n      addMenuSelectionReturns(line.menuSelections);'), "draft menu selections must restore their individual stock");
+assert.ok(dismissBlock.includes("if(item.menuParent===true)return;"), "menu parent ticket must not create a fake stock return");
+const waitingStart = employee.indexOf("function openEmployeeWaitingQuantity(");
+const waitingEnd = employee.indexOf("\nfunction setEmployeeDraftWaiting(", waitingStart);
+assert.ok(waitingStart >= 0 && waitingEnd > waitingStart, "waiting quantity handler must exist");
+const waitingBlock = employee.slice(waitingStart, waitingEnd);
+assert.ok(waitingBlock.includes("deltas.set(String(req.product.id)"), "waiting recipe items must deduct the base product as well as ingredients");
+assert.ok(waitingBlock.includes("baseStockDeducted=true"), "waiting items must record whether base stock was deducted");
+const removeStart = employee.indexOf("function removeEmployeeOrderLine(");
+const removeEnd = employee.indexOf("\nfunction getEmployeeOrderStations(", removeStart);
+const removeBlock = employee.slice(removeStart, removeEnd);
+assert.ok(removeBlock.includes("returnBase=line.baseStockDeducted===true||!(savedRecipeDeductions&&savedRecipeDeductions.length)"), "removing legacy waiting recipe lines must not return undeducted base stock");
+console.log("PASS: table cancellation, waiting-line and menu stock returns are aligned");
+
+const menuStart = employee.indexOf("function openEmployeeMenuSelection(");
+const menuEnd = employee.indexOf("\nfunction removeEmployeeMenuLine(", menuStart);
+assert.ok(menuStart >= 0 && menuEnd > menuStart, "menu composition handler must exist");
+const menuBlock = employee.slice(menuStart, menuEnd);
+assert.ok(menuBlock.includes("item.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds"), "menu selections must persist recipe ingredient deductions");
+assert.ok(employee.includes("recipeStockDeductions:clone(selection.recipeStockDeductions||[])"), "sent menu child tickets must carry recipe deductions for cancellation");
+const menuRemoveStart = employee.indexOf("function removeEmployeeMenuLine(");
+const menuRemoveEnd = employee.indexOf("\nfunction openPaymentAssignmentPicker(", menuRemoveStart);
+const menuRemoveBlock = employee.slice(menuRemoveStart, menuRemoveEnd);
+assert.ok(menuRemoveBlock.includes("selection.recipeStockDeductions||[]"), "removing a menu from the draft must restore recipe ingredients");
+console.log("PASS: menu recipe ingredients are deducted, persisted and restored");

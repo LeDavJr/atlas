@@ -3213,8 +3213,19 @@ function openEmployeeMenuSelection(menuId){
   const confirmButton=makeButton("Ajouter au panier",()=>{
     for(const entry of stepHosts){const count=(choices.get(entry.index)||[]).length;if(count<entry.min||count>entry.max){showToast("Choisis entre "+entry.min+" et "+entry.max+" article(s) pour "+entry.step.name+".");return;}}
     const selected=[...choices.entries()].sort((a,b)=>a[0]-b[0]).flatMap(([,items])=>items);if(!selected.length){showToast("Sélectionne les articles du menu.");return;}
-    const deductions=new Map();selected.forEach(item=>{deductions.set(item.productId,(deductions.get(item.productId)||0)+1);(item.options||[]).forEach(o=>{if(o.stockProductId){const id=String(o.stockProductId);deductions.set(id,(deductions.get(id)||0)+(Number(o.stockQuantity)||1));}});});
-    for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}}
+    const deductions=new Map();let invalidRecipe="";
+    selected.forEach(item=>{
+      const product=employeeState.stockProducts.find(entry=>String(entry.id)===String(item.productId));
+      if(!product){invalidRecipe="Un article du menu n'existe plus dans le stock.";return;}
+      const recipeNeeds=getEmployeeRecipeNeeds(product,1);
+      if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){invalidRecipe="Vérifie la recette et les unités de "+product.name+".";return;}
+      item.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];
+      deductions.set(item.productId,(deductions.get(item.productId)||0)+1);
+      (item.recipeStockDeductions||[]).forEach(entry=>deductions.set(String(entry.stockProductId),(deductions.get(String(entry.stockProductId))||0)+Number(entry.quantity||0)));
+      (item.options||[]).forEach(o=>{if(o.stockProductId){const id=String(o.stockProductId);deductions.set(id,(deductions.get(id)||0)+(Number(o.stockQuantity)||1));}});
+    });
+    if(invalidRecipe){showToast(invalidRecipe);return;}
+    for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||!Number.isFinite(qty)||qty<0||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}}
     deductions.forEach((qty,id)=>{const product=employeeState.stockProducts.find(item=>String(item.id)===id);product.quantity=Number(((Number(product.quantity)||0)-qty).toFixed(3));product.updatedAt=new Date().toISOString();});
     const supplement=selected.reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);
     const session=getCurrentEmployeeSession();if(!session){showToast("Aucune table active.");return;}
@@ -3226,7 +3237,7 @@ function openEmployeeMenuSelection(menuId){
 }
 function removeEmployeeMenuLine(sessionId,lineIndex){
   const session=getEmployeeSessionById(sessionId),line=session?.items?.[lineIndex];if(!session||line?.type!=="menu")return;
-  (line.menuSelections||[]).forEach(selection=>{const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));(selection.options||[]).forEach(o=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===String(o.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(o.stockQuantity)||1)).toFixed(3));});});
+  (line.menuSelections||[]).forEach(selection=>{const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));(selection.recipeStockDeductions||[]).forEach(entry=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(entry.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(entry.quantity)||0)).toFixed(3));});(selection.options||[]).forEach(o=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===String(o.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(o.stockQuantity)||1)).toFixed(3));});});
   session.items.splice(lineIndex,1);saveEmployeeState({flush:true});showEmployeeView("service");
 }
 
@@ -4685,6 +4696,7 @@ function removeEmployeeOrderLine(sessionId,index){
     (line.menuSelections||[]).forEach(selection=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
       if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+      (selection.recipeStockDeductions||[]).forEach(entry=>{const ingredient=employeeState.stockProducts.find(item=>String(item.id)===String(entry.stockProductId));if(ingredient)ingredient.quantity=Number(((Number(ingredient.quantity)||0)+(Number(entry.quantity)||0)).toFixed(6));});
       (selection.options||[]).forEach(option=>{
         if(!option.stockProductId)return;
         const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));
@@ -4693,9 +4705,10 @@ function removeEmployeeOrderLine(sessionId,index){
     });
   }else{
     if(line.stockDeducted===true){
-      const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId)),req=getEmployeeStockRequirement(source,Number(line.quantity)||0);
-      if(req.product&&Number.isFinite(req.quantity)&&req.quantity>0)req.product.quantity=Number(((Number(req.product.quantity)||0)+req.quantity).toFixed(6));
-      const savedRecipeDeductions=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;const recipeNeeds=savedRecipeDeductions?new Map(savedRecipeDeductions.map(x=>[String(x.stockProductId),Number(x.quantity)||0])):getEmployeeRecipeNeeds(source,Number(line.quantity)||0);if(recipeNeeds)for(const [sid,amount] of recipeNeeds){const ingredient=employeeState.stockProducts.find(item=>String(item.id)===sid);if(ingredient)ingredient.quantity=Number(((Number(ingredient.quantity)||0)+amount).toFixed(6));}
+      const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId)),savedRecipeDeductions=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;
+      const returnBase=line.baseStockDeducted===true||!(savedRecipeDeductions&&savedRecipeDeductions.length);
+      if(returnBase){const req=getEmployeeStockRequirement(source,Number(line.quantity)||0);if(req.product&&Number.isFinite(req.quantity)&&req.quantity>0)req.product.quantity=Number(((Number(req.product.quantity)||0)+req.quantity).toFixed(6));}
+      const recipeNeeds=savedRecipeDeductions?new Map(savedRecipeDeductions.map(x=>[String(x.stockProductId),Number(x.quantity)||0])):getEmployeeRecipeNeeds(source,Number(line.quantity)||0);if(recipeNeeds)for(const [sid,amount] of recipeNeeds){const ingredient=employeeState.stockProducts.find(item=>String(item.id)===sid);if(ingredient)ingredient.quantity=Number(((Number(ingredient.quantity)||0)+amount).toFixed(6));}
     }
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>{
@@ -4735,12 +4748,12 @@ function openEmployeeWaitingQuantity(sessionId,index){
  actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",()=>{
   const qty=stepper.getValue();if(!Number.isInteger(qty)||qty<1||qty>total){alert("Choisis une quantité comprise entre 1 et "+total+".");return;}
   const now=new Date().toISOString(),remaining=total-qty,tracked=Math.min(total,Math.max(0,Number(line.optionStockDeductedQuantity)||0)),untracked=Math.max(0,qty-tracked),deltas=new Map();
-  if(line.stockDeducted!==true){const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length){if(!recipeNeeds){showToast("Vérifie la recette et les unités du cocktail.");return;}for(const [sid,amount] of recipeNeeds)deltas.set(sid,(deltas.get(sid)||0)+amount);}else{const req=getEmployeeStockRequirement(source,qty);if(!req.product||!Number.isFinite(req.quantity)){showToast("Vérifie le stock de "+(source?.name||"cet article")+".");return;}if(req.quantity>0)deltas.set(String(req.product.id),req.quantity);}}
+  if(line.stockDeducted!==true){const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const req=getEmployeeStockRequirement(source,qty),recipeNeeds=getEmployeeRecipeNeeds(source,qty);if(!req.product||!Number.isFinite(req.quantity)){showToast("Vérifie le stock de "+(source?.name||"cet article")+".");return;}if(req.quantity>0)deltas.set(String(req.product.id),(deltas.get(String(req.product.id))||0)+req.quantity);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds){showToast("Vérifie la recette et les unités du cocktail.");return;}if(recipeNeeds)for(const [sid,amount] of recipeNeeds)deltas.set(sid,(deltas.get(sid)||0)+amount);}
   (line.options||[]).forEach(o=>{const sid=String(o.stockProductId||""),amount=(Number(o.stockQuantity)||0)*untracked;if(sid&&amount>0)deltas.set(sid,(deltas.get(sid)||0)+amount);});
   for(const [sid,amount] of deltas){const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);if(!stock||Number(stock.quantity||0)<amount){showToast("Stock insuffisant pour "+(stock?.name||line.name)+". Mise en attente annulée.");return;}}
   deltas.forEach((amount,sid)=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(3));stock.updatedAt=now;});
-  if(remaining>0){const waitingLine=clone(line);line.quantity=remaining;waitingLine.quantity=qty;const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);waitingLine.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];waitingLine.stockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}
-  else{const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);line.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
+  if(remaining>0){const waitingLine=clone(line);line.quantity=remaining;waitingLine.quantity=qty;const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);waitingLine.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];waitingLine.stockDeducted=true;waitingLine.baseStockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}
+  else{const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);line.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];line.stockDeducted=true;line.baseStockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
    saveEmployeeState({flush:true});showEmployeeView("service");overlay.remove();
  },"button button-primary"));
  modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);input.focus();input.select();
@@ -4843,7 +4856,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
       if(!product)return;
       const category=employeeState.stockCategories.find(item=>String(item.id)===String(product.categoryId));
       const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
-      menuOrderItems.push({productId:product.id,name:product.name,quantity:1,price:0,menuChild:true,menuName:line.name,menuStep:selection.stepName||"",menuStepIndex:Number(selection.stepIndex)||0,menuSupplement:Number(selection.supplement)||0,categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getEmployeeOrderStation(product),stationIds:getEmployeeOrderStations(product),options:clone(selection.options||[]),cuisson:selection.cuisson||"",note:["Menu : "+line.name,selection.note||""].filter(Boolean).join(" · ")});
+      menuOrderItems.push({productId:product.id,name:product.name,quantity:1,price:0,menuChild:true,menuName:line.name,menuStep:selection.stepName||"",menuStepIndex:Number(selection.stepIndex)||0,menuSupplement:Number(selection.supplement)||0,recipeStockDeductions:clone(selection.recipeStockDeductions||[]),categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getEmployeeOrderStation(product),stationIds:getEmployeeOrderStations(product),options:clone(selection.options||[]),cuisson:selection.cuisson||"",note:["Menu : "+line.name,selection.note||""].filter(Boolean).join(" · ")});
     });
   });
   orderItems.push(...menuOrderItems);
@@ -4981,8 +4994,26 @@ async function dismissEmptyEmployeeTable(sessionId){
     const id=String(productId||"");const amount=Number(quantity)||0;
     if(id&&amount>0)returnedByProduct.set(id,(returnedByProduct.get(id)||0)+amount);
   };
+  const addLineStockReturns=(line,includeBase=false)=>{
+    const recipeDeductions=Array.isArray(line?.recipeStockDeductions)?line.recipeStockDeductions:[];
+    if(includeBase||line?.baseStockDeducted===true||!recipeDeductions.length)addReturn(line?.productId,line?.quantity);
+    recipeDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
+  };
+  const addMenuSelectionReturns=selections=>{
+    (Array.isArray(selections)?selections:[]).forEach(selection=>{
+      addReturn(selection.productId,1);
+      (selection.recipeStockDeductions||[]).forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
+      (selection.options||[]).forEach(option=>addReturn(option.stockProductId,option.stockQuantity));
+    });
+  };
   draftItems.forEach(line=>{
-    if(line.stockDeducted===true)addReturn(line.productId,line.quantity);
+    if(line.type==="menu"){
+      addMenuSelectionReturns(line.menuSelections);
+      return;
+    }
+    if(line.stockDeducted===true){
+      addLineStockReturns(line);
+    }
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
   });
@@ -4993,7 +5024,8 @@ async function dismissEmptyEmployeeTable(sessionId){
   const cancelOrder=order=>{
     if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
     (order.items||[]).forEach(item=>{
-      addReturn(item.productId,item.quantity);
+      if(item.menuParent===true)return;
+      addLineStockReturns(item,true);
       const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
         ?Math.min(Number(item.quantity)||0,Math.max(0,Number(item.optionStockDeductedQuantity)||0))
         :(item.options||[]).some(option=>option.stockProductId)?Math.max(0,Number(item.quantity)||0):0;
