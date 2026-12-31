@@ -408,8 +408,8 @@ async function openTableWindow(session,p){
      addStock(option.stockProductId,perUnit*Math.min(qty,tracked)/oldQty);
     }
    }
-   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(amount)||amount<0){alert("Le calcul de restitution de stock est invalide. Annulation interrompue sans modifier les stocks.");return;}}
-   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(3));stock.updatedAt=now;}
+   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId),currentQuantity=Number(stock?.quantity);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(amount)||amount<0||!Number.isFinite(currentQuantity)||currentQuantity<0){alert("Le stock actuel ou le calcul de restitution est invalide. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(Number((currentQuantity+amount).toFixed(3)))){alert("Le nouveau stock calculé est invalide. Annulation interrompue sans modifier les stocks.");return;}}
+   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);stock.quantity=Number((Number(stock.quantity)+amount).toFixed(3));stock.updatedAt=now;}
   }
   const unitCost=Math.max(0,Number(source?.purchasePriceHT)||0),amountCents=Math.round(unitCost*qty*100);
   const qtyBeforeCancel=Math.max(1,Number(freshLine.quantity)||1);
