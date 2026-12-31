@@ -65,6 +65,27 @@ begin
  if n<>0 or rev<>3 or jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'failed order partially committed'; end if;
 end $$;
 
+-- A valid ticket cannot carry an unrelated product movement.
+do $
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-unrelated1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"productId":"coffee","quantity":1,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-unrelated1-milk","productId":"milk","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-unrelated1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'unrelated product stock movement was accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-unrelated1-milk';
+ if n<>0 or rev<>3 or (p#>>'{stockProducts,1,quantity}')::numeric<>5 then
+   raise exception 'unrelated movement rejection caused stock side effects';
+ end if;
+end $;
+
 -- Foreign table ownership is resolved by the immutable session ID, not actor ID.
 insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
 values ('30000000-0000-0000-0000-000000000003',
@@ -94,7 +115,7 @@ begin
    '[]'::jsonb,
    '[{"movementId":"ticket-abc123-different","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-abc123","metadata":{"orderId":"ticket-abc123"},"employeeId":"employee_123456"}]'::jsonb
   );
- exception when unique_violation then failed:=true;
+ exception when check_violation or unique_violation then failed:=true;
  end;
  if not failed then raise exception 'order ID reuse with different content was accepted'; end if;
  select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
