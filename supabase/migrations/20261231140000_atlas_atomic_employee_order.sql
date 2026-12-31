@@ -42,6 +42,7 @@ declare
   v_required_product_id text;
   v_required_quantity numeric;
   v_declared_quantity numeric;
+  v_expected_recipe jsonb;
   v_option_group jsonb;
   v_configured_option jsonb;
   v_selected_option jsonb;
@@ -245,6 +246,7 @@ begin
     end;
     if v_direct_quantity<=0 then raise exception 'Invalid recipe order quantity' using errcode='22023'; end if;
 
+    v_expected_recipe := '{}'::jsonb;
     for v_recipe in select value from jsonb_array_elements(v_direct_product->'recipeIngredients')
     loop
       select value into v_ingredient
@@ -287,6 +289,18 @@ begin
         v_required_quantity := v_required_quantity * (v_ingredient->>'servingVolumeCl')::numeric / 100 / (v_stock_source->>'kegVolumeL')::numeric;
       end if;
 
+      v_expected_recipe := jsonb_set(
+        v_expected_recipe,
+        array[v_required_product_id],
+        to_jsonb(coalesce(nullif(v_expected_recipe->>v_required_product_id,'')::numeric,0)+v_required_quantity),
+        true
+      );
+    end loop;
+    -- Multiple recipe entries may consume the same stock product. Aggregate
+    -- their converted requirements before comparing with the declared ledger.
+    for v_required_product_id,v_required_quantity in
+      select key,(value#>>'{}')::numeric from jsonb_each(v_expected_recipe)
+    loop
       select coalesce(sum((deduction->>'quantity')::numeric),0) into v_declared_quantity
       from jsonb_array_elements(coalesce(v_entry->'stockDeductions','[]'::jsonb)) deduction
       where deduction->>'productId'=v_required_product_id;
