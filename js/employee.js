@@ -4793,10 +4793,11 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
  saveEmployeeState();for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);refreshEmployeeOrderCart(session);
  return {line:existingLine||session.items[session.items.length-1],quantity};
 }
-function removeEmployeeOrderLine(sessionId,index){
+async function removeEmployeeOrderLine(sessionId,index){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
   const session=getEmployeeSessionById(sessionId);
   if(!session||!session.items[index])return;
+  const previousSession=clone(session),previousStock=clone(employeeState.stockProducts),foreign=isForeignEmployeeSession(session);
   const line=session.items[index];
   if(line.type==="menu"){
     (line.menuSelections||[]).forEach(selection=>{
@@ -4823,7 +4824,26 @@ function removeEmployeeOrderLine(sessionId,index){
     });
   }
   session.items.splice(index,1);
-  saveEmployeeState({flush:true});showEmployeeView("service");
+  session.updatedAt=new Date().toISOString();
+  let saved=false;
+  try{
+    if(foreign){
+      const localSaved=saveEmployeeState({flush:false});
+      saved=localSaved&&(await queueSharedEmployeeTableSave("save",session))===true;
+      if(saved&&window.AtlasCloud?.isReady())saved=(await window.AtlasCloud.flush())===true;
+    }else saved=await saveEmployeeStateAndFlush();
+  }catch(error){console.warn("Suppression d'article non confirmée :",error);}
+  if(!saved){
+    Object.keys(session).forEach(key=>delete session[key]);Object.assign(session,previousSession);
+    employeeState.stockProducts=previousStock;
+    try{
+      if(foreign){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}
+      else await saveEmployeeStateAndFlush();
+    }catch(error){console.warn("Restauration après suppression non confirmée :",error);}
+    showToast("La suppression n’a pas été synchronisée. Le panier et le stock ont été restaurés.");
+    return;
+  }
+  showEmployeeView("service");
 }
 function getEmployeeOrderStations(product){
   const categoryId=String(product?.categoryId||"");
