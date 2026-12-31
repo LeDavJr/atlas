@@ -5,7 +5,7 @@ values ('20000000-0000-0000-0000-000000000002',
 '{
  "employeeInvitations":{"employee_123456":{"accessEnabled":true}},
  "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2,"stockDeductions":[{"productId":"coffee","quantity":2}]}],"sentOrders":[],"pendingOrderCommit":{"order":{"id":"ticket-abc123"}}}],"completedOrders":[]}},
- "stockProducts":[{"id":"coffee","quantity":10},{"id":"milk","quantity":5}],
+ "stockProducts":[{"id":"coffee","quantity":10},{"id":"milk","quantity":5,"unit":"L"}],
  "serviceOrders":[]
 }'::jsonb,1,now());
 
