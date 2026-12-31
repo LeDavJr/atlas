@@ -674,6 +674,52 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   }
   return output;
 }
+function mergeEmployeeTableSnapshots(
+  currentTables: unknown,
+  incomingTables: unknown,
+  currentCompleted: unknown,
+  incomingCompleted: unknown,
+  dismissedSessions: unknown
+): { activeTables: any[]; completedOrders: any[] } {
+  const current = Array.isArray(currentTables) ? currentTables.filter(isObject) : [];
+  const incoming = Array.isArray(incomingTables) ? incomingTables.filter(isObject) : [];
+  const completed = new Map<string, any>();
+  for (const order of [...(Array.isArray(currentCompleted) ? currentCompleted : []), ...(Array.isArray(incomingCompleted) ? incomingCompleted : [])]) {
+    if (isObject(order) && String(order.id || "")) completed.set(String(order.id), clone(order));
+  }
+  const completedIds = new Set(completed.keys());
+  const dismissedIds = new Set((Array.isArray(dismissedSessions) ? dismissedSessions : []).map((id: unknown) => String(id || "")).filter(Boolean));
+  const currentById = new Map(current.map(table => [String(table.id || ""), table]).filter(([id]) => Boolean(id)));
+  const incomingById = new Map(incoming.map(table => [String(table.id || ""), table]).filter(([id]) => Boolean(id)));
+  const activeTables: any[] = [];
+
+  for (const existing of current) {
+    const id = String(existing.id || "");
+    if (!id || completedIds.has(id) || dismissedIds.has(id)) continue;
+    const candidate = incomingById.get(id);
+    if (!candidate) {
+      // A stale device must not delete an active table merely by omitting it.
+      activeTables.push(clone(existing));
+      continue;
+    }
+    const currentRevision = Math.max(0, Number(existing.tableRevision) || 0);
+    const incomingRevision = Math.max(0, Number(candidate.tableRevision) || 0);
+    if (incomingRevision !== currentRevision) {
+      activeTables.push(clone(existing));
+      continue;
+    }
+    activeTables.push({ ...clone(candidate), tableRevision: currentRevision + 1 });
+  }
+
+  for (const candidate of incoming) {
+    const id = String(candidate.id || "");
+    if (!id || currentById.has(id) || completedIds.has(id) || dismissedIds.has(id)) continue;
+    const revision = Math.max(0, Number(candidate.tableRevision) || 0);
+    activeTables.push({ ...clone(candidate), tableRevision: revision + 1 });
+  }
+  return { activeTables: activeTables.slice(0, 100), completedOrders: [...completed.values()].slice(0, 100) };
+}
+
 function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>): Record<string, any> {
   const next = clone(currentPayload);
   if (invitation.accessEnabled === false) {
@@ -756,11 +802,18 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       lastName: String(invitation.employee?.lastName || ""),
       role: String(invitation.employee?.role || "équipe")
     };
+    const mergedTables = mergeEmployeeTableSnapshots(
+      sessions[inviteId]?.activeTables,
+      incomingSessions.activeTables,
+      sessions[inviteId]?.completedOrders,
+      incomingSessions.completedOrders,
+      next.employeeDismissedTableSessions
+    );
     sessions[inviteId] = {
       inviteId,
       employee,
-      activeTables: Array.isArray(incomingSessions.activeTables) ? clone(incomingSessions.activeTables.slice(0, 100)) : [],
-      completedOrders: Array.isArray(incomingSessions.completedOrders) ? clone(incomingSessions.completedOrders.slice(0, 100)) : [],
+      activeTables: mergedTables.activeTables,
+      completedOrders: mergedTables.completedOrders,
       preferences: {
         scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "team" ? "team" : "self",
         view: ["home", "reservations", "schedule", "requests", "plan", "service", "more"].includes(incomingSessions.preferences?.view) ? incomingSessions.preferences.view : "home",
