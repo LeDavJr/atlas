@@ -359,10 +359,11 @@ async function openTableWindow(session,p){
  }
  overlay.addEventListener("click",event=>{if(event.target===overlay)closeTableWindow();});
  const onKey=event=>{if(event.key==="Escape"){closeTableWindow();document.removeEventListener("keydown",onKey);}};document.addEventListener("keydown",onKey);
-}function openAdminSentItemCancellation(sessionId,orderId,itemIndex){
+}function openAdminSentItemCancellation(sessionId,orderId,itemIndex,lineId=""){
  const latest=current(),session=latest.all.find(item=>String(item.id)===String(sessionId));
  const order=session&&(session.sentOrders||[]).find(item=>String(item.id)===String(orderId));
- const line=order?.items?.[itemIndex];
+ const matchingLines=(order?.items||[]).filter(item=>!lineId||String(item?.lineId||"")===String(lineId));
+ const line=lineId?(matchingLines.length===1?matchingLines[0]:null):order?.items?.[itemIndex];
  if(!session||!order||!line||line.menuChild){alert("Cet article n'est plus disponible. Actualise la table.");return;}
  const already=Math.max(0,Number(line.cancelledQuantity)||0),available=Math.max(0,(Number(line.originalQuantity)||Number(line.quantity)||0)-already);
  if(available<=0){alert("Cet article est déjà entièrement annulé.");return;}
@@ -386,7 +387,7 @@ async function openTableWindow(session,p){
   if(cancellationSubmitting)return;
   const qty=Number(quantity.value),why=reason.value;
   if(!Number.isInteger(qty)||qty<1||qty>available){alert("Choisis une quantité entière comprise entre 1 et "+available+".");return;}
-  const fresh=current(),freshSession=fresh.all.find(item=>String(item.id)===String(sessionId)),freshOrder=freshSession&&(freshSession.sentOrders||[]).find(item=>String(item.id)===String(orderId)),freshLine=freshOrder?.items?.[itemIndex];
+  const fresh=current(),freshSession=fresh.all.find(item=>String(item.id)===String(sessionId)),freshOrder=freshSession&&(freshSession.sentOrders||[]).find(item=>String(item.id)===String(orderId)),freshMatches=(freshOrder?.items||[]).filter(item=>!lineId||String(item?.lineId||"")===String(lineId)),freshLine=lineId?(freshMatches.length===1?freshMatches[0]:null):freshOrder?.items?.[itemIndex];
   if(!freshSession||!freshOrder||!freshLine||freshLine.menuChild){alert("La commande a changé sur un autre appareil. Actualise puis recommence.");return;}
   const freshOriginalQuantity=Math.max(0,Number(freshLine.originalQuantity)||Number(freshLine.quantity)||0),freshCancelledQuantity=Math.max(0,Number(freshLine.cancelledQuantity)||0),freshAvailableQuantity=Math.max(0,freshOriginalQuantity-freshCancelledQuantity);
   if(!Number.isInteger(qty)||qty<1||qty>freshAvailableQuantity){alert("La quantité annulable a changé sur un autre appareil. Actualise puis recommence.");return;}
@@ -452,7 +453,7 @@ function renderAdminSentOrders(host,s,p){
   const label=document.createElement("p");label.className=item.menuParent?"pad-sent-menu-title":"";label.textContent=quantity+" × "+(item.name||"Article")+(item.cuisson?" · "+item.cuisson:"")+((item.options||[]).length?" · "+item.options.map(o=>o.name).join(", "):"");
   if(cancelled)label.textContent+=" · "+cancelled+" annulé(s)";
   info.appendChild(label);
-  if(quantity>0){const cancelButton=document.createElement("button");cancelButton.type="button";cancelButton.className="small-button admin-cancel-sent-item";cancelButton.textContent="Annuler l'article";cancelButton.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();openAdminSentItemCancellation(s.id,order.id,itemIndex);});info.appendChild(cancelButton);}
+  if(quantity>0){const cancelButton=document.createElement("button");cancelButton.type="button";cancelButton.className="small-button admin-cancel-sent-item";cancelButton.textContent="Annuler l'article";cancelButton.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();openAdminSentItemCancellation(s.id,order.id,itemIndex,String(item.lineId||""));});info.appendChild(cancelButton);}
   row.appendChild(info);
   if(item.menuParent)(item.menuSelections||[]).slice().sort((a,b)=>(Number(a.stepIndex)||0)-(Number(b.stepIndex)||0)).forEach(selection=>row.appendChild(Object.assign(document.createElement("small"),{className:"pad-sent-menu-component",textContent:"- "+selection.name+(Number(selection.supplement)>0?" · "+Number(selection.supplement).toFixed(2)+" €":"")+((selection.options||[]).length?" · "+selection.options.map(option=>option.name+(Number(option.price)>0?" (+"+Number(option.price).toFixed(2)+" €)":"")).join(", "):"")})));
   if(quantity===0){row.classList.add("admin-sent-item-cancelled");row.appendChild(Object.assign(document.createElement("small"),{textContent:"ARTICLE ANNULÉ"}));}
