@@ -184,6 +184,22 @@ begin
         end loop;
       end loop;
 
+      for v_menu_step in
+        select value from jsonb_array_elements(coalesce(v_catalog_menu->'steps','[]'::jsonb))
+        with ordinality as menu_steps(value,ord)
+      loop
+        select count(*) into v_menu_step_count
+        from jsonb_array_elements(coalesce(v_entry->'menuSelections','[]'::jsonb)) selected
+        where coalesce(nullif(selected->>'stepIndex','')::integer,-1)
+          = (select ord-1 from jsonb_array_elements(coalesce(v_catalog_menu->'steps','[]'::jsonb))
+             with ordinality as indexed_steps(value,ord)
+             where value=v_menu_step limit 1);
+        if v_menu_step_count < coalesce(nullif(v_menu_step->>'min','')::integer,0)
+           or v_menu_step_count > coalesce(nullif(v_menu_step->>'max','')::integer,2147483647) then
+          raise exception 'Order menu selection count violates catalog step limits' using errcode='23514';
+        end if;
+      end loop;
+
       if abs(v_menu_actual_supplement-coalesce(nullif(v_entry->>'menuSupplementTotal','')::numeric,0))>0.000001
          or abs(coalesce(nullif(v_entry->>'price','')::numeric,0)-(v_catalog_price+v_menu_actual_supplement))>0.000001 then
         raise exception 'Order menu total does not match its catalog composition' using errcode='23514';
@@ -229,6 +245,27 @@ begin
       end if;
     end loop;
   end loop;
+
+  -- A menu child row must correspond to a selection on a parent menu
+  -- in the same ticket; clients cannot append arbitrary free menu children.
+  if exists(
+    select 1
+    from jsonb_array_elements(p_order->'items') child
+    where coalesce(child->>'menuChild','false')='true'
+      and not exists(
+        select 1
+        from jsonb_array_elements(p_order->'items') parent
+        cross join lateral jsonb_array_elements(coalesce(parent->'menuSelections','[]'::jsonb)) selected
+        where coalesce(parent->>'menuParent','false')='true'
+          and parent->>'menuId'=substring(parent->>'productId' from 6)
+          and parent->>'menuId'=substring(parent->>'productId' from 6)
+          and selected->>'productId'=child->>'productId'
+          and coalesce(nullif(selected->>'stepIndex','')::integer,-1)
+            = coalesce(nullif(child->>'menuStepIndex','')::integer,-2)
+      )
+  ) then
+    raise exception 'Order menu child does not match a selected menu composition' using errcode='23514';
+  end if;
 
   -- The server accepts stock movements only when their exact product totals
   -- are declared by the order lines themselves. This prevents a PAD client
