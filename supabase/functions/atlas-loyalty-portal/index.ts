@@ -29,12 +29,21 @@ function makeQrToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
-const attempts = new Map<string, { count: number; reset: number }>();
-function rateLimited(key: string) {
-  const now = Date.now(), old = attempts.get(key);
-  if (!old || old.reset <= now) { attempts.set(key, { count: 1, reset: now + 900000 }); return false; }
-  old.count++;
-  return old.count > 12;
+async function makeAttemptKey(scope: string, ip: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SERVICE), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(scope + ":" + ip));
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+async function allowLoyaltyRequest(db: any, scope: string, ip: string, maxAllowed: number) {
+  const attemptKey = await makeAttemptKey(scope, ip);
+  const { data, error } = await db.rpc("atlas_update_employee_pad_pin_rate_limit", {
+    p_attempt_key: attemptKey,
+    p_action: "failure",
+    p_max_attempts: maxAllowed + 1,
+    p_window_seconds: 900
+  });
+  if (error) throw error;
+  return data?.allowed === true;
 }
 async function resolveRestaurant(db: any, slug: string) {
   const { data: restaurant, error } = await db.from("restaurants")
@@ -49,14 +58,17 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ ok: false, error: "Méthode non autorisée." }, 405);
   if (!SERVICE || !URL || !PUBLIC_KEY) return reply({ ok: false, error: "Configuration du service indisponible." }, 500);
-  const ip = (req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim().slice(0, 100);
-  if (rateLimited(ip)) return reply({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
   const db = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
   const authClient = createClient(URL, PUBLIC_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   try {
     const body = await req.json();
     const action = clean(body.action, 30);
     const slug = clean(body.restaurant, 100).toLowerCase();
+    const ip = String(req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim().slice(0, 100);
+    const maxAllowed = action === "login" ? 8 : action === "register" ? 5 : action === "profile" ? 120 : 60;
+    if (!await allowLoyaltyRequest(db, "loyalty:" + action + ":" + slug, ip, maxAllowed)) {
+      return reply({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+    }
     if (!/^[a-z0-9][a-z0-9-]{1,98}[a-z0-9]$/.test(slug)) return reply({ ok: false, error: "Lien restaurant invalide." }, 400);
     const resolved = await resolveRestaurant(db, slug);
     if (!resolved) return reply({ ok: false, error: "Ce restaurant n'a pas de page fidélité disponible." }, 404);
