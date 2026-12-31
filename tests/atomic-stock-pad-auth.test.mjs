@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
+const cloud = readFileSync("js/atlas-cloud.js", "utf8");
+const employee = readFileSync("js/employee.js", "utf8");
+
+const sessionGate = edge.indexOf('if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized)');
+const stockAction = edge.indexOf('if (action === "stock-movements")');
+assert.ok(sessionGate >= 0 && stockAction > sessionGate, "stock movement action must remain behind the signed PAD session gate");
+
+const stockBlockEnd = edge.indexOf('if (action === "update-table")', stockAction);
+assert.ok(stockBlockEnd > stockAction, "stock movement action block must be present");
+const stockBlock = edge.slice(stockAction, stockBlockEnd);
+assert.match(stockBlock, /invitation\.accessEnabled === false/, "disabled employee access must be rejected");
+assert.match(stockBlock, /body\.movements\.length > 200/, "movement batches must be bounded");
+assert.match(stockBlock, /seen\.has\(movementId\)/, "duplicate movement IDs in a batch must be rejected");
+assert.match(stockBlock, /employeeId: inviteId/, "employee identity must come from the authenticated invitation, not the client");
+assert.match(stockBlock, /p_restaurant_id: row\.restaurant_id/, "restaurant identity must come from the server-loaded row");
+assert.match(stockBlock, /admin\.rpc\("atlas_apply_stock_movements"/, "the action must call the atomic SQL RPC");
+assert.match(stockBlock, /return jsonResponse\(\{ ok: true, result: data \}\)/, "the action must return the authoritative RPC result");
+
+const clientStart = cloud.indexOf("async function applyEmployeeStockMovements(");
+assert.ok(clientStart >= 0, "client helper must exist");
+const clientEnd = cloud.indexOf("\n  async function ", clientStart + 10);
+const clientBlock = cloud.slice(clientStart, clientEnd > clientStart ? clientEnd : clientStart + 1500);
+assert.match(clientBlock, /invokeEmployeeSync\("stock-movements"/, "client helper must use the authenticated PAD endpoint");
+assert.match(clientBlock, /result\.ok!==true\|\|!result\.result\?\.ok/, "client helper must reject unconfirmed RPC results");
+assert.match(cloud, /applyEmployeeStockMovements/, "stock movement helper must be exposed by AtlasCloud");
+
+console.log("PASS: atomic stock PAD endpoint authorization and client contract checks");
+
+const orderAction = edge.indexOf('if (action === "commit-order")');
+assert.ok(orderAction > sessionGate, "atomic order action must remain behind the signed PAD session gate");
+const orderBlockEnd = edge.indexOf('if (action === "update-table")', orderAction);
+assert.ok(orderBlockEnd > orderAction, "atomic order action block must be present");
+const orderBlock = edge.slice(orderAction, orderBlockEnd);
+assert.match(orderBlock, /invitation\.accessEnabled === false/, "disabled employee access must be rejected");
+assert.match(orderBlock, /p_restaurant_id: row\.restaurant_id/, "restaurant ID must be server-derived");
+assert.match(orderBlock, /p_actor_invite_id: inviteId/, "actor identity must be derived from signed session");
+assert.match(orderBlock, /p_order: body\.order/, "order must be sent to the atomic transaction RPC");
+assert.match(orderBlock, /p_movements: movements/, "stock movements must be part of the same RPC transaction");
+assert.doesNotMatch(orderBlock, /body\.movements\.length\s*<\s*1/, "zero-stock orders must be accepted by the endpoint");
+assert.match(orderBlock, /employeeId: inviteId/, "movement employee identity must be server-derived");
+assert.match(orderBlock, /admin\.rpc\("atlas_commit_employee_order"/, "endpoint must call the atomic order SQL RPC");
+assert.match(orderBlock, /payload: safeEmployeePayload/, "endpoint must return the authoritative updated PAD payload");
+
+const commitStart = cloud.indexOf("async function commitEmployeeOrder(");
+assert.ok(commitStart >= 0, "atomic order client helper must exist");
+const commitEnd = cloud.indexOf("\n  async function ", commitStart + 10);
+const commitBlock = cloud.slice(commitStart, commitEnd > commitStart ? commitEnd : commitStart + 2000);
+assert.match(commitBlock, /invokeEmployeeSync\("commit-order"/, "client helper must call authenticated order endpoint");
+assert.match(commitBlock, /result\.ok!==true\|\|!result\.result\?\.ok\|\|!result\.payload/, "client helper must reject unconfirmed transactions");
+assert.match(cloud, /commitEmployeeOrder,/, "atomic order helper must be exposed by AtlasCloud");
+
+assert.match(employee, /let deductionError=""/ , "invalid recipe or bottle deductions must abort the complete send");
+assert.match(employee, /if\(deductionError\)\{alert\(deductionError\);return;\}/, "invalid deduction preflight must stop before any stock or order mutation");
+
+console.log("PASS: atomic employee order endpoint authorization and client contract checks");
+

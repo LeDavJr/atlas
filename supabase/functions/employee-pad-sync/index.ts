@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
+import { createPadSessionToken, verifyPadSessionToken } from "../_shared/pad-session-auth.ts";
 
 const SUPABASE_URL = "https://tlvnwsttxpqevxuhjtlm.supabase.co";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -265,7 +266,8 @@ async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
-async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId: string) {
+
+async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string) {
   const now = Date.now();
   const attempt = kioskPinAttempts.get(ip);
   if (attempt && attempt.resetAt > now && attempt.count >= 8) return { limited: true, inviteId: null };
@@ -274,7 +276,9 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
   const pinHash = await sha256Hex(pin);
   let match: string | null = null;
   for (let offset = 0; offset < 10000; offset += 500) {
-    const { data, error } = await admin.from("restaurant_app_state").select("restaurant_id,payload").eq("restaurant_id", restaurantId).range(offset, offset + 499);
+    let query = admin.from("restaurant_app_state").select("restaurant_id,payload");
+    if (restaurantId) query = query.eq("restaurant_id", restaurantId);
+    const { data, error } = await query.range(offset, offset + 499);
     if (error) throw error;
     const rows = Array.isArray(data) ? data : [];
     for (const row of rows) {
@@ -793,7 +797,12 @@ Deno.serve(async (request: Request) => {
       const result = await authenticateKioskPin(admin, pin, ip, restaurantId);
       if (result.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!result.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
-      return jsonResponse({ ok: true, inviteId: result.inviteId });
+      const authenticated = await findInviteState(admin, result.inviteId);
+      if (!authenticated || String(authenticated.row.restaurant_id || "") !== restaurantId) {
+        return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      }
+      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, result.inviteId, restaurantId, String(authenticated.invitation.pinResetAt || ""));
+      return jsonResponse({ ok: true, inviteId: result.inviteId, sessionToken });
     }
     if (action === "verify-manager-pin") {
       if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
@@ -808,6 +817,10 @@ Deno.serve(async (request: Request) => {
       else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const sessionToken = String(body.sessionToken || "");
+      if (!await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""))) {
+        return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
+      }
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
@@ -900,12 +913,140 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
     }
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "stock-movements" && action !== "commit-order") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
     const row = found.row as Record<string, any>;
     const invitation = found.invitation as Record<string, any>;
+    const sessionToken = String(body.sessionToken || "");
+    const sessionAuthorized = await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""));
+    if (action === "load" && !sessionAuthorized) {
+      const pinHashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
+      return jsonResponse({
+        ok: true,
+        authenticated: false,
+        revision: Number(row.revision) || 0,
+        restaurantId: String(row.restaurant_id || ""),
+        accessEnabled: invitation.accessEnabled !== false,
+        hasPin: Boolean(pinHashes[inviteId]),
+        payload: {
+          employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) }
+        }
+      });
+    }
+    if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized) {
+      return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
+    }
+    if (action === "stock-movements") {
+      if (invitation.accessEnabled === false) {
+        return jsonResponse({ ok: false, error: "Accès PAD désactivé." }, 403);
+      }
+      if (!Array.isArray(body.movements) || body.movements.length > 200) {
+        return jsonResponse({ ok: false, error: "Lot de mouvements invalide." }, 400);
+      }
+      const movements: Record<string, unknown>[] = [];
+      const seen = new Set<string>();
+      for (const raw of body.movements) {
+        if (!isObject(raw)) return jsonResponse({ ok: false, error: "Mouvement de stock invalide." }, 400);
+        const movementId = String(raw.movementId || "").trim();
+        const productId = String(raw.productId || "").trim();
+        const reason = String(raw.reason || "").trim();
+        const quantityChange = Number(raw.quantityChange);
+        const sourceEventId = String(raw.sourceEventId || "").trim();
+        if (!movementId || movementId.length > 160 || !productId || productId.length > 160 ||
+            !reason || reason.length > 120 || !Number.isFinite(quantityChange) || quantityChange === 0 ||
+            sourceEventId.length > 160 || seen.has(movementId)) {
+          return jsonResponse({ ok: false, error: "Champs de mouvement invalides ou identifiant répété." }, 400);
+        }
+        seen.add(movementId);
+        movements.push({
+          movementId,
+          productId,
+          quantityChange,
+          reason,
+          sourceEventId: sourceEventId || null,
+          // L'identité employé provient exclusivement de la session PAD signée.
+          employeeId: inviteId,
+          metadata: isObject(raw.metadata) ? raw.metadata : {}
+        });
+      }
+      const { data, error } = await admin.rpc("atlas_apply_stock_movements", {
+        p_restaurant_id: row.restaurant_id,
+        p_movements: movements
+      });
+      if (error) {
+        const message = String(error.message || "");
+        if (message.includes("Insufficient stock")) {
+          return jsonResponse({ ok: false, error: "Stock insuffisant. Actualise le stock avant de renvoyer la commande." }, 409);
+        }
+        if (message.includes("Stock product not found")) {
+          return jsonResponse({ ok: false, error: "Un produit du catalogue n'existe plus. Actualise le PAD." }, 409);
+        }
+        if (message.includes("Duplicate stock product id")) {
+          return jsonResponse({ ok: false, error: "Le catalogue contient un identifiant produit en double. Contacte le responsable." }, 409);
+        }
+        console.error("Atomic stock movement RPC failed:", message);
+        return jsonResponse({ ok: false, error: "Impossible de confirmer les mouvements de stock." }, 500);
+      }
+      return jsonResponse({ ok: true, result: data });
+    }
+    if (action === "commit-order") {
+      if (invitation.accessEnabled === false) {
+        return jsonResponse({ ok: false, error: "Accès PAD désactivé." }, 403);
+      }
+      const ownerInviteId = String(body.ownerInviteId || "");
+      const sessionId = String(body.sessionId || "");
+      if (!/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId) ||
+          (ownerInviteId && !/^[A-Za-z0-9_-]{6,80}$/.test(ownerInviteId)) ||
+          !isObject(body.order) || String(body.order.employeeSessionId || "") !== sessionId ||
+          !Array.isArray(body.remainingItems) || !Array.isArray(body.movements) ||
+          body.movements.length > 200) {
+        return jsonResponse({ ok: false, error: "Commande ou mouvements invalides." }, 400);
+      }
+      const movements: Record<string, unknown>[] = [];
+      const seen = new Set<string>();
+      for (const raw of body.movements) {
+        if (!isObject(raw)) return jsonResponse({ ok: false, error: "Mouvement de stock invalide." }, 400);
+        const movementId = String(raw.movementId || "").trim();
+        const productId = String(raw.productId || "").trim();
+        const reason = String(raw.reason || "order").trim();
+        const quantityChange = Number(raw.quantityChange);
+        if (!movementId || movementId.length > 160 || !productId || productId.length > 160 ||
+            !Number.isFinite(quantityChange) || quantityChange >= 0 || seen.has(movementId)) {
+          return jsonResponse({ ok: false, error: "Mouvements de commande invalides." }, 400);
+        }
+        seen.add(movementId);
+        movements.push({
+          movementId, productId, quantityChange, reason,
+          sourceEventId: String(body.order.id || ""),
+          employeeId: inviteId,
+          metadata: isObject(raw.metadata) ? raw.metadata : {}
+        });
+      }
+      const { data, error } = await admin.rpc("atlas_commit_employee_order", {
+        p_restaurant_id: row.restaurant_id,
+        p_actor_invite_id: inviteId,
+        p_owner_invite_id: ownerInviteId,
+        p_session_id: sessionId,
+        p_order: body.order,
+        p_remaining_items: body.remainingItems,
+        p_movements: movements
+      });
+      if (error) {
+        const message = String(error.message || "");
+        if (message.includes("Insufficient stock")) return jsonResponse({ ok: false, error: "Stock insuffisant. Actualise le PAD avant de renvoyer la commande." }, 409);
+        if (message.includes("not found") || message.includes("not exist")) return jsonResponse({ ok: false, error: "La table ou un produit n'existe plus. Actualise le PAD." }, 409);
+        if (message.includes("access disabled") || message.includes("invitation not found")) return jsonResponse({ ok: false, error: "Accès PAD désactivé ou invitation introuvable." }, 403);
+        if (message.includes("different content") || message.includes("cannot accept new stock movements")) return jsonResponse({ ok: false, error: "Identifiant de commande déjà utilisé avec un contenu différent." }, 409);
+        console.error("Atomic employee order RPC failed:", message);
+        return jsonResponse({ ok: false, error: "Impossible de confirmer la commande dans le cloud." }, 500);
+      }
+      const latest = await findInviteState(admin, inviteId);
+      if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
+      return jsonResponse({ ok: true, result: data, revision: Number((latest.row as Record<string, any>).revision) || 0,
+        payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
+    }
     if (action === "update-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
       const sessionId = String(body.sessionId || "");
@@ -937,6 +1078,7 @@ Deno.serve(async (request: Request) => {
       const pinHashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
       return jsonResponse({
         ok: true,
+        authenticated: true,
         revision: Number(row.revision) || 0,
         restaurantId: String(row.restaurant_id || ""),
         accessEnabled: invitation.accessEnabled !== false,
@@ -959,7 +1101,8 @@ Deno.serve(async (request: Request) => {
       const expectedHash = String(hashes[inviteId] || "");
       const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
       if (valid) employeePinAttempts.delete(attemptKey);
-      return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash) });
+      const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")) : "";
+      return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash), ...(sessionToken ? { sessionToken } : {}) });
     }
 
     if (action === "validate-pin-change") {
@@ -1007,6 +1150,7 @@ Deno.serve(async (request: Request) => {
       const previousHash = String(hashes[inviteId] || "");
       const duplicatePin = Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && otherHash === pinHash);
       if (duplicatePin) return jsonResponse({ ok: false, error: "Ce code est déjà utilisé par un autre collaborateur. Choisis un autre code sur ton PAD." }, 409);
+      if (previousHash && !sessionAuthorized) return jsonResponse({ ok: false, error: "Un code existe déjà. Vérifie ton PIN pour ouvrir le PAD." }, 401);
       if (previousHash && previousHash !== pinHash) return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
       if (!previousHash) {
         hashes[inviteId] = pinHash;
@@ -1022,7 +1166,8 @@ Deno.serve(async (request: Request) => {
         row.payload = payload;
         row.revision = (Number(row.revision) || 0) + 1;
       }
-      return jsonResponse({ ok: true, saved: true, revision: Number(row.revision) || 0 });
+      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""));
+      return jsonResponse({ ok: true, saved: true, revision: Number(row.revision) || 0, sessionToken });
     }
 
     if (!isObject(body.payload)) return jsonResponse({ ok: false, error: "Données PAD invalides." }, 400);

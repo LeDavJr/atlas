@@ -1,0 +1,178 @@
+-- Atomically commit an employee PAD order, its stock movements and table state.
+-- Depends on 20261231130000_atlas_atomic_stock_movement_ledger.sql.
+create or replace function public.atlas_commit_employee_order(
+  p_restaurant_id uuid,
+  p_actor_invite_id text,
+  p_owner_invite_id text,
+  p_session_id text,
+  p_order jsonb,
+  p_remaining_items jsonb,
+  p_movements jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_state public.restaurant_app_state%rowtype;
+  v_payload jsonb;
+  v_sessions jsonb;
+  v_owner_id text;
+  v_owner_session jsonb;
+  v_tables jsonb;
+  v_table jsonb;
+  v_table_index integer := -1;
+  v_order_id text;
+  v_existing_order jsonb;
+  v_service_orders jsonb;
+  v_result jsonb;
+  v_now text := to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_entry jsonb;
+  v_entries jsonb;
+begin
+  if auth.role() is distinct from 'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  if p_restaurant_id is null
+     or p_actor_invite_id !~ '^[A-Za-z0-9_-]{6,80}$'
+     or p_session_id !~ '^session-[A-Za-z0-9_-]{4,100}$'
+     or jsonb_typeof(p_order) is distinct from 'object'
+     or jsonb_typeof(p_remaining_items) is distinct from 'array'
+     or jsonb_typeof(p_movements) is distinct from 'array' then
+    raise exception 'Invalid employee order request' using errcode='22023';
+  end if;
+  v_order_id := coalesce(p_order->>'id','');
+  if v_order_id !~ '^ticket-[A-Za-z0-9_-]{6,80}$'
+     or p_order->>'source' is distinct from 'employee-pad'
+     or p_order->>'employeeSessionId' is distinct from p_session_id
+     or jsonb_typeof(p_order->'items') is distinct from 'array' then
+    raise exception 'Invalid employee order payload' using errcode='22023';
+  end if;
+  if jsonb_array_length(p_order->'items') < 1
+     or jsonb_array_length(p_order->'items') > 100
+     or jsonb_array_length(p_remaining_items) > 300 then
+    raise exception 'Employee order item limit exceeded' using errcode='22023';
+  end if;
+
+  select * into v_state
+  from public.restaurant_app_state
+  where restaurant_id=p_restaurant_id
+  for update;
+  if not found then raise exception 'Restaurant state not found' using errcode='P0002'; end if;
+
+  v_payload := coalesce(v_state.payload,'{}'::jsonb);
+  if coalesce(v_payload#>>array['employeeInvitations',p_actor_invite_id,'accessEnabled'],'true')='false' then
+    raise exception 'Employee access disabled' using errcode='42501';
+  end if;
+  if (v_payload#>array['employeeInvitations',p_actor_invite_id]) is null then
+    raise exception 'Employee invitation not found' using errcode='42501';
+  end if;
+
+  v_sessions := case when jsonb_typeof(v_payload->'employeePadSessionsByEmployee')='object'
+    then v_payload->'employeePadSessionsByEmployee' else '{}'::jsonb end;
+  v_owner_id := coalesce(nullif(p_owner_invite_id,''),'');
+  if v_owner_id<>'' and jsonb_typeof(v_sessions->v_owner_id)='object' then
+    v_owner_session := v_sessions->v_owner_id;
+    v_tables := case when jsonb_typeof(v_owner_session->'activeTables')='array'
+      then v_owner_session->'activeTables' else '[]'::jsonb end;
+    select ordinality::integer-1 into v_table_index
+    from jsonb_array_elements(v_tables) with ordinality
+    where value->>'id'=p_session_id limit 1;
+    v_table_index := coalesce(v_table_index,-1);
+  end if;
+  if v_table_index<0 then
+    v_owner_id := null;
+    for v_owner_id,v_owner_session in select key,value from jsonb_each(v_sessions)
+    loop
+      v_table_index := -1;
+      v_tables := case when jsonb_typeof(v_owner_session->'activeTables')='array'
+        then v_owner_session->'activeTables' else '[]'::jsonb end;
+      select ordinality::integer-1 into v_table_index
+      from jsonb_array_elements(v_tables) with ordinality
+      where value->>'id'=p_session_id limit 1;
+      v_table_index := coalesce(v_table_index,-1);
+      if v_table_index>=0 then
+        exit;
+      end if;
+    end loop;
+  end if;
+  if v_owner_id is null or v_table_index<0 then
+    raise exception 'Employee table not found' using errcode='P0002';
+  end if;
+
+  v_tables := v_owner_session->'activeTables';
+  v_table := v_tables->v_table_index;
+  if v_table->>'id' is distinct from p_session_id then
+    raise exception 'Employee table ownership conflict' using errcode='40001';
+  end if;
+
+  v_service_orders := case when jsonb_typeof(v_payload->'serviceOrders')='array'
+    then v_payload->'serviceOrders' else '[]'::jsonb end;
+  select value into v_existing_order
+  from jsonb_array_elements(v_service_orders)
+  where value->>'id'=v_order_id limit 1;
+  if v_existing_order is not null and v_existing_order is distinct from p_order then
+    raise exception 'Order id reused with different content' using errcode='23505';
+  end if;
+
+  -- This nested function locks the same restaurant row, applies the ledger and
+  -- updates stock in this transaction. Any later failure rolls all of it back.
+  if jsonb_array_length(p_movements)=0 then
+    v_result := jsonb_build_object('ok',true,'revision',v_state.revision,
+      'applied_movement_ids','[]'::jsonb,'updated_products','[]'::jsonb,'replayed',true);
+  else
+    v_result := public.atlas_apply_stock_movements(p_restaurant_id,p_movements);
+    -- The stock RPC updated the same row inside this transaction. Refresh its
+    -- payload before writing the table/order fields, otherwise stale JSON would
+    -- overwrite the stock deduction.
+    select payload into v_payload
+    from public.restaurant_app_state
+    where restaurant_id=p_restaurant_id;
+  end if;
+  if v_existing_order is not null then
+    if jsonb_array_length(coalesce(v_result->'applied_movement_ids','[]'::jsonb)) > 0 then
+      raise exception 'Existing order cannot accept new stock movements' using errcode='23505';
+    end if;
+    return jsonb_build_object('ok',true,'orderId',v_order_id,'ownerInviteId',v_owner_id,
+      'revision',v_state.revision,'replayed',true,'stock',v_result);
+  end if;
+
+  if v_existing_order is null then
+    v_service_orders := jsonb_build_array(p_order) || v_service_orders;
+  end if;
+
+  if not exists (
+    select 1 from jsonb_array_elements(coalesce(v_table->'sentOrders','[]'::jsonb))
+    where value->>'id'=v_order_id
+  ) then
+    v_table := jsonb_set(v_table,'{sentOrders}',
+      coalesce(v_table->'sentOrders','[]'::jsonb) || jsonb_build_array(p_order),true);
+  end if;
+  v_table := jsonb_set(v_table,'{items}',p_remaining_items,true);
+  v_table := jsonb_set(v_table,'{updatedAt}',to_jsonb(v_now),true);
+  v_tables := jsonb_set(v_tables,array[v_table_index::text],v_table,true);
+  v_owner_session := jsonb_set(v_owner_session,'{activeTables}',v_tables,true);
+  v_owner_session := jsonb_set(v_owner_session,'{updatedAt}',to_jsonb(v_now),true);
+  v_sessions := jsonb_set(v_sessions,array[v_owner_id],v_owner_session,true);
+
+  v_payload := jsonb_set(v_payload,'{employeePadSessionsByEmployee}',v_sessions,true);
+  v_payload := jsonb_set(v_payload,'{serviceOrders}',v_service_orders,true);
+  v_entries := (select coalesce(jsonb_agg(value),'[]'::jsonb) from jsonb_each(v_sessions));
+  v_payload := jsonb_set(v_payload,'{employeePadSessions}',jsonb_build_object(
+    'employee',case when jsonb_array_length(v_entries)=1 then v_entries->0->'employee' else 'null'::jsonb end,
+    'activeTables',(select coalesce(jsonb_agg(t.value),'[]'::jsonb) from jsonb_array_elements(v_entries) e cross join lateral jsonb_array_elements(coalesce(e->'activeTables','[]'::jsonb)) t(value)),
+    'completedOrders',(select coalesce(jsonb_agg(t.value),'[]'::jsonb) from jsonb_array_elements(v_entries) e cross join lateral jsonb_array_elements(coalesce(e->'completedOrders','[]'::jsonb)) t(value)),
+    'updatedAt',v_now
+  ),true);
+
+  update public.restaurant_app_state
+  set payload=v_payload, revision=revision+1, updated_at=clock_timestamp()
+  where restaurant_id=p_restaurant_id;
+
+  return jsonb_build_object('ok',true,'orderId',v_order_id,'ownerInviteId',v_owner_id,
+    'revision',v_state.revision+case when jsonb_array_length(p_movements)>0 then 2 else 1 end,'replayed',false,'stock',v_result);
+end;
+$$;
+
+revoke all on function public.atlas_commit_employee_order(uuid,text,text,text,jsonb,jsonb,jsonb) from public,anon,authenticated;
+grant execute on function public.atlas_commit_employee_order(uuid,text,text,text,jsonb,jsonb,jsonb) to service_role;

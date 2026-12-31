@@ -1,0 +1,32 @@
+name: Atomic stock PAD integration checks
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/employee-pad-sync/index.ts"
+      - "js/atlas-cloud.js"
+      - "js/employee.js"
+      - "employee.html"
+      - "tests/atomic-stock-pad-auth.test.mjs"
+      - ".github/workflows/atomic-stock-pad-auth.yml"
+  push:
+    branches:
+      - "fix/atomic-stock-pad-auth-integration"
+    paths:
+      - "supabase/functions/employee-pad-sync/index.ts"
+      - "js/atlas-cloud.js"
+      - "tests/atomic-stock-pad-auth.test.mjs"
+      - ".github/workflows/atomic-stock-pad-auth.yml"
+
+jobs:
+  static-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check signed-session gate and atomic stock RPC contract
+        run: node tests/atomic-stock-pad-auth.test.mjs
+      - name: Re-run PAD session authentication regression checks
+        run: node tests/pad-session-auth.test.mjs

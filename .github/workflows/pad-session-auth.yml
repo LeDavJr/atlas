@@ -1,0 +1,32 @@
+name: PAD session authentication tests
+
+on:
+  push:
+    branches: [fix/security-pad-session-auth]
+  pull_request:
+    paths:
+      - "supabase/functions/employee-pad-sync/**"
+      - "supabase/functions/_shared/**"
+      - "js/atlas-cloud.js"
+      - "js/employee.js"
+      - "tests/pad-session-auth.test.mjs"
+      - ".github/workflows/pad-session-auth.yml"
+
+jobs:
+  pad-session-auth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PAD JavaScript syntax
+        run: |
+          node --check js/atlas-cloud.js
+          node --check js/employee.js
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check PAD session token helpers
+        run: deno check supabase/functions/_shared/pad-session-auth.ts supabase/functions/_shared/pad-session-auth_test.ts
+      - name: Test PAD session token behavior
+        run: deno test supabase/functions/_shared/pad-session-auth_test.ts
+      - name: Run PAD session authentication regression checks
+        run: node tests/pad-session-auth.test.mjs

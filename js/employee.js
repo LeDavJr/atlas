@@ -866,6 +866,17 @@ async function initializeEmployee(){
         managerAdminMode=false;
         showAuthScreen("invalid");
       });
+      window.addEventListener("atlascloud:auth-expired",()=>{
+        managerAdminMode=false;
+        if(employeeKioskRestaurantId){
+          returnToSharedPadLink();
+          return;
+        }
+        if(employeeState){
+          employeeState.isLocked=true;
+          showEmployeePinGate();
+        }
+      });
       window.AtlasCloud.onConflict(detail=>{
         console.warn("Conflit de synchronisation du pad :",detail);
         showToast(detail?.message||"Les données du cloud ont changé. Vérifie la table avant de continuer.");
@@ -4755,6 +4766,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
 
   const orderLines=new Map();
   const pendingDeductions=new Map();
+  let deductionError="";
   dispatchItems.forEach(line=>{
     if(line.type==="menu")return;
     const id=String(line.productId||"");
@@ -4770,9 +4782,9 @@ async function sendEmployeeOrder(sessionId,selection=null){
     orderLines.set(key,current);
     if(line.stockDeducted!==true){
       const source=employeeState.stockProducts.find(item=>String(item.id)===id),req=getEmployeeStockRequirement(source,quantity);
-      if(!req.product||!Number.isFinite(req.quantity)){alert("La bouteille liée à "+(source?.name||"cet article")+" doit avoir une contenance valide.");return;}
+      if(!req.product||!Number.isFinite(req.quantity)){deductionError="La bouteille liée à "+(source?.name||"cet article")+" doit avoir une contenance valide.";return;}
       if(req.quantity>0){const stockId=String(req.product.id);pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+req.quantity);}
-      const recipeNeeds=getEmployeeRecipeNeeds(source,quantity);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds){alert("La recette de "+(source?.name||"ce cocktail")+" contient une unité ou une quantité invalide.");return;}if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+amount);
+      const recipeNeeds=getEmployeeRecipeNeeds(source,quantity);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds){deductionError="La recette de "+(source?.name||"ce cocktail")+" contient une unité ou une quantité invalide.";return;}if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)pendingDeductions.set(stockId,(pendingDeductions.get(stockId)||0)+amount);
     }
     const trackedOptionQuantity=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     const untrackedOptionQuantity=Math.max(0,quantity-trackedOptionQuantity);
@@ -4784,6 +4796,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
       });
     }
   });
+  if(deductionError){alert(deductionError);return;}
 
   const productsToDeduct=[];
   for(const [productId,quantity] of pendingDeductions){
