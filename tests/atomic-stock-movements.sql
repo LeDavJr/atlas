@@ -50,6 +50,30 @@ begin
  if (p#>>'{stockProducts,0,quantity}')::numeric <> 10 then raise exception 'inverse movement failed'; end if;
 end $$;
 
+-- Duplicate product identifiers in the JSON catalogue must fail closed.
+do $
+declare failed boolean := false;
+begin
+  update public.restaurant_app_state
+  set payload = jsonb_set(payload,'{stockProducts}',(
+    select jsonb_agg(value || case when value->>'id'='coffee' then '{"quantity":10}'::jsonb else '{}'::jsonb end)
+    from jsonb_array_elements(payload->'stockProducts') value
+  ),true)
+  where restaurant_id='10000000-0000-0000-0000-000000000001';
+  update public.restaurant_app_state
+  set payload = jsonb_set(payload,'{stockProducts}',
+    (payload->'stockProducts') || '[{"id":"coffee","quantity":10}]'::jsonb,true)
+  where restaurant_id='10000000-0000-0000-0000-000000000001';
+  begin
+    perform public.atlas_apply_stock_movements(
+      '10000000-0000-0000-0000-000000000001',
+      '[{"movementId":"duplicate-product-test","productId":"coffee","quantityChange":-1,"reason":"test"}]'::jsonb
+    );
+  exception when others then failed := true;
+  end;
+  if not failed then raise exception 'duplicate product identifier was accepted'; end if;
+end $;
+
 -- Insufficient stock must roll back the whole batch and its ledger inserts.
 do $$
 declare failed boolean := false; p jsonb; rev bigint; ledger_count integer;
