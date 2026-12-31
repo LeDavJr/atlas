@@ -23,6 +23,7 @@ begin
  if (p#>>'{stockProducts,0,quantity}')::numeric<>8 then raise exception 'stock not deducted'; end if;
  if jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'service order not appended once'; end if;
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,sentOrders}')<>1 then raise exception 'table sentOrders not updated'; end if;
+ if (p#>>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,tableRevision}')::bigint<>1 then raise exception 'atomic order did not advance per-table revision'; end if;
  if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,items}')<>0 then raise exception 'remaining draft not saved'; end if;
  if (p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0}') ? 'pendingOrderCommit' then raise exception 'committed table retained pending order envelope'; end if;
  if rev<>3 then raise exception 'expected one atomic commit revision delta of 2, got %',rev; end if;
