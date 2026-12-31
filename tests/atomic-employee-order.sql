@@ -191,7 +191,7 @@ select public.atlas_commit_employee_order(
  '[]'::jsonb,
  '[{"movementId":"ticket-menu123-milk","productId":"milk","quantityChange":-0.1,"reason":"order","sourceEventId":"ticket-menu123","metadata":{"orderId":"ticket-menu123"},"employeeId":"employee_123456"}]'::jsonb
 );
-do $
+do $menu_test$
 declare p jsonb; rev bigint; n integer;
 begin
  select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
@@ -200,6 +200,6 @@ begin
  select count(*) into n from public.atlas_stock_movement_ledger
  where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-menu123-milk';
  if n<>1 or rev<>5 then raise exception 'menu recipe stock ledger did not commit atomically'; end if;
-end $;
+end $menu_test$;
 
 rollback;
