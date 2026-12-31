@@ -9,7 +9,7 @@ async function rateLimitKey(scope:string,ip:string,secret:string){
  const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(scope+":"+ip));
  return Array.from(new Uint8Array(sig)).map(x=>x.toString(16).padStart(2,"0")).join("");
 }
-async function allowPublicRequest(db:ReturnType<typeof createClient>,scope:string,ip:string,secret:string,maxAttempts:number){
+async function allowPublicRequest(db:any,scope:string,ip:string,secret:string,maxAttempts:number){
  const attemptKey=await rateLimitKey(scope,ip,secret);
  const {data,error}=await db.rpc("atlas_update_employee_pad_pin_rate_limit",{
   p_attempt_key:attemptKey,p_action:"failure",p_max_attempts:maxAttempts,p_window_seconds:900
