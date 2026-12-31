@@ -32,7 +32,8 @@ button.primary{border:0;border-radius:13px;background:linear-gradient(135deg,#6e
 <label>Adresse e-mail<input name="email" type="email" autocomplete="email" required></label>
 <label>Mot de passe<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
 <label>Confirmer le mot de passe<input name="password_confirm" type="password" autocomplete="new-password" minlength="8" required></label>
-<label style="display:flex;grid-template-columns:20px 1fr;align-items:start;gap:10px;font-weight:500"><input name="marketing" type="checkbox" style="width:18px;min-height:18px;margin:2px 0">J'accepte de recevoir les actualités et offres du restaurant (facultatif).</label>
+<label style="display:flex;grid-template-columns:20px 1fr;align-items:start;gap:10px;font-weight:500"><input name="consent_loyalty" type="checkbox" required style="width:18px;min-height:18px;margin:2px 0">J'accepte de rejoindre le programme de fidélité et que mes données soient utilisées pour gérer mes points, récompenses et mon compte.</label>
+<label style="display:flex;grid-template-columns:20px 1fr;align-items:start;gap:10px;font-weight:500"><input name="marketing" type="checkbox" style="width:18px;min-height:18px;margin:2px 0">J'accepte séparément de recevoir les actualités et offres du restaurant (facultatif).</label>
 <button class="primary" type="submit">Créer mon compte</button>
 </form>
 <form id="loginForm" class="hidden">
@@ -41,7 +42,7 @@ button.primary{border:0;border-radius:13px;background:linear-gradient(135deg,#6e
 <button class="primary" type="submit">Me connecter</button>
 </form>
 <div id="authMessage" class="notice hidden" role="status"></div>
-<p class="fine">En créant ton compte, tu rejoins le programme fidélité de ce restaurant. La vérification par SMS et e-mail est désactivée pendant la phase de test.</p>
+<p class="fine">L'inscription au programme nécessite ton accord. Les communications marketing restent facultatives. La vérification par SMS et e-mail est désactivée pendant la phase de test.</p>
 </div></section>
 <section id="accountView" class="hidden">
 <div class="topline"><div><div class="muted">TON ESPACE FIDÉLITÉ</div><h1 id="helloName">Bonjour</h1></div><button class="logout" id="logout">Déconnexion</button></div>

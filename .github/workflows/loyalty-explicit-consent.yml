@@ -1,0 +1,28 @@
+name: Loyalty explicit consent tests
+
+on:
+  push:
+    branches:
+      - fix/loyalty-explicit-consent-stack
+  pull_request:
+    paths:
+      - "client.html"
+      - "js/client-loyalty.js"
+      - "supabase/functions/atlas-loyalty-portal/**"
+      - "tests/loyalty-explicit-consent.test.mjs"
+      - ".github/workflows/loyalty-explicit-consent.yml"
+
+jobs:
+  loyalty-consent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check client JavaScript syntax
+        run: node --check js/client-loyalty.js
+      - name: Type-check loyalty portal Edge Function
+        run: deno check supabase/functions/atlas-loyalty-portal/index.ts
+      - name: Run explicit consent regression checks
+        run: node tests/loyalty-explicit-consent.test.mjs
