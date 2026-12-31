@@ -450,6 +450,8 @@ assert.match(adminCancelBlock, /!Number\.isFinite\(currentQuantity\)\|\|currentQ
 assert.match(adminCancelBlock, /Number\(stock\.quantity\)\+amount/, "Admin cancellation must apply validated returns without silently coercing invalid stock balances to zero");
 assert.match(adminCancelBlock, /for\(const \[stockId,amount\] of stockDeltas\)[\s\S]*?for\(const \[stockId,amount\] of stockDeltas\)/, "Admin cancellation must validate the complete stock return set before applying any quantity changes");
 assert.match(adminCancelBlock, /freshLine\.cancellationHistory\.push/, "Admin cancellation must retain an item-level audit event");
+assert.match(admin, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "Admin tickets must persist stable identifiers for each sent item");
+assert.match(employee, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "PAD tickets must persist stable identifiers for each sent item");
 assert.match(adminCancelBlock, /stockRestored:restore\.checked/, "Admin cancellation history must record whether stock was restored");
 console.log("PASS: Admin item cancellation rechecks remaining quantity and records stock restoration");
 
