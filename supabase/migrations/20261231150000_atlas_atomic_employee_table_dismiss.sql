@@ -120,7 +120,7 @@ begin
 
   v_payload:=jsonb_set(v_payload,'{serviceOrders}',(
     select coalesce(jsonb_agg(case
-      when value->>'id'=any(v_order_ids) and not (value ? 'cancelledAt') and not (value ? 'stockReturnedAt')
+      when value->>'id'=any(v_order_ids) and coalesce(value->>'cancelledAt','')='' and coalesce(value->>'stockReturnedAt','')=''
       then value||jsonb_build_object('closed',true,'cancelled',true,'cancelledAt',v_now,'stockReturnedAt',v_now,'updatedAt',v_now)
       else value end),'[]'::jsonb)
     from jsonb_array_elements(coalesce(v_payload->'serviceOrders','[]'::jsonb))
