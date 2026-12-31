@@ -359,4 +359,83 @@ begin
  end if;
 end $option_quantity_valid_guard$;
 
+
+-- Linked bottle and keg source products must not bypass their container deduction.
+update public.restaurant_app_state
+set payload=jsonb_set(payload,'{stockProducts}',(payload->'stockProducts')||jsonb_build_array(
+  '{"id":"wine-bottle","quantity":10,"bottleVolumeCl":75}'::jsonb,
+  '{"id":"wine-glass","quantity":100,"servingVolumeCl":15,"stockSourceBottleProductId":"wine-bottle"}'::jsonb,
+  '{"id":"beer-keg","quantity":8,"kegVolumeL":30}'::jsonb,
+  '{"id":"beer-pint","quantity":100,"servingVolumeCl":50,"stockSourceKegProductId":"beer-keg"}'::jsonb
+),true)
+where restaurant_id='20000000-0000-0000-0000-000000000002';
+
+do $linked_bottle_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-bottle-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"wine-glass","quantity":2,"stockDeductions":[]}]}'::jsonb,
+   '[]'::jsonb,'[]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'linked bottle order was accepted without its bottle deduction'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id like 'ticket-bottle-under1%';
+ if n<>0 or rev<>9 or (p#>>'{stockProducts,3,quantity}')::numeric<>10 then
+   raise exception 'rejected bottle under-report caused stock side effects';
+ end if;
+end $linked_bottle_underreport_guard$;
+
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-bottle-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"wine-glass","quantity":2,"stockDeductions":[{"productId":"wine-bottle","quantity":0.4}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-bottle-valid1-bottle","productId":"wine-bottle","quantityChange":-0.4,"reason":"order","metadata":{"orderId":"ticket-bottle-valid1"}}]'::jsonb
+);
+do $linked_bottle_valid_guard$
+declare p jsonb; rev bigint;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if (p#>>'{stockProducts,3,quantity}')::numeric<>9.6 or rev<>11 then
+   raise exception 'valid linked bottle deduction did not commit exactly';
+ end if;
+end $linked_bottle_valid_guard$;
+
+do $linked_keg_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-keg-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"beer-pint","quantity":2,"stockDeductions":[]}]}'::jsonb,
+   '[]'::jsonb,'[]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'linked keg order was accepted without its keg deduction'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id like 'ticket-keg-under1%';
+ if n<>0 or rev<>11 or (p#>>'{stockProducts,5,quantity}')::numeric<>8 then
+   raise exception 'rejected keg under-report caused stock side effects';
+ end if;
+end $linked_keg_underreport_guard$;
+
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-keg-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"beer-pint","quantity":2,"stockDeductions":[{"productId":"beer-keg","quantity":0.033333}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-keg-valid1-keg","productId":"beer-keg","quantityChange":-0.033333,"reason":"order","metadata":{"orderId":"ticket-keg-valid1"}}]'::jsonb
+);
+do $linked_keg_valid_guard$
+declare p jsonb; rev bigint;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if abs((p#>>'{stockProducts,5,quantity}')::numeric-7.966667)>0.000001 or rev<>13 then
+   raise exception 'valid linked keg deduction did not commit exactly';
+ end if;
+end $linked_keg_valid_guard$;
+
 rollback;
