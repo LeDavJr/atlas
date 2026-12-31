@@ -4933,7 +4933,7 @@ async function sendEmployeeOrderAtomic(sessionId,selection=null){
       if(!product)return;
       const category=employeeState.stockCategories.find(item=>String(item.id)===String(product.categoryId));
       const area=category?employeeState.stockAreas.find(item=>item.id===category.area):null;
-      menuOrderItems.push({productId:product.id,name:product.name,quantity:1,price:0,menuChild:true,menuName:line.name,menuStep:selection.stepName||"",menuStepIndex:Number(selection.stepIndex)||0,menuSupplement:Number(selection.supplement)||0,recipeStockDeductions:clone(selection.recipeStockDeductions||[]),categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getEmployeeOrderStation(product),stationIds:getEmployeeOrderStations(product),options:clone(selection.options||[]),cuisson:selection.cuisson||"",note:["Menu : "+line.name,selection.note||""].filter(Boolean).join(" · ")});
+      menuOrderItems.push({productId:product.id,name:product.name,quantity:1,price:0,menuChild:true,menuName:line.name,menuStep:selection.stepName||"",menuStepIndex:Number(selection.stepIndex)||0,menuSupplement:Number(selection.supplement)||0,baseStockDeductions:clone(selection.baseStockDeductions||[]),recipeStockDeductions:clone(selection.recipeStockDeductions||[]),categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getEmployeeOrderStation(product),stationIds:getEmployeeOrderStations(product),options:clone(selection.options||[]),cuisson:selection.cuisson||"",note:["Menu : "+line.name,selection.note||""].filter(Boolean).join(" · ")});
     });
   });
   orderItems.push(...menuOrderItems);
@@ -5078,13 +5078,14 @@ async function dismissEmptyEmployeeTable(sessionId){
   };
   const addLineStockReturns=(line,includeBase=false)=>{
     const recipeDeductions=Array.isArray(line?.recipeStockDeductions)?line.recipeStockDeductions:[];
-    if(line?.baseStockDeducted===true||(!recipeDeductions.length&&typeof line?.baseStockDeducted!=="boolean"))addBaseStockReturn(line?.productId,line?.quantity);
+    const baseDeductions=Array.isArray(line?.baseStockDeductions)?line.baseStockDeductions:[];
+    if(baseDeductions.length)baseDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
+    else if(line?.baseStockDeducted===true||(!recipeDeductions.length&&typeof line?.baseStockDeducted!=="boolean"))addBaseStockReturn(line?.productId,line?.quantity);
     recipeDeductions.forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
   };
   const addMenuSelectionReturns=selections=>{
     (Array.isArray(selections)?selections:[]).forEach(selection=>{
-      addBaseStockReturn(selection.productId,1);
-      (selection.recipeStockDeductions||[]).forEach(entry=>addReturn(entry.stockProductId,entry.quantity));
+      addLineStockReturns({...selection,quantity:1});
       (selection.options||[]).forEach(option=>addReturn(option.stockProductId,option.stockQuantity));
     });
   };
