@@ -288,4 +288,42 @@ begin
  end if;
 end $option_valid_guard$;
 
+
+-- Configured option stock is multiplied by the ordered line quantity.
+do $option_quantity_underreport_guard$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-option-qty-under1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":2,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"productId":"milk","quantity":0.2}]}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-option-qty-under1-milk","productId":"milk","quantityChange":-0.2,"reason":"order","metadata":{"orderId":"ticket-option-qty-under1"}}]'::jsonb
+  );
+ exception when check_violation then failed:=true;
+ end;
+ if not failed then raise exception 'option stock was not multiplied by ordered quantity'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-option-qty-under1-milk';
+ if n<>0 or rev<>7 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.7 then
+   raise exception 'rejected multiplied option under-report caused stock side effects';
+ end if;
+end $option_quantity_underreport_guard$;
+
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-option-qty-valid1","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"service","quantity":2,"options":[{"id":"extra-milk","groupId":"extras","stockProductId":"milk","stockQuantity":0.2}],"stockDeductions":[{"productId":"milk","quantity":0.4}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-option-qty-valid1-milk","productId":"milk","quantityChange":-0.4,"reason":"order","metadata":{"orderId":"ticket-option-qty-valid1"}}]'::jsonb
+);
+do $option_quantity_valid_guard$
+declare p jsonb; rev bigint; n integer;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-option-qty-valid1-milk';
+ if n<>1 or rev<>9 or (p#>>'{stockProducts,1,quantity}')::numeric<>4.3 then
+   raise exception 'valid multiplied option deduction did not commit exactly';
+ end if;
+end $option_quantity_valid_guard$;
+
 rollback;
