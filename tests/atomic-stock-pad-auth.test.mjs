@@ -65,6 +65,6 @@ assert.ok(dismissStart >= 0 && dismissEnd > dismissStart, "table cancellation ha
 const dismissBlock = employee.slice(dismissStart, dismissEnd);
 assert.match(dismissBlock, /addRecipeReturns\(line,line\.quantity\)/, "draft recipe ingredients must be restored on cancellation");
 assert.match(dismissBlock, /addRecipeReturns\(item,item\.quantity\)/, "sent-order recipe ingredients must be restored on cancellation");
-assert.match(dismissBlock, /if\(line\.type==="menu"\)[\\s\\S]*?addMenuSelectionReturns\(line\.menuSelections\)/, "draft menu selections must restore their individual stock");
+assert.ok(dismissBlock.includes('if(line.type==="menu"){\n      addMenuSelectionReturns(line.menuSelections);'), "draft menu selections must restore their individual stock");
 assert.match(dismissBlock, /if\(item\.menuParent===true\)return/, "menu parent ticket must not create a fake stock return");
 console.log("PASS: table cancellation restores recipe and menu stock without fake menu-product movements");
