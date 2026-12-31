@@ -447,6 +447,67 @@ async function mutateOwnedEmployeeTable(
         }
       }
     }
+    // Payment history is append-only. A stale or modified PAD snapshot may
+    // add a new transaction or void an existing one, but cannot rewrite or
+    // erase a payment that the server already accepted.
+    const currentPaymentData = isObject(currentTable.paymentData) ? currentTable.paymentData : {};
+    const incomingPaymentData = isObject(incomingTable.paymentData) ? incomingTable.paymentData : {};
+    const currentTransactions = Array.isArray(currentPaymentData.transactions) ? currentPaymentData.transactions.filter(isObject) : [];
+    const incomingTransactions = Array.isArray(incomingPaymentData.transactions) ? incomingPaymentData.transactions.filter(isObject) : [];
+    const incomingByPaymentId = new Map<string, any>();
+    for (const transaction of incomingTransactions) {
+      const paymentId = String(transaction.id || "");
+      if (!/^pay-[A-Za-z0-9_-]{6,100}$/.test(paymentId) || incomingByPaymentId.has(paymentId)) {
+        return { ok: false, error: "Historique de paiement invalide ou identifiant en double.", status: 400 };
+      }
+      const amountCents = Number(transaction.amountCents);
+      if (!Number.isInteger(amountCents) || amountCents < 0 || amountCents > 1000000000) {
+        return { ok: false, error: "Montant de paiement invalide.", status: 400 };
+      }
+      incomingByPaymentId.set(paymentId, transaction);
+    }
+    const mergedTransactions: any[] = [];
+    for (const previous of currentTransactions) {
+      const paymentId = String(previous.id || "");
+      const candidate = incomingByPaymentId.get(paymentId);
+      if (!candidate) {
+        mergedTransactions.push(clone(previous));
+        continue;
+      }
+      const immutableKeys = ["method", "methodLabel", "allocationType", "amountCents", "tenderedCents", "changeCents", "tipCents", "allocations", "creditUses", "partsCount", "partsPaid", "partCount", "partSplitId", "partIndexes", "partProgress", "createdAt", "employeeName"];
+      for (const key of immutableKeys) {
+        if (JSON.stringify(candidate[key] ?? null) !== JSON.stringify(previous[key] ?? null)) {
+          return { ok: false, error: "Un paiement déjà enregistré ne peut pas être modifié.", status: 409 };
+        }
+      }
+      const previousVoidedAt = String(previous.voidedAt || "");
+      const incomingVoidedAt = String(candidate.voidedAt || "");
+      if (previousVoidedAt && incomingVoidedAt !== previousVoidedAt) {
+        return { ok: false, error: "L'annulation de ce paiement est déjà enregistrée.", status: 409 };
+      }
+      if (!previousVoidedAt && incomingVoidedAt && !Number.isFinite(Date.parse(incomingVoidedAt))) {
+        return { ok: false, error: "Date d'annulation invalide.", status: 400 };
+      }
+      const creditRemaining = Number(candidate.creditRemainingCents ?? previous.creditRemainingCents ?? previous.amountCents);
+      if (!Number.isInteger(creditRemaining) || creditRemaining < 0 || creditRemaining > Math.max(0, Number(previous.amountCents) || 0)) {
+        return { ok: false, error: "Solde de paiement invalide.", status: 400 };
+      }
+      mergedTransactions.push({
+        ...clone(previous),
+        creditRemainingCents: creditRemaining,
+        ...(incomingVoidedAt && !previousVoidedAt ? { voidedAt: incomingVoidedAt, voidedBy: String(candidate.voidedBy || "").slice(0, 120) } : {})
+      });
+      incomingByPaymentId.delete(paymentId);
+    }
+    for (const [paymentId, transaction] of incomingByPaymentId) {
+      if (transaction.voidedAt) return { ok: false, error: "Un nouveau paiement ne peut pas être créé déjà annulé.", status: 400 };
+      mergedTransactions.push(clone(transaction));
+    }
+    const paymentData = {
+      ...clone(currentPaymentData),
+      ...clone(incomingPaymentData),
+      transactions: mergedTransactions
+    };
     const nextTable = {
       ...clone(incomingTable),
       id: sessionId,
@@ -456,6 +517,7 @@ async function mutateOwnedEmployeeTable(
       employeeName: isManagerOwner ? "Responsable" : [ownerEmployee.firstName, ownerEmployee.lastName].filter(Boolean).join(" "),
       items: (Array.isArray(incomingTable.items) ? incomingTable.items : []).slice(0, 300),
       sentOrders: (Array.isArray(incomingTable.sentOrders) ? incomingTable.sentOrders : []).slice(0, 200),
+      paymentData,
       updatedAt: new Date().toISOString()
     };
     ownerSession.activeTables = ownerSession.activeTables.slice();
