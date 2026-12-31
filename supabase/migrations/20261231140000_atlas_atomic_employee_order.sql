@@ -426,6 +426,7 @@ begin
   -- A committed order no longer needs its local retry envelope.
   v_table := v_table - 'pendingOrderCommit';
   v_table := jsonb_set(v_table,'{items}',p_remaining_items,true);
+  v_table := jsonb_set(v_table,'{tableRevision}',to_jsonb(coalesce(nullif(v_table->>'tableRevision','')::bigint,0)+1),true);
   v_table := jsonb_set(v_table,'{updatedAt}',to_jsonb(v_now),true);
   v_tables := jsonb_set(v_tables,array[v_table_index::text],v_table,true);
   v_owner_session := jsonb_set(v_owner_session,'{activeTables}',v_tables,true);
