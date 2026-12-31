@@ -51,7 +51,7 @@ begin
 end $$;
 
 -- Duplicate product identifiers in the JSON catalogue must fail closed.
-do $
+do $$
 declare failed boolean := false;
 begin
   update public.restaurant_app_state
@@ -72,7 +72,7 @@ begin
   exception when others then failed := true;
   end;
   if not failed then raise exception 'duplicate product identifier was accepted'; end if;
-end $;
+end $$;
 
 -- Insufficient stock must roll back the whole batch and its ledger inserts.
 do $$
