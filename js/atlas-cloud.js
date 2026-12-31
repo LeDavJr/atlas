@@ -716,7 +716,12 @@
     if(!employeeInviteId)throw new Error("Cette vérification est réservée au PAD employé.");
     if(!/^[a-f0-9]{64}$/i.test(String(pinHash||"")))throw new Error("Code administrateur invalide.");
     const result=await invokeEmployeeSync("verify-manager-pin",{pinHash:String(pinHash)});
+    managerSessionToken=result.valid===true?String(result.managerSessionToken||""):"";
+    if(result.valid===true&&!managerSessionToken)throw new Error("Le serveur n'a pas délivré la session administrateur.");
     return result.valid===true;
+  }
+  function clearManagerAuthorization(){
+    managerSessionToken="";
   }
   async function requestEmployeePinReset(inviteId,adminPinHash){
     if(employeeInviteId)throw new Error("La réinitialisation doit être lancée depuis Atlas Admin.");
