@@ -1,0 +1,24 @@
+name: Loyalty durable rate-limit tests
+
+on:
+  push:
+    branches:
+      - fix/loyalty-rate-limit-stack
+  pull_request:
+    paths:
+      - "supabase/functions/atlas-loyalty-portal/**"
+      - "tests/loyalty-rate-limit.test.mjs"
+      - ".github/workflows/loyalty-rate-limit.yml"
+
+jobs:
+  loyalty-rate-limit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check loyalty portal Edge Function
+        run: deno check supabase/functions/atlas-loyalty-portal/index.ts
+      - name: Run loyalty rate-limit regression checks
+        run: node tests/loyalty-rate-limit.test.mjs
