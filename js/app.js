@@ -6790,6 +6790,15 @@ async function resetService() {
 async function resetAtlas() {
   if (!confirm("ATTENTION : toutes les commandes, réservations, demandes, plans de salle, tables, stocks, catégories et produits, notifications et messages seront supprimés. Continuer ?")) return;
 
+  const cloud=window.AtlasCloud;
+  try{
+    if(!cloud)throw new Error("Le service cloud Atlas est indisponible.");
+    const connection=cloud.isReady()?{ready:true}:await cloud.initialize();
+    if(!connection?.ready)throw new Error("Connexion cloud obligatoire : connecte-toi à Atlas Admin puis réessaie.");
+  }catch(error){
+    alert(error?.message||"Impossible de vérifier la connexion cloud. Aucune réinitialisation effectuée.");
+    return;
+  }
   const resetAt=new Date().toISOString();
   ordersData = [];
   serviceOrdersData = [];
