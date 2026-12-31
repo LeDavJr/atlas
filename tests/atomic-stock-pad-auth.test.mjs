@@ -68,3 +68,4 @@ assert.match(dismissBlock, /addRecipeReturns\(item,item\.quantity\)/, "sent-orde
 assert.ok(dismissBlock.includes('if(line.type==="menu"){\n      addMenuSelectionReturns(line.menuSelections);'), "draft menu selections must restore their individual stock");
 assert.match(dismissBlock, /if\(item\.menuParent===true\)return/, "menu parent ticket must not create a fake stock return");
 console.log("PASS: table cancellation restores recipe and menu stock without fake menu-product movements");
+\nassert.match(dismissBlock, /if\(recipeDeductions\.length\)[\\s\\S]*?else\{[\\s\\S]*?addReturn\(line\?\.productId,line\?\.quantity\)/, "recipe returns must not also restore the recipe parent product");\n
