@@ -34,6 +34,7 @@ assert.ok(tableMutationStart >= 0 && tableMutationEnd > tableMutationStart, "emp
 const tableMutationBlock = edge.slice(tableMutationStart, tableMutationEnd);
 assert.match(tableMutationBlock, /incomingTableRevision !== currentTableRevision/, "server must reject stale full-table snapshots instead of overwriting concurrent edits after a row-level CAS retry");
 assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "successful table writes must advance a server-issued per-table revision");
+assert.match(atomicOrderSql, /\{tableRevision\}.*current tableRevision/s, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
 
 const orderAction = edge.indexOf('if (action === "commit-order")');
