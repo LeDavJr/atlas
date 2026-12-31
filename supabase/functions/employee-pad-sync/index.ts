@@ -689,8 +689,8 @@ function mergeEmployeeTableSnapshots(
   }
   const completedIds = new Set(completed.keys());
   const dismissedIds = new Set((Array.isArray(dismissedSessions) ? dismissedSessions : []).map((id: unknown) => String(id || "")).filter(Boolean));
-  const currentById = new Map(current.map(table => [String(table.id || ""), table]).filter(([id]) => Boolean(id)));
-  const incomingById = new Map(incoming.map(table => [String(table.id || ""), table]).filter(([id]) => Boolean(id)));
+  const currentById = new Map<string, any>(current.map(table => [String(table.id || ""), table] as [string, any]).filter(([id]) => Boolean(id)));
+  const incomingById = new Map<string, any>(incoming.map(table => [String(table.id || ""), table] as [string, any]).filter(([id]) => Boolean(id)));
   const activeTables: any[] = [];
 
   for (const existing of current) {
