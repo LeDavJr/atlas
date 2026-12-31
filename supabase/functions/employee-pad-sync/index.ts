@@ -512,7 +512,10 @@ async function mutateOwnedEmployeeTable(
       for (const use of uses) {
         const creditId = String(use?.transactionId || "");
         const usedCents = Number(use?.amountCents);
-        if (!existingIds.has(creditId) || seenCredits.has(creditId) || !Number.isInteger(usedCents) || usedCents <= 0) {
+        const creditTransaction = currentTransactions.find((item: any) => String(item.id || "") === creditId);
+        const creditCandidate = incomingTransactionSnapshot.get(creditId);
+        if (!creditTransaction || creditTransaction.voidedAt || creditCandidate?.voidedAt ||
+            seenCredits.has(creditId) || !Number.isInteger(usedCents) || usedCents <= 0) {
           return { ok: false, error: "Utilisation d'avoir invalide.", status: 400 };
         }
         seenCredits.add(creditId);
