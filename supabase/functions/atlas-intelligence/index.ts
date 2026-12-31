@@ -10,6 +10,22 @@ const corsHeaders = {
 function json(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: corsHeaders });
 }
+async function aliaAttemptKey(secret: string, scope: string, ip: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(scope + ":" + ip));
+  return Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+async function allowAliaRequest(admin: any, secret: string, restaurantId: string, userId: string, ip: string) {
+  const attemptKey = await aliaAttemptKey(secret, "alia:" + restaurantId + ":" + userId, ip);
+  const { data, error } = await admin.rpc("atlas_update_employee_pad_pin_rate_limit", {
+    p_attempt_key: attemptKey,
+    p_action: "failure",
+    p_max_attempts: 21,
+    p_window_seconds: 900
+  });
+  if (error) throw error;
+  return data?.allowed === true;
+}
 function compactRelevantContext(payload: Record<string, any>, query: string) {
   const full = safeRestaurantContext(payload);
   const normalize = (value: string) => String(value || "").toLocaleLowerCase("fr-FR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -178,6 +194,14 @@ Deno.serve(async (req: Request) => {
       return json({ ok: false, error: "ATLAS Intelligence est réservé au propriétaire de cet établissement." }, 403);
     }
     const action = String(body?.action || "");
+    // Expensive AI/browser/vision requests are limited per authenticated owner,
+    // restaurant and IP. Admin/key-status actions remain available separately.
+    if (!["usage_summary", "key_status", "save_key", "delete_key"].includes(action)) {
+      const ip = String(req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim().slice(0, 100);
+      if (!await allowAliaRequest(admin, secretKey, restaurantId, userData.user.id, ip)) {
+        return json({ ok: false, error: "Alia a atteint sa limite temporaire de demandes. Réessaie dans 15 minutes." }, 429);
+      }
+    }
     if (action === "usage_summary") {
       const now = new Date();
       const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
