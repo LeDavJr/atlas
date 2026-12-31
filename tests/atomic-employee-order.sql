@@ -1,0 +1,84 @@
+begin;
+select set_config('request.jwt.claim.role','service_role',true);
+insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
+values ('20000000-0000-0000-0000-000000000002',
+'{
+ "employeeInvitations":{"employee_123456":{"accessEnabled":true}},
+ "employeePadSessionsByEmployee":{"employee_123456":{"employee":{"firstName":"A","lastName":"B"},"activeTables":[{"id":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2}],"sentOrders":[]}],"completedOrders":[]}},
+ "stockProducts":[{"id":"coffee","quantity":10},{"id":"milk","quantity":5}],
+ "serviceOrders":[]
+}'::jsonb,1,now());
+
+-- The command, table snapshot, stock ledger and stock quantity commit together.
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","employeeId":"employee_123456"}]'::jsonb
+);
+do $$
+declare p jsonb; rev bigint; n integer;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if (p#>>'{stockProducts,0,quantity}')::numeric<>8 then raise exception 'stock not deducted'; end if;
+ if jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'service order not appended once'; end if;
+ if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,sentOrders}')<>1 then raise exception 'table sentOrders not updated'; end if;
+ if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,items}')<>0 then raise exception 'remaining draft not saved'; end if;
+ if rev<>3 then raise exception 'expected one atomic commit revision delta of 2, got %',rev; end if;
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if n<>1 then raise exception 'ledger entry missing'; end if;
+end $$;
+
+-- Replaying the exact order and movement must not duplicate or deduct again.
+select public.atlas_commit_employee_order(
+ '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+ '{"id":"ticket-abc123","source":"employee-pad","employeeSessionId":"session-12345","tableName":"12","items":[{"productId":"coffee","quantity":2}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-abc123-coffee","productId":"coffee","quantityChange":-2,"reason":"order","sourceEventId":"ticket-abc123","employeeId":"employee_123456"}]'::jsonb
+);
+do $$
+declare p jsonb; rev bigint;
+begin
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ if (p#>>'{stockProducts,0,quantity}')::numeric<>8 or rev<>3 then raise exception 'retry changed stock or revision'; end if;
+ if jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'retry duplicated service order'; end if;
+ if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables,0,sentOrders}')<>1 then raise exception 'retry duplicated table order'; end if;
+end $$;
+
+-- Insufficient stock must roll back both the order and all stock ledger rows.
+do $$
+declare failed boolean:=false; p jsonb; rev bigint; n integer;
+begin
+ begin
+  perform public.atlas_commit_employee_order(
+   '20000000-0000-0000-0000-000000000002','employee_123456','employee_123456','session-12345',
+   '{"id":"ticket-fail1","source":"employee-pad","employeeSessionId":"session-12345","items":[{"productId":"milk","quantity":99}]}'::jsonb,
+   '[]'::jsonb,
+   '[{"movementId":"ticket-fail1-milk","productId":"milk","quantityChange":-99,"reason":"order","sourceEventId":"ticket-fail1","employeeId":"employee_123456"}]'::jsonb
+  );
+ exception when others then failed:=true;
+ end;
+ if not failed then raise exception 'insufficient stock order accepted'; end if;
+ select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='20000000-0000-0000-0000-000000000002';
+ select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='20000000-0000-0000-0000-000000000002' and movement_id='ticket-fail1-milk';
+ if n<>0 or rev<>3 or jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'failed order partially committed'; end if;
+end $$;
+
+-- Foreign table ownership is resolved by the immutable session ID, not actor ID.
+insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
+values ('30000000-0000-0000-0000-000000000003',
+'{"employeeInvitations":{"employee_123456":{"accessEnabled":true}},"employeePadSessionsByEmployee":{"owner_123456":{"employee":{"firstName":"Owner"},"activeTables":[{"id":"session-foreign1","tableName":"7","items":[],"sentOrders":[]}],"completedOrders":[]},"employee_123456":{"employee":{"firstName":"Actor"},"activeTables":[],"completedOrders":[]}},"stockProducts":[{"id":"coffee","quantity":5}],"serviceOrders":[]}'::jsonb,1,now());
+select public.atlas_commit_employee_order(
+ '30000000-0000-0000-0000-000000000003','employee_123456','wrong_owner','session-foreign1',
+ '{"id":"ticket-foreign1","source":"employee-pad","employeeSessionId":"session-foreign1","tableName":"7","items":[{"productId":"coffee","quantity":1}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-foreign1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","sourceEventId":"ticket-foreign1","employeeId":"employee_123456"}]'::jsonb
+);
+do $$
+declare p jsonb;
+begin
+ select payload into p from public.restaurant_app_state where restaurant_id='30000000-0000-0000-0000-000000000003';
+ if jsonb_array_length(p#>'{employeePadSessionsByEmployee,owner_123456,activeTables,0,sentOrders}')<>1 then raise exception 'foreign owner table was not updated'; end if;
+ if jsonb_array_length(p#>'{employeePadSessionsByEmployee,employee_123456,activeTables}')<>0 then raise exception 'foreign order was written to actor table'; end if;
+end $$;
+rollback;
