@@ -519,9 +519,21 @@ function saveEmployeeState(options={}){
 async function saveEmployeeStateAndFlush(options={}){
   const saved=saveEmployeeState({...options,flush:false});
   if(!saved)return false;
-  if(!window.AtlasCloud?.isReady())return true;
-  try{return (await window.AtlasCloud.flush())===true;}
-  catch(error){console.warn("Confirmation de sauvegarde PAD impossible :",error);return false;}
+  const foreignTable=isForeignEmployeeSession()&&options.syncShared!==false&&options.syncForeignTable!==false;
+  const sharedSave=foreignTable?sharedTableSaveQueue:null;
+  if(!window.AtlasCloud?.isReady()){
+    if(foreignTable){
+      try{return (await sharedSave)===true;}
+      catch(error){console.warn("Confirmation de sauvegarde de table partagée impossible :",error);return false;}
+    }
+    return true;
+  }
+  try{
+    const cloudSaved=(await window.AtlasCloud.flush())===true;
+    if(!cloudSaved)return false;
+    if(foreignTable)return (await sharedSave)===true;
+    return true;
+  }catch(error){console.warn("Confirmation de sauvegarde PAD impossible :",error);return false;}
 }
 function parseInvite(){
   try{
