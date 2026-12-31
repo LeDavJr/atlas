@@ -109,6 +109,8 @@ assert.ok(atomicDismissStart >= 0 && atomicDismissEnd > atomicDismissStart, "emp
 const atomicDismissBlock = employee.slice(atomicDismissStart, atomicDismissEnd);
 assert.match(atomicDismissBlock, /await window\.AtlasCloud\.dismissEmployeeTable\(ownerInviteId,session\.id,movements\)/, "employee PAD table dismissal must use the atomic cloud transaction");
 assert.match(atomicDismissBlock, /movementId:"dismiss-"/, "dismissal stock returns must use stable idempotency keys");
+assert.match(atomicDismissBlock, /const addBaseStockReturn=\(productId,quantity\)=>\{[\s\S]*?getEmployeeStockRequirement\(source,Number\(quantity\)\|\|0\)/, "dismissal must restore linked bottle/keg quantities rather than blindly adding one catalogue item");
+assert.match(atomicDismissBlock, /addBaseStockReturn\(selection\.productId,1\)/, "menu recipe selections must use the same base-stock calculation");
 assert.match(edge, /action === "dismiss-table"/, "signed PAD edge endpoint must expose atomic dismissal");
 assert.match(edge, /atlas_dismiss_employee_table/, "edge endpoint must call the atomic SQL RPC");
 assert.match(cloud, /invokeEmployeeSync\("dismiss-table"/, "cloud helper must invoke the signed atomic dismissal endpoint");
