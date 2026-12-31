@@ -1723,6 +1723,7 @@ async function changeEmployeePinFromSettings(event){
 }
 function leaveManagerAdminMode(){
   managerAdminMode=false;
+  window.AtlasCloud?.clearManagerAuthorization?.();
   adminSelectedAreaId=null;adminSelectedCategoryId=null;editingAdminProductId=null;adminPendingDelete=null;
   showEmployeeView("more");
   showToast("Mode administrateur fermé.");
