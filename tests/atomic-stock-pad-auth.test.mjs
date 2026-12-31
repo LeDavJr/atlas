@@ -37,6 +37,18 @@ assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "su
 assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
 
+const paymentGuardStart = tableMutationBlock.indexOf("const currentPaymentData =");
+const paymentGuardEnd = tableMutationBlock.indexOf("const nextTable =", paymentGuardStart);
+assert.ok(paymentGuardStart >= 0 && paymentGuardEnd > paymentGuardStart, "employee table mutation must validate payment history before accepting the snapshot");
+const paymentGuard = tableMutationBlock.slice(paymentGuardStart, paymentGuardEnd);
+assert.match(paymentGuard, /if \(!candidate\) \{\s*mergedTransactions\.push\(clone\(previous\)\)/, "a stale PAD snapshot must not erase existing payments");
+assert.match(paymentGuard, /immutableKeys = \["method".*"createdAt"/, "accepted payments must keep their financial details immutable");
+assert.match(paymentGuard, /incomingVoidedAt && !previousVoidedAt/, "a payment can only transition once into voided state");
+assert.match(paymentGuard, /new payment cannot be created already annulled|Un nouveau paiement ne peut pas être créé déjà annulé/, "new payment records must not arrive pre-voided");
+assert.match(tableMutationBlock, /paymentData,/, "the server must persist the validated payment history rather than the untrusted incoming snapshot");
+console.log("PASS: employee table payment history is append-only and server-validated");
+
+
 const tableSnapshotMergeStart = edge.indexOf("function mergeEmployeeTableSnapshots(");
 const tableSnapshotMergeEnd = edge.indexOf("\nfunction mergeEmployeePayload(", tableSnapshotMergeStart);
 assert.ok(tableSnapshotMergeStart >= 0 && tableSnapshotMergeEnd > tableSnapshotMergeStart, "employee table snapshot merge must exist");
