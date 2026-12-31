@@ -74,6 +74,13 @@
         });
         return merged;
       }
+      // Les tableaux primitifs à taille fixe (tables, capacités, etc.) doivent
+      // être fusionnés index par index : remplacer tout le tableau ferait perdre
+      // les changements effectués sur d'autres positions depuis un autre appareil.
+      if(Array.isArray(base)&&local.length===base.length&&remote.length===base.length&&
+        [...base,...local,...remote].every(item=>item===null||typeof item!=="object")){
+        return local.map((value,index)=>mergeConcurrentValue(base[index],value,remote[index]));
+      }
       return clone(local);
     }
     if(local&&remote&&typeof local==="object"&&typeof remote==="object"&&!Array.isArray(local)&&!Array.isArray(remote)){
