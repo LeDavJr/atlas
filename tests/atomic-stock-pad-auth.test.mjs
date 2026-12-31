@@ -37,6 +37,15 @@ assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "su
 assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
 
+assert.match(cloud, /const action=mode==="close"\?"close-table":"update-table"/, "shared employee table closure must use its dedicated server action");
+assert.match(edge, /action !== "close-table"/, "employee PAD edge function must explicitly allow the dedicated close action");
+const closeRouteStart = edge.indexOf('if (action === "close-table")');
+const closeRouteEnd = edge.indexOf('if (action === "update-table")', closeRouteStart);
+assert.ok(closeRouteStart >= 0 && closeRouteEnd > closeRouteStart, "dedicated shared employee table close route must exist");
+assert.match(edge.slice(closeRouteStart, closeRouteEnd), /mutateOwnedEmployeeTable\(admin, inviteId, ownerInviteId, sessionId, body\.table, "close"\)/, "shared table close must archive and remove the table through the server mutation");
+console.log("PASS: shared employee table closure reaches its dedicated server route");
+
+
 const orderAction = edge.indexOf('if (action === "commit-order")');
 assert.ok(orderAction > sessionGate, "atomic order action must remain behind the signed PAD session gate");
 const orderBlockEnd = edge.indexOf('if (action === "update-table")', orderAction);
