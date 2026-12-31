@@ -455,8 +455,8 @@ assert.match(edge, /createManagerSessionToken/, "manager PIN verification must i
 assert.match(edge, /verifyManagerSessionToken\(SERVICE_ROLE_KEY, managerSessionToken/, "server must verify manager scope against current restaurant PIN hash");
 assert.match(edge, /if \(managerAuthorized\) \{[\s\S]*?incoming\.stockProducts/, "employee saves must not overwrite stock catalogue without manager authorization");
 assert.match(edge, /if \(managerAuthorized\) \{[\s\S]*?incoming\.stockAreas/, "only a manager session may publish stock area changes");
-assert.match(edge, /incoming\.stockCategories[\s\S]*?areas\.has\(category\.area\)/, "manager category updates must reference an existing stock area");
-assert.match(edge, /incoming\.stockProducts[\s\S]*?categoryIds\.has\(product\.categoryId\)/, "manager product updates must reference an existing stock category");
+assert.match(edge, /rawCategories[\s\S]*?areaIds\.has\(category\.area\)/, "manager category updates must reference an existing stock area");
+assert.match(edge, /rawProducts[\s\S]*?categoryIds\.has\(product\.categoryId\)/, "manager product updates must reference an existing stock category");
 assert.match(edge, /new Set\(products\.map\(\(product: any\) => product\.id\)\)/, "manager product catalog must reject duplicate product IDs");
 assert.match(edge, /rawAreas\.length > 0[\s\S]*?const validGraph[\s\S]*?next\.stockAreas = clone\(areas\);[\s\S]*?next\.stockCategories = clone\(categories\);[\s\S]*?next\.stockProducts = clone\(products\);/, "manager catalog areas, categories and products must be validated and published as one complete graph");
 assert.match(edge, /categories\.length === rawCategories\.length[\s\S]*?products\.length === rawProducts\.length/, "manager catalog must reject orphaned category/product references instead of partially applying a snapshot");
