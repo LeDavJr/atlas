@@ -182,9 +182,13 @@ function loadData() {
     );
 
     if (saved.employeePinHashes && typeof saved.employeePinHashes === "object" && !Array.isArray(saved.employeePinHashes)) {
-      if (!saved.employeePinConfigured || typeof saved.employeePinConfigured !== "object") {
-        saved.employeePinConfigured = Object.fromEntries(Object.keys(saved.employeePinHashes).map(id => [id, true]));
-      }
+      const currentFlags = saved.employeePinConfigured && typeof saved.employeePinConfigured === "object" && !Array.isArray(saved.employeePinConfigured)
+        ? saved.employeePinConfigured
+        : {};
+      saved.employeePinConfigured = {
+        ...currentFlags,
+        ...Object.fromEntries(Object.keys(saved.employeePinHashes).map(id => [id, true]))
+      };
       delete saved.employeePinHashes;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (error) {}
     }
@@ -5767,7 +5771,7 @@ async function deleteEmployeeInvite(inviteId) {
   const previousEmployees = employeesData.map(item => ({ ...item }));
   const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
   const previousSchedules = JSON.parse(JSON.stringify(employeeSchedulesData || {}));
-  const previousPinHashes = JSON.parse(JSON.stringify(employeePinConfiguredData || {}));
+  const previousPinConfigured = JSON.parse(JSON.stringify(employeePinConfiguredData || {}));
   let previousState = {};
   try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
   const hadPreviousSessions = Object.prototype.hasOwnProperty.call(previousState, "employeePadSessionsByEmployee");
@@ -5820,7 +5824,7 @@ async function deleteEmployeeInvite(inviteId) {
     employeesData = previousEmployees;
     employeeInvitationsData = previousInvitations;
     employeeSchedulesData = previousSchedules;
-    employeePinConfiguredData = previousPinHashes;
+    employeePinConfiguredData = previousPinConfigured;
     employeePadSessionsData = previousAggregate;
     try {
       const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
@@ -5855,7 +5859,7 @@ async function deleteAllEmployeeInvites() {
   const previousEmployees = employeesData.map(item => ({ ...item }));
   const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
   const previousSchedules = JSON.parse(JSON.stringify(employeeSchedulesData || {}));
-  const previousPinHashes = JSON.parse(JSON.stringify(employeePinConfiguredData || {}));
+  const previousPinConfigured = JSON.parse(JSON.stringify(employeePinConfiguredData || {}));
   let previousState = {};
   try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
   const previousSessions = previousState.employeePadSessionsByEmployee;
@@ -5882,7 +5886,7 @@ async function deleteAllEmployeeInvites() {
     employeesData = previousEmployees;
     employeeInvitationsData = previousInvitations;
     employeeSchedulesData = previousSchedules;
-    employeePinConfiguredData = previousPinHashes;
+    employeePinConfiguredData = previousPinConfigured;
     employeePadSessionsData = previousAggregate;
     try {
       const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
