@@ -4333,7 +4333,9 @@ async function recordTablePayment(session,method,methodLabel,state){
     const rollbackData=getTablePaymentData(rollbackSession);
     rollbackData.transactions=rollbackData.transactions.filter(item=>item.id!==tx.id);
     (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
-    restoreSplitState();
+    rollbackData.partCount=previousSplitState.partCount;
+    rollbackData.partTotalCents=previousSplitState.partTotalCents;
+    rollbackData.partSplitId=previousSplitState.partSplitId;
     let rollbackSaved=false;
     try{if(isForeignEmployeeSession(rollbackSession)){const localSaved=saveEmployeeState({flush:false});rollbackSaved=localSaved&&(await queueSharedEmployeeTableSave("save",rollbackSession))===true;if(rollbackSaved&&window.AtlasCloud?.isReady())rollbackSaved=(await window.AtlasCloud.flush())===true;}else rollbackSaved=await saveEmployeeStateAndFlush();}
     catch(error){console.warn("Restauration du paiement non confirmée :",error);}
