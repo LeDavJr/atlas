@@ -5333,7 +5333,7 @@ function lockPadWhenLeaving(){
   if(!employeeState||(!employeeState.pinHash&&!employeeCloudPinConfigured)||employeeState.accessEnabled===false)return;
   employeeWasHidden=true;
   employeeState.isLocked=true;
-  managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
+  managerAdminMode=false;
   if(employeeKioskRestaurantId){
     // Retirer immédiatement le ticket de session : le retour dans l'onglet
     // doit repasser par le sas PIN commun, même si Safari restaure la page.
@@ -5350,6 +5350,9 @@ function lockPadWhenLeaving(){
     showAuthScreen("lock");
   }
   saveEmployeeState({flush:true});
+  const cloud=window.AtlasCloud;
+  if(cloud?.flush)cloud.flush().catch(error=>console.warn("Sauvegarde avant verrouillage du PAD impossible :",error)).finally(()=>cloud.clearManagerAuthorization?.());
+  else cloud?.clearManagerAuthorization?.();
 }
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){
