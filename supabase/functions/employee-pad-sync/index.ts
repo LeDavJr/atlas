@@ -492,6 +492,10 @@ async function mutateOwnedEmployeeTable(
       ownerSession.completedOrders = ownerSession.completedOrders.slice(0, 100);
     } else if (mode === "dismiss") {
       ownerSession.activeTables.splice(index, 1);
+      ownerSession.dismissedTableIds = [...new Set([
+        ...(Array.isArray(ownerSession.dismissedTableIds) ? ownerSession.dismissedTableIds : []),
+        sessionId
+      ])].slice(-200);
       const now = new Date().toISOString();
       const orderIds = new Set((nextTable.sentOrders || []).map((order: any) => String(order?.id || "")));
       if (Array.isArray(payload.serviceOrders)) {
@@ -765,11 +769,13 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     const currentSession = isObject(sessions[inviteId]) ? sessions[inviteId] : {};
     const currentTables = Array.isArray(currentSession.activeTables) ? currentSession.activeTables : [];
     const incomingTables = Array.isArray(incomingSessions.activeTables) ? incomingSessions.activeTables.slice(0, 100) : [];
-    const closedTableIds = new Set(
-      (Array.isArray(currentSession.completedOrders) ? currentSession.completedOrders : [])
+    const closedTableIds = new Set([
+      ...(Array.isArray(currentSession.completedOrders) ? currentSession.completedOrders : [])
         .filter((order: any) => isObject(order) && order.id)
-        .map((order: any) => String(order.id))
-    );
+        .map((order: any) => String(order.id)),
+      ...(Array.isArray(currentSession.dismissedTableIds) ? currentSession.dismissedTableIds : [])
+        .filter((id: any) => typeof id === "string" && id.length <= 100)
+    ]);
     const mergedTables = new Map<string, Record<string, any>>();
     for (const table of currentTables) {
       if (isObject(table) && table.id) mergedTables.set(String(table.id), table);
@@ -808,6 +814,10 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       employee,
       activeTables: [...mergedTables.values()].slice(0, 100),
       completedOrders: [...mergedCompleted.values()].slice(0, 100),
+      dismissedTableIds: [...new Set([
+        ...(Array.isArray(currentSession.dismissedTableIds) ? currentSession.dismissedTableIds : [])
+          .filter((id: any) => typeof id === "string" && id.length <= 100)
+      ])].slice(-200),
       preferences: {
         scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "team" ? "team" : "self",
         view: ["home", "reservations", "schedule", "requests", "plan", "service", "more"].includes(incomingSessions.preferences?.view) ? incomingSessions.preferences.view : "home",
