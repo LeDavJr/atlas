@@ -512,3 +512,13 @@ assert.match(cloud, /managerSessionToken=result\.valid===true\?String\(result\.m
 assert.match(cloud, /function clearManagerAuthorization\(\)\s*\{\s*managerSessionToken="";\s*\}/, "manager authorization must be explicitly clearable");
 assert.doesNotMatch(edge, /\\\\n/, "edge function source must not contain escaped newline text in executable statements");
 console.log("PASS: manager-only stock quantity synchronization is server-authorized and token lifecycle is wired");
+
+const menuCancelScopeStart = admin.indexOf("const menuInstanceId=String(freshLine.menuInstanceId||\"\");");
+const menuCancelScopeEnd = admin.indexOf("for(const selection of menuSelections)", menuCancelScopeStart);
+assert.ok(menuCancelScopeStart >= 0 && menuCancelScopeEnd > menuCancelScopeStart, "menu cancellation must derive its restorable components from dispatched child tickets");
+const menuCancelScope = admin.slice(menuCancelScopeStart, menuCancelScopeEnd);
+assert.match(menuCancelScope, /child\.menuChild===true/, "only dispatched menu child tickets may authorize component stock returns");
+assert.match(menuCancelScope, /String\(child\.menuParentLineId\|\|""\)===parentLineId/, "dispatched components must belong to the exact menu parent line");
+assert.match(menuCancelScope, /const dispatchedCounts=new Map\(\)/, "duplicate menu selections must be counted individually");
+assert.match(menuCancelScope, /if\(!menuSelections\.length\)\{abortCancellation\(/, "cancellation must fail closed when no dispatched component is provable");
+console.log("PASS: Admin menu cancellation restores only components dispatched across all tickets");
