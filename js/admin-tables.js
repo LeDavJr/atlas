@@ -1682,26 +1682,49 @@ function renderTablePaymentModal(session,state={}){
   }else if(mode==="adjust"){
     const actions=makeNode("div","atlas-payment-selection");
     actions.append(makeNode("h3","","Ajustements"),makeNode("p","product-help","Les remises sont enregistrées dans la caisse et réduisent le total à payer."));
-    actions.append(makeButton("Appliquer une remise en euros",()=>{
-      if(data.transactions.some(tx=>!tx.voidedAt)){alert("Les remises doivent être appliquées avant le premier encaissement.");return;}
+    actions.append(makeButton("Appliquer une remise en euros",async()=>{
+      let latest=await freshAdminLockedTable(session.id);
+      if(!latest)return;
+      let activeSession=latest.session,activeData=getTablePaymentData(activeSession);
+      if(activeData.transactions.some(tx=>!tx.voidedAt)){alert("Les remises doivent être appliquées avant le premier encaissement.");return;}
       const answer=prompt("Montant de la remise en euros :", "0,00");if(answer===null)return;
+      latest=await freshAdminLockedTable(activeSession.id);
+      if(!latest)return;
+      activeSession=latest.session;activeData=getTablePaymentData(activeSession);
       const cents=paymentCents(String(answer).replace(",","."));
-      const current=getTablePaymentTotals(session);
-      if(!Number.isInteger(cents)||cents<=0||cents>current.subtotalCents-current.discountCents){alert("Montant de remise invalide.");return;}
-      data.discountCents=(Number(data.discountCents)||0)+cents;data.notes.push({type:"remise",amountCents:cents,createdAt:new Date().toISOString(),by:session.employeeName||"Administration"});
-      persist(session);renderTablePaymentModal(session,{mode:"adjust"});
+      const currentTotals=getTablePaymentTotals(activeSession);
+      if(!Number.isInteger(cents)||cents<=0||cents>currentTotals.subtotalCents-currentTotals.discountCents){alert("Montant de remise invalide.");return;}
+      if(activeData.transactions.some(tx=>!tx.voidedAt)){alert("Un encaissement a été enregistré entre-temps. La remise n'est plus possible.");return;}
+      activeData.discountCents=(Number(activeData.discountCents)||0)+cents;
+      activeData.notes.push({type:"remise",amountCents:cents,createdAt:new Date().toISOString(),by:activeSession.employeeName||"Administration"});
+      if(persist(activeSession))renderTablePaymentModal(current().session||activeSession,{mode:"adjust"});
     },"button button-primary"));
-    actions.append(makeButton("Offrir un montant",()=>{
-      if(data.transactions.some(tx=>!tx.voidedAt)){alert("Les offres doivent être enregistrées avant le premier encaissement.");return;}
+    actions.append(makeButton("Offrir un montant",async()=>{
+      let latest=await freshAdminLockedTable(session.id);
+      if(!latest)return;
+      let activeSession=latest.session,activeData=getTablePaymentData(activeSession);
+      if(activeData.transactions.some(tx=>!tx.voidedAt)){alert("Les offres doivent être enregistrées avant le premier encaissement.");return;}
       const answer=prompt("Montant offert en euros :", "0,00");if(answer===null)return;
+      latest=await freshAdminLockedTable(activeSession.id);
+      if(!latest)return;
+      activeSession=latest.session;activeData=getTablePaymentData(activeSession);
       const cents=paymentCents(String(answer).replace(",","."));
-      const current=getTablePaymentTotals(session);
-      if(!Number.isInteger(cents)||cents<=0||cents>current.subtotalCents-current.discountCents){alert("Montant offert invalide.");return;}
-      data.discountCents=(Number(data.discountCents)||0)+cents;data.notes.push({type:"offert",amountCents:cents,createdAt:new Date().toISOString()});
-      persist(session);renderTablePaymentModal(session,{mode:"adjust"});
+      const currentTotals=getTablePaymentTotals(activeSession);
+      if(!Number.isInteger(cents)||cents<=0||cents>currentTotals.subtotalCents-currentTotals.discountCents){alert("Montant offert invalide.");return;}
+      if(activeData.transactions.some(tx=>!tx.voidedAt)){alert("Un encaissement a été enregistré entre-temps. L'offre n'est plus possible.");return;}
+      activeData.discountCents=(Number(activeData.discountCents)||0)+cents;
+      activeData.notes.push({type:"offert",amountCents:cents,createdAt:new Date().toISOString()});
+      if(persist(activeSession))renderTablePaymentModal(current().session||activeSession,{mode:"adjust"});
     },"button button-primary"));
-    actions.append(makeButton("Ajouter une note",()=>{
-      const note=prompt("Note interne sur l'encaissement :");if(note?.trim()){data.notes.push({type:"note",text:note.trim(),createdAt:new Date().toISOString()});persist(session);renderTablePaymentModal(session,{mode:"adjust"});}
+    actions.append(makeButton("Ajouter une note",async()=>{
+      let latest=await freshAdminLockedTable(session.id);
+      if(!latest)return;
+      const note=prompt("Note interne sur l'encaissement :");
+      if(!note?.trim())return;
+      latest=await freshAdminLockedTable(latest.session.id);
+      if(!latest)return;
+      getTablePaymentData(latest.session).notes.push({type:"note",text:note.trim(),createdAt:new Date().toISOString()});
+      if(persist(latest.session))renderTablePaymentModal(current().session||latest.session,{mode:"adjust"});
     },"small-button"));
     data.notes.slice().reverse().forEach(note=>actions.appendChild(makeNode("small","product-help",note.type==="note"?note.text:(note.type==="offert"?"Offert : ":"Remise : ")+paymentEuro(note.amountCents||0))));
     center.appendChild(actions);
@@ -1928,13 +1951,24 @@ async function voidTablePayment(session,transactionId,state){
   session=latestSession;
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey))return;
-  const data=getTablePaymentData(session),tx=data.transactions.find(item=>item.id===transactionId);
+  let data=getTablePaymentData(session),tx=data.transactions.find(item=>item.id===transactionId);
   if(!tx||tx.voidedAt)return;
   if(data.transactions.some(other=>!other.voidedAt&&(other.creditUses||[]).some(use=>String(use.transactionId)===String(transactionId)))){
     alert("Ce paiement a déjà servi à couvrir des articles. Annule d'abord le paiement qui l'utilise.");
     return;
   }
   if(!confirm("Annuler ce paiement de "+paymentEuro(tx.amountCents)+" ? L'opération restera visible dans l'historique."))return;
+  const refreshed=await freshAdminLockedTable(session.id);
+  if(!refreshed)return;
+  session=refreshed.session;
+  data=getTablePaymentData(session);
+  tx=data.transactions.find(item=>item.id===transactionId);
+  if(!tx||tx.voidedAt){alert("Ce paiement a déjà été modifié. Actualise l'historique.");return;}
+  if(data.transactions.some(other=>!other.voidedAt&&(other.creditUses||[]).some(use=>String(use.transactionId)===String(transactionId)))){
+    alert("Ce paiement est maintenant utilisé par un autre règlement. Annulation refusée.");
+    return;
+  }
+  if(tablePaymentSaveLocks.has(lockKey))return;
   tablePaymentSaveLocks.add(lockKey);
   const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents;
   const restoredCredits=[];
