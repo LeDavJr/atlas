@@ -555,7 +555,9 @@ async function mergeEmployeeTablesOnCloud(
     const payload = isObject(row.payload) ? clone(row.payload) : {};
     const map = isObject(payload.employeePadSessionsByEmployee) ? { ...payload.employeePadSessionsByEmployee } : {};
     const sourceEntry = isObject(map[sourceOwnerId]) ? clone(map[sourceOwnerId]) : null;
-    const targetEntry = isObject(map[targetOwnerId]) ? clone(map[targetOwnerId]) : null;
+    const targetEntry = sourceOwnerId === targetOwnerId
+      ? sourceEntry
+      : (isObject(map[targetOwnerId]) ? clone(map[targetOwnerId]) : null);
     if (!sourceEntry || !targetEntry || !Array.isArray(sourceEntry.activeTables) || !Array.isArray(targetEntry.activeTables)) {
       return { ok: false, error: "Propriétaire de table introuvable.", status: 404 };
     }
