@@ -759,6 +759,11 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     const currentSession = isObject(sessions[inviteId]) ? sessions[inviteId] : {};
     const currentTables = Array.isArray(currentSession.activeTables) ? currentSession.activeTables : [];
     const incomingTables = Array.isArray(incomingSessions.activeTables) ? incomingSessions.activeTables.slice(0, 100) : [];
+    const closedTableIds = new Set(
+      (Array.isArray(currentSession.completedOrders) ? currentSession.completedOrders : [])
+        .filter((order: any) => isObject(order) && order.id)
+        .map((order: any) => String(order.id))
+    );
     const mergedTables = new Map<string, Record<string, any>>();
     for (const table of currentTables) {
       if (isObject(table) && table.id) mergedTables.set(String(table.id), table);
@@ -766,6 +771,8 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     for (const table of incomingTables) {
       if (!isObject(table) || !table.id) continue;
       const id = String(table.id);
+      // Une table déjà clôturée ne doit pas être recréée par un ancien snapshot global.
+      if (closedTableIds.has(id)) continue;
       const currentTable = mergedTables.get(id);
       if (!currentTable) {
         mergedTables.set(id, clone(table));
