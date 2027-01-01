@@ -17,6 +17,10 @@ assert.match(cashClosureSql, /revision=revision\+1/, "a successful cash closure 
 
 assert.match(atlasCloud, /async function closeCashCycle\(cycleId,record\)/, "cash closure must use the dedicated authenticated atomic RPC");
 assert.match(atlasCloud, /client\.rpc\("atlas_close_cash_cycle"/, "cash closure RPC must be called through the authenticated Supabase client");
+assert.match(atlasCloud, /cashClosureInFlight=true/, "cash closure must serialize same-device saves while the server transaction is running");
+assert.match(atlasCloud, /mergeConcurrentPayload\(basePayload,pendingLocal,data\.payload\)/, "local edits queued during closure must be rebased over the authoritative closed-cycle state");
+assert.match(atlasCloud, /if\(cashClosureInFlight\)\{\s*await new Promise/, "other flush callers must wait until the atomic cash closure finishes");
+
 assert.match(atlasCloud, /if\(data\.payload\)/, "both winning closures and idempotent replays must apply the authoritative server payload and revision");
 assert.match(cashClosing, /window\.AtlasCloud\.closeCashCycle\(c\.id,record\)/, "cash closure must not save a full stale payload after closing the cycle");
 
