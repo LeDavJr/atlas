@@ -64,6 +64,19 @@ function kdsDraftStation(item,state){
   const areaId=String(area?.id||category?.area||"").toLocaleLowerCase("fr-FR"),areaName=String(area?.name||"").toLocaleLowerCase("fr-FR");
   return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
 }
+function kdsItemMergeKey(item){
+  const optionIds=(Array.isArray(item?.options)?item.options:[]).map(option=>String(option?.id||option?.name||"")).sort().join(",");
+  return [
+    String(item?.productId||""),
+    item?.menuChild===true?"child":item?.menuParent===true?"parent":"regular",
+    String(item?.menuName||""),
+    String(item?.menuStepIndex??""),
+    String(item?.menuStep||""),
+    String(item?.cuisson||""),
+    String(item?.personId||""),
+    optionIds
+  ].join("|");
+}
 function kdsRender(){
   const state=kdsReadState();
   const configuredScreen=(state.productionScreens||[]).find(screen=>String(screen.id)===kdsStation);
@@ -89,13 +102,22 @@ function kdsRender(){
         }
         // La copie du ticket stockée dans la session PAD est la plus récente
         // pour les consignes saisies sur les lignes d'articles.
-        const mergedItems=(Array.isArray(padOrder.items)?padOrder.items:[]).map((item,index)=>{
-          const sharedItem=(sharedOrder.items||[])[index];
+        // Les lignes ne sont pas garanties dans le même ordre entre le PAD et
+        // serviceOrders. On indexe par identité métier, jamais par position.
+        // La copie cloud reste autoritaire pour quantité, routage et stock.
+        const padItemsByKey=new Map();
+        (Array.isArray(padOrder.items)?padOrder.items:[]).forEach(item=>{
+          const key=kdsItemMergeKey(item),queue=padItemsByKey.get(key)||[];
+          queue.push(item);padItemsByKey.set(key,queue);
+        });
+        const mergedItems=(Array.isArray(sharedOrder.items)?sharedOrder.items:[]).map(sharedItem=>{
+          const queue=padItemsByKey.get(kdsItemMergeKey(sharedItem))||[];
+          const padItem=queue.shift()||{};
           return {
-            ...(sharedItem||{}),
-            ...item,
-            note:String(item?.note||sharedItem?.note||""),
-            options:Array.isArray(item?.options)&&item.options.length?item.options:(sharedItem?.options||[])
+            ...padItem,
+            ...sharedItem,
+            note:String(sharedItem?.note||padItem?.note||""),
+            options:Array.isArray(sharedItem?.options)&&sharedItem.options.length?sharedItem.options:(padItem?.options||[])
           };
         });
         orderMap.set(id,{
