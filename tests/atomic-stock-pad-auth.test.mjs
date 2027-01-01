@@ -589,6 +589,8 @@ const managerPinResetEnd = edge.indexOf('if (action === "load")', managerPinRese
 assert.ok(managerPinResetStart >= 0 && managerPinResetEnd > managerPinResetStart, "manager PIN reset action must exist");
 const managerPinResetBlock = edge.slice(managerPinResetStart, managerPinResetEnd);
 assert.match(managerPinResetBlock, /consumePinAttempt[\s\S]*?clearPinAttempts/, "employee PIN reset must also rate-limit the manager PIN check");
+assert.match(managerPinResetBlock, /admin\.auth\.getUser\(accessToken\)/, "employee PIN reset must require a valid authenticated Admin session");
+assert.match(managerPinResetBlock, /restaurant_members/, "employee PIN reset must verify active restaurant membership server-side");
 assert.match(edge, /crypto\.subtle\.importKey\("raw"[\s\S]*?HMAC/, "PIN attempt identifiers must be keyed with a server-secret HMAC rather than store raw IP addresses");
 assert.doesNotMatch(edge, /kioskPinAttempts|managerPinAttempts|employeePinAttempts/, "Edge-instance memory must not be used as the PIN lockout source of truth");
 assert.match(edge, /cf-connecting-ip.*x-forwarded-for/, "PIN attempt keys should prefer the platform-provided client IP header");
