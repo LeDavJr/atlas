@@ -4919,8 +4919,9 @@ function openEmployeeWaitingQuantity(sessionId,index){
  modal.append(makeNode("p","kicker","MISE EN ATTENTE"),makeNode("h2","",line.name),makeNode("p","product-help","Quelle quantité veux-tu mettre en attente ?"));
  const label=makeNode("div","product-option-choice");label.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:14px;";label.append(makeNode("span","","Quantité à mettre en attente"));const stepper=createEmployeeQuantityStepper(total,1,total,()=>{});label.appendChild(stepper.element);modal.append(label,makeNode("small","product-help","Sur "+total+" · le reste restera envoyable normalement."));
  const actions=makeNode("div","product-options-actions");
- actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",()=>{
+ actions.append(makeButton("Annuler",()=>overlay.remove(),"small-button"),makeButton("Mettre en attente",async()=>{
   const qty=stepper.getValue();if(!Number.isInteger(qty)||qty<1||qty>total){alert("Choisis une quantité comprise entre 1 et "+total+".");return;}
+  const previousStockProducts=clone(employeeState.stockProducts),previousItems=clone(session.items);
   const now=new Date().toISOString(),remaining=total-qty,tracked=Math.min(total,Math.max(0,Number(line.optionStockDeductedQuantity)||0)),trackedMoved=Math.min(qty,tracked),untracked=Math.max(0,qty-trackedMoved),deltas=new Map();
   const addDelta=(id,amount)=>{const key=String(id||""),value=Number(amount)||0;if(key&&value>0)deltas.set(key,(deltas.get(key)||0)+value);};
   const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));
@@ -4954,7 +4955,10 @@ function openEmployeeWaitingQuantity(sessionId,index){
   }else{
     line.stockDeductions=waitingStockDeductions;line.recipeStockDeductions=waitingRecipeDeductions;line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;
   }
-  saveEmployeeState({flush:true});showEmployeeView("service");overlay.remove();
+  if(await confirmEmployeeOrderRemovalSave(session,previousStockProducts,previousItems)){
+   showEmployeeView("service");
+   overlay.remove();
+  }
  },"button button-primary"));
  modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
