@@ -5028,8 +5028,37 @@ function openEmployeeWaitingQuantity(sessionId,index){
   (line.options||[]).forEach(o=>{const sid=String(o.stockProductId||""),amount=(Number(o.stockQuantity)||0)*untracked;if(sid&&amount>0)deltas.set(sid,(deltas.get(sid)||0)+amount);});
   for(const [sid,amount] of deltas){const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);if(!stock||Number(stock.quantity||0)<amount){showToast("Stock insuffisant pour "+(stock?.name||line.name)+". Mise en attente annulée.");return;}}
   deltas.forEach((amount,sid)=>{const stock=employeeState.stockProducts.find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(3));stock.updatedAt=now;});
-  if(remaining>0){const waitingLine=clone(line);line.quantity=remaining;waitingLine.quantity=qty;const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);waitingLine.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];waitingLine.stockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}
-  else{const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));const recipeNeeds=getEmployeeRecipeNeeds(source,qty);line.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
+  const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));
+  const recipeNeeds=getEmployeeRecipeNeeds(source,qty);
+  if(remaining>0){
+    const waitingLine=clone(line);
+    line.quantity=remaining;
+    waitingLine.quantity=qty;
+    const fullRecipeDeductions=Array.isArray(line.recipeStockDeductions)&&line.recipeStockDeductions.length
+      ?line.recipeStockDeductions
+      :(line.stockDeducted===true&&source?.recipeIngredients?.length
+        ?Array.from(getEmployeeRecipeNeeds(source,total)||[],([stockProductId,quantity])=>({stockProductId,quantity}))
+        :[]);
+    if(line.stockDeducted===true&&fullRecipeDeductions.length){
+      const ratio=qty/total;
+      waitingLine.recipeStockDeductions=fullRecipeDeductions.map(item=>({stockProductId:item.stockProductId,quantity:Number(((Number(item.quantity)||0)*ratio).toFixed(6))}));
+      line.recipeStockDeductions=fullRecipeDeductions.map(item=>({stockProductId:item.stockProductId,quantity:Number(((Number(item.quantity)||0)*(remaining/total)).toFixed(6))}));
+    }else{
+      waitingLine.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];
+    }
+    waitingLine.stockDeducted=true;
+    line.optionStockDeductedQuantity=Math.max(0,tracked-Math.min(qty,tracked));
+    waitingLine.optionStockDeductedQuantity=qty;
+    waitingLine.dispatchStatus="waiting";
+    waitingLine.dispatchUpdatedAt=now;
+    session.items.splice(index+1,0,waitingLine);
+  }else{
+    line.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];
+    line.stockDeducted=true;
+    line.optionStockDeductedQuantity=qty;
+    line.dispatchStatus="waiting";
+    line.dispatchUpdatedAt=now;
+  }
   let saved=false;
   try{
    if(foreign){const localSaved=saveEmployeeState({flush:false});saved=localSaved&&(await queueSharedEmployeeTableSave("save",session))===true;if(saved&&window.AtlasCloud?.isReady())saved=(await window.AtlasCloud.flush())===true;}
