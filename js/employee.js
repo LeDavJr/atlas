@@ -5232,6 +5232,7 @@ async function closeEmployeeTable(sessionId){
     selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
   }else{
     const previousCompletedLength=employeeState.completedOrders.length;
+    const previousActiveSessionId=activeSessionId,previousActiveSessionOwnerId=activeSessionOwnerId,previousActiveSharedTable=activeSharedTable;
     const previousFloorState=session.floorTableId?employeeState.floorPlanTableStates[session.floorTableId]:undefined;
     employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
     if(index>=0)employeeState.activeTables.splice(index,1);
@@ -5245,7 +5246,7 @@ async function closeEmployeeTable(sessionId){
         if(previousFloorState===undefined)delete employeeState.floorPlanTableStates[session.floorTableId];
         else employeeState.floorPlanTableStates[session.floorTableId]=previousFloorState;
       }
-      activeSessionId=session.id;activeSessionOwnerId=null;activeSharedTable=null;
+      activeSessionId=previousActiveSessionId;activeSessionOwnerId=previousActiveSessionOwnerId;activeSharedTable=previousActiveSharedTable;
       showToast("La clôture n'a pas pu être enregistrée. La table reste ouverte.");
       return;
     }
