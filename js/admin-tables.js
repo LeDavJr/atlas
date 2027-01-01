@@ -962,7 +962,7 @@ async function removeDraft(id,index){
    const recipeNeeds=getAdminRecipeNeeds(product,quantity,p);
    if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds)return fail("La recette du composant "+product.name+" est invalide. Suppression interrompue.");
    if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)addStock(stockId,amount);
-   for(const option of selection.options||[])if(option.stockProductId)addStock(option.stockProductId,(Number(option.stockQuantity)||0)*quantity);
+   for(const option of selection.options||[])if(option.stockProductId)addStock(option.stockProductId,(Number(option.stockQuantity)||1)*quantity);
   }
  }else{
   if(line.stockDeducted===true){
