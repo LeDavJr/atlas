@@ -274,6 +274,26 @@ function persist(s,mutate){
  if(mutate)mutate(p);write(p,"consommation_commande",s.employeeName||"Administration");return true;
 }
 
+async function persistAndConfirm(s,mutate){
+ const before=localStorage.getItem(KEY);
+ if(!persist(s,mutate))return false;
+ if(!window.AtlasCloud?.isReady?.())return true;
+ let confirmed=false;
+ try{confirmed=await window.AtlasCloud.flush()===true;}
+ catch(error){console.error("Confirmation cloud de la caisse impossible :",error);}
+ if(confirmed)return true;
+ if(before!==null){
+  try{
+   const previous=JSON.parse(before);
+   localStorage.setItem(KEY,before);
+   window.AtlasCloud.queueSave(previous);
+   try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de la caisse impossible :",rollbackError);}
+  }catch(rollbackError){console.error("Restauration locale de la caisse impossible :",rollbackError);}
+ }
+ alert("Le cloud n'a pas confirmé cette opération de caisse. L'état précédent a été restauré ; vérifie le paiement avant de recommencer.");
+ return false;
+}
+
 const ADMIN_READY_ALERT_DELAY_MS=60*1000;
 function adminScreenName(station,p){return (p?.productionScreens||[]).find(screen=>String(screen.id)===String(station))?.name||({bar:"Bar",cuisine:"Cuisine"}[station]||String(station));}
 function adminOrderStationKeys(order){return [...new Set((order?.items||[]).flatMap(item=>Array.isArray(item.stationIds)&&item.stationIds.length?item.stationIds:(item.station&&item.station!=="none"?[item.station]:[])).map(String))];}
@@ -942,7 +962,7 @@ async function recordPayment(id,method,raw){
   const now=new Date().toISOString(),labels={card:"Carte bancaire",cash:"Espèces",check:"Chèque",ancv:"ANCV",meal_ticket:"Chèque restaurant",meal_card:"Carte restaurant",other:"Autre"};
   data.transactions.push({id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:labels[method]||method,amountCents:amount,tenderedCents:tender,changeCents:change,tipCents:tip,allocations,creditUses,createdAt:now,employeeName:"Administration",creditRemainingCents:allocations.length?0:amount});
   session.paymentUpdatedAt=now;
-  const ok=persist(session);
+  const ok=await persistAndConfirm(session);
   if(!ok)return;
   if(change)alert("Monnaie à rendre : "+money(change));
   if(tip)alert("Pourboire CB enregistré : "+money(tip));
@@ -964,7 +984,7 @@ async function applyDiscount(id,type="remise"){
  if(data.transactions.some(x=>!x.voidedAt)){alert("Un encaissement a été enregistré entre-temps. La remise n'est plus possible.");return;}
  data.discountCents=(Number(data.discountCents)||0)+amount;
  data.notes.push({type,amountCents:amount,createdAt:new Date().toISOString(),by:"Administration"});
- if(persist(session))render();
+ if(await persistAndConfirm(session))render();
 }
 async function addPaymentNote(id){
  let latest=await freshAdminLockedTable(id);
@@ -974,7 +994,7 @@ async function addPaymentNote(id){
  latest=await freshAdminLockedTable(id);
  if(!latest)return;
  paymentData(latest.session).notes.push({type:"note",text:note.trim(),createdAt:new Date().toISOString(),by:"Administration"});
- if(persist(latest.session))render();
+ if(await persistAndConfirm(latest.session))render();
 }
 async function voidPayment(id,txId){
  let latest=await freshAdminLockedTable(id);
@@ -990,7 +1010,7 @@ async function voidPayment(id,txId){
  if(data.transactions.some(x=>!x.voidedAt&&(x.creditUses||[]).some(u=>u.transactionId===txId))){alert("Ce paiement est maintenant utilisé par un autre règlement. Annulation refusée.");return;}
  (tx.creditUses||[]).forEach(u=>{const credit=data.transactions.find(x=>x.id===u.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(u.amountCents||0);});
  tx.voidedAt=new Date().toISOString();tx.voidedBy="Administration";
- if(persist(latest.session))render();
+ if(await persistAndConfirm(latest.session))render();
 }
 async function closeTable(id){
  let latest=await freshAdminLockedTable(id);
