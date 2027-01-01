@@ -677,7 +677,19 @@ async function mutateOwnedEmployeeTable(
       ownerSession.activeTables.splice(index, 1);
       if (!Array.isArray(ownerSession.completedOrders)) ownerSession.completedOrders = [];
       const revenue = Number(incomingTable.revenue) || 0;
-      ownerSession.completedOrders.unshift({ ...nextTable, revenue, closedAt: new Date().toISOString() });
+      const closedAt = new Date().toISOString();
+      ownerSession.completedOrders.unshift({ ...nextTable, revenue, closedAt });
+      const cashRegister = isObject(payload.cashRegister) ? { ...payload.cashRegister } : {};
+      const paymentArchive = Array.isArray(cashRegister.paymentArchive) ? cashRegister.paymentArchive.slice() : [];
+      const archivedPaymentIds = new Set(paymentArchive.map((item: any) => String(item?.id || "")).filter(Boolean));
+      for (const transaction of Array.isArray(nextTable.paymentData?.transactions) ? nextTable.paymentData.transactions : []) {
+        const paymentId = String(transaction?.id || "");
+        if (!paymentId || archivedPaymentIds.has(paymentId)) continue;
+        paymentArchive.push({ ...clone(transaction), sessionId, tableName: String(nextTable.tableName || "—"), tableClosedAt: closedAt });
+        archivedPaymentIds.add(paymentId);
+      }
+      cashRegister.paymentArchive = paymentArchive.slice(-10000);
+      payload.cashRegister = cashRegister;
       ownerSession.completedOrders = ownerSession.completedOrders.slice(0, 100);
       // Keep a server-owned permanent tombstone independently from the
       // 100-entry UI history so an old PAD snapshot cannot reopen a closed table.
