@@ -112,7 +112,13 @@ function sessions(p){
   if(!s?.id)return;const employee=entry.employee||p.employeeInvitations?.[ownerId]?.employee||{};
   out.push({...s,ownerInviteId:ownerId,employeeName:[employee.firstName,employee.lastName].filter(Boolean).join(" ")||s.employeeName||"Employé"});
  }));
- (p.employeePadSessions?.activeTables||[]).forEach(s=>{if(s?.id&&!out.some(x=>String(x.id)===String(s.id)))out.push({...s,ownerInviteId:String(s.ownerInviteId||s.employeeSessionKey||""),employeeName:s.employeeName||"Employé"});});
+ const seenIds=new Set(out.map(session=>String(session.id)));
+ (p.employeePadSessions?.activeTables||[]).forEach(s=>{
+  if(!s?.id)return;
+  const id=String(s.id);if(seenIds.has(id))return;
+  seenIds.add(id);
+  out.push({...s,ownerInviteId:String(s.ownerInviteId||s.employeeSessionKey||""),employeeName:s.employeeName||"Employé"});
+ });
  return out.sort((a,b)=>String(a.tableName||"").localeCompare(String(b.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
 }
 function current(){const p=read(),all=sessions(p);return {p,all,session:all.find(s=>String(s.id)===String(selectedId))||null};}
