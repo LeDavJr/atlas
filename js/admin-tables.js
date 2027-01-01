@@ -502,8 +502,11 @@ async function openTableWindow(session,p){
  confirmButton.onclick=async()=>{
   const qty=Number(quantity.value),why=reason.value;
   if(!Number.isInteger(qty)||qty<1||qty>available){alert("Choisis une quantité entière comprise entre 1 et "+available+".");return;}
-  const fresh=current(),freshSession=fresh.all.find(item=>String(item.id)===String(sessionId)),freshOrder=freshSession&&(freshSession.sentOrders||[]).find(item=>String(item.id)===String(orderId)),freshLine=freshOrder?.items?.[itemIndex];
+  let fresh=current(),freshSession=fresh.all.find(item=>String(item.id)===String(sessionId)),freshOrder=freshSession&&(freshSession.sentOrders||[]).find(item=>String(item.id)===String(orderId)),freshLine=freshOrder?.items?.[itemIndex];
   if(!freshSession||!freshOrder||!freshLine||Math.max(0,Number(freshLine.quantity)||0)<qty){alert("La commande a changé sur un autre appareil. Actualise puis recommence.");return;}
+  if(!await ensureAdminTableLock(freshSession))return;
+  fresh=current();freshSession=fresh.all.find(item=>String(item.id)===String(sessionId));freshOrder=freshSession&&(freshSession.sentOrders||[]).find(item=>String(item.id)===String(orderId));freshLine=freshOrder?.items?.[itemIndex];
+  if(!freshSession||!freshOrder||!freshLine||Math.max(0,Number(freshLine.quantity)||0)<qty){alert("La commande a changé pendant la prise du verrou. Actualise puis recommence.");return;}
   const now=new Date().toISOString(),eventId="item-cancel-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),p=fresh.p;
   const stockDeltas=new Map(),addStock=(id,amount)=>{if(id&&Number.isFinite(amount)&&amount>0)stockDeltas.set(String(id),(stockDeltas.get(String(id))||0)+amount);};
   const source=(p.stockProducts||[]).find(product=>String(product.id)===String(freshLine.productId));
