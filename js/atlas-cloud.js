@@ -484,7 +484,7 @@
           revision=Number(data.revision)||revision+1;
           const next=persistPayload(data.payload||payload);
           clearPendingPayloadIfMatches(payload);
-          pendingBasePayload=null;
+          if(!pendingPayload)pendingBasePayload=null;
           emit(next,{revision,source:rebased?"saved-merged":"saved"});
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:rebased}}));
           saved=true;
@@ -547,7 +547,7 @@
           revision=Number(data.revision)||revision+1;
           lastSyncedPayload=clone(data.payload||payload);
           clearPendingPayloadIfMatches(payload);
-          pendingBasePayload=null;
+          if(!pendingPayload)pendingBasePayload=null;
           saved=true;
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:attempt>0}}));
           break;
