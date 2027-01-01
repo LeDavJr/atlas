@@ -173,6 +173,34 @@ begin
 end;
 $$;
 
+create or replace function private.atlas_prune_employee_pin_secrets()
+returns trigger
+language plpgsql
+security definer
+set search_path=''
+as $
+begin
+  delete from private.atlas_employee_pin_secrets secret
+  where secret.restaurant_id=new.restaurant_id
+    and not (
+      coalesce(new.payload->'employeeInvitations','{}'::jsonb) ? secret.invite_id
+    );
+  delete from private.atlas_employee_pin_secrets secret
+  where secret.restaurant_id=new.restaurant_id
+    and not (
+      coalesce(new.payload->'employees','[]'::jsonb) @> jsonb_build_array(jsonb_build_object('id',secret.invite_id))
+      or coalesce(new.payload->'employeeInvitations','{}'::jsonb) ? secret.invite_id
+    );
+  return new;
+end;
+$;
+
+revoke all on function private.atlas_prune_employee_pin_secrets() from public,anon,authenticated;
+drop trigger if exists atlas_prune_employee_pin_secrets on public.restaurant_app_state;
+create trigger atlas_prune_employee_pin_secrets
+after update of payload on public.restaurant_app_state
+for each row execute function private.atlas_prune_employee_pin_secrets();
+
 revoke all on function public.atlas_get_employee_pin_hashes(uuid) from public,anon,authenticated;
 revoke all on function public.atlas_get_employee_pin_hash(uuid,text) from public,anon,authenticated;
 revoke all on function public.atlas_register_employee_pin(uuid,text,text) from public,anon,authenticated;
