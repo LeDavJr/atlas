@@ -131,7 +131,7 @@ function saveData(stockReason = "ajustement", stockDetails = null) {
       product.updatedAt=movementAt;
       const lossDetails=stockDetails?.loss===true?stockDetails:null;
       const lossCost=lossDetails?.costsByProductId&&Object.prototype.hasOwnProperty.call(lossDetails.costsByProductId,String(product.id))?lossDetails.costsByProductId[String(product.id)]:null;
-      stockChanges.push({id:"stock-movement-"+makeId(),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(3)),unit:String(product.unit||before.unit||"unité"),reason:String(stockReason||"ajustement"),createdAt:movementAt,employeeName:"Administration",source:"admin",...(lossDetails?{amountCents:lossCost,lossComment:String(lossDetails.comment||""),declaredProductId:String(lossDetails.productId||product.id),declaredProductName:String(lossDetails.productName||product.name||"Article"),lossReason:String(lossDetails.reason||"autre")}: {})});
+      stockChanges.push({id:"stock-movement-"+makeId(),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(6)),unit:String(product.unit||before.unit||"unité"),reason:String(stockReason||"ajustement"),createdAt:movementAt,employeeName:"Administration",source:"admin",...(lossDetails?{amountCents:lossCost,lossComment:String(lossDetails.comment||""),declaredProductId:String(lossDetails.productId||product.id),declaredProductName:String(lossDetails.productName||product.name||"Article"),lossReason:String(lossDetails.reason||"autre")}: {})});
     });
     if(stockChanges.length) stockMovementsData=[...stockMovementsData,...stockChanges].slice(-5000);
     const payload={
