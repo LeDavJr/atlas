@@ -1204,7 +1204,9 @@ function paymentCreditUsesValid(tx,transactions){
       !Number.isSafeInteger(Number(matches[0].amountCents))||amount>Number(matches[0].amountCents))return false;
     const sourceAmount=Number(matches[0].amountCents);
     const activeUses=transactions.reduce((sum,consumer)=>{
-      if(consumer?.voidedAt||!Array.isArray(consumer?.creditUses))return sum;
+      if(consumer?.voidedAt)return sum;
+      if(consumer?.creditUses!=null&&!Array.isArray(consumer.creditUses))return Number.POSITIVE_INFINITY;
+      if(!Array.isArray(consumer?.creditUses))return sum;
       return sum+consumer.creditUses.reduce((used,entry)=>{
         if(String(entry?.transactionId||"")!==id)return used;
         const value=Number(entry?.amountCents);
