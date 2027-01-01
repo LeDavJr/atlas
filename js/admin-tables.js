@@ -507,6 +507,16 @@ async function openTableWindow(session,p){
   if(!await ensureAdminTableLock(freshSession))return;
   fresh=current();freshSession=fresh.all.find(item=>String(item.id)===String(sessionId));freshOrder=freshSession&&(freshSession.sentOrders||[]).find(item=>String(item.id)===String(orderId));freshLine=freshOrder?.items?.[itemIndex];
   if(!freshSession||!freshOrder||!freshLine||Math.max(0,Number(freshLine.quantity)||0)<qty){alert("La commande a changé pendant la prise du verrou. Actualise puis recommence.");return;}
+  const activeAllocations=(Array.isArray(freshSession.paymentData?.transactions)?freshSession.paymentData.transactions:[])
+    .filter(transaction=>!transaction?.voidedAt)
+    .flatMap(transaction=>Array.isArray(transaction.allocations)?transaction.allocations:[]);
+  const lineHasPayment=activeAllocations.some(allocation=>
+    String(allocation?.orderId||"")===String(freshOrder.id)&&Number(allocation?.lineIndex)===Number(itemIndex)&&Number(allocation?.quantity)>0
+  );
+  if(lineHasPayment){
+    alert("Cet article a déjà fait l'objet d'un encaissement. Annule d'abord le paiement correspondant dans l'historique des règlements, puis recommence l'annulation de l'article.");
+    return;
+  }
   const now=new Date().toISOString(),eventId="item-cancel-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),p=fresh.p;
   const stockDeltas=new Map(),addStock=(id,amount)=>{if(id&&Number.isFinite(amount)&&amount>0)stockDeltas.set(String(id),(stockDeltas.get(String(id))||0)+amount);};
   const source=(p.stockProducts||[]).find(product=>String(product.id)===String(freshLine.productId));
