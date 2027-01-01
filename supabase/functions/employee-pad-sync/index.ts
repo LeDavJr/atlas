@@ -787,12 +787,15 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     const currentTables = Array.isArray(currentSession.activeTables) ? currentSession.activeTables : [];
     const incomingTables = Array.isArray(incomingSessions.activeTables) ? incomingSessions.activeTables.slice(0, 100) : [];
     const closedTableIds = new Set([
-      ...(Array.isArray(currentSession.completedOrders) ? currentSession.completedOrders : [])
-        .filter((order: any) => isObject(order) && order.id)
-        .map((order: any) => String(order.id)),
+      ...(Array.isArray(currentSession.completedOrders) ? currentSession.completedOrders : []),
+      // Une clôture Admin peut arriver via une sauvegarde globale (et non
+      // update-table). Le nouvel historique entrant doit aussi faire office
+      // de tombstone pour empêcher la table active cloud de rester ouverte.
+      ...(Array.isArray(incomingSessions.completedOrders) ? incomingSessions.completedOrders : [])
+    ].filter((order: any) => isObject(order) && order.id).map((order: any) => String(order.id)).concat(
       ...(Array.isArray(currentSession.dismissedTableIds) ? currentSession.dismissedTableIds : [])
         .filter((id: any) => typeof id === "string" && id.length <= 100)
-    ]);
+    ));
     const mergedTables = new Map<string, Record<string, any>>();
     for (const table of currentTables) {
       if (isObject(table) && table.id) mergedTables.set(String(table.id), table);
