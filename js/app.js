@@ -818,7 +818,7 @@ function renderDashboardPreparations() {
   if (!rows) return;
 
   const openOrders = serviceOrdersData
-    .filter(order => !order.closed && Array.isArray(order.items) && order.items.length)
+    .filter(order => !order.closed && Array.isArray(order.items) && order.items.some(item => Number(item?.quantity ?? 1) > 0 && (Array.isArray(item.stationIds) && item.stationIds.length ? item.stationIds.includes("bar") || item.stationIds.includes("cuisine") : Boolean(item.station && item.station !== "none"))))
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
 
   if (count) {
