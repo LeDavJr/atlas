@@ -532,6 +532,175 @@ async function mutateOwnedEmployeeTable(
   return { ok: false, error: "La table a été modifiée en même temps sur un autre PAD. Recharge-la puis réessaie.", status: 409 };
 }
 
+async function mergeEmployeeTablesOnCloud(
+  admin: ReturnType<typeof createClient>,
+  actorInviteId: string,
+  sourceOwnerId: string,
+  sourceSessionId: string,
+  targetOwnerId: string,
+  targetSessionId: string
+) {
+  if (!/^session-[A-Za-z0-9_-]{4,100}$/.test(sourceSessionId)
+      || !/^session-[A-Za-z0-9_-]{4,100}$/.test(targetSessionId)
+      || sourceSessionId === targetSessionId
+      || !/^(atlas-manager|[A-Za-z0-9_-]{6,80})$/.test(sourceOwnerId)
+      || !/^(atlas-manager|[A-Za-z0-9_-]{6,80})$/.test(targetOwnerId)) {
+    return { ok: false, error: "Références de fusion invalides.", status: 400 };
+  }
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const found = await findInviteState(admin, actorInviteId);
+    if (!found) return { ok: false, error: "Compte employé introuvable.", status: 404 };
+    if (found.invitation.accessEnabled === false) return { ok: false, error: "Accès PAD désactivé.", status: 403 };
+    const row = found.row as Record<string, any>;
+    const payload = isObject(row.payload) ? clone(row.payload) : {};
+    const map = isObject(payload.employeePadSessionsByEmployee) ? { ...payload.employeePadSessionsByEmployee } : {};
+    const sourceEntry = isObject(map[sourceOwnerId]) ? clone(map[sourceOwnerId]) : null;
+    const targetEntry = isObject(map[targetOwnerId]) ? clone(map[targetOwnerId]) : null;
+    if (!sourceEntry || !targetEntry || !Array.isArray(sourceEntry.activeTables) || !Array.isArray(targetEntry.activeTables)) {
+      return { ok: false, error: "Propriétaire de table introuvable.", status: 404 };
+    }
+    const sourceIndex = sourceEntry.activeTables.findIndex((table: any) => isObject(table) && String(table.id || "") === sourceSessionId);
+    const targetIndex = targetEntry.activeTables.findIndex((table: any) => isObject(table) && String(table.id || "") === targetSessionId);
+    if (sourceIndex < 0 || targetIndex < 0) return { ok: false, error: "Une des tables n'est plus ouverte. Recharge le PAD.", status: 409 };
+    const source = clone(sourceEntry.activeTables[sourceIndex]);
+    const target = clone(targetEntry.activeTables[targetIndex]);
+    const targetIdentity = {
+      id: target.id, tableName: target.tableName, floorTableId: target.floorTableId,
+      ownerInviteId: targetOwnerId, employeeSessionKey: targetOwnerId,
+      employeeName: target.employeeName
+    };
+
+    const targetPeople = Array.isArray(target.people) ? target.people.slice() : [];
+    const sourcePeople = Array.isArray(source.people) ? source.people : [];
+    const referenced = new Set<string>();
+    const collect = (items: any[]) => items.forEach(item => {
+      if (!isObject(item)) return;
+      if (item.personId) referenced.add(String(item.personId));
+      if (Array.isArray(item.sharePersonIds)) item.sharePersonIds.forEach((id: any) => id && referenced.add(String(id)));
+      if (Array.isArray(item.shareAllocations)) item.shareAllocations.forEach((allocation: any) =>
+        (Array.isArray(allocation?.personIds) ? allocation.personIds : []).forEach((id: any) => id && referenced.add(String(id))));
+    });
+    collect(Array.isArray(source.items) ? source.items : []);
+    (Array.isArray(source.sentOrders) ? source.sentOrders : []).forEach((order: any) => collect(Array.isArray(order?.items) ? order.items : []));
+    const peopleById = new Map<string, any>();
+    sourcePeople.filter((person: any) => isObject(person) && person.id).forEach((person: any) => peopleById.set(String(person.id), person));
+    referenced.forEach(id => { if (!peopleById.has(id)) peopleById.set(id, { id, name: "Personne" }); });
+    const personRemap = new Map<string, string>();
+    let personIndex = targetPeople.length;
+    for (const [oldId, person] of peopleById) {
+      let newId = "";
+      do { personIndex++; newId = "person-merge-" + sourceSessionId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) + "-" + personIndex; }
+      while (targetPeople.some((item: any) => String(item?.id || "") === newId));
+      personRemap.set(oldId, newId);
+      targetPeople.push({ ...person, id: newId, name: String(person.name || ("Personne " + personIndex)) });
+    }
+    const remapItem = (item: any) => {
+      if (!isObject(item)) return item;
+      const next = { ...item };
+      if (next.personId && personRemap.has(String(next.personId))) next.personId = personRemap.get(String(next.personId));
+      if (Array.isArray(next.sharePersonIds)) next.sharePersonIds = next.sharePersonIds.map((id: any) => personRemap.get(String(id)) || id);
+      if (Array.isArray(next.shareAllocations)) next.shareAllocations = next.shareAllocations.map((allocation: any) =>
+        isObject(allocation) ? { ...allocation, personIds: Array.isArray(allocation.personIds) ? allocation.personIds.map((id: any) => personRemap.get(String(id)) || id) : allocation.personIds } : allocation);
+      return next;
+    };
+    const remapOrder = (order: any) => ({ ...order, items: (Array.isArray(order?.items) ? order.items : []).map(remapItem) });
+
+    const sourceOrders = Array.isArray(source.sentOrders) ? source.sentOrders : [];
+    const sourceOrderIds = new Set(sourceOrders.map((order: any) => String(order?.id || "")).filter(Boolean));
+    const sourceName = String(source.tableName || "").trim().toLocaleLowerCase("fr-FR");
+    const globalOrders = Array.isArray(payload.serviceOrders) ? payload.serviceOrders : [];
+    const related = globalOrders.filter((order: any) => isObject(order) && order.source === "employee-pad" && (
+      String(order.employeeSessionId || "") === sourceSessionId || sourceOrderIds.has(String(order.id || "")) ||
+      (!order.employeeSessionId && String(order.tableName || "").trim().toLocaleLowerCase("fr-FR") === sourceName)
+    ));
+    const usedOrderIds = new Set((Array.isArray(target.sentOrders) ? target.sentOrders : []).map((order: any) => String(order?.id || "")).filter(Boolean));
+    const incomingOrders = [...sourceOrders, ...related].filter((order: any) => {
+      const id = String(order?.id || "");
+      if (!id || usedOrderIds.has(id)) return false;
+      usedOrderIds.add(id); return true;
+    }).map((order: any) => ({ ...remapOrder(order), employeeSessionId: targetSessionId, tableName: target.tableName }));
+    target.sentOrders = [...(Array.isArray(target.sentOrders) ? target.sentOrders : []), ...incomingOrders];
+    payload.serviceOrders = globalOrders.map((order: any) => order && (
+      String(order.employeeSessionId || "") === sourceSessionId || sourceOrderIds.has(String(order.id || "")) ||
+      (!order.employeeSessionId && String(order.tableName || "").trim().toLocaleLowerCase("fr-FR") === sourceName)
+    ) ? { ...remapOrder(order), employeeSessionId: targetSessionId, tableName: target.tableName } : order);
+    target.items = [...(Array.isArray(target.items) ? target.items : []), ...(Array.isArray(source.items) ? source.items.map(remapItem) : [])];
+
+    const paymentData = (session: any) => {
+      const data = isObject(session.paymentData) ? clone(session.paymentData) : {};
+      data.transactions = Array.isArray(data.transactions) ? data.transactions : [];
+      data.notes = Array.isArray(data.notes) ? data.notes : [];
+      data.creditUses = Array.isArray(data.creditUses) ? data.creditUses : [];
+      data.discountCents = Math.max(0, Number(data.discountCents) || 0);
+      return data;
+    };
+    const targetPayments = paymentData(target);
+    const sourcePayments = paymentData(source);
+    const usedTxIds = new Set(targetPayments.transactions.map((tx: any) => String(tx?.id || "")).filter(Boolean));
+    const txRemap = new Map<string, string>();
+    const incomingTx = sourcePayments.transactions.map((tx: any, index: number) => {
+      const next = isObject(tx) ? { ...tx } : tx;
+      const oldId = String(next?.id || "");
+      if (oldId && usedTxIds.has(oldId)) {
+        const newId = oldId + "-merge-" + sourceSessionId.slice(-12) + "-" + index;
+        txRemap.set(oldId, newId); next.id = newId;
+      }
+      if (next?.id) usedTxIds.add(String(next.id));
+      if (Array.isArray(next?.allocations)) next.allocations = next.allocations.map((allocation: any) =>
+        isObject(allocation) && allocation.sharePersonId && personRemap.has(String(allocation.sharePersonId))
+          ? { ...allocation, sharePersonId: personRemap.get(String(allocation.sharePersonId)) } : allocation);
+      return next;
+    });
+    const remapCredit = (use: any) => isObject(use) && txRemap.has(String(use.transactionId || ""))
+      ? { ...use, transactionId: txRemap.get(String(use.transactionId)) } : use;
+    incomingTx.forEach((tx: any) => { if (Array.isArray(tx?.creditUses)) tx.creditUses = tx.creditUses.map(remapCredit); });
+    targetPayments.transactions = [...targetPayments.transactions, ...incomingTx];
+    targetPayments.notes = [...targetPayments.notes, ...sourcePayments.notes];
+    targetPayments.creditUses = [...targetPayments.creditUses, ...sourcePayments.creditUses.map(remapCredit)];
+    targetPayments.discountCents += sourcePayments.discountCents;
+    target.paymentData = targetPayments;
+    target.people = targetPeople;
+    target.guests = Math.max(0, Number(target.guests) || 0) + Math.max(0, Number(source.guests) || 0);
+    target.notes = [String(target.notes || "").trim(), String(source.notes || "").trim()].filter(Boolean).join("\n");
+    Object.assign(target, targetIdentity);
+    target.updatedAt = new Date().toISOString();
+    targetEntry.activeTables = targetEntry.activeTables.slice();
+    targetEntry.activeTables[targetIndex] = target;
+    sourceEntry.activeTables = sourceEntry.activeTables.filter((table: any) => String(table?.id || "") !== sourceSessionId);
+    if (!Array.isArray(sourceEntry.dismissedTableIds)) sourceEntry.dismissedTableIds = [];
+    if (!sourceEntry.dismissedTableIds.includes(sourceSessionId)) sourceEntry.dismissedTableIds.push(sourceSessionId);
+    sourceEntry.dismissedTableIds = sourceEntry.dismissedTableIds.slice(-500);
+    sourceEntry.updatedAt = target.updatedAt;
+    targetEntry.updatedAt = target.updatedAt;
+    map[sourceOwnerId] = sourceEntry;
+    map[targetOwnerId] = targetEntry;
+    payload.employeePadSessionsByEmployee = map;
+    const locks = isObject(payload.activeTableLocks) ? { ...payload.activeTableLocks } : {};
+    for (const [key, lock] of Object.entries(locks)) {
+      if (isObject(lock) && String(lock.sessionId || "") === sourceSessionId) delete locks[key];
+    }
+    payload.activeTableLocks = locks;
+    if (source.floorTableId && isObject(payload.floorPlanTableStates)) {
+      payload.floorPlanTableStates = { ...payload.floorPlanTableStates, [source.floorTableId]: false };
+    }
+    const entries = Object.values(map).filter((entry: any) => isObject(entry));
+    payload.employeePadSessions = {
+      employee: entries.length === 1 ? entries[0].employee : null,
+      activeTables: entries.flatMap((entry: any) => Array.isArray(entry.activeTables) ? entry.activeTables : []),
+      completedOrders: entries.flatMap((entry: any) => Array.isArray(entry.completedOrders) ? entry.completedOrders : []),
+      updatedAt: new Date().toISOString()
+    };
+    const currentRevision = Number(row.revision) || 0;
+    const { data: updated, error } = await admin.from("restaurant_app_state")
+      .update({ payload, revision: currentRevision + 1, updated_at: new Date().toISOString() })
+      .eq("restaurant_id", row.restaurant_id).eq("revision", currentRevision)
+      .select("revision").maybeSingle();
+    if (error) throw error;
+    if (updated) return { ok: true, saved: true, revision: currentRevision + 1 };
+  }
+  return { ok: false, error: "La fusion a rencontré des modifications simultanées. Recharge les tables puis réessaie.", status: 409 };
+}
+
 function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   const current = Array.isArray(existing) ? existing : [];
   const output = current.slice();
