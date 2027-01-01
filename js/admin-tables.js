@@ -196,6 +196,10 @@ function mergeAdminTableSessions(source,target,p){
  td.notes=[...(Array.isArray(td.notes)?td.notes:[]),...(Array.isArray(sd.notes)?sd.notes:[])];
  td.creditUses=[...(td.creditUses||[]),...(sd.creditUses||[]).map(u=>remap.has(String(u.transactionId||""))?{...u,transactionId:remap.get(String(u.transactionId))}:u)];
  target.paymentData=td;
+ // A merged table starts a fresh split plan; previous split transactions remain immutable history.
+ td.partSplitId="split-merge-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
+ td.partCount=0;td.partTotalCents=0;
+ target.paymentData=td;
  target.guests=Math.max(0,Number(target.guests)||0)+Math.max(0,Number(source.guests)||0);
  target.notes=[String(target.notes||"").trim(),String(source.notes||"").trim()].filter(Boolean).join("\n");
  Object.assign(target,targetIdentity);target.updatedAt=new Date().toISOString();
