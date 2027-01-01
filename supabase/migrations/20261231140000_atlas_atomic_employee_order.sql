@@ -31,6 +31,8 @@ declare
   v_entries jsonb;
   v_expected_movements jsonb := '{}'::jsonb;
   v_submitted_movements jsonb := '{}'::jsonb;
+  v_expected_line_movements jsonb := '{}'::jsonb;
+  v_submitted_line_movements jsonb := '{}'::jsonb;
   v_direct_product jsonb;
   v_direct_quantity numeric;
   v_line_deduction numeric;
@@ -258,10 +260,33 @@ begin
         cross join lateral jsonb_array_elements(coalesce(parent->'menuSelections','[]'::jsonb)) selected
         where coalesce(parent->>'menuParent','false')='true'
           and parent->>'menuId'=substring(parent->>'productId' from 6)
+          and selected->>'productId'=child->>'productId'
+          and coalesce(nullif(selected->>'stepIndex','')::integer,-1)
+            = coalesce(nullif(child->>'menuStepIndex','')::integer,-2)
+          and (
+            coalesce(child->>'menuInstanceId','')=''
+            or parent->>'menuInstanceId'=child->>'menuInstanceId'
+          )
+          and (
+            coalesce(child->>'menuParentLineId','')=''
+            or parent->>'lineId'=child->>'menuParentLineId'
+          )
+      )
+      and not exists(
+        select 1
+        from jsonb_array_elements(coalesce(v_payload->'serviceOrders','[]'::jsonb)) prior_order
+        cross join lateral jsonb_array_elements(coalesce(prior_order->'items','[]'::jsonb)) parent
+        cross join lateral jsonb_array_elements(coalesce(parent->'menuSelections','[]'::jsonb)) selected
+        where prior_order->>'employeeSessionId'=p_session_id
+          and coalesce(parent->>'menuParent','false')='true'
           and parent->>'menuId'=substring(parent->>'productId' from 6)
           and selected->>'productId'=child->>'productId'
           and coalesce(nullif(selected->>'stepIndex','')::integer,-1)
             = coalesce(nullif(child->>'menuStepIndex','')::integer,-2)
+          and coalesce(child->>'menuInstanceId','')<>''
+          and parent->>'menuInstanceId'=child->>'menuInstanceId'
+          and coalesce(child->>'menuParentLineId','')<>''
+          and parent->>'lineId'=child->>'menuParentLineId'
       )
   ) then
     raise exception 'Order menu child does not match a selected menu composition' using errcode='23514';
@@ -377,6 +402,51 @@ begin
 
   if v_submitted_movements is distinct from v_expected_movements then
     raise exception 'Stock movements do not match order line deductions' using errcode='23514';
+  end if;
+
+  -- Product totals alone are insufficient for a partial item cancellation:
+  -- bind every ledger movement to one exact ticket line and compare the
+  -- submitted per-line/product totals with the persisted order composition.
+  if exists(
+    select 1
+    from jsonb_array_elements(p_order->'items') item
+    where coalesce(item->>'lineId','')=''
+       or (
+         select count(*) from jsonb_array_elements(p_order->'items') duplicate_item
+         where duplicate_item->>'lineId'=item->>'lineId'
+       )<>1
+  ) then
+    raise exception 'Order line identifiers must be present and unique' using errcode='23514';
+  end if;
+
+  select coalesce(jsonb_object_agg(line_product_key,quantity),'{}'::jsonb)
+  into v_expected_line_movements
+  from (
+    select (item->>'lineId')||'|'||(entry->>'productId') as line_product_key,
+      sum((entry->>'quantity')::numeric) as quantity
+    from jsonb_array_elements(p_order->'items') item
+    cross join lateral jsonb_array_elements(coalesce(item->'stockDeductions','[]'::jsonb)) entry
+    group by item->>'lineId',entry->>'productId'
+  ) expected_lines;
+
+  select coalesce(jsonb_object_agg(line_product_key,quantity),'{}'::jsonb)
+  into v_submitted_line_movements
+  from (
+    select (value#>>'{metadata,lineId}')||'|'||(value->>'productId') as line_product_key,
+      sum(-(value->>'quantityChange')::numeric) as quantity
+    from jsonb_array_elements(p_movements)
+    group by value#>>'{metadata,lineId}',value->>'productId'
+  ) submitted_lines;
+
+  if exists(
+    select 1 from jsonb_array_elements(p_movements) movement
+    where coalesce(movement#>>'{metadata,lineId}','')=''
+       or not exists(
+         select 1 from jsonb_array_elements(p_order->'items') item
+         where item->>'lineId'=movement#>>'{metadata,lineId}'
+       )
+  ) or v_submitted_line_movements is distinct from v_expected_line_movements then
+    raise exception 'Stock movements do not match exact order line deductions' using errcode='23514';
   end if;
 
   -- For ordinary stock products without a recipe or linked bottle/keg source,

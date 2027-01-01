@@ -6,6 +6,19 @@ const auth = readFileSync("supabase/functions/_shared/pad-session-auth.ts", "utf
 const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
 const admin = readFileSync("js/admin-tables.js", "utf8");
+
+const adminCancellationStart = admin.indexOf("function openAdminSentItemCancellation(");
+const adminCancellationEnd = admin.indexOf("function renderAdminSentOrders(", adminCancellationStart);
+assert.ok(adminCancellationStart >= 0 && adminCancellationEnd > adminCancellationStart, "Admin sent-item cancellation flow must exist");
+const adminCancellationBlock = admin.slice(adminCancellationStart, adminCancellationEnd);
+assert.match(adminCancellationBlock, /let cancellationSubmitting=false/, "Admin cancellation must track an in-flight submission");
+assert.match(adminCancellationBlock, /if\(cancellationSubmitting\)return/, "repeated clicks must not start a second cancellation in the same dialog");
+assert.match(adminCancellationBlock, /const abortCancellation=message=>\{cancellationSubmitting=false;confirmButton\.disabled=false;close\.disabled=false;/, "preflight errors must unlock the cancellation dialog controls");
+const cancellationAfterLock = adminCancellationBlock.slice(adminCancellationBlock.indexOf("cancellationSubmitting=true;"), adminCancellationBlock.indexOf("if(!persist("));
+assert.doesNotMatch(cancellationAfterLock, /alert\("[^"]*"\);return;/, "preflight validation failures must use the unlock path instead of leaving the dialog stuck");
+assert.match(adminCancellationBlock, /cancellationSubmitting=true;confirmButton\.disabled=true;close\.disabled=true/, "confirmation and dismissal controls must be locked before local mutation");
+assert.match(adminCancellationBlock, /Ne relance pas cette annulation/, "failed cloud confirmation must warn against submitting a duplicate cancellation");
+
 const atomicOrderSql = readFileSync("supabase/migrations/20261231140000_atlas_atomic_employee_order.sql", "utf8");
 const dismissalSql = readFileSync("supabase/migrations/20261231170000_atlas_server_verified_dismissal_returns.sql", "utf8");
 const cloudFlushStart = cloud.indexOf("async function flushSave()");
@@ -347,6 +360,11 @@ assert.match(employee, /stockDeductions:clone\(line\.stockDeductions\|\|\[\]\)/,
 assert.match(employee, /stockDeductions:\[\.\.\.\(selection\.baseStockDeductions/, "menu child lines must carry their stock deductions");
 assert.match(atomicOrderSql, /Stock movements do not match order line deductions/, "server must reject movement totals not declared by order lines");
 assert.match(atomicOrderSql, /movement#>>'\{metadata,orderId\}' is distinct from v_order_id/, "server must bind stock movement metadata to the committed order");
+assert.match(employee, /metadata:\{orderId:order\.id,lineId,productName:/, "PAD ledger movements must retain the exact sent ticket line id");
+assert.match(atomicOrderSql, /v_expected_line_movements/, "server must compute expected stock deductions per ticket line");
+assert.match(atomicOrderSql, /v_submitted_line_movements is distinct from v_expected_line_movements/, "server must reject line-level stock movement mismatches");
+assert.match(atomicOrderSql, /Order line identifiers must be present and unique/, "server must require unique stable line identifiers for stock-bearing orders");
+
 console.log("PASS: employee order stock movements are bound to ticket line deductions");
 
 assert.ok(employee.includes('dispatchItems.some(line=>line.type!=="menu"&&(line.stockDeducted===true||Number(line.optionStockDeductedQuantity)>0))'), "legacy locally deducted drafts must not bypass the server stock ledger");
@@ -399,6 +417,8 @@ console.log("PASS: menu composition and supplements are validated against the se
 
 assert.match(atomicOrderSql, /Order menu selection count violates catalog step limits/, "server must enforce required and maximum menu step selection counts");
 assert.match(atomicOrderSql, /Order menu child does not match a selected menu composition/, "server must reject menu child rows not linked to a selected menu composition");
+assert.match(atomicOrderSql, /parent->>\x27menuInstanceId\x27=child->>\x27menuInstanceId\x27/, "server must bind menu child rows to the exact menu instance when identifiers are present");
+assert.match(atomicOrderSql, /parent->>\x27lineId\x27=child->>\x27menuParentLineId\x27/, "server must verify the exact parent line id when a child carries one");
 console.log("PASS: menu step limits and parent-child linkage are validated");
 
 
@@ -442,14 +462,36 @@ assert.doesNotMatch(adminCancelBlock, /\\\\n\\s+const freshOriginalQuantity/, "A
 assert.match(adminCancelBlock, /qty>freshAvailableQuantity/, "a stale second cancellation dialog must not cancel an already-cancelled quantity again");
 assert.match(adminCancelBlock, /if\(!Number\.isInteger\(qty\)\|\|qty<1\|\|qty>freshAvailableQuantity\)/, "Admin cancellation must reject fractional, zero and excessive quantities after re-reading");
 assert.match(adminCancelBlock, /stockDeltas=new Map/, "Admin cancellation stock returns must be accumulated before changing inventory");
-assert.match(adminCancelBlock, /if\(!stock\)\{alert\(/, "Admin cancellation must abort all stock restoration if a linked component is missing");
+assert.match(adminCancelBlock, /if\(!stock\)\{abortCancellation\(/, "Admin cancellation must abort all stock restoration and unlock the dialog if a linked component is missing");
 assert.match(adminCancelBlock, /Number\.isFinite\(amount\)\|\|amount<0/, "Admin cancellation must reject malformed recipe deduction quantities before restoring stock");
 assert.match(adminCancelBlock, /Number\.isFinite\(perUnit\)\|\|perUnit<0/, "Admin cancellation must reject malformed option component quantities before restoring stock");
+assert.match(adminCancelBlock, /addStock\(option\.stockProductId,perUnit\*Math\.min\(qty,tracked\)\)/, "Admin cancellation must restore each tracked option component per cancelled unit without dividing by the remaining line quantity");
 assert.match(adminCancelBlock, /if\(!Number\.isFinite\(amount\)\|\|amount<0(?:\|\|[^)]*)?\)/, "Admin cancellation must validate every accumulated stock return before changing inventory");
 assert.match(adminCancelBlock, /!Number\.isFinite\(currentQuantity\)\|\|currentQuantity<0/, "Admin cancellation must reject an invalid current stock balance before applying any return");
 assert.match(adminCancelBlock, /Number\(stock\.quantity\)\+amount/, "Admin cancellation must apply validated returns without silently coercing invalid stock balances to zero");
 assert.match(adminCancelBlock, /for\(const \[stockId,amount\] of stockDeltas\)[\s\S]*?for\(const \[stockId,amount\] of stockDeltas\)/, "Admin cancellation must validate the complete stock return set before applying any quantity changes");
 assert.match(adminCancelBlock, /freshLine\.cancellationHistory\.push/, "Admin cancellation must retain an item-level audit event");
+assert.match(adminCancelBlock, /if\(freshLine\.menuParent\)[\s\S]*?getAdminStockRequirement\(selectedProduct,qty,p\)/, "restoring a cancelled menu must return the stock requirements of its selected components");
+assert.match(adminCancelBlock, /selectedRecipe=getAdminRecipeNeeds\(selectedProduct,qty,p\)/, "restoring a cancelled menu must return recipe ingredients for selected components");
+assert.match(adminCancelBlock, /selection\.options[\s\S]*?option\.stockQuantity/, "restoring a cancelled menu must include stock-linked selected options");
+assert.match(adminCancelBlock, /if\(!selectedProduct\)[\s\S]*?Annulation interrompue sans modifier les stocks/, "menu cancellation must stop when a selected component is missing");
+assert.match(adminCancelBlock, /if\(!selectedRequirement\?\.product\|\|!Number\.isFinite\(Number\(selectedRequirement\.quantity\)\)\|\|Number\(selectedRequirement\.quantity\)<0\)/, "menu cancellation must reject invalid component stock requirements");
+assert.match(adminCancelBlock, /if\(selectedRecipe\)for\(const \[stockId,amount\] of selectedRecipe\)[\s\S]*?addStock\(stockId,amount\)/, "menu cancellation must aggregate each selected component recipe before applying stock returns");
+assert.ok(adminCancelBlock.indexOf("if(!selectedProduct)") < adminCancelBlock.indexOf("for(const [stockId,amount] of stockDeltas){const stock="), "all menu component references must be checked before stock balances are changed");
+assert.ok(adminCancelBlock.indexOf("for(const [stockId,amount] of stockDeltas){const stock=") < adminCancelBlock.indexOf("stock.quantity=Number((Number(stock.quantity)+amount).toFixed(3))"), "all stock return balances must be preflighted before any inventory quantity is updated");
+assert.match(admin, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "Admin tickets must persist stable identifiers for each sent item");
+assert.match(adminCancelBlock, /matchingLines\.length===1\?matchingLines\[0\]:null/, "Admin cancellation must resolve a stable line ID uniquely before mutating an item");
+assert.match(adminCancelBlock, /freshMatches\.length===1\?freshMatches\[0\]:null/, "Admin cancellation must re-resolve the same stable line ID against the latest state");
+assert.match(admin, /openAdminSentItemCancellation\(s\.id,order\.id,itemIndex,String\(item\.lineId\|\|""\)\)/, "Admin cancellation buttons must pass the stable sent line identifier");
+assert.match(employee, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "PAD tickets must persist stable identifiers for each sent item");
+assert.match(admin, /menuInstanceId:String\(line\.menuInstanceId\|\|""\)/, "Admin menu parent and child ticket lines must share a stable menu instance identifier");
+assert.match(admin, /item\.menuChild&&item\.menuInstanceId[\s\S]*?item\.menuParentLineId=parentLineId/, "Admin menu child ticket lines must reference their parent line when present");
+assert.match(employee, /menuInstanceId:String\(line\.menuInstanceId\|\|""\)/, "PAD menu parent and child ticket lines must share a stable menu instance identifier");
+assert.match(employee, /item\.menuChild&&item\.menuInstanceId[\s\S]*?item\.menuParentLineId=parentLineId/, "PAD menu child ticket lines must reference their parent line when present");
+assert.match(admin, /remainingDraft\.forEach\(line=>\{if\(line\.type==="menu"&&line\.menuParentSent&&line\.menuInstanceId\)[\s\S]*?line\.menuParentLineId=parentLineId/, "Admin partial menu drafts must retain the original parent line identifier for later component sends");
+assert.match(employee, /remainingDraft\.forEach\(line=>\{if\(line\.type==="menu"&&line\.menuParentSent&&line\.menuInstanceId\)[\s\S]*?line\.menuParentLineId=parentLineId/, "PAD partial menu drafts must retain the original parent line identifier for later component sends");
+assert.match(admin, /if\(!chosen\.size\)\{if\(!selection&&line\.dispatchStatus!=="waiting"\)\{line\.menuInstanceId=String\(line\.menuInstanceId\|\|\("menu-"/, "Admin full menu dispatches must create an instance id before cloning the parent and components");
+assert.match(employee, /if\(!chosen\.size\)\{if\(!selection&&line\.dispatchStatus!=="waiting"\)\{line\.menuInstanceId=String\(line\.menuInstanceId\|\|\("menu-"/, "PAD full menu dispatches must create an instance id before cloning the parent and components");
 assert.match(adminCancelBlock, /stockRestored:restore\.checked/, "Admin cancellation history must record whether stock was restored");
 console.log("PASS: Admin item cancellation rechecks remaining quantity and records stock restoration");
 
