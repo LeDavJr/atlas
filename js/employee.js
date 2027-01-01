@@ -2043,21 +2043,27 @@ function acknowledgePadOrderStation(orderId,station){
   let shared;
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}");}
   catch(error){showToast("Impossible de lire la commande partagée.");return;}
-  const order=(Array.isArray(shared.serviceOrders)?shared.serviceOrders:[]).find(item=>item.id===orderId);
-  if(!order||order.stationStatus?.[station]!=="done")return;
-  if(!order.stationAcknowledgedAt)order.stationAcknowledgedAt={};
-  if(order.stationAcknowledgedAt[station])return;
-  order.stationAcknowledgedAt[station]=new Date().toISOString();
-  order.updatedAt=order.stationAcknowledgedAt[station];
+  const matches=[];
+  (Array.isArray(shared.serviceOrders)?shared.serviceOrders:[]).forEach(order=>{
+    if(order&&String(order.id)===String(orderId))matches.push(order);
+  });
+  (employeeState?.activeTables||[]).forEach(session=>{
+    (Array.isArray(session?.sentOrders)?session.sentOrders:[]).forEach(order=>{
+      if(order&&String(order.id)===String(orderId))matches.push(order);
+    });
+  });
+  const eligible=matches.filter(order=>order.stationStatus?.[station]==="done"&&!order.stationAcknowledgedAt?.[station]);
+  if(!eligible.length)return;
+  const acknowledgedAt=new Date().toISOString();
+  eligible.forEach(order=>{
+    order.stationAcknowledgedAt={...(order.stationAcknowledgedAt||{}),[station]:acknowledgedAt};
+    order.updatedAt=acknowledgedAt;
+  });
   try{
-    const session=(employeeState?.activeTables||[]).find(item=>item.id===order.employeeSessionId);
-    if(session&&Array.isArray(session.sentOrders)){
-      const sessionOrder=session.sentOrders.find(item=>item.id===orderId);
-      if(sessionOrder){
-        if(!sessionOrder.stationAcknowledgedAt)sessionOrder.stationAcknowledgedAt={};
-        sessionOrder.stationAcknowledgedAt[station]=order.stationAcknowledgedAt[station];
-        sessionOrder.updatedAt=order.updatedAt;
-      }
+    if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
+    if(!shared.serviceOrders.some(order=>String(order?.id)===String(orderId))){
+      const sessionOrder=matches.find(order=>String(order.id)===String(orderId));
+      if(sessionOrder)shared.serviceOrders.unshift(clone(sessionOrder));
     }
     localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
     if(!saveEmployeeState({syncShared:true})){
