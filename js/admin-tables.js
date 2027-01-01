@@ -509,18 +509,28 @@ async function openTableWindow(session,p){
   const source=(p.stockProducts||[]).find(product=>String(product.id)===String(freshLine.productId));
   if(restore.checked){
    const oldQty=Math.max(1,Number(freshLine.quantity)||1),ratio=qty/oldQty;
-   const recorded=Array.isArray(freshLine.recipeStockDeductions)?freshLine.recipeStockDeductions:[];
-   if(recorded.length)recorded.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
-   else if(source){const requirement=getAdminStockRequirement(source,qty,p);if(requirement?.product&&Number(requirement.quantity)>0)addStock(requirement.product.id,requirement.quantity);}
-   const tracked=Math.min(oldQty,Math.max(0,Number(freshLine.optionStockDeductedQuantity)||0));
-   if(tracked>0)(freshLine.options||[]).forEach(option=>addStock(option.stockProductId,(Number(option.stockQuantity)||0)*Math.min(qty,tracked)/oldQty));
+   const recordedMain=Array.isArray(freshLine.stockDeductions)?freshLine.stockDeductions:[];
+   const recordedRecipe=Array.isArray(freshLine.recipeStockDeductions)?freshLine.recipeStockDeductions:[];
+   // Les lignes enfant de menu stockent déjà toutes leurs déductions
+   // (produit lié, recette et options) dans stockDeductions.
+   if(freshLine.menuChild&&recordedMain.length){
+    recordedMain.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
+   }else{
+    if(recordedMain.length)recordedMain.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
+    else if(!recordedRecipe.length&&source){const requirement=getAdminStockRequirement(source,qty,p);if(requirement?.product&&Number(requirement.quantity)>0)addStock(requirement.product.id,requirement.quantity);}
+    recordedRecipe.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
+    const tracked=Math.min(oldQty,Math.max(0,Number(freshLine.optionStockDeductedQuantity)||0));
+    if(tracked>0)(freshLine.options||[]).forEach(option=>addStock(option.stockProductId,(Number(option.stockQuantity)||0)*Math.min(qty,tracked)/oldQty));
+   }
    for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue.");return;}stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(3));stock.updatedAt=now;}
   }
   const unitCost=Math.max(0,Number(source?.purchasePriceHT)||0),amountCents=Math.round(unitCost*qty*100);
   const qtyBeforeCancel=Math.max(1,Number(freshLine.quantity)||1);
   freshLine.originalQuantity=Math.max(Number(freshLine.originalQuantity)||0,qtyBeforeCancel);
   freshLine.quantity=Number((qtyBeforeCancel-qty).toFixed(3));
-  if(Array.isArray(freshLine.recipeStockDeductions))freshLine.recipeStockDeductions=freshLine.recipeStockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*(1-qty/qtyBeforeCancel)).toFixed(3))}));
+  const remainingRatio=1-qty/qtyBeforeCancel;
+  if(Array.isArray(freshLine.stockDeductions))freshLine.stockDeductions=freshLine.stockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*remainingRatio).toFixed(6))}));
+  if(Array.isArray(freshLine.recipeStockDeductions))freshLine.recipeStockDeductions=freshLine.recipeStockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*remainingRatio).toFixed(6))}));
   freshLine.optionStockDeductedQuantity=Math.max(0,(Number(freshLine.optionStockDeductedQuantity)||0)-Math.min(qty,Number(freshLine.optionStockDeductedQuantity)||0));
   freshLine.cancelledQuantity=(Number(freshLine.cancelledQuantity)||0)+qty;
   freshLine.cancellationHistory=Array.isArray(freshLine.cancellationHistory)?freshLine.cancellationHistory:[];
