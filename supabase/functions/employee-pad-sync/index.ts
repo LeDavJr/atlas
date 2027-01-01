@@ -866,23 +866,57 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     }
     next.stockMovements = Array.from(movements.values()).slice(-5000);
   }
-  if (Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
-    const quantities = new Map<string, number>();
-    for (const product of incoming.stockProducts) {
-      if (!isObject(product) || !product.id) continue;
-      const quantity = Number(product.quantity);
-      if (Number.isFinite(quantity) && quantity >= 0) quantities.set(String(product.id), quantity);
+  // Le contrôle expectedRevision a déjà confirmé que le PAD part de la
+  // dernière révision connue. En cas de conflit, le client rebase d'abord
+  // son catalogue sur la version distante avant de renvoyer ce snapshot.
+  // Les collections structurelles peuvent donc être réconciliées ici :
+  // les absences représentent des suppressions explicites, pas un vieux snapshot.
+  const replaceStockRecords = (field: string, limit: number) => {
+    const records = incoming[field];
+    if (!Array.isArray(records) || records.length > limit) return;
+    const seen = new Set<string>();
+    const valid = records.filter((item: any) => {
+      if (!isObject(item) || item.id == null) return false;
+      const id = String(item.id).trim();
+      if (!id || id.length > 160 || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    }).map((item: any) => clone(item));
+    next[field] = valid;
+  };
+  replaceStockRecords("stockAreas", 100);
+  replaceStockRecords("stockCategories", 1000);
+  replaceStockRecords("stockMenus", 200);
+
+  if (Array.isArray(incoming.stockProducts) && incoming.stockProducts.length <= 5000) {
+    const currentProducts = Array.isArray(next.stockProducts) ? next.stockProducts : [];
+    const currentById = new Map<string, any>(currentProducts
+      .filter((item: any) => isObject(item) && item.id != null)
+      .map((item: any) => [String(item.id), item]));
+    const seen = new Set<string>();
+    const mergedProducts: any[] = [];
+    for (const raw of incoming.stockProducts) {
+      if (!isObject(raw) || raw.id == null) continue;
+      const id = String(raw.id).trim();
+      if (!id || id.length > 160 || seen.has(id)) continue;
+      seen.add(id);
+      const previous = currentById.get(id);
+      const previousAt = Date.parse(String(previous?.updatedAt || ""));
+      const incomingAt = Date.parse(String(raw.updatedAt || ""));
+      // Une modification entrante plus ancienne (ou sans date fiable) ne
+      // doit pas écraser les champs ni la quantité d'une version serveur récente.
+      if (previous && Number.isFinite(previousAt) &&
+          (!Number.isFinite(incomingAt) || incomingAt < previousAt)) {
+        mergedProducts.push(previous);
+      } else {
+        const quantity = Number(raw.quantity);
+        if (!Number.isFinite(quantity) || quantity < 0) continue;
+        mergedProducts.push(clone(raw));
+      }
     }
-    next.stockProducts = next.stockProducts.map((product: any) => {
-      const quantity = quantities.get(String(product?.id || ""));
-      if (quantity === undefined) return product;
-      const incomingProduct = incoming.stockProducts.find((item: any) => isObject(item) && String(item.id) === String(product?.id || ""));
-      const currentAt = Date.parse(String(product?.updatedAt || ""));
-      const incomingAt = Date.parse(String(incomingProduct?.updatedAt || ""));
-      // Une copie PAD plus ancienne ne doit pas rétablir une quantité déjà modifiée ailleurs.
-      if (Number.isFinite(currentAt) && (!Number.isFinite(incomingAt) || incomingAt < currentAt)) return product;
-      return { ...product, quantity, ...(Number.isFinite(incomingAt) ? { updatedAt: incomingProduct.updatedAt } : {}) };
-    });
+    // Les produits absents du snapshot réconcilié sont des suppressions
+    // explicites. Le snapshot est protégé par expectedRevision et le rebase client.
+    next.stockProducts = mergedProducts;
   }
   if (isObject(incoming.floorPlanTableStates)) {
     const states = isObject(next.floorPlanTableStates) ? { ...next.floorPlanTableStates } : {};
