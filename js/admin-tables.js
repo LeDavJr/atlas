@@ -1163,7 +1163,12 @@ function paymentCents(value){return Math.round((Number(value)||0)*100);}
 function getTablePaymentData(session){return paymentData(session);}
 function getTablePaymentLines(session,includeClosed=false){return paymentLines(session,current().p,includeClosed);}
 function getTablePaymentTotals(session,includeClosed=false){return totals(session,current().p,includeClosed);}
-function getTablePaymentCredits(data){return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),0);}
+function getTablePaymentCredits(data){
+  return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>{
+    const legacyCredit=Array.isArray(tx.allocations)&&tx.allocations.length?0:Number(tx.amountCents)||0;
+    return sum+Math.max(0,Number(tx.creditRemainingCents??legacyCredit)||0);
+  },0);
+}
 function refreshTablePaymentSplit(data,dueCents){
  const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
  if(!data.partSplitId){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);splitTransactions.forEach(tx=>{if(!tx.partSplitId)tx.partSplitId=data.partSplitId;});}
