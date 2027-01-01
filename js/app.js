@@ -1027,8 +1027,9 @@ function toggleManualOrderTable() {
   if (manual) manual.hidden = select?.value !== "manual";
 }
 function getOrderStationsForProduct(product) {
-  const categoryId=String(product?.categoryId||"");
-  const assigned=productionScreensData.filter(screen=>(screen.categoryIds||[]).map(String).includes(categoryId)).map(screen=>String(screen.id));
+  const category=stockCategoriesData.find(item=>String(item.id)===String(product?.categoryId||""));
+  const categoryIds=new Set(getStockCategoryPath(category).map(item=>String(item.id)));
+  const assigned=productionScreensData.filter(screen=>(screen.categoryIds||[]).map(String).some(id=>categoryIds.has(id))).map(screen=>String(screen.id));
   return assigned;
 }
 function renderProductionScreens() {
