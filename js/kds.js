@@ -59,7 +59,12 @@ function kdsDraftStation(item,state){
   if(item.station==="bar"||item.station==="cuisine")return item.station===kdsStation?kdsStation:"";
   const product=(state.stockProducts||[]).find(product=>String(product.id)===String(item.productId));
   const category=(state.stockCategories||[]).find(category=>String(category.id)===String(product?.categoryId));
-  if(Array.isArray(state.productionScreens))return (state.productionScreens||[]).some(screen=>String(screen.id)===kdsStation&&(screen.categoryIds||[]).map(String).includes(String(category?.id)))?kdsStation:"";
+  const categoryIds=new Set();let current=category;const seen=new Set();
+  while(current&&!seen.has(String(current.id))){
+    seen.add(String(current.id));categoryIds.add(String(current.id));
+    current=(state.stockCategories||[]).find(entry=>String(entry.id)===String(current.parentCategoryId||""))||null;
+  }
+  if(Array.isArray(state.productionScreens))return (state.productionScreens||[]).some(screen=>String(screen.id)===kdsStation&&(screen.categoryIds||[]).map(String).some(id=>categoryIds.has(id)))?kdsStation:"";
   const area=(state.stockAreas||[]).find(area=>String(area.id)===String(category?.area));
   const areaId=String(area?.id||category?.area||"").toLocaleLowerCase("fr-FR"),areaName=String(area?.name||"").toLocaleLowerCase("fr-FR");
   return areaId==="salle"||areaId==="bar"||areaName.includes("bar")?"bar":"cuisine";
