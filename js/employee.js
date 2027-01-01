@@ -5119,7 +5119,13 @@ async function dismissEmptyEmployeeTable(sessionId){
       });
       return;
     }
-    if(line.stockDeducted===true)addReturn(line.productId,line.quantity);
+    if(line.stockDeducted===true){
+      const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
+      if(Array.isArray(line.stockDeductions))line.stockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
+      else{const requirement=getEmployeeStockRequirement(source,Number(line.quantity)||0);if(requirement.product&&Number.isFinite(requirement.quantity))addReturn(requirement.product.id,requirement.quantity);}
+      if(Array.isArray(line.recipeStockDeductions))line.recipeStockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
+      else{const recipeNeeds=getEmployeeRecipeNeeds(source,Number(line.quantity)||0);if(recipeNeeds)recipeNeeds.forEach((amount,id)=>addReturn(id,amount));}
+    }
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
   });
@@ -5135,7 +5141,13 @@ async function dismissEmptyEmployeeTable(sessionId){
     returnedOrderIds.add(orderId);
     if(shouldReturnStock)(order.items||[]).forEach(item=>{
       if(Array.isArray(item.stockDeductions))item.stockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
-      else{addReturn(item.productId,item.quantity);(Array.isArray(item.recipeStockDeductions)?item.recipeStockDeductions:[]).forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));}
+      else{
+        const source=employeeState.stockProducts.find(product=>String(product.id)===String(item.productId));
+        const requirement=getEmployeeStockRequirement(source,Number(item.quantity)||0);
+        if(requirement.product&&Number.isFinite(requirement.quantity))addReturn(requirement.product.id,requirement.quantity);
+        if(Array.isArray(item.recipeStockDeductions))item.recipeStockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
+        else{const recipeNeeds=getEmployeeRecipeNeeds(source,Number(item.quantity)||0);if(recipeNeeds)recipeNeeds.forEach((amount,id)=>addReturn(id,amount));}
+      }
       const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
         ?Math.min(Number(item.quantity)||0,Math.max(0,Number(item.optionStockDeductedQuantity)||0))
         :(item.options||[]).some(option=>option.stockProductId)?Math.max(0,Number(item.quantity)||0):0;
