@@ -2176,8 +2176,13 @@ async function adjustDraft(id,index,delta){
  if(!requirement?.product||!Number.isFinite(requirement.quantity)||requirement.quantity<0){alert("La liaison de stock de "+product.name+" est invalide. Vérifie la bouteille, le fût ou la recette.");return;}
  const recipeNeeds=getAdminRecipeNeeds(product,1,p);
  if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){alert("La recette de "+product.name+" contient une unité ou une quantité invalide.");return;}
+ // When decreasing an already-consumed draft, restore the exact recorded recipe
+ // quantities per unit; the catalogue recipe may have changed since deduction.
+ const adjustmentRecipeNeeds=line.stockDeducted===true&&delta<0&&qty>0&&Array.isArray(line.recipeStockDeductions)&&line.recipeStockDeductions.length
+  ?new Map(line.recipeStockDeductions.map(entry=>[String(entry.stockProductId),(Number(entry.quantity)||0)/qty]))
+  :recipeNeeds;
  const mainDeltas=new Map();if(requirement.quantity>0)mainDeltas.set(String(requirement.product.id),requirement.quantity);
- if(recipeNeeds)for(const [sid,amount] of recipeNeeds)mainDeltas.set(sid,(mainDeltas.get(sid)||0)+amount);
+ if(adjustmentRecipeNeeds)for(const [sid,amount] of adjustmentRecipeNeeds)mainDeltas.set(sid,(mainDeltas.get(sid)||0)+amount);
  const optionDeltas=new Map();if(tracked>0)opts.forEach((amount,sid)=>optionDeltas.set(sid,amount));
  const changes=new Map();const add=(sid,amount)=>{if(sid&&Number.isFinite(amount)&&amount>0)changes.set(String(sid),(changes.get(String(sid))||0)+amount);};
  if(delta>0){
@@ -2196,7 +2201,7 @@ async function adjustDraft(id,index,delta){
  }else{
   if(line.stockDeducted===true){
    mainDeltas.forEach((amount,sid)=>{const stock=(p.stockProducts||[]).find(x=>String(x.id)===sid);if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(6));stock.updatedAt=new Date().toISOString();}});
-   if(Array.isArray(line.recipeStockDeductions))line.recipeStockDeductions=line.recipeStockDeductions.map(entry=>({...entry,quantity:Number(Math.max(0,(Number(entry.quantity)||0)-(recipeNeeds?.get(String(entry.stockProductId))||0)).toFixed(6))})).filter(entry=>entry.quantity>0.0000001);
+   if(Array.isArray(line.recipeStockDeductions))line.recipeStockDeductions=line.recipeStockDeductions.map(entry=>({...entry,quantity:Number(Math.max(0,(Number(entry.quantity)||0)-(adjustmentRecipeNeeds?.get(String(entry.stockProductId))||0)).toFixed(6))})).filter(entry=>entry.quantity>0.0000001);
   }
   if(tracked>0){optionDeltas.forEach((amount,sid)=>{const stock=(p.stockProducts||[]).find(x=>String(x.id)===sid);if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(6));stock.updatedAt=new Date().toISOString();}});line.optionStockDeductedQuantity=tracked-1;}
   if(qty<=1)session.items.splice(index,1);else line.quantity=Number((qty-1).toFixed(3));
