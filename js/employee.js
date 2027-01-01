@@ -4176,11 +4176,15 @@ async function recordTablePayment(session,method,methodLabel,state){
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey)){showToast("Un encaissement est déjà en cours de validation.");return;}
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
+  const previousSplitState={partCount:data.partCount,partTotalCents:data.partTotalCents,partSplitId:data.partSplitId};
+  const restoreSplitState=()=>{data.partCount=previousSplitState.partCount;data.partTotalCents=previousSplitState.partTotalCents;data.partSplitId=previousSplitState.partSplitId;};
   let amountCents=0,tenderedCents=0,changeCents=0,tipCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
   if(state.mode==="items"){
     const selected=state.selected||{};
     const chosen=totals.lines.filter(line=>(Number(selected[line.key])||0)>0);
     if(!chosen.length){alert("Sélectionne au moins un article.");return;}
+    const invalidSelection=chosen.some(line=>!Number.isInteger(Number(selected[line.key]))||Number(selected[line.key])>Number(line.remainingQuantity||0));
+    if(invalidSelection){alert("La quantité sélectionnée a changé. Actualise les articles avant d'encaisser.");return;}
     const selectedGrossCents=chosen.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
     const selectedDiscountCents=totals.subtotalCents>0?Math.round(totals.discountCents*selectedGrossCents/totals.subtotalCents):0;
     const selectedCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
@@ -4219,7 +4223,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       refreshTablePaymentSplit(data,totals.dueCents);
       const hasPaidParts=data.transactions.some(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
       const count=Math.max(2,Math.min(100,Number(data.partCount)||Number(state.partCount)||2));
-      if(hasPaidParts&&Number(data.partCount)!==count){alert("Le nombre de parts ne peut plus être modifié après le premier paiement.");return;}
+      if(hasPaidParts&&Number(data.partCount)!==count){restoreSplitState();alert("Le nombre de parts ne peut plus être modifié après le premier paiement.");return;}
       if(!hasPaidParts)data.partCount=count;
       const splitTotal=Number(data.partTotalCents)||totals.dueCents;
       if(!data.partTotalCents)data.partTotalCents=splitTotal;
@@ -4233,12 +4237,12 @@ async function recordTablePayment(session,method,methodLabel,state){
       const entered=String(state.amountValue??"").trim();
       const enteredNumber=entered?Number(entered.replace(/\s/g,"").replace(",", ".")):partDue;
       const requested=Number.isFinite(enteredNumber)?Math.round(enteredNumber*100):NaN;
-      if(!Number.isInteger(requested)||requested<=0){alert("Indique un montant valide supérieur à 0 €.");return;}
+      if(!Number.isInteger(requested)||requested<=0){restoreSplitState();alert("Indique un montant valide supérieur à 0 €.");return;}
       tenderedCents=requested;
       if(method==="cash"){amountCents=Math.min(requested,partDue);changeCents=Math.max(0,requested-partDue);}
       else if(method==="card"){amountCents=Math.min(requested,partDue);tipCents=Math.max(0,requested-partDue);}
       else if(method==="ancv"||method==="meal_ticket")amountCents=Math.min(requested,partDue);
-      else{if(requested>partDue){alert("Le montant dépasse le reste à payer sur cette/ces part(s).");return;}amountCents=requested;}
+      else{if(requested>partDue){restoreSplitState();alert("Le montant dépasse le reste à payer sur cette/ces part(s).");return;}amountCents=requested;}
       let toAllocate=amountCents;const progress=[];
       indexes.forEach(index=>{const take=Math.min(toAllocate,target(index)-paid(index));if(take>0){progress.push({index,amountCents:take});toAllocate-=take;}});
       state.partProgress=progress;
@@ -4265,6 +4269,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       }
     }
     if(!Number.isInteger(amountCents)||amountCents<=0||amountCents>totals.dueCents){
+      restoreSplitState();
       alert(method==="cash"?"Le montant en espèces doit être supérieur à 0 € et la table doit avoir un solde à régler.":"Montant invalide. Le paiement doit être supérieur à 0 € et ne pas dépasser le reste dû.");
       return;
     }
@@ -4295,6 +4300,7 @@ async function recordTablePayment(session,method,methodLabel,state){
   if(!saved){
     data.transactions.pop();
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
+    restoreSplitState();
     tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;
   }
   let cloudSaved=false;
@@ -4327,10 +4333,12 @@ async function recordTablePayment(session,method,methodLabel,state){
     const rollbackData=getTablePaymentData(rollbackSession);
     rollbackData.transactions=rollbackData.transactions.filter(item=>item.id!==tx.id);
     (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
-    try{if(isForeignEmployeeSession(rollbackSession)){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",rollbackSession);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}
+    restoreSplitState();
+    let rollbackSaved=false;
+    try{if(isForeignEmployeeSession(rollbackSession)){const localSaved=saveEmployeeState({flush:false});rollbackSaved=localSaved&&(await queueSharedEmployeeTableSave("save",rollbackSession))===true;if(rollbackSaved&&window.AtlasCloud?.isReady())rollbackSaved=(await window.AtlasCloud.flush())===true;}else rollbackSaved=await saveEmployeeStateAndFlush();}
     catch(error){console.warn("Restauration du paiement non confirmée :",error);}
     tablePaymentSaveLocks.delete(lockKey);
-    alert("Le paiement n'a pas été confirmé par le cloud. Aucun encaissement n'a été validé. Vérifie la connexion puis recommence.");
+    alert(rollbackSaved?"Le paiement n'a pas été confirmé par le cloud. La restauration a été enregistrée ; vérifie la synchronisation avant de recommencer.":"Le paiement n'a pas été confirmé et ATLAS n'a pas pu confirmer la restauration. Vérifie l'historique avant toute nouvelle opération.");
     return;
   }
   tablePaymentSaveLocks.delete(lockKey);
@@ -4383,6 +4391,7 @@ async function voidTablePayment(session,transactionId,state){
     const rollbackData=getTablePaymentData(rollbackSession);
     const rollbackTx=rollbackData.transactions.find(item=>item.id===transactionId);
     if(rollbackTx)Object.assign(rollbackTx,previousTransaction);
+    else rollbackData.transactions.push(previousTransaction);
     (previousData.transactions||[]).forEach(previous=>{
       const currentCredit=rollbackData.transactions.find(item=>item.id===previous.id);
       if(currentCredit&&previous.creditRemainingCents!==undefined)currentCredit.creditRemainingCents=previous.creditRemainingCents;
