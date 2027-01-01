@@ -4293,25 +4293,49 @@ function openStockLossModal(preselectedProductId="") {
   };
   productSelect.addEventListener("change",refresh);quantity.addEventListener("input",refresh);refresh();
   confirmButton.addEventListener("click",async()=>{
+    if(confirmButton.disabled)return;
     const selection=getSelection();
     if(!selection||selection.error){refresh();return;}
-    if(!window.AtlasCloud?.isReady()){alert("Connexion cloud indisponible. Reconnecte ATLAS avant d'enregistrer une perte.");return;}
-    selection.needs.forEach((needed,id)=>{
-      const product=stockProductsData.find(item=>String(item.id)===id);
-      product.quantity=Number((Number(product.quantity||0)-needed).toFixed(6));
-      product.updatedAt=new Date().toISOString();
-    });
-    const details={loss:true,productId:selection.product.id,productName:selection.product.name,reason:reason.value,comment:comment.value.trim(),costsByProductId:selection.costsByProductId};
-    saveData("perte:"+reason.value,details);
+    const cloud=window.AtlasCloud;
+    if(!cloud?.isReady?.()){alert("Connexion cloud indisponible. Reconnecte ATLAS avant d'enregistrer une perte.");return;}
+    const previousLocal=localStorage.getItem(STORAGE_KEY);
+    const previousCloud=cloud.getState();
+    const previousMovements=stockMovementsData.slice();
+    const changes=[];
+    for(const [id,needed] of selection.needs){
+      const product=stockProductsData.find(item=>String(item.id)===String(id));
+      if(!product||!Number.isFinite(Number(product.quantity))||Number(product.quantity)+1e-8<needed){
+        alert("Le stock a changé depuis le calcul. Actualise les stocks puis recommence.");
+        refresh();return;
+      }
+      changes.push({product,previous:Number(product.quantity),next:Number((Number(product.quantity)-needed).toFixed(6))});
+    }
     confirmButton.disabled=true;confirmButton.textContent="Synchronisation…";
     try{
-      const synced=await window.AtlasCloud.flush();
-      if(!synced)throw new Error("La synchronisation cloud n'a pas été confirmée.");
+      const at=new Date().toISOString();
+      changes.forEach(change=>{change.product.quantity=change.next;change.product.updatedAt=at;});
+      const details={loss:true,productId:selection.product.id,productName:selection.product.name,reason:reason.value,comment:comment.value.trim(),costsByProductId:selection.costsByProductId};
+      saveData("perte:"+reason.value,details);
+      const locallySaved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");
+      if(!Array.isArray(locallySaved.stockProducts)||changes.some(change=>{
+        const stored=locallySaved.stockProducts.find(item=>String(item.id)===String(change.product.id));
+        return !stored||Math.abs(Number(stored.quantity)-change.next)>0.000001;
+      }))throw new Error("La sauvegarde locale de la perte a échoué.");
+      if(!(await cloud.flush()))throw new Error("La synchronisation cloud n'a pas été confirmée.");
       closeModal();renderStock();
-      alert("Perte enregistrée. Le stock et l'historique ont été mis à jour.");
+      alert("Perte enregistrée et synchronisée. Le stock et l'historique ont été mis à jour.");
     }catch(error){
-      closeModal();renderStock();
-      alert("La perte est enregistrée sur cet appareil, mais la synchronisation cloud n'a pas été confirmée. Garde ATLAS ouvert et vérifie la connexion avant de déclarer une nouvelle perte.\n\n"+(error.message||"Synchronisation en attente."));
+      changes.forEach(change=>{change.product.quantity=change.previous;});
+      stockMovementsData=previousMovements;
+      try{
+        if(previousLocal===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,previousLocal);
+        cloud.queueSave(previousCloud);
+        await cloud.flush();
+      }catch(rollbackError){console.error("Restauration cloud après échec de perte impossible :",rollbackError);}
+      console.error("Perte non confirmée :",error);
+      confirmButton.disabled=false;confirmButton.textContent="Confirmer la perte";
+      renderStock();refresh();
+      alert("La perte n'a pas été confirmée par le cloud. Les quantités précédentes ont été restaurées ; vérifie la connexion avant de recommencer.");
     }
   });
   close.focus();
