@@ -461,12 +461,11 @@ assert.match(adminCancelBlock, /!Number\.isFinite\(currentQuantity\)\|\|currentQ
 assert.match(adminCancelBlock, /Number\(stock\.quantity\)\+amount/, "Admin cancellation must apply validated returns without silently coercing invalid stock balances to zero");
 assert.match(adminCancelBlock, /for\(const \[stockId,amount\] of stockDeltas\)[\s\S]*?for\(const \[stockId,amount\] of stockDeltas\)/, "Admin cancellation must validate the complete stock return set before applying any quantity changes");
 assert.match(adminCancelBlock, /freshLine\.cancellationHistory\.push/, "Admin cancellation must retain an item-level audit event");
-assert.match(adminCancelBlock, /if\(freshLine\.menuParent\)[\s\S]*?getAdminStockRequirement\(selectedProduct,qty,p\)/, "restoring a cancelled menu must return the stock requirements of its selected components");
-assert.match(adminCancelBlock, /selectedRecipe=getAdminRecipeNeeds\(selectedProduct,qty,p\)/, "restoring a cancelled menu must return recipe ingredients for selected components");
+assert.match(adminCancelBlock, /if\(freshLine\.menuParent\)[\s\S]*?addStock\(selectedProduct\.id,qty\)/, "menu cancellation must return only the exact selected catalog product deducted when the menu was added");
 assert.match(adminCancelBlock, /selection\.options[\s\S]*?option\.stockQuantity/, "restoring a cancelled menu must include stock-linked selected options");
 assert.match(adminCancelBlock, /if\(!selectedProduct\)[\s\S]*?Annulation interrompue sans modifier les stocks/, "menu cancellation must stop when a selected component is missing");
-assert.match(adminCancelBlock, /if\(!selectedRequirement\?\.product\|\|!Number\.isFinite\(Number\(selectedRequirement\.quantity\)\)\|\|Number\(selectedRequirement\.quantity\)<0\)/, "menu cancellation must reject invalid component stock requirements");
-assert.match(adminCancelBlock, /if\(selectedRecipe\)for\(const \[stockId,amount\] of selectedRecipe\)[\s\S]*?addStock\(stockId,amount\)/, "menu cancellation must aggregate each selected component recipe before applying stock returns");
+assert.doesNotMatch(adminCancelBlock, /getAdminRecipeNeeds\(selectedProduct,qty,p\)/, "menu cancellation must not restore recipe ingredients that menu creation did not deduct");
+assert.doesNotMatch(adminCancelBlock, /getAdminStockRequirement\(selectedProduct,qty,p\)/, "menu cancellation must not restore linked keg or bottle stock that menu creation did not deduct");
 assert.ok(adminCancelBlock.indexOf("if(!selectedProduct)") < adminCancelBlock.indexOf("for(const [stockId,amount] of stockDeltas){const stock="), "all menu component references must be checked before stock balances are changed");
 assert.ok(adminCancelBlock.indexOf("for(const [stockId,amount] of stockDeltas){const stock=") < adminCancelBlock.indexOf("stock.quantity=Number((Number(stock.quantity)+amount).toFixed(3))"), "all stock return balances must be preflighted before any inventory quantity is updated");
 assert.match(admin, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "Admin tickets must persist stable identifiers for each sent item");
