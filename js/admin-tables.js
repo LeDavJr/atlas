@@ -211,7 +211,11 @@ function persist(s,mutate){
  if(!owner||!map[owner]||!Array.isArray(map[owner].activeTables)){alert("Le propriétaire de cette table n'est plus disponible. Actualise les tables.");return false;}
  const entry=map[owner],i=entry.activeTables.findIndex(x=>String(x.id)===String(s.id));
  if(i<0){alert("Cette table a été clôturée ou modifiée sur un autre appareil. Actualise.");return false;}
- entry.activeTables[i]={...s};entry.updatedAt=new Date().toISOString();map[owner]=entry;p.employeePadSessionsByEmployee=map;
+ // Le serveur compare les versions par table : une mutation Admin doit donc
+ // porter un updatedAt neuf, pas celui du snapshot chargé à l'ouverture.
+ const tableUpdatedAt=new Date().toISOString();
+ s.updatedAt=tableUpdatedAt;
+ entry.activeTables[i]={...s,updatedAt:tableUpdatedAt};entry.updatedAt=tableUpdatedAt;map[owner]=entry;p.employeePadSessionsByEmployee=map;
  if(mutate)mutate(p);write(p,"consommation_commande",s.employeeName||"Administration");return true;
 }
 
