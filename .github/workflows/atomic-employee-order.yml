@@ -79,3 +79,22 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/atomic-employee-table-dismiss.sql
+      - name: Create authenticated restaurant role helper for cash closure tests
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 <<'SQL'
+          create schema private;
+          create function auth.uid() returns uuid language sql stable as
+            $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
+          create function private.has_restaurant_role(uuid, text[]) returns boolean
+          language sql stable as $ select auth.uid() is not null $;
+          SQL
+      - name: Apply atomic cash closure migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101100000_atlas_atomic_cash_cycle_closure.sql
+      - name: Test atomic cash closure and idempotent replay
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/atomic-cash-cycle-closure.sql
