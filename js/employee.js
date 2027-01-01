@@ -3366,6 +3366,7 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
 
 async function persistEmployeePaymentData(session,previousData){
   if(!session||!previousData)return false;
+  session.paymentData.revision=Math.max(0,Math.floor(Number(previousData.revision)||0))+1;
   const foreign=isForeignEmployeeSession(session);
   let saved=false;
   try{
@@ -3534,9 +3535,10 @@ function refreshEmployeeOrderCart(session){
 function paymentCents(value){return Math.round((Number(value)||0)*100);}
 function paymentEuro(cents){return (Number(cents||0)/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"});}
 function getTablePaymentData(session){
-  if(!session.paymentData||typeof session.paymentData!=="object")session.paymentData={transactions:[],discountCents:0,notes:[]};
+  if(!session.paymentData||typeof session.paymentData!=="object")session.paymentData={transactions:[],discountCents:0,notes:[],revision:0};
   if(!Array.isArray(session.paymentData.transactions))session.paymentData.transactions=[];
   if(!Array.isArray(session.paymentData.notes))session.paymentData.notes=[];
+  session.paymentData.revision=Math.max(0,Math.floor(Number(session.paymentData.revision)||0));
   return session.paymentData;
 }
 function padDialog(session,person,index){
@@ -4311,11 +4313,14 @@ async function recordTablePayment(session,method,methodLabel,state){
   const now=new Date().toISOString();
   const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partSplitId:state.mode==="parts"?data.partSplitId:"",partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
   tablePaymentSaveLocks.add(lockKey);
+  const previousPaymentRevision=Math.max(0,Math.floor(Number(data.revision)||0));
+  data.revision=previousPaymentRevision+1;
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
   const saved=saveEmployeeState({flush:false});
   if(!saved){
     data.transactions.pop();
+    data.revision=previousPaymentRevision;
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
     restoreSplitState();
     tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;
@@ -4349,6 +4354,7 @@ async function recordTablePayment(session,method,methodLabel,state){
     const rollbackSession=getEmployeeSessionById(session.id)||session;
     const rollbackData=getTablePaymentData(rollbackSession);
     rollbackData.transactions=rollbackData.transactions.filter(item=>item.id!==tx.id);
+    rollbackData.revision=previousPaymentRevision;
     (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
     rollbackData.partCount=previousSplitState.partCount;
     rollbackData.partTotalCents=previousSplitState.partTotalCents;
@@ -4382,6 +4388,7 @@ async function voidTablePayment(session,transactionId,state){
   tablePaymentSaveLocks.add(lockKey);
   const previousData=clone(data);
   const previousTransaction=clone(tx);
+  data.revision=Math.max(0,Math.floor(Number(data.revision)||0))+1;
   const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents,oldPartSplitId=data.partSplitId;
   (tx.creditUses||[]).forEach(use=>{
     const credit=data.transactions.find(item=>item.id===use.transactionId);
