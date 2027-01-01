@@ -150,7 +150,7 @@ function mergeAdminTableSessions(source,target,p){
    (!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===sourceName)
  ));
  const usedOrderIds=new Set(targetOrders.map(o=>String(o?.id||"")).filter(Boolean));
- const incoming=[...sourceOrders,...globalSourceOrders].filter(o=>!usedOrderIds.has(String(o?.id||""))).map(o=>({...o,employeeSessionId:target.id,tableName:target.tableName}));
+ const incoming=[];[...sourceOrders,...globalSourceOrders].forEach(o=>{if(!o)return;const orderId=String(o.id||"");if(orderId&&usedOrderIds.has(orderId))return;if(orderId)usedOrderIds.add(orderId);incoming.push({...o,employeeSessionId:target.id,tableName:target.tableName});});
  target.sentOrders=[...targetOrders,...incoming];
  p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(o=>o&&(
    String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||
@@ -163,9 +163,9 @@ function mergeAdminTableSessions(source,target,p){
  const remap=new Map();
  const incomingTx=sd.transactions.map(t=>{
    const z={...t};
-   if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);z.id=old+"-merge-"+Math.random().toString(36).slice(2,8);remap.set(old,z.id);}
+   if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);let next="";do{next=old+"-merge-"+Math.random().toString(36).slice(2,10);}while(usedTxIds.has(next));z.id=next;remap.set(old,next);}
    if(z.id)usedTxIds.add(String(z.id));return z;
- });
+ }).map(t=>({...t,creditUses:(t.creditUses||[]).map(use=>remap.has(String(use.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use)}));
  td.transactions=[...td.transactions,...incomingTx];
  td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
  td.notes=[String(td.notes||"").trim(),String(sd.notes||"").trim()].filter(Boolean).join("\n");
