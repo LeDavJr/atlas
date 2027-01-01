@@ -98,7 +98,7 @@
   function safeStorageSet(kind,key,value){try{const storage=kind==="session"?global.sessionStorage:global.localStorage;storage.setItem(key,value);return true;}catch(error){return false;}}
   function safeStorageRemove(kind,key){try{const storage=kind==="session"?global.sessionStorage:global.localStorage;storage.removeItem(key);return true;}catch(error){return false;}}
   function localState(){
-    try{const parsed=parseJson(global.localStorage.getItem(APP_STATE_KEY)||"{}",{});if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed)){volatileLocalState=clone(parsed);return parsed;}}catch(error){}
+    try{const parsed=parseJson(global.localStorage.getItem(APP_STATE_KEY)||"{}",null);if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed)){volatileLocalState=clone(parsed);return parsed;}}catch(error){}
     return clone(volatileLocalState);
   }
   function pendingStorageKey(){
