@@ -660,7 +660,18 @@ async function mergeEmployeeTablesOnCloud(
     const targetPaymentRevision = Math.max(0, Math.floor(Number(targetPayments.revision) || 0));
     const sourcePaymentRevision = Math.max(0, Math.floor(Number(sourcePayments.revision) || 0));
     const usedTxIds = new Set(targetPayments.transactions.map((tx: any) => String(tx?.id || "")).filter(Boolean));
+    const sourceTxIdCounts = new Map<string, number>();
+    sourcePayments.transactions.forEach((tx: any) => {
+      const id = String(tx?.id || "");
+      if (id) sourceTxIdCounts.set(id, (sourceTxIdCounts.get(id) || 0) + 1);
+    });
     const txRemap = new Map<string, string>();
+    // Duplicate IDs in the source history are ambiguous: keep their credit
+    // references deliberately unresolved instead of remapping them to one
+    // arbitrary transaction during the merge.
+    sourceTxIdCounts.forEach((count, id) => {
+      if (count > 1) txRemap.set(id, "ambiguous-credit-ref-" + sourceSessionId.slice(-12) + "-" + id);
+    });
     const incomingTx = sourcePayments.transactions.map((tx: any, index: number) => {
       const next = isObject(tx) ? { ...tx } : tx;
       const oldId = String(next?.id || "");
@@ -669,7 +680,8 @@ async function mergeEmployeeTablesOnCloud(
         let newId = baseId;
         let suffix = 1;
         while (usedTxIds.has(newId)) newId = baseId + "-" + suffix++;
-        txRemap.set(oldId, newId); next.id = newId;
+        if ((sourceTxIdCounts.get(oldId) || 0) === 1) txRemap.set(oldId, newId);
+        next.id = newId;
       }
       if (next?.id) usedTxIds.add(String(next.id));
       if (Array.isArray(next?.allocations)) next.allocations = next.allocations.map((allocation: any) =>
