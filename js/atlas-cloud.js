@@ -241,6 +241,9 @@
     const result=await invokeAdminSecurity("has-pin");
     return result.configured===true;
   }
+  async function hasManagerPinConfigured(){
+    return await loadManagerPinConfigured();
+  }
   async function setManagerPinHash(hash){
     if(!context||!client||!/^[a-f0-9]{64}$/i.test(String(hash||"")))return false;
     const result=await invokeAdminSecurity("set-pin",{pinHash:String(hash).toLowerCase()});
@@ -843,6 +846,7 @@
     getContext:()=>context?clone(context):null,
     setManagerPinHash,
     verifyAdminManagerPin,
+    hasManagerPinConfigured,
     getRevision:()=>revision,
     getState:()=>clone(localState()),
     isReady:()=>ready,
