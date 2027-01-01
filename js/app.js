@@ -968,7 +968,7 @@ function renderOrders() {
   }
 
   historyList.innerHTML = "";
-  const visibleOrders = serviceOrdersData.filter(order => !order.closed)
+  const visibleOrders = serviceOrdersData.filter(order => !order.closed && !order.cancelled && !order.cancelledAt && !order.voidedAt && !order.stockReturnedAt)
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   if (!visibleOrders.length) {
     historyList.textContent = "Aucun ticket envoyé pour le moment.";
@@ -1140,7 +1140,7 @@ function closeServiceOrder(orderId) {
   const unfinished = Object.values(order.stationStatus || {}).some(status => status === "pending" || status === "preparing");
   if (unfinished && !confirm("Des préparations sont encore en cours. Clôturer quand même la table ?")) return;
   order.closed = true;
-  const anotherOpenTicket = serviceOrdersData.some(item => item.id !== orderId && !item.closed &&
+  const anotherOpenTicket = serviceOrdersData.some(item => item.id !== orderId && !item.closed && !item.cancelled && !item.cancelledAt && !item.voidedAt && !item.stockReturnedAt &&
     normalizeTableName(item.tableName) === normalizeTableName(order.tableName));
   if (!anotherOpenTicket) {
     const table = findEffectiveTable(order.tableName);
@@ -1254,7 +1254,7 @@ function closeAllOpenTablesFromAdmin(){
   const closedById=new Map();
   allSessions.forEach(session=>{
     if(!session||!session.id)return;
-    const ticketRevenue=serviceOrdersData.filter(order=>order&&order.employeeSessionId===session.id)
+    const ticketRevenue=serviceOrdersData.filter(order=>order&&order.employeeSessionId===session.id&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt&&!order.stockReturnedAt)
       .reduce((sum,order)=>sum+(Array.isArray(order.items)?order.items.reduce((subtotal,item)=>subtotal+((Number(item.price)||0)+(Array.isArray(item.options)?item.options.reduce((optionSum,option)=>optionSum+(Number(option.price)||0),0):0))*(Number(item.quantity)||0),0):0),0);
     const closed={...session,closedAt:now,revenue:Math.max(Number(session.revenue)||0,ticketRevenue)};
     closedById.set(String(session.id),closed);
@@ -1340,7 +1340,7 @@ function getAdminOrdersForTable(session){
   const merged=new Map();
   const candidates=[...(Array.isArray(session?.sentOrders)?session.sentOrders:[]),...(Array.isArray(serviceOrdersData)?serviceOrdersData:[])];
   candidates.forEach(order=>{
-    if(!order||order.source!=="employee-pad"||order.closed)return;
+    if(!order||order.source!=="employee-pad"||order.closed||order.cancelled||order.cancelledAt||order.voidedAt||order.stockReturnedAt)return;
     const sameSession=String(order.employeeSessionId||"")===String(session.id);
     const legacy=!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName;
     if(sameSession||legacy)merged.set(String(order.id),order);
