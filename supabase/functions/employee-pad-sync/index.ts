@@ -601,6 +601,7 @@ async function mergeOwnedEmployeeTables(
       usedTxIds.add(id);
       return id;
     };
+    targetTransactions.forEach((tx: any) => { if (!String(tx?.id || "")) tx.id = makePaymentId(); });
     const incomingTransactions = sourceTransactions.map((tx: any) => {
       const copy = { ...tx };
       const oldId = String(copy.id || "");
