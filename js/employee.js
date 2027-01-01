@@ -4277,9 +4277,10 @@ async function recordTablePayment(session,method,methodLabel,state){
       let remainingCredit=getTablePaymentCredits(data);
       for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
         if(!remainingCredit)break;
-        const use=Math.min(remainingCredit,totals.dueCents);
+        const availableCredit=Math.max(0,Number(previous.creditRemainingCents??previous.amountCents)||0);
+        const use=Math.min(remainingCredit,availableCredit);
         if(use<=0)break;
-        previous.creditRemainingCents=Math.max(0,Number(previous.creditRemainingCents??previous.amountCents)-use);
+        previous.creditRemainingCents=Math.max(0,availableCredit-use);
         creditUses.push({transactionId:previous.id,amountCents:use});remainingCredit-=use;
       }
       totals.lines.forEach(line=>{
