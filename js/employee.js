@@ -129,6 +129,16 @@ function mergeSharedRecords(existing,incoming){
     ...clone(item)
   }));
 }
+function mergeSharedTimestampedRecords(existing,incoming){
+  const previous=new Map((Array.isArray(existing)?existing:[]).filter(item=>item&&item.id).map(item=>[String(item.id),item]));
+  return (Array.isArray(incoming)?incoming:[]).filter(item=>item&&item.id).map(item=>{
+    const old=previous.get(String(item.id));
+    const oldAt=Date.parse(old?.updatedAt||"");
+    const nextAt=Date.parse(item?.updatedAt||"");
+    // Conserve la version locale la plus récente si un PAD envoie un instantané périmé.
+    return old&&Number.isFinite(oldAt)&&(!Number.isFinite(nextAt)||oldAt>nextAt)?clone(old):clone(item);
+  });
+}
 function mergeSharedAppendOnlyRecords(existing,incoming,limit=5000){
   const merged=new Map();
   [...(Array.isArray(existing)?existing:[]),...(Array.isArray(incoming)?incoming:[])].forEach(item=>{
@@ -168,7 +178,7 @@ function writeEmployeeSharedToAtlas(options={}){
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){shared={};}
   shared.stockAreas=mergeSharedRecords(shared.stockAreas,employeeState.stockAreas);
   shared.stockCategories=mergeSharedRecords(shared.stockCategories,employeeState.stockCategories);
-  shared.stockProducts=mergeSharedRecords(shared.stockProducts,employeeState.stockProducts);
+  shared.stockProducts=mergeSharedTimestampedRecords(shared.stockProducts,employeeState.stockProducts);
   shared.stockMovements=mergeSharedAppendOnlyRecords(shared.stockMovements,employeeState.stockMovements||[]);
   shared.stockMenus=clone(employeeState.stockMenus||[]);
   shared.floorPlans=clone(employeeState.floorPlans||{});
