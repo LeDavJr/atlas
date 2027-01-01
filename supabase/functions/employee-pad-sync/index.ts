@@ -756,11 +756,45 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       lastName: String(invitation.employee?.lastName || ""),
       role: String(invitation.employee?.role || "équipe")
     };
+    const currentSession = isObject(sessions[inviteId]) ? sessions[inviteId] : {};
+    const currentTables = Array.isArray(currentSession.activeTables) ? currentSession.activeTables : [];
+    const incomingTables = Array.isArray(incomingSessions.activeTables) ? incomingSessions.activeTables.slice(0, 100) : [];
+    const mergedTables = new Map<string, Record<string, any>>();
+    for (const table of currentTables) {
+      if (isObject(table) && table.id) mergedTables.set(String(table.id), table);
+    }
+    for (const table of incomingTables) {
+      if (!isObject(table) || !table.id) continue;
+      const id = String(table.id);
+      const currentTable = mergedTables.get(id);
+      if (!currentTable) {
+        mergedTables.set(id, clone(table));
+        continue;
+      }
+      const incomingTime = Date.parse(String(table.updatedAt || ""));
+      const currentTime = Date.parse(String(currentTable.updatedAt || ""));
+      // Les sauvegardes globales PAD ne doivent ni ressusciter une table clôturée
+      // (les clôtures passent par update-table), ni écraser une table plus récente.
+      if (Number.isFinite(incomingTime) && (!Number.isFinite(currentTime) || incomingTime > currentTime)) {
+        mergedTables.set(id, clone(table));
+      }
+    }
+    const currentCompleted = Array.isArray(currentSession.completedOrders) ? currentSession.completedOrders : [];
+    const incomingCompleted = Array.isArray(incomingSessions.completedOrders) ? incomingSessions.completedOrders.slice(0, 100) : [];
+    const mergedCompleted = new Map<string, Record<string, any>>();
+    for (const order of currentCompleted) {
+      if (isObject(order) && order.id) mergedCompleted.set(String(order.id), order);
+    }
+    for (const order of incomingCompleted) {
+      if (isObject(order) && order.id && !mergedCompleted.has(String(order.id))) {
+        mergedCompleted.set(String(order.id), clone(order));
+      }
+    }
     sessions[inviteId] = {
       inviteId,
       employee,
-      activeTables: Array.isArray(incomingSessions.activeTables) ? clone(incomingSessions.activeTables.slice(0, 100)) : [],
-      completedOrders: Array.isArray(incomingSessions.completedOrders) ? clone(incomingSessions.completedOrders.slice(0, 100)) : [],
+      activeTables: [...mergedTables.values()].slice(0, 100),
+      completedOrders: [...mergedCompleted.values()].slice(0, 100),
       preferences: {
         scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "team" ? "team" : "self",
         view: ["home", "reservations", "schedule", "requests", "plan", "service", "more"].includes(incomingSessions.preferences?.view) ? incomingSessions.preferences.view : "home",
