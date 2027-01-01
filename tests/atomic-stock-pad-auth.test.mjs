@@ -571,3 +571,15 @@ assert.match(analyticsPaymentGuard, /GRANT EXECUTE ON FUNCTION public\.atlas_ana
 assert.match(analyticsPaymentGuard, /WHERE nullif\(tx->>'voidedAt',''\) IS NULL/i, "voided source payments must remain excluded from the imported ledger");
 assert.match(analyticsPaymentGuard, /ON CONFLICT \(restaurant_id,transaction_id\) DO UPDATE/i, "the guarded importer must retain idempotent upsert behavior");
 console.log("PASS: analytics payment ledger writes are restricted to the permission-checked importer");
+
+
+const persistentPinLimiter = readFileSync("supabase/migrations/20270101220000_atlas_persistent_pin_rate_limits.sql", "utf8");
+assert.match(persistentPinLimiter, /create table if not exists private\.atlas_pin_rate_limits/i, "PIN lockout state must persist in a private database table");
+assert.match(persistentPinLimiter, /on conflict \(key_hash\) do update/i, "concurrent PIN attempts must increment one atomic shared counter");
+assert.match(persistentPinLimiter, /auth\.role\(\).*service_role/s, "only the service role may consume or clear PIN rate limit buckets");
+assert.match(persistentPinLimiter, /revoke all on function public\.atlas_consume_pin_attempt[\s\S]*?from public,anon,authenticated/i, "PIN rate limit RPCs must not be executable by browser roles");
+assert.match(edge, /atlas_consume_pin_attempt/, "all PIN checks must use the persistent rate limiter");
+assert.match(edge, /atlas_clear_pin_attempts/, "successful PIN authentication must clear its persistent attempt bucket");
+assert.doesNotMatch(edge, /kioskPinAttempts|managerPinAttempts|employeePinAttempts/, "Edge-instance memory must not be used as the PIN lockout source of truth");
+assert.match(edge, /cf-connecting-ip.*x-forwarded-for/, "PIN attempt keys should prefer the platform-provided client IP header");
+console.log("PASS: kiosk, employee and manager PIN lockouts use persistent atomic database counters");
