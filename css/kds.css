@@ -58,3 +58,7 @@ body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-famil
 .kds-ticket-options{grid-column:2;display:block;margin-top:-4px;color:#a8e3c4;font-size:14px;font-weight:800;letter-spacing:.2px}
 
 .kds-ticket-note{grid-column:2;display:block;margin:3px 0 2px;padding:8px 10px;border-left:3px solid #f0b65f;border-radius:5px;background:#49391f;color:#ffe0a6;font-size:14px;font-weight:800;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Keep the full active ticket queue accessible without limiting the number of rendered tickets. */
+#kdsTickets{max-height:calc(100vh - 260px);min-height:180px;overflow-y:auto;overscroll-behavior:contain;padding:0 8px 8px 0;align-content:start}
+@media(max-width:650px){#kdsTickets{max-height:calc(100vh - 230px)}}
