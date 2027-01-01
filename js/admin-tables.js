@@ -1913,6 +1913,7 @@ async function voidTablePayment(session,transactionId,state){
   }
   if(!confirm("Annuler ce paiement de "+paymentEuro(tx.amountCents)+" ? L'opération restera visible dans l'historique."))return;
   tablePaymentSaveLocks.add(lockKey);
+  const previousPayment=JSON.parse(JSON.stringify(data));
   const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents,oldPartSplitId=data.partSplitId;
   (tx.creditUses||[]).forEach(use=>{
     const credit=data.transactions.find(item=>item.id===use.transactionId);
@@ -1923,9 +1924,8 @@ async function voidTablePayment(session,transactionId,state){
   let locallySaved=false;
   try{locallySaved=persist(session);}catch(error){console.error("Sauvegarde locale de l’annulation impossible :",error);}
   if(!locallySaved){
-    tx.voidedAt=null;tx.voidedBy="";
-    (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
-    data.partCount=oldPartCount;data.partTotalCents=oldPartTotal;data.partSplitId=oldPartSplitId;
+    Object.keys(data).forEach(key=>delete data[key]);
+    Object.assign(data,previousPayment);
     tablePaymentSaveLocks.delete(lockKey);
     alert("L'annulation n'a pas pu être enregistrée localement. Le paiement reste inchangé.");
     return;
@@ -1942,9 +1942,10 @@ async function voidTablePayment(session,transactionId,state){
     const rollbackSession=current().session||session;
     const rollbackData=getTablePaymentData(rollbackSession);
     const rollbackTx=rollbackData.transactions.find(item=>item.id===transactionId);
-    if(rollbackTx){rollbackTx.voidedAt=null;rollbackTx.voidedBy="";}
-    (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
-    rollbackData.partCount=oldPartCount;rollbackData.partTotalCents=oldPartTotal;rollbackData.partSplitId=oldPartSplitId;
+    if(rollbackData&&typeof rollbackData==="object"){
+      Object.keys(rollbackData).forEach(key=>delete rollbackData[key]);
+      Object.assign(rollbackData,previousPayment);
+    }
     let rollbackSaved=false;
     try{rollbackSaved=persist(rollbackSession);}catch(error){console.error("Restauration locale de l’annulation impossible :",error);}
     alert(rollbackSaved?"L'annulation n'a pas été confirmée par le cloud. Le paiement est restauré localement ; vérifie la synchronisation.":"L'annulation n'a pas été confirmée par le cloud et ATLAS n'a pas pu confirmer la restauration locale du paiement. Vérifie l'historique et la synchronisation avant toute nouvelle opération.");
