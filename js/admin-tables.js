@@ -325,7 +325,7 @@ function createAdminStationTimer(order,station,compact=false){
 }
 function getAdminOrderStations(orders){return [...new Set((orders||[]).flatMap(adminOrderStationKeys))].filter(station=>(orders||[]).some(order=>(order.stationStatus?.[station]||"none")!=="none"&&!order.stationAcknowledgedAt?.[station]));}
 function adminOrderOverdue(order,station,now=Date.now()){if(order.stationStatus?.[station]!=="done"||order.stationAcknowledgedAt?.[station])return false;const value=order.stationCompletedAt?.[station]||order.updatedAt||order.createdAt,at=Date.parse(value);return Number.isFinite(at)&&now-at>=ADMIN_READY_ALERT_DELAY_MS;}
-function acknowledgeAdminOrderStation(orderId,station){
+async function acknowledgeAdminOrderStation(orderId,station){
  const p=read(),shared=Array.isArray(p.serviceOrders)?p.serviceOrders:[],map=p.employeePadSessionsByEmployee||{},matches=[];
  shared.forEach(order=>{if(order&&String(order.id)===String(orderId))matches.push(order);});
  Object.values(map).forEach(entry=>(Array.isArray(entry?.activeTables)?entry.activeTables:[]).forEach(session=>(Array.isArray(session?.sentOrders)?session.sentOrders:[]).forEach(order=>{if(order&&String(order.id)===String(orderId))matches.push(order);})));
@@ -333,7 +333,7 @@ function acknowledgeAdminOrderStation(orderId,station){
  if(!eligible.length)return;
  const now=new Date().toISOString();
  eligible.forEach(order=>{order.stationAcknowledgedAt={...(order.stationAcknowledgedAt||{}),[station]:now};order.updatedAt=now;});
- write(p);render();
+ if(await writeAndConfirm(p)){render();}
 }
 function renderAdminOrderStationStatus(host,order){
  const wrap=document.createElement("div");wrap.className="pad-order-stations admin-order-stations";
@@ -343,7 +343,7 @@ function renderAdminOrderStationStatus(host,order){
   const card=document.createElement("div");card.className="pad-order-station-card pad-station-card-"+station+(status==="done"?" pad-ready-"+station:"")+(overdue?" pad-overdue":"");
   const state=document.createElement("strong");state.className="pad-ready-label";state.textContent=status==="done"?(overdue?label+" · À RÉCUPÉRER":label+" prêt · en attente d’envoi"):label+" · en préparation";
   card.append(state,createAdminStationTimer(order,station));
-  if(status==="done"){const ack=document.createElement("button");ack.type="button";ack.className="pad-acknowledge-button";ack.textContent="Commande envoyée";ack.addEventListener("click",()=>acknowledgeAdminOrderStation(order.id,station));card.append(ack);}
+  if(status==="done"){const ack=document.createElement("button");ack.type="button";ack.className="pad-acknowledge-button";ack.textContent="Commande envoyée";ack.addEventListener("click",async()=>{ack.disabled=true;await acknowledgeAdminOrderStation(order.id,station);if(ack.isConnected)ack.disabled=false;});card.append(ack);}
   wrap.append(card);
  });
  if(wrap.childElementCount)host.append(wrap);
@@ -581,7 +581,7 @@ function openAdminTableDetails(session){
  const save=document.createElement("button");save.type="submit";save.className="button button-primary";save.textContent="Enregistrer";
  actions.append(cancel,save);form.append(tableLabel,guestsLabel,actions);dialog.append(kicker,title,form);overlay.appendChild(dialog);document.body.appendChild(overlay);
  overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});
- form.addEventListener("submit",event=>{
+ form.addEventListener("submit",async event=>{
   event.preventDefault();const name=tableInput.value.trim(),count=Number(guestsInput.value);
   if(!name){alert("Le numéro de table est obligatoire.");tableInput.focus();return;}
   if(!Number.isInteger(count)||count<1){alert("Le nombre de couverts doit être un entier positif.");guestsInput.focus();return;}
@@ -591,7 +591,7 @@ function openAdminTableDetails(session){
    const duplicate=latest.all.find(item=>String(item.id)!==String(session.id)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));
    if(duplicate){
     if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être recomptés."))return;
-    if(!mergeAdminTableSessions(fresh,duplicate,latest.p))return;write(latest.p);selectedId=String(duplicate.id);overlay.remove();render();return;
+    if(!mergeAdminTableSessions(fresh,duplicate,latest.p))return;if(await writeAndConfirm(latest.p)){selectedId=String(duplicate.id);overlay.remove();render();}return;
    }
   }
   fresh.tableName=name;fresh.guests=count;
@@ -617,7 +617,7 @@ function appendAdminEditableTableField(host,session,field,value){
   cancel.addEventListener("click",()=>{const fresh=current().session;if(fresh)render();});
   form.append(input,save,cancel);
   button.replaceWith(form);
-  form.addEventListener("submit",event=>{
+  form.addEventListener("submit",async event=>{
    event.preventDefault();
    const next=input.value.trim();
    if(!next){alert(field==="guests"?"Le nombre de couverts est obligatoire.":"Le numéro de table est obligatoire.");input.focus();return;}
@@ -629,7 +629,7 @@ function appendAdminEditableTableField(host,session,field,value){
     if(duplicate){
      if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être recomptés.")){input.focus();return;}
      if(!mergeAdminTableSessions(fresh,duplicate,latest.p))return;
-     write(latest.p);selectedId=String(duplicate.id);render();return;
+     if(await writeAndConfirm(latest.p)){selectedId=String(duplicate.id);render();}return;
     }
    }
    fresh[field]=field==="guests"?Number(next):next;
@@ -1269,7 +1269,7 @@ async function editTable(id){
  if(duplicate){
   if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être encaissés une deuxième fois."))return;
   if(!mergeAdminTableSessions(session,duplicate,p))return;
-  write(p);selectedId=String(duplicate.id);render();return;
+  if(await writeAndConfirm(p)){selectedId=String(duplicate.id);render();}return;
  }
  const raw=prompt("Nombre de couverts :",String(session.guests||2));if(raw===null)return;
  const guests=Number(raw);if(!Number.isInteger(guests)||guests<1){alert("Le nombre de couverts doit être un nombre entier positif.");return;}
