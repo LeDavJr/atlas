@@ -63,6 +63,8 @@ assert.match(paymentGuard, /if \(!candidate\) \{\s*mergedTransactions\.push\(clo
 assert.match(paymentGuard, /immutableKeys = \["method".*"createdAt"/, "accepted payments must keep their financial details immutable");
 assert.match(paymentGuard, /incomingVoidedAt && !previousVoidedAt/, "a payment can only transition once into voided state");
 assert.match(paymentGuard, /new payment cannot be created already annulled|Un nouveau paiement ne peut pas être créé déjà annulé/, "new payment records must not arrive pre-voided");
+assert.match(paymentGuard, /const expectedCreditRemaining = newAllocations\.length \? 0 : Number\(transaction\.amountCents\)/, "new payments must derive their initial available credit from whether they already allocate bill lines");
+assert.match(paymentGuard, /initialCreditRemaining !== expectedCreditRemaining/, "clients must not create spendable credit in addition to already allocated payment amounts");
 assert.match(paymentGuard, /const creditDeltas = new Map/, "payment credit balances must be derived from accepted payment history");
 assert.match(paymentGuard, /Utilisation d'avoir invalide/, "new payments must reference valid existing credit transactions");
 assert.match(paymentGuard, /creditTransaction\.voidedAt \|\| creditCandidate\?\.voidedAt/, "a voided payment cannot be reused as credit, including in the same update");
