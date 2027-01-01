@@ -517,6 +517,12 @@ const menuCancelScopeEnd = admin.indexOf("for(const selection of menuSelections)
 assert.ok(menuCancelScopeStart >= 0 && menuCancelScopeEnd > menuCancelScopeStart, "menu cancellation must derive its restorable components from dispatched child tickets");
 const menuCancelScope = admin.slice(menuCancelScopeStart, menuCancelScopeEnd);
 assert.match(menuCancelScope, /child\.menuChild===true/, "only dispatched menu child tickets may authorize component stock returns");
+assert.match(menuCancelScope, /\(freshSession\.sentOrders\|\|\[\]\)\.flatMap\(sentOrder=>\(sentOrder\.items\|\|\[\]\)\.filter\(child=>/, "cancellation must inspect every sent ticket, not only the ticket containing the menu parent");
+assert.match(menuCancelScope, /String\(child\.menuInstanceId\|\|""\)===menuInstanceId/, "a dispatched child from another menu instance must never authorize stock restoration");
+assert.match(menuCancelScope, /String\(child\.menuParentLineId\|\|""\)===parentLineId/, "a child must be linked to the exact parent line, not merely the same menu instance");
+assert.match(menuCancelScope, /dispatchedCounts\.set\(key,\(dispatchedCounts\.get\(key\)\|\|0\)\+1\)/, "each dispatched duplicate component must be counted separately");
+assert.match(menuCancelScope, /dispatchedCounts\.set\(key,count-1\)/, "each parent selection may be restored only once per matching dispatched child");
+assert.match(menuCancelScope, /if\(!menuSelections\.length\)\{abortCancellation\(/, "missing dispatch proof must fail closed before any stock change");
 assert.match(menuCancelScope, /String\(child\.menuParentLineId\|\|""\)===parentLineId/, "dispatched components must belong to the exact menu parent line");
 assert.match(menuCancelScope, /const dispatchedCounts=new Map\(\)/, "duplicate menu selections must be counted individually");
 assert.match(menuCancelScope, /if\(!menuSelections\.length\)\{abortCancellation\(/, "cancellation must fail closed when no dispatched component is provable");
