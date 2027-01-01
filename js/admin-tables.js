@@ -872,7 +872,7 @@ function removeDraft(id,index){
    const needs=getAdminMenuSelectionStockNeeds(selection,p);
    if(needs)needs.forEach((amount,stockId)=>{
     const stock=(p.stockProducts||[]).find(item=>String(item.id)===String(stockId));
-    if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(6));stock.updatedAt=new Date().toISOString();}
+    if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+amount*quantity).toFixed(6));stock.updatedAt=new Date().toISOString();}
    });
   });
  }else{
