@@ -193,7 +193,7 @@ function mergeAdminTableSessions(source,target,p){
  }));
  td.transactions=[...td.transactions,...incomingTx];
  td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
- td.notes=[String(td.notes||"").trim(),String(sd.notes||"").trim()].filter(Boolean).join("\n");
+ td.notes=[...(Array.isArray(td.notes)?td.notes:[]),...(Array.isArray(sd.notes)?sd.notes:[])];
  td.creditUses=[...(td.creditUses||[]),...(sd.creditUses||[]).map(u=>remap.has(String(u.transactionId||""))?{...u,transactionId:remap.get(String(u.transactionId))}:u)];
  target.paymentData=td;
  target.guests=Math.max(0,Number(target.guests)||0)+Math.max(0,Number(source.guests)||0);
