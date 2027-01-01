@@ -1567,29 +1567,51 @@ function openEmployeeStockLossModal(preselectedProductId=""){
     const selection=getSelection();
     if(!selection||selection.error){refresh();return;}
     if(!window.AtlasCloud?.isReady()){showToast("Connexion cloud indisponible. Reconnecte le PAD avant de déclarer une perte.");return;}
+    const previousEmployeeState=JSON.stringify(employeeState);
+    const previousSession= sessionStorage.getItem(EMPLOYEE_DEMO_KEY);
+    const previousShared=localStorage.getItem(ATLAS_SHARED_STORAGE_KEY);
+    const previousCloud=window.AtlasCloud.getState();
     const name=[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ").trim()||"Employé";
     const now=new Date().toISOString();
-    selection.needs.forEach((needed,id)=>{
-      const stock=employeeState.stockProducts.find(item=>String(item.id)===id);
-      stock.quantity=Number((Number(stock.quantity||0)-needed).toFixed(6));stock.updatedAt=now;
-      employeeState.stockMovements.push({
-        id:"stock-movement-loss-"+(crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,8)),
-        productId:String(stock.id),productName:String(stock.name||"Article"),quantityChange:Number((-needed).toFixed(6)),
-        unit:String(stock.unit||"unité"),reason:"perte:"+reason.value,createdAt:now,employeeName:name,source:"pad",
-        amountCents:selection.costsByProductId[String(id)]??null,lossComment:comment.value.trim(),
-        declaredProductId:String(selection.product.id),declaredProductName:String(selection.product.name),lossReason:reason.value
-      });
-    });
-    employeeState.stockMovements=employeeState.stockMovements.slice(-5000);
-    saveEmployeeState({flush:true});
     confirmButton.disabled=true;confirmButton.textContent="Synchronisation…";
     try{
+      selection.needs.forEach((needed,id)=>{
+        const stock=employeeState.stockProducts.find(item=>String(item.id)===id);
+        if(!stock||!Number.isFinite(Number(stock.quantity))||Number(stock.quantity)+1e-8<needed)throw new Error("Le stock a changé depuis le calcul. Actualise puis recommence.");
+        stock.quantity=Number((Number(stock.quantity)-needed).toFixed(6));stock.updatedAt=now;
+        employeeState.stockMovements.push({
+          id:"stock-movement-loss-"+(crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,8)),
+          productId:String(stock.id),productName:String(stock.name||"Article"),quantityChange:Number((-needed).toFixed(6)),
+          unit:String(stock.unit||"unité"),reason:"perte:"+reason.value,createdAt:now,employeeName:name,source:"pad",
+          amountCents:selection.costsByProductId[String(id)]??null,lossComment:comment.value.trim(),
+          declaredProductId:String(selection.product.id),declaredProductName:String(selection.product.name),lossReason:reason.value
+        });
+      });
+      employeeState.stockMovements=employeeState.stockMovements.slice(-5000);
+      if(!saveEmployeeState())throw new Error("La sauvegarde locale de la perte a échoué.");
+      const locallySaved=JSON.parse(sessionStorage.getItem(EMPLOYEE_DEMO_KEY)||"{}");
+      if(!Array.isArray(locallySaved.stockProducts)||selection.needs.size===0)throw new Error("La sauvegarde locale de la perte est incomplète.");
+      for(const [id,needed] of selection.needs){
+        const expected=Number(employeeState.stockProducts.find(item=>String(item.id)===String(id))?.quantity);
+        const stored=Number(locallySaved.stockProducts.find(item=>String(item.id)===String(id))?.quantity);
+        if(!Number.isFinite(stored)||Math.abs(stored-expected)>0.000001)throw new Error("La quantité enregistrée localement ne correspond pas au stock calculé.");
+      }
       const synced=await window.AtlasCloud.flush();
       if(!synced)throw new Error("La synchronisation cloud n'a pas été confirmée.");
-      overlay.remove();showToast("Perte enregistrée. Le stock a été mis à jour.");
+      overlay.remove();showToast("Perte enregistrée et synchronisée. Le stock a été mis à jour.");
     }catch(error){
-      overlay.remove();
-      showToast("Perte enregistrée sur ce PAD, synchronisation cloud en attente. Vérifie la connexion avant une nouvelle déclaration.");
+      try{
+        const restored=JSON.parse(previousEmployeeState);
+        Object.keys(employeeState).forEach(key=>{delete employeeState[key];});
+        Object.assign(employeeState,restored);
+        if(previousSession===null)sessionStorage.removeItem(EMPLOYEE_DEMO_KEY);else sessionStorage.setItem(EMPLOYEE_DEMO_KEY,previousSession);
+        if(previousShared===null)localStorage.removeItem(ATLAS_SHARED_STORAGE_KEY);else localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,previousShared);
+        window.AtlasCloud.queueSave(previousCloud);
+        await window.AtlasCloud.flush();
+      }catch(rollbackError){console.error("Restauration cloud après échec de perte PAD impossible :",rollbackError);}
+      console.error("Perte PAD non confirmée :",error);
+      confirmButton.disabled=false;confirmButton.textContent="Confirmer la perte";
+      showToast("La perte n'a pas été confirmée. Les quantités précédentes ont été restaurées ; vérifie la connexion avant de recommencer.");
     }
   };
   close.focus();
