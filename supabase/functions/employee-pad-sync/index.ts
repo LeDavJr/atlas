@@ -1173,10 +1173,15 @@ Deno.serve(async (request: Request) => {
       if (!/^[a-f0-9]{64}$/i.test(adminPinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const resetAttemptScope = "manager-reset:" + String(found.row.restaurant_id || "") + ":" + inviteId + ":" + clientIp(request);
+      if (!(await consumePinAttempt(admin, resetAttemptScope)).allowed) {
+        return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      }
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       if (!settings.managerPinHash || settings.managerPinHash !== adminPinHash) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
+      await clearPinAttempts(admin, resetAttemptScope);
       const payload = isObject(found.row.payload) ? clone(found.row.payload) : {};
       const hashes = isObject(payload.employeePinHashes) ? { ...payload.employeePinHashes } : {};
       delete hashes[inviteId];
