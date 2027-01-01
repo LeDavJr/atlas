@@ -86,9 +86,9 @@ jobs:
           psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 <<'SQL'
           create schema private;
           create function auth.uid() returns uuid language sql stable as
-            $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
+            'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
           create function private.has_restaurant_role(uuid, text[]) returns boolean
-          language sql stable as $ select auth.uid() is not null $;
+          language sql stable as 'select auth.uid() is not null';
           SQL
       - name: Apply atomic cash closure migration
         env:
