@@ -2015,6 +2015,7 @@ async function voidTablePayment(session,transactionId,state){
   }
   if(tablePaymentSaveLocks.has(lockKey))return;
   tablePaymentSaveLocks.add(lockKey);
+  const paymentSnapshot=localStorage.getItem(KEY);
   const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents;
   const restoredCredits=[];
   const rollback=()=>{
@@ -2035,8 +2036,15 @@ async function voidTablePayment(session,transactionId,state){
     let cloudSaved=false;
     try{cloudSaved=Boolean(window.AtlasCloud?.isReady?.()&&await window.AtlasCloud.flush());}catch(error){console.error("Synchronisation de l'annulation du paiement impossible :",error);}
     if(!cloudSaved){
-      rollback();
-      alert("L'annulation n'a pas été confirmée par le cloud. Le paiement reste enregistré.");
+      try{
+        const previous=paymentSnapshot===null?{}:JSON.parse(paymentSnapshot);
+        if(paymentSnapshot===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,paymentSnapshot);
+        if(window.AtlasCloud?.isReady?.()){
+          window.AtlasCloud.queueSave(previous);
+          try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de l'annulation du paiement impossible :",rollbackError);}
+        }
+      }catch(rollbackError){console.error("Restauration complète après annulation refusée impossible :",rollbackError);}
+      alert("L'annulation n'a pas été confirmée par le cloud. Le paiement reste enregistré ; vérifie la connexion avant de recommencer.");
       return;
     }
     renderTablePaymentModal(current().session||session,state);
