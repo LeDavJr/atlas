@@ -27,7 +27,7 @@ update public.restaurant_app_state s
 set payload = jsonb_set(
       s.payload - 'employeePinHashes',
       '{employeePinConfigured}',
-      coalesce(s.payload->'employeePinConfigured','{}'::jsonb) ||
+      case when jsonb_typeof(s.payload->'employeePinConfigured')='object' then s.payload->'employeePinConfigured' else '{}'::jsonb end ||
       coalesce((
         select jsonb_object_agg(h.key,true)
         from jsonb_each_text(
@@ -106,7 +106,7 @@ begin
   values(p_restaurant_id,p_invite_id,p_pin_hash);
   update public.restaurant_app_state
   set payload=jsonb_set(payload,'{employeePinConfigured}',
-        coalesce(payload->'employeePinConfigured','{}'::jsonb)||jsonb_build_object(p_invite_id,true),true),
+        (case when jsonb_typeof(payload->'employeePinConfigured')='object' then payload->'employeePinConfigured' else '{}'::jsonb end)||jsonb_build_object(p_invite_id,true),true),
       revision=v_state.revision+1,updated_at=now()
   where restaurant_id=p_restaurant_id;
   return jsonb_build_object('saved',true,'revision',v_state.revision+1);
@@ -164,7 +164,7 @@ begin
         jsonb_set(v_state.payload,'{employeeInvitations}',
           jsonb_set(v_invitations,array[p_invite_id],(v_invitations->p_invite_id)||jsonb_build_object('pinResetAt',p_reset_at),true),true),
         '{employeePinConfigured}',
-        coalesce(v_state.payload->'employeePinConfigured','{}'::jsonb)||jsonb_build_object(p_invite_id,false),
+        (case when jsonb_typeof(v_state.payload->'employeePinConfigured')='object' then v_state.payload->'employeePinConfigured' else '{}'::jsonb end)||jsonb_build_object(p_invite_id,false),
         true
       ),
       revision=v_state.revision+1,updated_at=now()
@@ -184,12 +184,6 @@ begin
   where secret.restaurant_id=new.restaurant_id
     and not (
       coalesce(new.payload->'employeeInvitations','{}'::jsonb) ? secret.invite_id
-    );
-  delete from private.atlas_employee_pin_secrets secret
-  where secret.restaurant_id=new.restaurant_id
-    and not (
-      coalesce(new.payload->'employees','[]'::jsonb) @> jsonb_build_array(jsonb_build_object('id',secret.invite_id))
-      or coalesce(new.payload->'employeeInvitations','{}'::jsonb) ? secret.invite_id
     );
   return new;
 end;
