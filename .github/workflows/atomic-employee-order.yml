@@ -117,6 +117,7 @@ jobs:
           grant select,insert,update,delete on public.restaurant_analytics_settings to authenticated;
           insert into public.restaurant_members(restaurant_id,user_id,roles) values
             ('90000000-0000-0000-0000-000000000009','90000000-0000-0000-0000-000000000009',array['manager']),
+            ('91000000-0000-0000-0000-000000000009','90000000-0000-0000-0000-000000000009',array['manager']),
             ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000001',array['owner']),
             ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000002',array['manager']),
             ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000003',array['server']);
