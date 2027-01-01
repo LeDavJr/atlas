@@ -49,13 +49,13 @@ end;
 $$;
 reset role;
 
-do $
+do $cleanup$
 begin
   if exists (select 1 from private.atlas_pin_rate_limits where key_hash=repeat('b',64)) then
     raise exception 'stale buckets should be pruned in bounded cleanup batches';
   end if;
 end;
-$;
+$cleanup$;
 
 select set_config('request.jwt.claim.role','authenticated',false);
 set role authenticated;
