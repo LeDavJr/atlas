@@ -128,8 +128,11 @@
       if(envelope&&JSON.stringify(envelope.payload)===JSON.stringify(payload||{}))localStorage.removeItem(key);
     }catch(error){console.warn("Nettoyage de la sauvegarde locale en attente impossible :",error);}
   }
+  let volatileClientId="";
   function clientId(){
-    let id=sessionStorage.getItem(CLIENT_KEY)||"";
+    let id="";
+    try{id=sessionStorage.getItem(CLIENT_KEY)||"";}catch(error){}
+    if(!id)id=volatileClientId;
     if(!id){
       if(global.crypto?.randomUUID){
         id=global.crypto.randomUUID();
@@ -142,7 +145,8 @@
         const hex=Array.from(bytes,value=>value.toString(16).padStart(2,"0")).join("");
         id=hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
       }
-      sessionStorage.setItem(CLIENT_KEY,id);
+      volatileClientId=id;
+      try{sessionStorage.setItem(CLIENT_KEY,id);}catch(error){}
     }
     return id;
   }
