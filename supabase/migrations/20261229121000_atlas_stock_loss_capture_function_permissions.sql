@@ -1,1 +1,0 @@
-revoke execute on function public.atlas_analytics_capture_state_events() from public, anon, authenticated;
