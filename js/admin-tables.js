@@ -535,7 +535,7 @@ function appendAdminEditableTableField(host,session,field,value){
     const duplicate=latest.all.find(item=>String(item.id)!==String(session.id)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===next.toLocaleLowerCase("fr-FR"));
     if(duplicate){
      if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être recomptés.")){input.focus();return;}
-     mergeAdminTableSessions(fresh,duplicate,latest.p);
+     if(!mergeAdminTableSessions(fresh,duplicate,latest.p))return;
      write(latest.p);selectedId=String(duplicate.id);render();return;
     }
    }
@@ -1014,7 +1014,7 @@ async function editTable(id){
  const duplicate=all.find(x=>String(x.id)!==String(id)&&String(x.tableName||"").toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));
  if(duplicate){
   if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être encaissés une deuxième fois."))return;
-  mergeAdminTableSessions(session,duplicate,p);
+  if(!mergeAdminTableSessions(session,duplicate,p))return;
   write(p);selectedId=String(duplicate.id);render();return;
  }
  const raw=prompt("Nombre de couverts :",String(session.guests||2));if(raw===null)return;
