@@ -151,11 +151,13 @@ function ordersFor(s,p,includeClosed=false){
 function paymentData(s){if(!s.paymentData||typeof s.paymentData!=="object")s.paymentData={transactions:[],discountCents:0,notes:[]};if(!Array.isArray(s.paymentData.transactions))s.paymentData.transactions=[];if(!Array.isArray(s.paymentData.notes))s.paymentData.notes=[];return s.paymentData;}
 function paymentCreditAvailable(tx){
  if(!tx||tx.voidedAt)return 0;
- if(tx.creditRemainingCents!==undefined&&tx.creditRemainingCents!==null)return Math.max(0,Number(tx.creditRemainingCents)||0);
- // Legacy transactions with item allocations have already been assigned to
- // sold items; only unallocated legacy payments may become reusable credit.
- if(Array.isArray(tx.allocations)&&tx.allocations.length)return 0;
- return Math.max(0,Number(tx.amountCents)||0);
+ const explicit=tx.creditRemainingCents!==undefined&&tx.creditRemainingCents!==null;
+ // Ledger values are integer cents; reject non-finite values and malformed
+ // fractional legacy values instead of propagating them into payment math.
+ const raw=Number(explicit?tx.creditRemainingCents:tx.amountCents);
+ if(!Number.isFinite(raw)||raw<=0)return 0;
+ if(!explicit&&Array.isArray(tx.allocations)&&tx.allocations.length)return 0;
+ return Math.floor(raw);
 }
 function adminDialog(s,p,person,index){
  // Utilise exactement les lignes calculées par le moteur de caisse, pour éviter
@@ -2070,6 +2072,20 @@ async function recordTablePayment(session,method,methodLabel,state){
       });
     }
   }
+  // Merge repeated references to one credit transaction. The items flow
+  // and full-settlement fallback may both discover the same credit; persisting
+  // one bounded use ensures a later void restores it exactly once.
+  const normalizedCreditUses=[],creditUseTotals=new Map();let creditBudget=Math.max(0,Math.floor(totals.dueCents));
+  creditUses.forEach(use=>{
+    const id=String(use?.transactionId||""),credit=data.transactions.find(item=>String(item.id)===id);
+    const requested=Number(use?.amountCents),already=creditUseTotals.get(id)||0;
+    if(!id||!credit||!Number.isFinite(requested)||requested<=0||creditBudget<=0)return;
+    const take=Math.min(Math.floor(requested),Math.max(0,paymentCreditAvailable(credit)-already),creditBudget);
+    if(take<=0)return;
+    creditUseTotals.set(id,already+take);creditBudget-=take;
+  });
+  creditUseTotals.forEach((amountCents,transactionId)=>normalizedCreditUses.push({transactionId,amountCents}));
+  creditUses.splice(0,creditUses.length,...normalizedCreditUses);
   creditUses.forEach(use=>{const credit=data.transactions.find(item=>String(item.id)===String(use.transactionId));if(credit)credit.creditRemainingCents=Math.max(0,paymentCreditAvailable(credit)-Number(use.amountCents||0));});
   const now=new Date().toISOString();
   const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partSplitId:state.mode==="parts"?data.partSplitId:"",partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:session.employeeName||"Administration",creditRemainingCents:allocations.length?0:amountCents};
