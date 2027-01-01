@@ -1224,7 +1224,7 @@ function refreshTablePaymentSplit(data,dueCents){
  const currentSplit=splitTransactions.filter(tx=>tx.partSplitId===data.partSplitId);if(!currentSplit.length)return;
  const count=Number(data.partCount),total=Number(data.partTotalCents),due=Number(dueCents);
  let invalid=!Number.isSafeInteger(count)||count<2||count>100||!Number.isSafeInteger(total)||total<0||!Number.isSafeInteger(due)||due<0;
- const base=Math.floor(total/count),remainder=total%count,paidByIndex=Array(count).fill(0);
+ const safeCount=Number.isSafeInteger(count)&&count>=2&&count<=100?count:0,base=safeCount?Math.floor(total/safeCount):0,remainder=safeCount?total%safeCount:0,paidByIndex=Array(safeCount).fill(0);
  if(!invalid)currentSplit.forEach(tx=>{
   if(tx.partCount!=null&&Number(tx.partCount)!==count)invalid=true;
   const indexes=Array.isArray(tx.partIndexes)?tx.partIndexes:[];
