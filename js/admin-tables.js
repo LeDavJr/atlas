@@ -43,6 +43,28 @@ function requireAdminTableLock(session){
  closeTableWindow();
  return false;
 }
+async function ensureAdminTableLock(session){
+ if(!hasAdminTableLock(session)){
+  requireAdminTableLock(session);
+  return false;
+ }
+ try{
+  const cloud=window.AtlasCloud;
+  if(!cloud?.isReady?.())throw new Error("Connexion cloud indisponible.");
+  const result=await cloud.claimRestaurantTableViewLock(heldAdminTableLockKey,"Administration");
+  if(result?.claimed===true)return true;
+  clearAdminTableLock();
+  alert("Le verrou de cette table a été perdu. Aucune opération de caisse n'a été effectuée.");
+  closeTableWindow();
+  return false;
+ }catch(error){
+  console.warn("Vérification du verrou avant encaissement impossible :",error);
+  clearAdminTableLock();
+  alert("Impossible de confirmer le verrou dans le cloud. Aucune opération de caisse n'a été effectuée.");
+  closeTableWindow();
+  return false;
+ }
+}
 async function acquireAdminTableLock(session){
  const key=adminTableLockKey(session);
  try{
@@ -1620,6 +1642,10 @@ function showTablePaymentNotice(title,message){
  const closeButton=dialog.querySelector("button");closeButton?.focus();
 }
 async function recordTablePayment(session,method,methodLabel,state){
+  if(!await ensureAdminTableLock(session))return;
+  const latestSession=current().session;
+  if(!latestSession||String(latestSession.id)!==String(session?.id||"")){alert("Cette table n'est plus active. Actualise avant d'encaisser.");return;}
+  session=latestSession;
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey)){alert("Un encaissement est déjà en cours de validation.");return;}
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
@@ -1769,6 +1795,10 @@ async function recordTablePayment(session,method,methodLabel,state){
   if(updated.dueCents===0)alert("Table entièrement payée. Tu peux maintenant la clôturer.");
 }
 async function voidTablePayment(session,transactionId,state){
+  if(!await ensureAdminTableLock(session))return;
+  const latestSession=current().session;
+  if(!latestSession||String(latestSession.id)!==String(session?.id||"")){alert("Cette table n'est plus active. Actualise avant d'annuler le paiement.");return;}
+  session=latestSession;
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey))return;
   const data=getTablePaymentData(session),tx=data.transactions.find(item=>item.id===transactionId);
