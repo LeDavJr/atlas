@@ -1920,7 +1920,8 @@ function adjustDraft(id,index,delta){
     if(option.stockProductId){const id=String(option.stockProductId);changes.set(id,(changes.get(id)||0)-(Number(option.stockQuantity)||0));}
    });
   }else{
-   const recordedPerUnit=savedRecipe.length?new Map(savedRecipe.map(item=>[String(item.stockProductId),Math.max(0,Number(item.quantity)||0)/Math.max(1,qty)])):null;
+   const fullRecordedRecipe=savedRecipe.length?new Map(savedRecipe.map(item=>[String(item.stockProductId),Math.max(0,Number(item.quantity)||0)])):getAdminRecipeNeeds(product,qty,p);
+   const recordedPerUnit=fullRecordedRecipe?new Map(Array.from(fullRecordedRecipe,([stockId,amount])=>[stockId,amount/Math.max(1,qty)])):null;
    if(!addRequirement(1,1,recordedPerUnit))return;
    if(tracked>0)(line.options||[]).forEach(option=>{
     if(option.stockProductId){const id=String(option.stockProductId);changes.set(id,(changes.get(id)||0)+(Number(option.stockQuantity)||0));}
@@ -1939,15 +1940,15 @@ function adjustDraft(id,index,delta){
   if(delta>0){
    const recipeNeeds=getAdminRecipeNeeds(product,1,p);
    if(recipeNeeds){
-    const map=new Map(savedRecipe.map(item=>[String(item.stockProductId),Number(item.quantity)||0]));
-    recipeNeeds.forEach((amount,stockId)=>map.set(String(stockId),(map.get(String(stockId))||0)+amount));
-    line.recipeStockDeductions=Array.from(map,([stockProductId,quantity])=>({stockProductId,quantity}));
+    const baseline=savedRecipe.length?new Map(savedRecipe.map(item=>[String(item.stockProductId),Number(item.quantity)||0])):(getAdminRecipeNeeds(product,qty,p)||new Map());
+    recipeNeeds.forEach((amount,stockId)=>baseline.set(String(stockId),(baseline.get(String(stockId))||0)+amount));
+    line.recipeStockDeductions=Array.from(baseline,([stockProductId,quantity])=>({stockProductId,quantity}));
    }
    if(tracked>0)line.optionStockDeductedQuantity=tracked+1;
   }else{
-   const nextQty=Math.max(1,qty);
-   const ratio=Math.max(0,(nextQty-1)/nextQty);
-   line.recipeStockDeductions=savedRecipe.map(item=>({...item,quantity:Number(((Number(item.quantity)||0)*ratio).toFixed(6))})).filter(item=>item.quantity>0);
+   const baseline=fullRecordedRecipe||new Map();
+   const removedPerUnit=recordedPerUnit||new Map();
+   line.recipeStockDeductions=Array.from(baseline,([stockProductId,quantity])=>({stockProductId,quantity:Number(Math.max(0,quantity-(removedPerUnit.get(stockProductId)||0)).toFixed(6))})).filter(item=>item.quantity>0);
    if(tracked>0)line.optionStockDeductedQuantity=tracked-1;
   }
  }
