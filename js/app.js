@@ -4044,7 +4044,10 @@ function openNewStockDelivery(){
   const cancel=document.createElement("button");cancel.type="button";cancel.className="stock-secondary-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();
   const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Ajouter au stock";
   save.disabled=fields.length===0;
-  save.onclick=()=>{
+  save.onclick=async()=>{
+    if(save.disabled)return;
+    const cloud=window.AtlasCloud;
+    if(!cloud?.isReady?.()){alert("Connexion cloud indisponible : la livraison n'a pas été enregistrée. Reconnectez ATLAS puis réessayez.");return;}
     const additions=[];
     for(const input of fields){
       const raw=input.value.trim();
@@ -4056,14 +4059,36 @@ function openNewStockDelivery(){
       if(quantity>0)additions.push({productId:input.dataset.productId,quantity});
     }
     if(!additions.length){alert("Indiquez au moins une quantité reçue.");return;}
-    additions.forEach(({productId,quantity})=>{
-      const product=stockProductsData.find(item=>item.id===productId);
-      if(product)product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));
+    const changes=additions.map(({productId,quantity})=>{
+      const product=stockProductsData.find(item=>String(item.id)===String(productId));
+      return product?{product,previous:Number(product.quantity)||0,next:Number(((Number(product.quantity)||0)+quantity).toFixed(3))}:null;
     });
-    saveData("livraison");renderStock();overlay.remove();
-    const total=additions.length;
-    notify("Livraison enregistrée",total+" produit(s) mis à jour dans le stock.");
-    alert("Livraison enregistrée : les quantités reçues ont été ajoutées au stock existant.");
+    if(changes.some(change=>!change)){alert("Un produit de cette livraison n'existe plus. Fermez puis rouvrez la fenêtre.");return;}
+    const previousLocal=localStorage.getItem(STORAGE_KEY);
+    const previousCloud=cloud.getState();
+    const previousMovements=stockMovementsData.slice();
+    save.disabled=true;save.textContent="Synchronisation…";
+    try{
+      changes.forEach(change=>{change.product.quantity=change.next;});
+      saveData("livraison");
+      if(!(await cloud.flush()))throw new Error("Supabase n'a pas confirmé la livraison.");
+      renderStock();overlay.remove();
+      const total=changes.length;
+      notify("Livraison enregistrée",total+" produit(s) mis à jour dans le stock.");
+      alert("Livraison enregistrée et synchronisée : les quantités reçues ont été ajoutées au stock.");
+    }catch(error){
+      changes.forEach(change=>{change.product.quantity=change.previous;});
+      stockMovementsData=previousMovements;
+      try{
+        if(previousLocal===null)localStorage.removeItem(STORAGE_KEY);else localStorage.setItem(STORAGE_KEY,previousLocal);
+        cloud.queueSave(previousCloud);
+        await cloud.flush();
+      }catch(rollbackError){console.error("Restauration cloud après échec de livraison impossible :",rollbackError);}
+      console.error("Livraison non confirmée :",error);
+      save.disabled=false;save.textContent="Ajouter au stock";
+      alert("La livraison n'a pas été confirmée par le cloud. Les quantités précédentes ont été restaurées ; vérifie la connexion avant de recommencer.");
+      renderStock();
+    }
   };
   footer.append(cancel,save);modal.appendChild(footer);
   overlay.appendChild(modal);
