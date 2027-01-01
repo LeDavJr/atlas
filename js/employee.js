@@ -3325,10 +3325,10 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
   };
   (line.menuSelections||[]).forEach(selection=>{
     const product=rememberStock(selection.productId);
-    if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+    if(product){product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));product.updatedAt=new Date().toISOString();}
     (selection.options||[]).forEach(option=>{
       const stock=rememberStock(option.stockProductId);
-      if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));
+      if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));stock.updatedAt=new Date().toISOString();}
     });
   });
   session.items.splice(lineIndex,1);
@@ -3338,7 +3338,7 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
   if(!cloudSaved){
     stockBefore.forEach((quantity,id)=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===id);
-      if(product)product.quantity=quantity;
+      if(product){product.quantity=quantity;product.updatedAt=new Date().toISOString();}
     });
     session.items=previousItems;
     const rollbackQueued=saveEmployeeState();
@@ -4953,24 +4953,24 @@ async function removeEmployeeOrderLine(sessionId,index){
   if(line.type==="menu"){
     (line.menuSelections||[]).forEach(selection=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
-      if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+      if(product){product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));product.updatedAt=new Date().toISOString();}
       (selection.options||[]).forEach(option=>{
         if(!option.stockProductId)return;
         const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));
-        if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));
+        if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));stock.updatedAt=new Date().toISOString();}
       });
     });
   }else{
     if(line.stockDeducted===true){
       const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId)),req=getEmployeeStockRequirement(source,Number(line.quantity)||0);
-      if(req.product&&Number.isFinite(req.quantity)&&req.quantity>0)req.product.quantity=Number(((Number(req.product.quantity)||0)+req.quantity).toFixed(6));
-      const savedRecipeDeductions=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;const recipeNeeds=savedRecipeDeductions?new Map(savedRecipeDeductions.map(x=>[String(x.stockProductId),Number(x.quantity)||0])):getEmployeeRecipeNeeds(source,Number(line.quantity)||0);if(recipeNeeds)for(const [sid,amount] of recipeNeeds){const ingredient=employeeState.stockProducts.find(item=>String(item.id)===sid);if(ingredient)ingredient.quantity=Number(((Number(ingredient.quantity)||0)+amount).toFixed(6));}
+      if(req.product&&Number.isFinite(req.quantity)&&req.quantity>0){req.product.quantity=Number(((Number(req.product.quantity)||0)+req.quantity).toFixed(6));req.product.updatedAt=new Date().toISOString();}
+      const savedRecipeDeductions=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;const recipeNeeds=savedRecipeDeductions?new Map(savedRecipeDeductions.map(x=>[String(x.stockProductId),Number(x.quantity)||0])):getEmployeeRecipeNeeds(source,Number(line.quantity)||0);if(recipeNeeds)for(const [sid,amount] of recipeNeeds){const ingredient=employeeState.stockProducts.find(item=>String(item.id)===sid);if(ingredient){ingredient.quantity=Number(((Number(ingredient.quantity)||0)+amount).toFixed(6));ingredient.updatedAt=new Date().toISOString();}}
     }
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>{
       if(option.stockProductId&&trackedOptionQuantity>0){
         const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));
-        if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*trackedOptionQuantity).toFixed(3));
+        if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*trackedOptionQuantity).toFixed(3));stock.updatedAt=new Date().toISOString();}
       }
     });
   }
@@ -5228,7 +5228,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
     ?saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:false})
     :await saveEmployeeStateAndFlush({serviceOrder:order});
   if(!saved){
-    productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
+    productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));product.updatedAt=new Date().toISOString();});
     session.items=previousDraft;
     session.sentOrders=previousSentOrders;
     if(!foreignTable){
@@ -5247,7 +5247,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
   if(foreignTable){
     const cloudSaved=await queueSharedEmployeeTableSave("save",session);
     if(!cloudSaved){
-      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
+      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));product.updatedAt=new Date().toISOString();});
       session.items=previousDraft;
       session.sentOrders=previousSentOrders;
       try{
