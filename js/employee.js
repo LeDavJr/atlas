@@ -3119,49 +3119,68 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
   const session=getEmployeeSessionById(sessionId);
   const line=session?.items?.[index];
-  if(!session||!line||![-1,1].includes(delta))return;
-  const product=employeeState.stockProducts.find(item=>item.id===line.productId);
+  if(!session||!line||![-1,1].includes(delta)||line.type==="menu")return;
+  const product=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
   if(!product){alert("Produit introuvable dans le stock.");return;}
-  const current=Number(line.quantity)||0;
-  const trackedOptionQuantity=Math.min(current,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
-  const optionStockDeltas=new Map();
-  if(delta>0||trackedOptionQuantity>0){
-    (line.options||[]).forEach(option=>{
-      const stockId=String(option.stockProductId||"");
-      const amount=Number(option.stockQuantity)||0;
-      if(stockId&&amount>0)optionStockDeltas.set(stockId,(optionStockDeltas.get(stockId)||0)+amount);
-    });
+  const current=Math.max(0,Number(line.quantity)||0);
+  if(current+delta<1){
+    removeEmployeeOrderLine(sessionId,index);
+    return;
   }
-  if(delta>0){
-    const stockDeltas=new Map([[String(product.id),1]]);
-    for(const [stockId,needed] of optionStockDeltas)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+needed);
-    for(const [stockId,needed] of stockDeltas){
-      const linked=employeeState.stockProducts.find(p=>String(p.id)===stockId);
-      if(!linked||Number(linked.quantity||0)<needed){
-        alert("Stock insuffisant pour "+(linked?.name||"un produit ou supplément lié")+".");
+  const now=new Date().toISOString();
+  // Les lignes normales restent en brouillon : leur stock ne doit être déduit
+  // qu'une seule fois, au moment de l'envoi du ticket.
+  if(line.stockDeducted!==true){
+    if(delta>0){
+      const available=getEmployeePreviewStockQuantity(product.id);
+      if(current+1>available){
+        alert("Stock insuffisant pour "+product.name+". Disponible : "+available+" "+(product.unit||"unité")+".");
         return;
       }
     }
-    for(const [stockId,needed] of stockDeltas){
-      const linked=employeeState.stockProducts.find(p=>String(p.id)===stockId);
-      linked.quantity=Number(((Number(linked.quantity)||0)-needed).toFixed(3));
-    }
-    line.quantity=Number((current+1).toFixed(3));
-    if(optionStockDeltas.size)line.optionStockDeductedQuantity=trackedOptionQuantity+1;
-  }else{
-    product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
-    if(trackedOptionQuantity>0){
-      for(const [stockId,needed] of optionStockDeltas){
-        const linked=employeeState.stockProducts.find(p=>String(p.id)===stockId);
-        if(linked)linked.quantity=Number(((Number(linked.quantity)||0)+needed).toFixed(3));
-      }
-      line.optionStockDeductedQuantity=trackedOptionQuantity-1;
-    }
-    if(current<=1)session.items.splice(index,1);
-    else line.quantity=Number((current-1).toFixed(3));
+    line.quantity=Number((current+delta).toFixed(3));
+    line.updatedAt=now;
+    session.updatedAt=now;
+    saveEmployeeState({flush:true});
+    showEmployeeView("service");
+    return;
   }
-  const now=new Date().toISOString();
-  product.updatedAt=now;
+  // Les lignes mises en attente ont déjà consommé le stock : ajuster exactement
+  // les ingrédients, bouteilles/fûts et options associés à une unité.
+  const deltas=new Map();
+  const addDelta=(stockId,amount)=>{const id=String(stockId||"");const value=Number(amount)||0;if(id&&value>0)deltas.set(id,(deltas.get(id)||0)+value);};
+  const mainRequirement=getEmployeeStockRequirement(product,1);
+  if(!mainRequirement.product||!Number.isFinite(mainRequirement.quantity)){
+    alert("Le lien de stock de "+product.name+" est invalide.");
+    return;
+  }
+  if(mainRequirement.quantity>0)addDelta(mainRequirement.product.id,mainRequirement.quantity);
+  const recipeNeeds=getEmployeeRecipeNeeds(product,1);
+  if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){
+    alert("Vérifie les unités et les quantités de la recette de "+product.name+".");
+    return;
+  }
+  if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)addDelta(stockId,amount);
+  const trackedOptionQuantity=Math.min(current,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
+  const optionsTracked=trackedOptionQuantity>0;
+  if(optionsTracked)(line.options||[]).forEach(option=>addDelta(option.stockProductId,option.stockQuantity));
+  for(const [stockId,amount] of deltas){
+    const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);
+    if(!stock){alert("Un ingrédient ou supplément lié n'existe plus dans le stock.");return;}
+    if(delta>0&&Number(stock.quantity||0)<amount){
+      alert("Stock insuffisant pour "+stock.name+".");
+      return;
+    }
+  }
+  for(const [stockId,amount] of deltas){
+    const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);
+    if(!stock)continue;
+    stock.quantity=Number(((Number(stock.quantity)||0)-delta*amount).toFixed(6));
+    stock.updatedAt=now;
+  }
+  line.quantity=Number((current+delta).toFixed(3));
+  if(optionsTracked)line.optionStockDeductedQuantity=Math.max(0,Math.min(line.quantity,trackedOptionQuantity+delta));
+  line.updatedAt=now;
   session.updatedAt=now;
   saveEmployeeState({flush:true});
   showEmployeeView("service");
