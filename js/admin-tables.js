@@ -1765,7 +1765,7 @@ function renderTablePaymentModal(session,state={}){
       if(activeData.transactions.some(tx=>!tx.voidedAt)){alert("Un encaissement a été enregistré entre-temps. La remise n'est plus possible.");return;}
       activeData.discountCents=(Number(activeData.discountCents)||0)+cents;
       activeData.notes.push({type:"remise",amountCents:cents,createdAt:new Date().toISOString(),by:activeSession.employeeName||"Administration"});
-      if(persist(activeSession))renderTablePaymentModal(current().session||activeSession,{mode:"adjust"});
+      if(await persistAndConfirm(activeSession))renderTablePaymentModal(current().session||activeSession,{mode:"adjust"});
     },"button button-primary"));
     actions.append(makeButton("Offrir un montant",async()=>{
       let latest=await freshAdminLockedTable(session.id);
@@ -1782,7 +1782,7 @@ function renderTablePaymentModal(session,state={}){
       if(activeData.transactions.some(tx=>!tx.voidedAt)){alert("Un encaissement a été enregistré entre-temps. L'offre n'est plus possible.");return;}
       activeData.discountCents=(Number(activeData.discountCents)||0)+cents;
       activeData.notes.push({type:"offert",amountCents:cents,createdAt:new Date().toISOString()});
-      if(persist(activeSession))renderTablePaymentModal(current().session||activeSession,{mode:"adjust"});
+      if(await persistAndConfirm(activeSession))renderTablePaymentModal(current().session||activeSession,{mode:"adjust"});
     },"button button-primary"));
     actions.append(makeButton("Ajouter une note",async()=>{
       let latest=await freshAdminLockedTable(session.id);
@@ -1792,7 +1792,7 @@ function renderTablePaymentModal(session,state={}){
       latest=await freshAdminLockedTable(latest.session.id);
       if(!latest)return;
       getTablePaymentData(latest.session).notes.push({type:"note",text:note.trim(),createdAt:new Date().toISOString()});
-      if(persist(latest.session))renderTablePaymentModal(current().session||latest.session,{mode:"adjust"});
+      if(await persistAndConfirm(latest.session))renderTablePaymentModal(current().session||latest.session,{mode:"adjust"});
     },"small-button"));
     data.notes.slice().reverse().forEach(note=>actions.appendChild(makeNode("small","product-help",note.type==="note"?note.text:(note.type==="offert"?"Offert : ":"Remise : ")+paymentEuro(note.amountCents||0))));
     center.appendChild(actions);
