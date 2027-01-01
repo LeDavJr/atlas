@@ -6,6 +6,9 @@ declare v_hash text; v_hashes jsonb; v_result jsonb; v_revision bigint;
 begin
   v_hash := public.atlas_get_employee_pin_hash('95000000-0000-0000-0000-000000000009','invite_old_001');
   if v_hash <> repeat('a',64) then raise exception 'legacy employee PIN hash was not migrated'; end if;
+  if public.atlas_get_employee_pin_hash('95000000-0000-0000-0000-000000000009','orphan_pin_001') <> '' then
+    raise exception 'orphan employee PIN hash without invitation must not be migrated';
+  end if;
   v_hashes := public.atlas_get_employee_pin_hashes('95000000-0000-0000-0000-000000000009');
   if v_hashes->>'invite_old_001' <> repeat('a',64) then raise exception 'service role cannot list private employee PIN hashes'; end if;
 
