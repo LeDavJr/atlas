@@ -1145,16 +1145,36 @@ function openAdminWaitingQuantity(sessionId,index){
  modal.appendChild(Object.assign(document.createElement("small"),{className:"product-help",textContent:"Sur "+total+" · les autres articles resteront envoyables normalement."}));
  const actions=document.createElement("div");actions.className="product-options-actions";
  const cancel=document.createElement("button");cancel.type="button";cancel.className="small-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();
- const confirm=document.createElement("button");confirm.type="button";confirm.className="button button-primary";confirm.textContent="Mettre en attente";confirm.onclick=()=>{
+ const confirm=document.createElement("button");confirm.type="button";confirm.className="button button-primary";confirm.textContent="Mettre en attente";confirm.onclick=async()=>{
   const qty=stepper.getValue();if(!Number.isInteger(qty)||qty<1||qty>total){alert("Choisis une quantité comprise entre 1 et "+total+".");return;}
+  const beforeRaw=localStorage.getItem(KEY),beforeLine=JSON.parse(JSON.stringify(line)),beforeStock=(p.stockProducts||[]).map(item=>({id:String(item.id),quantity:Number(item.quantity)||0,updatedAt:item.updatedAt||""}));
   const now=new Date().toISOString(),remaining=total-qty,tracked=Math.min(total,Math.max(0,Number(line.optionStockDeductedQuantity)||0)),untracked=Math.max(0,qty-tracked),deltas=new Map();
   if(line.stockDeducted!==true){const source=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId));const recipeNeeds=getAdminRecipeNeeds(source,qty,p);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length){if(!recipeNeeds){alert("Vérifie la recette et les unités du cocktail.");return;}for(const [sid,amount] of recipeNeeds)deltas.set(sid,(deltas.get(sid)||0)+amount);}else{const req=getAdminStockRequirement(source,qty,p);if(!req.product||!Number.isFinite(req.quantity)){alert("Vérifie le stock de "+(source?.name||"cet article")+".");return;}if(req.quantity>0)deltas.set(String(req.product.id),req.quantity);}}
   (line.options||[]).forEach(o=>{const sid=String(o.stockProductId||""),amount=(Number(o.stockQuantity)||0)*untracked;if(sid&&amount>0)deltas.set(sid,(deltas.get(sid)||0)+amount);});
   for(const [sid,amount] of deltas){const stock=(p.stockProducts||[]).find(x=>String(x.id)===sid);if(!stock||Number(stock.quantity||0)<amount){alert("Stock insuffisant pour "+(stock?.name||line.name)+". Mise en attente annulée.");return;}}
   deltas.forEach((amount,sid)=>{const stock=(p.stockProducts||[]).find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(3));stock.updatedAt=now;});
-  if(remaining>0){const waitingLine=JSON.parse(JSON.stringify(line));line.quantity=remaining;waitingLine.quantity=qty;const source=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId));const recipeNeeds=getAdminRecipeNeeds(source,qty,p);waitingLine.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];waitingLine.stockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);}
-  else{const source=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId));const recipeNeeds=getAdminRecipeNeeds(source,qty,p);line.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
-  if(persist(session,payload=>payload.stockProducts=p.stockProducts))render();overlay.remove();
+  const source=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId));
+  const savedRecipe=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;
+  const recipeNeeds=line.stockDeducted===true&&savedRecipe
+    ?new Map(savedRecipe.map(item=>[String(item.stockProductId),Number(item.quantity)||0]))
+    :getAdminRecipeNeeds(source,total,p);
+  if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds){alert("Vérifie la recette et les unités du cocktail.");return;}
+  const ratio=total>0?qty/total:1;
+  const waitingRecipe=recipeNeeds?Array.from(recipeNeeds,([stockProductId,amount])=>({stockProductId,quantity:Number((line.stockDeducted===true?amount*ratio:getAdminRecipeNeeds(source,qty,p)?.get(stockProductId)||0).toFixed(6))})):[];
+  const remainingRecipe=recipeNeeds?Array.from(recipeNeeds,([stockProductId,amount])=>({stockProductId,quantity:Number((line.stockDeducted===true?amount*(1-ratio):amount-(getAdminRecipeNeeds(source,qty,p)?.get(stockProductId)||0)).toFixed(6))})).filter(item=>item.quantity>0):[];
+  if(remaining>0){
+    const waitingLine=JSON.parse(JSON.stringify(line));line.quantity=remaining;
+    if(line.stockDeducted===true)line.recipeStockDeductions=remainingRecipe;
+    waitingLine.quantity=qty;waitingLine.recipeStockDeductions=waitingRecipe;waitingLine.stockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);
+  }else{line.recipeStockDeductions=waitingRecipe;line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
+  if(await persistAndConfirm(session,payload=>payload.stockProducts=p.stockProducts)){render();overlay.remove();}
+  else{
+    session.items[index]=beforeLine;
+    session.items.splice(index+1,1);
+    const previousById=new Map(beforeStock.map(item=>[item.id,item]));
+    (p.stockProducts||[]).forEach(item=>{const previous=previousById.get(String(item.id));if(previous){item.quantity=previous.quantity;item.updatedAt=previous.updatedAt;}});
+    try{if(beforeRaw===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,beforeRaw);}catch(error){}
+  }
  };
  actions.append(cancel,confirm);modal.appendChild(actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
