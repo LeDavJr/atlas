@@ -1177,9 +1177,14 @@ function getTablePaymentTotals(session,includeClosed=false){return totals(sessio
 function paymentCreditRemaining(tx,transactions=[]){
   const id=String(tx?.id||"");
   if(!id||transactions.filter(item=>String(item?.id||"")===id).length!==1)return 0;
-  if(tx?.creditRemainingCents!=null)return Math.max(0,Number(tx.creditRemainingCents)||0);
-  const legacyCredit=Array.isArray(tx?.allocations)&&tx.allocations.length?0:Number(tx?.amountCents)||0;
-  return Math.max(0,legacyCredit);
+  const amount=Number(tx?.amountCents);
+  if(!Number.isSafeInteger(amount)||amount<0)return 0;
+  if(tx?.creditRemainingCents!=null){
+    const remaining=Number(tx.creditRemainingCents);
+    return Number.isSafeInteger(remaining)&&remaining>=0&&remaining<=amount?remaining:0;
+  }
+  const legacyCredit=Array.isArray(tx?.allocations)&&tx.allocations.length?0:amount;
+  return legacyCredit;
 }
 function getTablePaymentCredits(data){
   return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>
