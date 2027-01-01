@@ -3320,7 +3320,7 @@ function openEmployeeMenuSelection(menuId){
     const supplement=selected.reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);
     session.items=Array.isArray(session.items)?session.items:[];
     session.items.push({type:"menu",productId:"menu:"+menu.id,menuId:menu.id,name:menu.name,price:Number(menu.price||0)+supplement,menuBasePrice:Number(menu.price||0),menuSupplementTotal:supplement,quantity:1,menuSelections:selected,stockDeducted:true,options:[],cuisson:"",note:"",personId:String(session.activePersonId||"")});
-    const localSaved=saveEmployeeState({flush:true});
+    const localSaved=saveEmployeeState({flush:true,stockReason:"consommation_menu"});
     let cloudSaved=localSaved;
     if(cloudSaved&&isForeignEmployeeSession(session)){
       cloudSaved=await sharedTableSaveQueue;
@@ -5116,7 +5116,7 @@ async function sendEmployeeOrderInternal(sessionId,selection=null){
   session.sentOrders.push(clone(order));
   session.items=remainingDraft;
   const foreignTable=isForeignEmployeeSession(session);
-  const saved=saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:!foreignTable});
+  const saved=saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:!foreignTable,stockReason:"consommation_commande"});
   if(!saved){
     productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(6));});
     session.items=previousDraft;
