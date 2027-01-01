@@ -487,6 +487,7 @@ assert.match(adminCancelBlock, /if\(!restore\.checked&&\["casse","peremption","p
 assert.match(adminCancelBlock, /addStock\(selectedProduct\.id,qty\)/, "menu cancellation must restore the exact selected catalog product deducted when the menu was added");
 assert.doesNotMatch(adminCancelBlock, /getAdminRecipeNeeds\(selectedProduct,qty,p\)/, "menu cancellation must not create recipe ingredient stock that menu creation never deducted");
 assert.doesNotMatch(adminCancelBlock, /getAdminStockRequirement\(selectedProduct,qty,p\)/, "menu cancellation must not return linked keg or bottle stock when menu creation deducted the selected product itself");
+assert.match(admin, /menuSelections:line\._dispatchSelections\|\|line\.menuSelections\|\|\[\]/, "sent menu parent must retain only the menu components dispatched in this ticket so cancellation cannot restore unsent selections");
 console.log("PASS: Admin item cancellation rechecks remaining quantity and records stock restoration");
 
 assert.match(dismissalSql, /atlas_employee_table_dismissals/, "employee dismissal must have a durable idempotency record");
