@@ -134,7 +134,8 @@ function mergeSharedAppendOnlyRecords(existing,incoming,limit=5000){
   [...(Array.isArray(existing)?existing:[]),...(Array.isArray(incoming)?incoming:[])].forEach(item=>{
     if(!item||item.id==null||String(item.id)==="")return;
     const id=String(item.id);
-    merged.set(id,{...(merged.get(id)||{}),...clone(item)});
+    // Un mouvement est immuable après création : une copie entrante ne doit pas écraser l'exemplaire déjà conservé.
+    if(!merged.has(id))merged.set(id,clone(item));
   });
   return [...merged.values()].slice(-Math.max(1,Number(limit)||5000));
 }
