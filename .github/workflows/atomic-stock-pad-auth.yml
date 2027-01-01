@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: "22"
       - name: Check Admin cloud and cash closure JavaScript syntax
-        run: node --check js/atlas-cloud.js && node --check js/cash-closing.js
+        run: node --check js/atlas-cloud.js && node --check js/admin-tables.js && node --check js/cash-closing.js
       - name: Check signed-session gate and atomic stock RPC contract
         run: node tests/atomic-stock-pad-auth.test.mjs
       - name: Re-run PAD session authentication regression checks
