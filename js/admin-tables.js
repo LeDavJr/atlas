@@ -891,7 +891,19 @@ async function closeTable(id){
   const entry=map[owner];if(!entry)return;
   entry.activeTables=(entry.activeTables||[]).filter(x=>String(x.id)!==String(session.id));
   entry.completedOrders=Array.isArray(entry.completedOrders)?entry.completedOrders:[];
-  entry.completedOrders.unshift({...session,closedAt:new Date().toISOString(),revenue:t.totalCents/100});
+  const closedAt=new Date().toISOString();
+  entry.completedOrders.unshift({...session,closedAt,revenue:t.totalCents/100});
+  const cashRegister=p.cashRegister&&typeof p.cashRegister==="object"?p.cashRegister:{};
+  const paymentArchive=Array.isArray(cashRegister.paymentArchive)?cashRegister.paymentArchive:[];
+  const archivedPaymentIds=new Set(paymentArchive.map(item=>String(item?.id||"")).filter(Boolean));
+  (session.paymentData?.transactions||[]).forEach(transaction=>{
+   const paymentId=String(transaction?.id||"");
+   if(!paymentId||archivedPaymentIds.has(paymentId))return;
+   paymentArchive.push({...transaction,sessionId:String(session.id),tableName:String(session.tableName||"—"),tableClosedAt:closedAt});
+   archivedPaymentIds.add(paymentId);
+  });
+  cashRegister.paymentArchive=paymentArchive.slice(-10000);
+  p.cashRegister=cashRegister;
   const locks=p.activeTableLocks&&typeof p.activeTableLocks==="object"?p.activeTableLocks:{};
   Object.entries(locks).forEach(([key,lock])=>{
    if(!lock||typeof lock!=="object")return;
