@@ -5668,7 +5668,7 @@ async function requestEmployeeAdminPin(actionLabel) {
         input.value = "";
         input.focus();
       } catch (hashError) {
-        error.textContent = "Impossible de vérifier le code sur cet appareil.";
+        error.textContent = hashError?.message || "Impossible de vérifier le code administrateur dans le cloud.";
       }
       submit.disabled = false;
     });
