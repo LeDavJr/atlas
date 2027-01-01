@@ -188,7 +188,7 @@ function write(p,stockReason="ajustement",employeeName=""){
   // horodater le stock, sinon le merge cloud du PAD peut les ignorer.
   product.updatedAt=at;
   const resolvedReason=stockReason==="consommation_commande"&&delta>0?"retour_commande":String(stockReason||"ajustement");
-  changes.push({id:"stock-movement-"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(3)),unit:String(product.unit||before.unit||"unité"),reason:resolvedReason,createdAt:at,employeeName:String(employeeName||"Administration"),source:"admin"});
+  changes.push({id:"stock-movement-"+Date.now().toString(36)+Math.random().toString(36).slice(2,8),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(6)),unit:String(product.unit||before.unit||"unité"),reason:resolvedReason,createdAt:at,employeeName:String(employeeName||"Administration"),source:"admin"});
  });
  p.stockMovements=[...movements,...changes].slice(-5000);
  p.employeePadSessions={...(p.employeePadSessions||{}),activeTables:Object.values(map).flatMap(x=>Array.isArray(x?.activeTables)?x.activeTables:[]),completedOrders:Object.values(map).flatMap(x=>Array.isArray(x?.completedOrders)?x.completedOrders:[]),updatedAt:at};
@@ -525,12 +525,12 @@ async function openTableWindow(session,p){
     const tracked=Math.min(oldQty,Math.max(0,Number(freshLine.optionStockDeductedQuantity)||0));
     if(tracked>0)(freshLine.options||[]).forEach(option=>addStock(option.stockProductId,(Number(option.stockQuantity)||0)*Math.min(qty,tracked)/oldQty));
    }
-   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue.");return;}stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(3));stock.updatedAt=now;}
+   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue.");return;}stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(6));stock.updatedAt=now;}
   }
   const unitCost=Math.max(0,Number(source?.purchasePriceHT)||0),amountCents=Math.round(unitCost*qty*100);
   const qtyBeforeCancel=Math.max(1,Number(freshLine.quantity)||1);
   freshLine.originalQuantity=Math.max(Number(freshLine.originalQuantity)||0,qtyBeforeCancel);
-  freshLine.quantity=Number((qtyBeforeCancel-qty).toFixed(3));
+  freshLine.quantity=Number((qtyBeforeCancel-qty).toFixed(6));
   const remainingRatio=1-qty/qtyBeforeCancel;
   if(Array.isArray(freshLine.stockDeductions))freshLine.stockDeductions=freshLine.stockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*remainingRatio).toFixed(6))}));
   if(Array.isArray(freshLine.recipeStockDeductions))freshLine.recipeStockDeductions=freshLine.recipeStockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*remainingRatio).toFixed(6))}));
