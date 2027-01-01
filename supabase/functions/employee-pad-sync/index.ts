@@ -416,18 +416,23 @@ async function mutateOwnedEmployeeTable(
       ? ownerSession.employee
       : (isObject(ownerInvitation?.employee) ? ownerInvitation.employee : { firstName: isManagerOwner ? "Responsable" : "Équipe", lastName: "", role: isManagerOwner ? "responsable" : "employé" });
     const currentTable = ownerSession.activeTables[index];
-    // Un PAD peut renvoyer un instantané devenu ancien après un conflit CAS.
-    // Ne jamais remplacer une table plus récente par ce snapshot : le client
-    // doit recharger la table avant de poursuivre ses modifications.
+    // La révision serveur par table protège contre un PAD ancien. updatedAt
+    // est modifié côté client à chaque édition et une horloge en avance pourrait
+    // autrement faire passer un snapshot périmé.
+    const currentTableRevision = Number(currentTable.serverRevision);
+    const incomingTableRevision = Number(incomingTable.serverRevision);
+    if (Number.isFinite(currentTableRevision) && currentTableRevision > 0 &&
+        (!Number.isFinite(incomingTableRevision) || incomingTableRevision !== currentTableRevision)) {
+      return { ok: false, error: "Cette table a été modifiée plus récemment sur un autre appareil. Recharge la table avant de continuer.", status: 409 };
+    }
+    // Compatibilité des tables antérieures à l'introduction de serverRevision.
     const incomingUpdatedAt = Date.parse(String(incomingTable.updatedAt || ""));
     const currentUpdatedAt = Date.parse(String(currentTable.updatedAt || ""));
-    // Les mutations ciblées doivent toujours porter la version du snapshot
-    // chargé par le PAD. Sans horodatage, impossible de distinguer un client
-    // ancien d'une modification légitime : on refuse plutôt que d'écraser.
     if (!Number.isFinite(incomingUpdatedAt)) {
       return { ok: false, error: "Version de table manquante ou invalide. Recharge la table avant de continuer.", status: 400 };
     }
-    if (Number.isFinite(currentUpdatedAt) && incomingUpdatedAt < currentUpdatedAt) {
+    if (!(Number.isFinite(currentTableRevision) && currentTableRevision > 0) &&
+        Number.isFinite(currentUpdatedAt) && incomingUpdatedAt < currentUpdatedAt) {
       return { ok: false, error: "Cette table a été modifiée plus récemment sur un autre appareil. Recharge la table avant de continuer.", status: 409 };
     }
     const allSessions = isObject(payload.employeePadSessionsByEmployee) ? payload.employeePadSessionsByEmployee : {};
@@ -530,6 +535,13 @@ async function mutateOwnedEmployeeTable(
       }
     }
     const currentRevision = Number(row.revision) || 0;
+    // Révision cloud persistée sur la table pour rejeter les snapshots périmés.
+    nextTable.serverRevision = currentRevision + 1;
+    ownerSession.activeTables[index] = nextTable;
+    payload.employeePadSessionsByEmployee[resolvedOwnerInviteId] = ownerSession;
+    payload.employeePadSessions.activeTables = Object.values(payload.employeePadSessionsByEmployee).flatMap((entry: any) =>
+      isObject(entry) && Array.isArray(entry.activeTables) ? entry.activeTables : []
+    );
     const { data: updated, error } = await admin.from("restaurant_app_state")
       .update({ payload, revision: currentRevision + 1, updated_at: new Date().toISOString() })
       .eq("restaurant_id", row.restaurant_id)
