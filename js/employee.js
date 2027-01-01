@@ -4983,6 +4983,10 @@ async function dismissEmptyEmployeeTable(sessionId){
     if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
     (order.items||[]).forEach(item=>{
       addReturn(item.productId,item.quantity);
+      // Restore recipe ingredients that were deducted when the order was sent.
+      (Array.isArray(item.recipeStockDeductions)?item.recipeStockDeductions:[]).forEach(deduction=>{
+        addReturn(deduction.stockProductId,deduction.quantity);
+      });
       const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
         ?Math.min(Number(item.quantity)||0,Math.max(0,Number(item.optionStockDeductedQuantity)||0))
         :(item.options||[]).some(option=>option.stockProductId)?Math.max(0,Number(item.quantity)||0):0;
