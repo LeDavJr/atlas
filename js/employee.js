@@ -4017,7 +4017,11 @@ function renderTablePaymentModal(session,state={}){
       row.append(info,controls,makeNode("strong","",paymentEuro(qty*line.unitCents)));selection.appendChild(row);
     });
     const selectedGrossCents=lines.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
-    const selectedDiscountCents=totals.subtotalCents>0?Math.round(totals.discountCents*selectedGrossCents/totals.subtotalCents):0;
+    const remainingGrossCents=totals.lines.reduce((sum,line)=>sum+Math.max(0,Number(line.remainingCents)||0),0);
+    const paidGrossCents=Math.max(0,totals.subtotalCents-remainingGrossCents);
+    const discountAlreadyAllocated=totals.subtotalCents>0?Math.min(totals.discountCents,Math.round(totals.discountCents*paidGrossCents/totals.subtotalCents)):0;
+    const remainingDiscountCents=Math.max(0,totals.discountCents-discountAlreadyAllocated);
+    const selectedDiscountCents=remainingGrossCents>0?(selectedGrossCents>=remainingGrossCents?remainingDiscountCents:Math.min(remainingDiscountCents,Math.round(remainingDiscountCents*selectedGrossCents/remainingGrossCents))):0;
     const chosenCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
     selection.append(makeNode("div","atlas-payment-total-row", "Total sélectionné : "+paymentEuro(chosenCents)));
     const tenderInput=makeNode("input","atlas-payment-amount");
