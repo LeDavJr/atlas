@@ -4387,9 +4387,7 @@ async function voidTablePayment(session,transactionId,state){
   if(!confirm("Annuler ce paiement de "+paymentEuro(tx.amountCents)+" ? L'opération restera visible dans l'historique."))return;
   tablePaymentSaveLocks.add(lockKey);
   const previousData=clone(data);
-  const previousTransaction=clone(tx);
   data.revision=Math.max(0,Math.floor(Number(data.revision)||0))+1;
-  const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents,oldPartSplitId=data.partSplitId;
   (tx.creditUses||[]).forEach(use=>{
     const credit=data.transactions.find(item=>item.id===use.transactionId);
     if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);
@@ -4415,15 +4413,8 @@ async function voidTablePayment(session,transactionId,state){
   if(!cloudSaved){
     const rollbackSession=getEmployeeSessionById(session.id)||session;
     const rollbackData=getTablePaymentData(rollbackSession);
-    const rollbackTx=rollbackData.transactions.find(item=>item.id===transactionId);
-    if(rollbackTx)Object.assign(rollbackTx,previousTransaction);
-    else rollbackData.transactions.push(previousTransaction);
-    (previousData.transactions||[]).forEach(previous=>{
-      const currentCredit=rollbackData.transactions.find(item=>item.id===previous.id);
-      if(currentCredit&&previous.creditRemainingCents!==undefined)currentCredit.creditRemainingCents=previous.creditRemainingCents;
-    });
-    rollbackData.revision=Math.max(0,Math.floor(Number(previousData.revision)||0));
-    rollbackData.partCount=oldPartCount;rollbackData.partTotalCents=oldPartTotal;rollbackData.partSplitId=oldPartSplitId;
+    Object.keys(rollbackData).forEach(key=>delete rollbackData[key]);
+    Object.assign(rollbackData,previousData);
     let rollbackSaved=false;
     try{
       if(isForeignEmployeeSession(rollbackSession)){
