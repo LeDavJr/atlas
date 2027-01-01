@@ -1155,7 +1155,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
       }
       const ip = clientIp(request);
-      const attemptScope = "manager:" + String(found.row.restaurant_id || "") + ":" + inviteId + ":" + ip;
+      const attemptScope = "manager:" + String(found.row.restaurant_id || "") + ":" + ip;
       if (!(await consumePinAttempt(admin, attemptScope)).allowed) {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
@@ -1173,7 +1173,7 @@ Deno.serve(async (request: Request) => {
       if (!/^[a-f0-9]{64}$/i.test(adminPinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
-      const resetAttemptScope = "manager-reset:" + String(found.row.restaurant_id || "") + ":" + inviteId + ":" + clientIp(request);
+      const resetAttemptScope = "manager:" + String(found.row.restaurant_id || "") + ":" + clientIp(request);
       if (!(await consumePinAttempt(admin, resetAttemptScope)).allowed) {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
