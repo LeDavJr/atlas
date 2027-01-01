@@ -1178,7 +1178,7 @@ Deno.serve(async (request: Request) => {
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const authorization = request.headers.get("Authorization") || "";
-      const accessToken = authorization.replace(/^Bearer\\s+/i, "").trim();
+      const accessToken = authorization.replace(/^Bearer\s+/i, "").trim();
       if (!accessToken) return jsonResponse({ ok: false, error: "Connexion Admin requise." }, 401);
       const { data: adminUserData, error: adminUserError } = await admin.auth.getUser(accessToken);
       const adminUser = adminUserData?.user;
