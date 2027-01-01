@@ -3250,6 +3250,7 @@ function openEmployeeMenuSelection(menuId){
   const confirmButton=makeButton("Ajouter au panier",()=>{
     for(const entry of stepHosts){const count=(choices.get(entry.index)||[]).length;if(count<entry.min||count>entry.max){showToast("Choisis entre "+entry.min+" et "+entry.max+" article(s) pour "+entry.step.name+".");return;}}
     const selected=[...choices.entries()].sort((a,b)=>a[0]-b[0]).flatMap(([,items])=>items);if(!selected.length){showToast("Sélectionne les articles du menu.");return;}
+    const session=getCurrentEmployeeSession();if(!session){showToast("Aucune table active.");return;}
     const deductions=new Map();selected.forEach(item=>{deductions.set(item.productId,(deductions.get(item.productId)||0)+1);(item.options||[]).forEach(o=>{if(o.stockProductId){const id=String(o.stockProductId);deductions.set(id,(deductions.get(id)||0)+(Number(o.stockQuantity)||1));}});});
     for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}}
     const menuDeductedAt=new Date().toISOString();
@@ -3267,7 +3268,6 @@ function openEmployeeMenuSelection(menuId){
     });
     employeeState.stockMovements=employeeState.stockMovements.slice(-5000);
     const supplement=selected.reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);
-    const session=getCurrentEmployeeSession();if(!session){showToast("Aucune table active.");return;}
     session.items=Array.isArray(session.items)?session.items:[];
     session.items.push({type:"menu",productId:"menu:"+menu.id,menuId:menu.id,name:menu.name,price:Number(menu.price||0)+supplement,menuBasePrice:Number(menu.price||0),menuSupplementTotal:supplement,quantity:1,menuSelections:selected,stockDeducted:true,options:[],cuisson:"",note:"",personId:String(session.activePersonId||"")});
     saveEmployeeState({flush:true});overlay.remove();showEmployeeView("service");
