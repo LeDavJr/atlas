@@ -1903,7 +1903,7 @@ async function voidTablePayment(session,transactionId,state){
     const rollbackTx=rollbackData.transactions.find(item=>item.id===transactionId);
     if(rollbackTx){rollbackTx.voidedAt=null;rollbackTx.voidedBy="";}
     (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
-    rollbackData.partCount=oldPartCount;rollbackData.partTotalCents=oldPartTotal;
+    rollbackData.partCount=oldPartCount;rollbackData.partTotalCents=oldPartTotal;rollbackData.partSplitId=oldPartSplitId;
     persist(rollbackSession);
     alert("L'annulation n'a pas été confirmée par le cloud. Le paiement est restauré localement ; vérifie la synchronisation.");
     return;
