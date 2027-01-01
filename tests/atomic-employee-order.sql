@@ -558,7 +558,7 @@ begin
  begin
   perform public.atlas_commit_employee_order(
    '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
-   '{"id":"ticket-menu-orphan1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"lineId":"ticket-menu-orphan1-line-1","productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuName":"Menu midi","menuStep":"Plat","menuStepIndex":0,"stockDeductions":[{"lineId":"ticket-menu-orphan1-line-2","productId":"coffee","quantity":1}]}]}'::jsonb,
+   '{"id":"ticket-menu-orphan1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"lineId":"ticket-menu-orphan1-line-1","productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuInstanceId":"menu-instance-1","menuParentLineId":"fake-parent-line","menuName":"Menu midi","menuStep":"Plat","menuStepIndex":0,"stockDeductions":[{"lineId":"ticket-menu-orphan1-line-2","productId":"coffee","quantity":1}]}]}'::jsonb,
    '[]'::jsonb,
    '[{"movementId":"ticket-menu-orphan1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-orphan1","lineId":"ticket-menu-orphan1-line-2"}}]'::jsonb
   );
