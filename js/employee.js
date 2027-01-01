@@ -4149,6 +4149,8 @@ async function recordTablePayment(session,method,methodLabel,state){
   const now=new Date().toISOString();
   const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partSplitId:state.mode==="parts"?data.partSplitId:"",partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",creditRemainingCents:allocations.length?0:amountCents};
   tablePaymentSaveLocks.add(lockKey);
+  const paymentSharedSnapshot=localStorage.getItem(ATLAS_SHARED_STORAGE_KEY);
+  const paymentEmployeeSnapshot=sessionStorage.getItem(EMPLOYEE_DEMO_KEY);
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
   const saved=saveEmployeeState({flush:false});
@@ -4183,13 +4185,18 @@ async function recordTablePayment(session,method,methodLabel,state){
     }
   }
   if(!cloudSaved){
-    const rollbackSession=getEmployeeSessionById(session.id)||session;
-    const rollbackData=getTablePaymentData(rollbackSession);
-    rollbackData.transactions=rollbackData.transactions.filter(item=>item.id!==tx.id);
-    (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
+    try{
+      if(paymentEmployeeSnapshot===null)sessionStorage.removeItem(EMPLOYEE_DEMO_KEY);else sessionStorage.setItem(EMPLOYEE_DEMO_KEY,paymentEmployeeSnapshot);
+      if(paymentSharedSnapshot===null)localStorage.removeItem(ATLAS_SHARED_STORAGE_KEY);else localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,paymentSharedSnapshot);
+      employeeState=paymentEmployeeSnapshot?JSON.parse(paymentEmployeeSnapshot):employeeState;
+      if(window.AtlasCloud?.isReady?.()&&paymentSharedSnapshot!==null){
+        window.AtlasCloud.queueSave(JSON.parse(paymentSharedSnapshot));
+        try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud du paiement PAD impossible :",rollbackError);}
+      }
+    }catch(rollbackError){console.error("Restauration complète du paiement PAD impossible :",rollbackError);}
     tablePaymentSaveLocks.delete(lockKey);
-    saveEmployeeState({flush:true});
-    alert("Le paiement n'a pas été confirmé par le cloud. Aucun encaissement n'a été validé. Vérifie la connexion puis recommence.");
+    showEmployeeView("service");
+    alert("Le paiement n'a pas été confirmé par le cloud. L'état précédent a été restauré ; vérifie le paiement avant de recommencer.");
     return;
   }
   tablePaymentSaveLocks.delete(lockKey);
