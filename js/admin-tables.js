@@ -913,17 +913,18 @@ async function recordPayment(id,method,raw){
   let data=paymentData(session),t=totals(session,p);
   const tender=String(raw||"").trim()?Math.round(Number(String(raw).replace(/\\s/g,"").replace(",","."))*100):t.dueCents;
   if(!Number.isFinite(tender)||tender<=0||t.dueCents<=0){alert("Montant invalide ou aucun solde à encaisser.");return;}
-  let amount=tender,change=0,tip=0;
-  if(method==="cash"){amount=Math.min(tender,t.dueCents);change=Math.max(0,tender-t.dueCents);}
-  else if(method==="card"){amount=Math.min(tender,t.dueCents);tip=Math.max(0,tender-t.dueCents);}
-  else if(method==="ancv"||method==="meal_ticket")amount=Math.min(tender,t.dueCents);
-  if(amount<=0||amount>t.dueCents){alert("Le paiement dépasse le reste à payer.");return;}
+  if(t.dueCents<=0){alert("Aucun solde à encaisser.");return;}
   // Revalider après toute attente cloud et recalculer sur l'état le plus récent.
   latest=await freshAdminLockedTable(id);
   if(!latest)return;
   ({p,session}=latest);
   data=paymentData(session);t=totals(session,p);
-  if(t.dueCents<=0||amount>t.dueCents){alert("Le solde de cette table a changé. Vérifie le montant avant de réessayer.");render();return;}
+  if(t.dueCents<=0){alert("Le solde de cette table a changé. Vérifie le paiement.");render();return;}
+  let amount=tender,change=0,tip=0;
+  if(method==="cash"){amount=Math.min(tender,t.dueCents);change=Math.max(0,tender-t.dueCents);}
+  else if(method==="card"){amount=Math.min(tender,t.dueCents);tip=Math.max(0,tender-t.dueCents);}
+  else if(method==="ancv"||method==="meal_ticket")amount=Math.min(tender,t.dueCents);
+  if(amount<=0||amount>t.dueCents){alert("Le paiement dépasse le reste à payer.");return;}
   const allocations=[],creditUses=[];
   if(amount===t.dueCents){
    let credit=data.transactions.filter(x=>!x.voidedAt).reduce((n,x)=>n+Math.max(0,Number(x.creditRemainingCents??x.amountCents)||0),0);
