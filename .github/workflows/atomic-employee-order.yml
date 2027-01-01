@@ -98,3 +98,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/atomic-cash-cycle-closure.sql
+      - name: Apply persistent PIN rate limit migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101220000_atlas_persistent_pin_rate_limits.sql
+      - name: Test persistent PIN lockout and service-role isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/persistent-pin-rate-limits.sql
