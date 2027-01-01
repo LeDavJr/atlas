@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.1";
-import { createPadSessionToken, verifyPadSessionToken } from "../_shared/pad-session-auth.ts";
+import { createPadSessionToken, verifyPadSessionToken, createManagerSessionToken, verifyManagerSessionToken } from "../_shared/pad-session-auth.ts";
 
 const SUPABASE_URL = "https://tlvnwsttxpqevxuhjtlm.supabase.co";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -920,7 +920,7 @@ function mergeEmployeeTableSnapshots(
   return { activeTables: activeTables.slice(0, 100), completedOrders: [...completed.values()].slice(0, 100) };
 }
 
-function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>): Record<string, any> {
+function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>, managerAuthorized = false): Record<string, any> {
   const next = clone(currentPayload);
   if (invitation.accessEnabled === false) {
     const currentReservations = Array.isArray(next.reservations) ? next.reservations : [];
@@ -954,17 +954,48 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     next.reservations = [...additions, ...currentReservations];
     return next;
   }
-  if (Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
-    const quantities = new Map<string, number>();
-    for (const product of incoming.stockProducts) {
-      if (!isObject(product) || !product.id) continue;
-      const quantity = Number(product.quantity);
-      if (Number.isFinite(quantity) && quantity >= 0) quantities.set(String(product.id), quantity);
+  if (managerAuthorized) {
+    // Le catalogue PAD est un instantané complet : seuls les managers peuvent
+    // publier sa structure. Les mouvements de stock atomiques gardent leur
+    // contrôle de révision et le jeton manager reste limité dans le temps.
+    if (Array.isArray(incoming.stockAreas) && incoming.stockAreas.length <= 200) {
+      const areas = incoming.stockAreas.filter((area: any) =>
+        isObject(area) && typeof area.id === "string" && area.id.length > 0 && area.id.length <= 160 &&
+        typeof area.name === "string" && area.name.trim().length > 0 && area.name.length <= 120
+      );
+      if (areas.length === incoming.stockAreas.length && new Set(areas.map((area: any) => area.id)).size === areas.length) {
+        next.stockAreas = clone(areas);
+      }
     }
-    next.stockProducts = next.stockProducts.map((product: any) => {
-      const quantity = quantities.get(String(product?.id || ""));
-      return quantity === undefined ? product : { ...product, quantity };
-    });
+    if (Array.isArray(incoming.stockCategories) && incoming.stockCategories.length <= 1000) {
+      const areas = new Set((Array.isArray(next.stockAreas) ? next.stockAreas : []).map((area: any) => String(area.id)));
+      const categories = incoming.stockCategories.filter((category: any) =>
+        isObject(category) && typeof category.id === "string" && category.id.length > 0 && category.id.length <= 160 &&
+        typeof category.name === "string" && category.name.trim().length > 0 && category.name.length <= 120 &&
+        typeof category.area === "string" && areas.has(category.area) &&
+        (category.vatRate == null || category.vatRate === "" || [5.5, 10, 20].includes(Number(category.vatRate)))
+      );
+      if (categories.length === incoming.stockCategories.length && new Set(categories.map((category: any) => category.id)).size === categories.length) {
+        next.stockCategories = clone(categories);
+      }
+    }
+    if (Array.isArray(incoming.stockProducts) && incoming.stockProducts.length <= 5000) {
+      const categoryIds = new Set((Array.isArray(next.stockCategories) ? next.stockCategories : []).map((category: any) => String(category.id)));
+      const products = incoming.stockProducts.filter((product: any) =>
+        isObject(product) && typeof product.id === "string" && product.id.length > 0 && product.id.length <= 160 &&
+        typeof product.categoryId === "string" && categoryIds.has(product.categoryId) &&
+        typeof product.name === "string" && product.name.trim().length > 0 && product.name.length <= 160 &&
+        typeof product.unit === "string" && product.unit.trim().length > 0 && product.unit.length <= 40 &&
+        Number.isFinite(Number(product.quantity)) && Number(product.quantity) >= 0 &&
+        (product.price == null || Number.isFinite(Number(product.price)) && Number(product.price) >= 0) &&
+        (product.purchasePriceHT == null || Number.isFinite(Number(product.purchasePriceHT)) && Number(product.purchasePriceHT) >= 0) &&
+        (product.kegVolumeL == null || Number.isFinite(Number(product.kegVolumeL)) && Number(product.kegVolumeL) > 0) &&
+        (product.servingVolumeCl == null || Number.isFinite(Number(product.servingVolumeCl)) && Number(product.servingVolumeCl) > 0)
+      );
+      if (products.length === incoming.stockProducts.length && new Set(products.map((product: any) => product.id)).size === products.length) {
+        next.stockProducts = clone(products);
+      }
+    }
   }
   if (isObject(incoming.floorPlanTableStates)) {
     const states = isObject(next.floorPlanTableStates) ? { ...next.floorPlanTableStates } : {};
@@ -1079,23 +1110,26 @@ Deno.serve(async (request: Request) => {
       if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
       const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
       const attemptKey = "manager:" + ip;
-      const now = Date.now();
-      const attempt = managerPinAttempts.get(attemptKey);
-      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
-      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
-      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const sessionToken = String(body.sessionToken || "");
       if (!await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""))) {
         return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
       }
+      // Only a signed PAD session may consume manager PIN attempts. Otherwise
+      // unauthenticated requests could exhaust the IP bucket and lock out staff.
+      const now = Date.now();
+      const attempt = managerPinAttempts.get(attemptKey);
+      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
+      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       const valid = Boolean(settings.managerPinHash && settings.managerPinHash === pinHash);
       if (valid) managerPinAttempts.delete(attemptKey);
-      return jsonResponse({ ok: true, valid });
+      const managerSessionToken = valid ? await createManagerSessionToken(SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""), String(settings.managerPinHash || "")) : "";
+      return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
     }
     if (action === "reset-pin") {
       if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
@@ -1465,7 +1499,13 @@ Deno.serve(async (request: Request) => {
       });
     }
 
-    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation);
+    const managerSessionToken = String(body.managerSessionToken || "");
+    const { data: currentSettingsRow, error: currentSettingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", row.restaurant_id).maybeSingle();
+    if (currentSettingsError) throw currentSettingsError;
+    const currentSettings = isObject(currentSettingsRow?.settings) ? currentSettingsRow.settings : {};
+    const managerAuthorized = Boolean(currentSettings.managerPinHash) && await verifyManagerSessionToken(SERVICE_ROLE_KEY, managerSessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""), String(currentSettings.managerPinHash || ""));
+    if (managerSessionToken && !managerAuthorized) return jsonResponse({ ok: false, error: "Session administrateur expirée. Réactive le mode admin." }, 401);
+    const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation, managerAuthorized);
     const sourceClientId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(body.sourceClientId || ""))
       ? String(body.sourceClientId)
       : null;

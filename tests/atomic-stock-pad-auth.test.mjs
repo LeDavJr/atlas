@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
+const auth = readFileSync("supabase/functions/_shared/pad-session-auth.ts", "utf8");
 const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
 const admin = readFileSync("js/admin-tables.js", "utf8");
@@ -26,6 +27,16 @@ assert.match(employeeFlushBlock, /if\(!saved&&!pendingPayload\)pendingPayload=cl
 
 const sessionGate = edge.indexOf('if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized)');
 assert.ok(sessionGate >= 0, "atomic employee actions must remain behind the signed PAD session gate");
+const managerVerifyStart = edge.indexOf('if (action === "verify-manager-pin")');
+const managerVerifyEnd = edge.indexOf('if (action === "reset-pin")', managerVerifyStart);
+assert.ok(managerVerifyStart >= 0 && managerVerifyEnd > managerVerifyStart, "manager PIN verification handler must exist");
+const managerVerifyBlock = edge.slice(managerVerifyStart, managerVerifyEnd);
+assert.ok(managerVerifyBlock.indexOf("verifyPadSessionToken(") < managerVerifyBlock.indexOf("managerPinAttempts.get("), "unauthenticated requests must not consume or exhaust manager PIN attempt limits");
+const lockPadStart = employee.indexOf("function lockPadWhenLeaving()");
+const lockPadEnd = employee.indexOf("document.addEventListener(\"visibilitychange\"", lockPadStart);
+assert.ok(lockPadStart >= 0 && lockPadEnd > lockPadStart, "PAD lock-on-leave handler must exist");
+const lockPadBlock = employee.slice(lockPadStart, lockPadEnd);
+assert.ok(lockPadBlock.indexOf("saveEmployeeState({flush:true})") < lockPadBlock.indexOf("cloud.clearManagerAuthorization?.()"), "manager changes must flush before the in-memory manager authorization is cleared on PAD lock");
 assert.equal(edge.includes('if (action === "stock-movements")'), false, "generic arbitrary stock movement endpoint must be removed");
 assert.doesNotMatch(edge.slice(0, edge.indexOf("const found = await findInviteState")), /action !== "stock-movements"/, "retired stock-movements action must not remain in the PAD action allowlist");
 assert.equal(cloud.includes("applyEmployeeStockMovements"), false, "unused generic stock movement client API must be removed");
@@ -448,3 +459,19 @@ assert.match(dismissalSql, /Dismissal stock returns do not match committed stock
 assert.match(dismissalSql, /metadata->>'orderId'=any\(v_order_ids\)/, "dismissal returns must be derived from the server stock ledger for this table session");
 assert.match(dismissalSql, /where not \(value->>'ownerInviteId'=v_owner_id and value->>'sessionId'=p_session_id\)/, "dismissal must release only the matching table lock");
 console.log("PASS: employee dismissal stock returns are server-derived and idempotent");
+
+
+assert.match(edge, /createManagerSessionToken/, "manager PIN verification must issue a signed manager-scoped token");
+assert.match(edge, /verifyManagerSessionToken\(SERVICE_ROLE_KEY, managerSessionToken/, "server must verify manager scope against current restaurant PIN hash");
+assert.match(edge, /if \(managerAuthorized\) \{[\s\S]*?incoming\.stockProducts/, "employee saves must not overwrite stock catalogue without manager authorization");
+assert.match(edge, /if \(managerAuthorized\) \{[\s\S]*?incoming\.stockAreas/, "only a manager session may publish stock area changes");
+assert.match(edge, /incoming\.stockCategories[\s\S]*?areas\.has\(category\.area\)/, "manager category updates must reference an existing stock area");
+assert.match(edge, /incoming\.stockProducts[\s\S]*?categoryIds\.has\(product\.categoryId\)/, "manager product updates must reference an existing stock category");
+assert.match(edge, /new Set\(products\.map\(\(product: any\) => product\.id\)\)/, "manager product catalog must reject duplicate product IDs");
+
+assert.match(cloud, /sourceClientId:clientId\(\),\s*managerSessionToken/, "employee saves must carry the in-memory manager authorization token");
+assert.match(auth, /payload\?\.scope === "manager"/, "manager tokens must be scope-separated from ordinary PAD sessions");
+assert.match(cloud, /managerSessionToken=result\.valid===true\?String\(result\.managerSessionToken\|\|""\):""/, "PAD must retain the manager token returned by the server");
+assert.match(cloud, /function clearManagerAuthorization\(\)\s*\{\s*managerSessionToken="";\s*\}/, "manager authorization must be explicitly clearable");
+assert.doesNotMatch(edge, /\\\\n/, "edge function source must not contain escaped newline text in executable statements");
+console.log("PASS: manager-only stock quantity synchronization is server-authorized and token lifecycle is wired");

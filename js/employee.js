@@ -822,7 +822,7 @@ async function initializeEmployee(){
           employeeState.isLocked=false;
           employeeCloudPinConfigured=false;
           employeeState.pinResetAt=resetAt;
-          managerAdminMode=false;
+          managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
           saveEmployeeState({syncShared:false});
           byId("newPin").value="";byId("confirmPin").value="";byId("pinSetupError").textContent="";
           byId("setupWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
@@ -833,13 +833,13 @@ async function initializeEmployee(){
         syncEmployeeSharedFromAtlas(false);
         const isEnabled=employeeState?.accessEnabled!==false;
         if(wasEnabled&&!isEnabled){
-          managerAdminMode=false;
+          managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
           saveEmployeeState({syncShared:false});
           showAuthScreen("offDuty");
           return;
         }
         if(!wasEnabled&&isEnabled){
-          managerAdminMode=false;
+          managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
           if(employeeState.pinHash){
             employeeState.isLocked=true;
             saveEmployeeState({syncShared:false});
@@ -863,11 +863,11 @@ async function initializeEmployee(){
         }
       });
       window.addEventListener("atlascloud:revoked",()=>{
-        managerAdminMode=false;
+        managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
         showAuthScreen("invalid");
       });
       window.addEventListener("atlascloud:auth-expired",()=>{
-        managerAdminMode=false;
+        managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
         if(employeeKioskRestaurantId){
           returnToSharedPadLink();
           return;
@@ -1125,7 +1125,7 @@ function returnToSharedPadLink(){
     employeeKioskRestaurantId=new URLSearchParams(location.hash.slice(1)).get("kiosk")||"";
   }
   if(!employeeKioskRestaurantId)return;
-  managerAdminMode=false;
+  managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
   employeeWasHidden=false;
   if(employeeState)employeeState.isLocked=true;
   try{
@@ -1153,7 +1153,7 @@ function lockEmployee(){
   returnToSharedPadLink();
 }
 function showEmployeeApp(){
-  managerAdminMode=false;
+  managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
   employeeView="home";
   homeTableFilter="mine";
   showAuthScreen("app");
@@ -1723,6 +1723,9 @@ async function changeEmployeePinFromSettings(event){
 }
 function leaveManagerAdminMode(){
   managerAdminMode=false;
+  const cloud=window.AtlasCloud;
+  if(cloud?.flush)cloud.flush().catch(error=>console.warn("Sauvegarde du mode admin incomplète :",error)).finally(()=>cloud.clearManagerAuthorization?.());
+  else cloud?.clearManagerAuthorization?.();
   adminSelectedAreaId=null;adminSelectedCategoryId=null;editingAdminProductId=null;adminPendingDelete=null;
   showEmployeeView("more");
   showToast("Mode administrateur fermé.");
@@ -5305,7 +5308,7 @@ window.addEventListener("storage",event=>{
       if(!latest||latest.inviteId!==employeeState.inviteId)return;
       employeeState=latest;
       if(employeeState.isLocked&&employeeState.pinHash){
-        managerAdminMode=false;
+        managerAdminMode=false;window.AtlasCloud?.clearManagerAuthorization?.();
         byId("lockWelcome").textContent="Bonjour "+employeeState.employee.firstName+" !";
         showEmployeePinGate();
       }else if(!byId("employeeApp").hidden){
@@ -5347,6 +5350,9 @@ function lockPadWhenLeaving(){
     showAuthScreen("lock");
   }
   saveEmployeeState({flush:true});
+  const cloud=window.AtlasCloud;
+  if(cloud?.flush)cloud.flush().catch(error=>console.warn("Sauvegarde avant verrouillage du PAD impossible :",error)).finally(()=>cloud.clearManagerAuthorization?.());
+  else cloud?.clearManagerAuthorization?.();
 }
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden"){
