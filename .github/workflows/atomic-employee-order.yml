@@ -6,6 +6,9 @@ on:
       - "tests/atomic-employee-order.sql"
       - "tests/atomic-stock-pad-auth.test.mjs"
       - "tests/persistent-pin-rate-limits.sql"
+      - "tests/private-manager-pin-storage.sql"
+      - "supabase/functions/admin-security/index.ts"
+      - "js/app.js"
       - "supabase/functions/employee-pad-sync/index.ts"
       - "js/atlas-cloud.js"
       - ".github/workflows/atomic-employee-order.yml"
@@ -107,3 +110,27 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/persistent-pin-rate-limits.sql
+      - name: Create restaurant settings fixture for private Admin PIN migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 <<'SQL'
+          create table public.restaurants (id uuid primary key);
+          create table public.restaurant_settings (
+            restaurant_id uuid primary key references public.restaurants(id) on delete cascade,
+            settings jsonb not null default '{}'::jsonb,
+            updated_at timestamptz not null default now()
+          );
+          insert into public.restaurants(id) values ('00000000-0000-4000-8000-000000000001');
+          insert into public.restaurant_settings(restaurant_id,settings)
+          values ('00000000-0000-4000-8000-000000000001',
+            jsonb_build_object('managerPinHash',repeat('a',64),'preservedSetting','keep-me'));
+          SQL
+      - name: Apply private Admin PIN storage migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101230000_atlas_private_manager_pin_storage.sql
+      - name: Test private Admin PIN storage and service-role isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/private-manager-pin-storage.sql
