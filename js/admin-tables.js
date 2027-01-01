@@ -888,13 +888,139 @@ function removeDraft(id,index){
  if(!saved)return false;
  return true;
 }
-function recordPayment(id,method,raw){if(busy)return;const {p,session}=current();if(!session||!requireAdminTableLock(session))return;const data=paymentData(session),t=totals(session,p);let tender=raw.trim()?Math.round(Number(raw.replace(/\s/g,"").replace(",","."))*100):t.dueCents;if(!Number.isFinite(tender)||tender<=0||t.dueCents<=0){alert("Montant invalide ou aucun solde à encaisser.");return;}let amount=tender,change=0,tip=0;if(method==="cash"){amount=Math.min(tender,t.dueCents);change=Math.max(0,tender-t.dueCents);}else if(method==="card"){amount=Math.min(tender,t.dueCents);tip=Math.max(0,tender-t.dueCents);}else if(method==="ancv"||method==="meal_ticket")amount=Math.min(tender,t.dueCents);if(amount<=0||amount>t.dueCents){alert("Le paiement dépasse le reste à payer.");return;}
- const allocations=[],creditUses=[];if(amount===t.dueCents){let credit=data.transactions.filter(x=>!x.voidedAt).reduce((n,x)=>n+Math.max(0,Number(x.creditRemainingCents??x.amountCents)||0),0);for(const tx of data.transactions.filter(x=>!x.voidedAt&&Number(x.creditRemainingCents??x.amountCents)>0)){if(!credit)break;const available=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),use=Math.min(credit,available);if(use<=0)continue;tx.creditRemainingCents=Math.max(0,available-use);creditUses.push({transactionId:tx.id,amountCents:use});credit-=use;}t.lines.forEach(line=>{let qty=line.remainingQuantity;line.sources.forEach(src=>{const available=Math.max(0,src.quantity-src.paidQuantity),take=Math.min(qty,available);if(take>0){allocations.push({orderId:src.orderId,lineIndex:src.lineIndex,quantity:take,unitCents:src.unitCents,...(src.allocationId?{allocationId:src.allocationId}:{}),...(src.sharePersonId?{sharePersonId:src.sharePersonId}:{})});qty-=take;}});});}
- const now=new Date().toISOString(),labels={card:"Carte bancaire",cash:"Espèces",check:"Chèque",ancv:"ANCV",meal_ticket:"Chèque restaurant",meal_card:"Carte restaurant",other:"Autre"};data.transactions.push({id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:labels[method]||method,amountCents:amount,tenderedCents:tender,changeCents:change,tipCents:tip,allocations,creditUses,createdAt:now,employeeName:"Administration",creditRemainingCents:allocations.length?0:amount});session.paymentUpdatedAt=now;busy=true;const ok=persist(session);busy=false;if(!ok)return;if(change)alert("Monnaie à rendre : "+money(change));if(tip)alert("Pourboire CB enregistré : "+money(tip));render();}
-function applyDiscount(id,type="remise"){const {p,session}=current();if(!session||!requireAdminTableLock(session))return;const data=paymentData(session),t=totals(session,p);if(data.transactions.some(x=>!x.voidedAt)){alert("Les remises et offres doivent être appliquées avant le premier encaissement.");return;}const raw=prompt(type==="offert"?"Montant offert en euros :":"Montant de la remise en euros :","0,00");if(raw===null)return;const amount=Math.round(Number(raw.replace(",","."))*100);if(!Number.isInteger(amount)||amount<=0||amount>t.subtotalCents-data.discountCents){alert("Montant invalide.");return;}data.discountCents=(Number(data.discountCents)||0)+amount;data.notes.push({type,amountCents:amount,createdAt:new Date().toISOString(),by:"Administration"});if(persist(session))render();}
-function addPaymentNote(id){const {session}=current();if(!session||!requireAdminTableLock(session))return;const note=prompt("Note interne sur l’encaissement :");if(!note?.trim())return;paymentData(session).notes.push({type:"note",text:note.trim(),createdAt:new Date().toISOString(),by:"Administration"});if(persist(session))render();}
-function voidPayment(id,txId){const {p,session}=current();if(!session||!requireAdminTableLock(session))return;const data=paymentData(session),tx=data.transactions.find(x=>x.id===txId);if(!tx||tx.voidedAt)return;if(data.transactions.some(x=>!x.voidedAt&&(x.creditUses||[]).some(u=>u.transactionId===txId))){alert("Ce paiement a déjà servi à couvrir des articles. Annule d'abord le paiement qui l'utilise.");return;}if(!confirm("Annuler ce paiement de "+money(tx.amountCents)+" ? L'opération restera dans l'historique."))return;(tx.creditUses||[]).forEach(u=>{const credit=data.transactions.find(x=>x.id===u.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(u.amountCents||0);});tx.voidedAt=new Date().toISOString();tx.voidedBy="Administration";if(persist(session))render();}
-async function closeTable(id){let {session}=current();if(!session||String(session.id)!==String(id)||!hasAdminTableLock(session))return;if(!await ensureAdminTableLock(session))return;const latest=current();const p=latest.p;session=latest.session;if(!session||String(session.id)!==String(id)){alert("Cette table n’est plus active. Actualise les tables.");return;}const t=totals(session,p);if(t.dueCents>0){alert("Impossible de clôturer : il reste "+money(t.dueCents)+" à encaisser.");return;}if(!confirm("Clôturer la table "+session.tableName+" ?"))return;const map=p.employeePadSessionsByEmployee||{},owner=String(session.ownerInviteId||session.employeeSessionKey||"");const entry=map[owner];if(!owner||!entry||!Array.isArray(entry.activeTables)){alert("Impossible de clôturer : le propriétaire de cette table est introuvable. Actualise les tables.");return;}const activeIndex=entry.activeTables.findIndex(item=>String(item?.id)===String(session.id));if(activeIndex<0){alert("Impossible de clôturer : cette table n’est plus active dans la session de son propriétaire. Actualise les tables.");return;}entry.activeTables.splice(activeIndex,1);entry.completedOrders=Array.isArray(entry.completedOrders)?entry.completedOrders:[];entry.completedOrders.unshift({...session,closedAt:new Date().toISOString(),revenue:t.totalCents/100});const locks=p.activeTableLocks&&typeof p.activeTableLocks==="object"?p.activeTableLocks:{};Object.entries(locks).forEach(([key,lock])=>{if(!lock||typeof lock!=="object")return;const sameOwner=String(lock.ownerInviteId||"")===owner;const sameSession=String(lock.sessionId||"")===String(session.id);const sameFloor=Boolean(session.floorTableId)&&String(lock.floorTableId||"")===String(session.floorTableId);const sameName=sameOwner&&String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(session.tableName||"").trim().toLocaleLowerCase("fr-FR");if(sameSession||sameFloor||sameName)delete locks[key];});p.activeTableLocks=locks;entry.updatedAt=new Date().toISOString();if(session.floorTableId&&p.floorPlanTableStates)p.floorPlanTableStates[session.floorTableId]=false;p.employeePadSessionsByEmployee=map;write(p);document.querySelector(".admin-table-window-overlay")?.remove();selectedId="";render();}
+async function freshAdminLockedTable(id){
+ const initial=current().session;
+ if(!initial||String(initial.id)!==String(id)){
+  alert("Cette table n’est plus active. Actualise les tables.");
+  return null;
+ }
+ if(!hasAdminTableLock(initial)){requireAdminTableLock(initial);return null;}
+ if(!await ensureAdminTableLock(initial))return null;
+ const latest=current();
+ if(!latest.session||String(latest.session.id)!==String(id)){
+  alert("Cette table n’est plus active. Actualise les tables.");
+  return null;
+ }
+ return latest;
+}
+async function recordPayment(id,method,raw){
+ if(busy)return;
+ busy=true;
+ try{
+  let latest=await freshAdminLockedTable(id);
+  if(!latest)return;
+  let {p,session}=latest;
+  let data=paymentData(session),t=totals(session,p);
+  const tender=String(raw||"").trim()?Math.round(Number(String(raw).replace(/\\s/g,"").replace(",","."))*100):t.dueCents;
+  if(!Number.isFinite(tender)||tender<=0||t.dueCents<=0){alert("Montant invalide ou aucun solde à encaisser.");return;}
+  let amount=tender,change=0,tip=0;
+  if(method==="cash"){amount=Math.min(tender,t.dueCents);change=Math.max(0,tender-t.dueCents);}
+  else if(method==="card"){amount=Math.min(tender,t.dueCents);tip=Math.max(0,tender-t.dueCents);}
+  else if(method==="ancv"||method==="meal_ticket")amount=Math.min(tender,t.dueCents);
+  if(amount<=0||amount>t.dueCents){alert("Le paiement dépasse le reste à payer.");return;}
+  // Revalider après toute attente cloud et recalculer sur l'état le plus récent.
+  latest=await freshAdminLockedTable(id);
+  if(!latest)return;
+  ({p,session}=latest);
+  data=paymentData(session);t=totals(session,p);
+  if(t.dueCents<=0||amount>t.dueCents){alert("Le solde de cette table a changé. Vérifie le montant avant de réessayer.");render();return;}
+  const allocations=[],creditUses=[];
+  if(amount===t.dueCents){
+   let credit=data.transactions.filter(x=>!x.voidedAt).reduce((n,x)=>n+Math.max(0,Number(x.creditRemainingCents??x.amountCents)||0),0);
+   for(const tx of data.transactions.filter(x=>!x.voidedAt&&Number(x.creditRemainingCents??x.amountCents)>0)){
+    if(!credit)break;
+    const available=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),use=Math.min(credit,available);
+    if(use<=0)continue;
+    tx.creditRemainingCents=Math.max(0,available-use);
+    creditUses.push({transactionId:tx.id,amountCents:use});credit-=use;
+   }
+   t.lines.forEach(line=>{let qty=line.remainingQuantity;line.sources.forEach(src=>{const available=Math.max(0,src.quantity-src.paidQuantity),take=Math.min(qty,available);if(take>0){allocations.push({orderId:src.orderId,lineIndex:src.lineIndex,quantity:take,unitCents:src.unitCents,...(src.allocationId?{allocationId:src.allocationId}:{}),...(src.sharePersonId?{sharePersonId:src.sharePersonId}:{})});qty-=take;}});});
+  }
+  const now=new Date().toISOString(),labels={card:"Carte bancaire",cash:"Espèces",check:"Chèque",ancv:"ANCV",meal_ticket:"Chèque restaurant",meal_card:"Carte restaurant",other:"Autre"};
+  data.transactions.push({id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:labels[method]||method,amountCents:amount,tenderedCents:tender,changeCents:change,tipCents:tip,allocations,creditUses,createdAt:now,employeeName:"Administration",creditRemainingCents:allocations.length?0:amount});
+  session.paymentUpdatedAt=now;
+  const ok=persist(session);
+  if(!ok)return;
+  if(change)alert("Monnaie à rendre : "+money(change));
+  if(tip)alert("Pourboire CB enregistré : "+money(tip));
+  render();
+ }finally{busy=false;}
+}
+async function applyDiscount(id,type="remise"){
+ let latest=await freshAdminLockedTable(id);
+ if(!latest)return;
+ let {p,session}=latest,data=paymentData(session),t=totals(session,p);
+ if(data.transactions.some(x=>!x.voidedAt)){alert("Les remises et offres doivent être appliquées avant le premier encaissement.");return;}
+ const raw=prompt(type==="offert"?"Montant offert en euros :":"Montant de la remise en euros :","0,00");
+ if(raw===null)return;
+ latest=await freshAdminLockedTable(id);
+ if(!latest)return;
+ ({p,session}=latest);data=paymentData(session);t=totals(session,p);
+ const amount=Math.round(Number(raw.replace(",","."))*100);
+ if(!Number.isInteger(amount)||amount<=0||amount>t.subtotalCents-data.discountCents){alert("Montant invalide ou solde modifié. Vérifie puis réessaie.");return;}
+ if(data.transactions.some(x=>!x.voidedAt)){alert("Un encaissement a été enregistré entre-temps. La remise n'est plus possible.");return;}
+ data.discountCents=(Number(data.discountCents)||0)+amount;
+ data.notes.push({type,amountCents:amount,createdAt:new Date().toISOString(),by:"Administration"});
+ if(persist(session))render();
+}
+async function addPaymentNote(id){
+ let latest=await freshAdminLockedTable(id);
+ if(!latest)return;
+ const note=prompt("Note interne sur l’encaissement :");
+ if(!note?.trim())return;
+ latest=await freshAdminLockedTable(id);
+ if(!latest)return;
+ paymentData(latest.session).notes.push({type:"note",text:note.trim(),createdAt:new Date().toISOString(),by:"Administration"});
+ if(persist(latest.session))render();
+}
+async function voidPayment(id,txId){
+ let latest=await freshAdminLockedTable(id);
+ if(!latest)return;
+ let data=paymentData(latest.session),tx=data.transactions.find(x=>x.id===txId);
+ if(!tx||tx.voidedAt)return;
+ if(data.transactions.some(x=>!x.voidedAt&&(x.creditUses||[]).some(u=>u.transactionId===txId))){alert("Ce paiement a déjà servi à couvrir des articles. Annule d'abord le paiement qui l'utilise.");return;}
+ if(!confirm("Annuler ce paiement de "+money(tx.amountCents)+" ? L'opération restera dans l'historique."))return;
+ latest=await freshAdminLockedTable(id);
+ if(!latest)return;
+ data=paymentData(latest.session);tx=data.transactions.find(x=>x.id===txId);
+ if(!tx||tx.voidedAt){alert("Ce paiement a déjà été modifié. Actualise l'historique.");return;}
+ if(data.transactions.some(x=>!x.voidedAt&&(x.creditUses||[]).some(u=>u.transactionId===txId))){alert("Ce paiement est maintenant utilisé par un autre règlement. Annulation refusée.");return;}
+ (tx.creditUses||[]).forEach(u=>{const credit=data.transactions.find(x=>x.id===u.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(u.amountCents||0);});
+ tx.voidedAt=new Date().toISOString();tx.voidedBy="Administration";
+ if(persist(latest.session))render();
+}
+async function closeTable(id){
+ let latest=await freshAdminLockedTable(id);
+ if(!latest)return;
+ let {p,session}=latest,t=totals(session,p);
+ if(t.dueCents>0){alert("Impossible de clôturer : il reste "+money(t.dueCents)+" à encaisser.");return;}
+ if(!confirm("Clôturer la table "+session.tableName+" ?"))return;
+ latest=await freshAdminLockedTable(id);
+ if(!latest)return;
+ ({p,session}=latest);t=totals(session,p);
+ if(t.dueCents>0){alert("Impossible de clôturer : il reste "+money(t.dueCents)+" à encaisser.");return;}
+ const map=p.employeePadSessionsByEmployee||{},owner=String(session.ownerInviteId||session.employeeSessionKey||"");
+ const entry=map[owner];
+ if(!owner||!entry||!Array.isArray(entry.activeTables)){alert("Impossible de clôturer : le propriétaire de cette table est introuvable. Actualise les tables.");return;}
+ const activeIndex=entry.activeTables.findIndex(item=>String(item?.id)===String(session.id));
+ if(activeIndex<0){alert("Impossible de clôturer : cette table n’est plus active dans la session de son propriétaire. Actualise les tables.");return;}
+ entry.activeTables.splice(activeIndex,1);
+ entry.completedOrders=Array.isArray(entry.completedOrders)?entry.completedOrders:[];
+ entry.completedOrders.unshift({...session,closedAt:new Date().toISOString(),revenue:t.totalCents/100});
+ const locks=p.activeTableLocks&&typeof p.activeTableLocks==="object"?p.activeTableLocks:{};
+ Object.entries(locks).forEach(([key,lock])=>{
+  if(!lock||typeof lock!=="object")return;
+  const sameOwner=String(lock.ownerInviteId||"")===owner;
+  const sameSession=String(lock.sessionId||"")===String(session.id);
+  const sameFloor=Boolean(session.floorTableId)&&String(lock.floorTableId||"")===String(session.floorTableId);
+  const sameName=sameOwner&&String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(session.tableName||"").trim().toLocaleLowerCase("fr-FR");
+  if(sameSession||sameFloor||sameName)delete locks[key];
+ });
+ p.activeTableLocks=locks;entry.updatedAt=new Date().toISOString();
+ if(session.floorTableId&&p.floorPlanTableStates)p.floorPlanTableStates[session.floorTableId]=false;
+ p.employeePadSessionsByEmployee=map;write(p);
+ document.querySelector(".admin-table-window-overlay")?.remove();selectedId="";render();
+}
 function reservationForCurrentService(p,tableName){
  const now=new Date(),key=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
  const current=String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0");
