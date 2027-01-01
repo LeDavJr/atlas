@@ -1037,8 +1037,11 @@ function openAdminWaitingQuantity(sessionId,index){
    waitingLine.quantity=qty;waitingLine.stockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;
    session.items.splice(index+1,0,waitingLine);
   }else{
-   const source=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId)),recipeNeeds=getAdminRecipeNeeds(source,qty,p);
-   line.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];
+   const source=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId));
+   if(line.stockDeducted!==true||!Array.isArray(line.recipeStockDeductions)){
+    const recipeNeeds=getAdminRecipeNeeds(source,qty,p);
+    line.recipeStockDeductions=recipeNeeds?Array.from(recipeNeeds,([stockProductId,quantity])=>({stockProductId,quantity})):[];
+   }
    line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;
   }
   if(persist(session,payload=>payload.stockProducts=p.stockProducts))render();overlay.remove();
