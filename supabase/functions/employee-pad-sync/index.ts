@@ -920,6 +920,41 @@ function mergeEmployeeTableSnapshots(
   return { activeTables: activeTables.slice(0, 100), completedOrders: [...completed.values()].slice(0, 100) };
 }
 
+function isValidManagerStockCatalogGraph(incoming: Record<string, any>): boolean {
+  const areas = incoming.stockAreas;
+  const categories = incoming.stockCategories;
+  const products = incoming.stockProducts;
+  if (!Array.isArray(areas) || areas.length === 0 || areas.length > 200 ||
+      !Array.isArray(categories) || categories.length > 1000 ||
+      !Array.isArray(products) || products.length > 5000) return false;
+  const validAreas = areas.filter((area: any) =>
+    isObject(area) && typeof area.id === "string" && area.id.length > 0 && area.id.length <= 160 &&
+    typeof area.name === "string" && area.name.trim().length > 0 && area.name.length <= 120
+  );
+  const areaIds = new Set(validAreas.map((area: any) => area.id));
+  const validCategories = categories.filter((category: any) =>
+    isObject(category) && typeof category.id === "string" && category.id.length > 0 && category.id.length <= 160 &&
+    typeof category.name === "string" && category.name.trim().length > 0 && category.name.length <= 120 &&
+    typeof category.area === "string" && areaIds.has(category.area) &&
+    (category.vatRate == null || category.vatRate === "" || [5.5, 10, 20].includes(Number(category.vatRate)))
+  );
+  const categoryIds = new Set(validCategories.map((category: any) => category.id));
+  const validProducts = products.filter((product: any) =>
+    isObject(product) && typeof product.id === "string" && product.id.length > 0 && product.id.length <= 160 &&
+    typeof product.categoryId === "string" && categoryIds.has(product.categoryId) &&
+    typeof product.name === "string" && product.name.trim().length > 0 && product.name.length <= 160 &&
+    typeof product.unit === "string" && product.unit.trim().length > 0 && product.unit.length <= 40 &&
+    Number.isFinite(Number(product.quantity)) && Number(product.quantity) >= 0 &&
+    (product.price == null || Number.isFinite(Number(product.price)) && Number(product.price) >= 0) &&
+    (product.purchasePriceHT == null || Number.isFinite(Number(product.purchasePriceHT)) && Number(product.purchasePriceHT) >= 0) &&
+    (product.kegVolumeL == null || Number.isFinite(Number(product.kegVolumeL)) && Number(product.kegVolumeL) > 0) &&
+    (product.servingVolumeCl == null || Number.isFinite(Number(product.servingVolumeCl)) && Number(product.servingVolumeCl) > 0)
+  );
+  return validAreas.length === areas.length && new Set(validAreas.map((area: any) => area.id)).size === validAreas.length &&
+    validCategories.length === categories.length && new Set(validCategories.map((category: any) => category.id)).size === validCategories.length &&
+    validProducts.length === products.length && new Set(validProducts.map((product: any) => product.id)).size === validProducts.length;
+}
+
 function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>, managerAuthorized = false): Record<string, any> {
   const next = clone(currentPayload);
   if (invitation.accessEnabled === false) {
@@ -1503,6 +1538,10 @@ Deno.serve(async (request: Request) => {
     const currentSettings = isObject(currentSettingsRow?.settings) ? currentSettingsRow.settings : {};
     const managerAuthorized = Boolean(currentSettings.managerPinHash) && await verifyManagerSessionToken(SERVICE_ROLE_KEY, managerSessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""), String(currentSettings.managerPinHash || ""));
     if (managerSessionToken && !managerAuthorized) return jsonResponse({ ok: false, error: "Session administrateur expirée. Réactive le mode admin." }, 401);
+    const hasStockCatalog = ["stockAreas", "stockCategories", "stockProducts"].some(key => Object.prototype.hasOwnProperty.call(body.payload, key));
+    if (managerAuthorized && hasStockCatalog && !isValidManagerStockCatalogGraph(body.payload)) {
+      return jsonResponse({ ok: false, error: "Catalogue de stock invalide ou incomplet. Aucune modification du catalogue n'a été enregistrée." }, 400);
+    }
     const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation, managerAuthorized);
     const sourceClientId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(body.sourceClientId || ""))
       ? String(body.sourceClientId)
