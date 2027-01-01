@@ -1,0 +1,55 @@
+name: Analytics trigger execution privilege tests
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/*analytics_trigger_exec*.sql'
+      - 'tests/analytics-trigger-exec.sql'
+      - '.github/workflows/analytics-trigger-exec.yml'
+  push:
+    branches:
+      - fix/security-analytics-trigger-exec
+    paths:
+      - 'supabase/migrations/*analytics_trigger_exec*.sql'
+      - 'tests/analytics-trigger-exec.sql'
+      - '.github/workflows/analytics-trigger-exec.yml'
+
+jobs:
+  sql-security:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: atlas_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d atlas_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply analytics trigger privilege migration
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon;
+          create role authenticated;
+          create schema auth;
+          create schema vault;
+          create table public.restaurant_app_state(id bigint);
+          create or replace function public.atlas_analytics_capture_payment_events()
+          returns trigger language plpgsql as $$ begin return new; end $$;
+          create trigger restaurant_app_state_analytics_payment_events
+          after insert on public.restaurant_app_state
+          for each row execute function public.atlas_analytics_capture_payment_events();
+          SQL
+          psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261231120000_lock_down_analytics_trigger_function.sql
+      - name: Verify trigger privileges and attachment
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/analytics-trigger-exec.sql
