@@ -26,7 +26,7 @@ let pointageProcessing = false;
 let employeeScheduleExpandedId = null;
 let editingReservationId = null;
 let restaurantPhoneData = "";
-let managerPinHashData = "";
+let managerPinConfiguredData = "";
 let stockAreasData = defaultStockAreas();
 let stockCategoriesData = [];
 let stockProductsData = [];
@@ -154,7 +154,6 @@ function saveData(stockReason = "ajustement", stockDetails = null) {
       employeeTimePeriods: employeeTimePeriodsData,
       employeeTimePeriodStartedAt: employeeTimePeriodStartedAtData,
       restaurantPhone: restaurantPhoneData,
-      managerPinHash: managerPinHashData,
       stockAreas: stockAreasData,
       stockCategories: stockCategoriesData,
       stockProducts: stockProductsData,
@@ -234,7 +233,6 @@ function loadData() {
       ? saved.restaurantPhone
       : "";
     // Le hash cloud est la source de vérité : un état local ancien ou incomplet ne doit jamais effacer le code déjà chargé.
-    if (typeof saved.managerPinHash === "string" && saved.managerPinHash) managerPinHashData = saved.managerPinHash;
     stockAreasData = Array.isArray(saved.stockAreas)
       ? saved.stockAreas.filter(item => item && item.id && item.name)
           .map(item => ({ ...item, id: String(item.id), name: String(item.name).trim(), vatRate: item.vatRate == null || item.vatRate === "" ? null : Number(item.vatRate) }))
@@ -5313,7 +5311,7 @@ async function saveManagerPin() {
   el("managerPin").value = "";
   el("managerPinConfirm").value = "";
   if (!cloudSaved) return;
-  managerPinHashData = hash;
+  managerPinConfiguredData = true;
   saveData();
   if (status) status.textContent = "Code administrateur enregistré dans le cloud et disponible sur tous les appareils de cet établissement.";
 }
@@ -5349,7 +5347,7 @@ async function createEmployeeInvite() {
     alert("Impossible de préparer l'invitation cloud : " + (error.message || "Erreur inconnue"));
     return;
   }
-  if (!managerPinHashData) {
+  if (!managerPinConfiguredData) {
     alert("Configurez d’abord un code administrateur dans Paramètres avant de créer un lien employé.");
     showSection("settingsSection", document.querySelector(".settings-nav"));
     return;
@@ -5577,15 +5575,15 @@ async function copyEmployeeInviteLink() {
 }
 
 async function requestEmployeeAdminPin(actionLabel) {
-  if (!managerPinHashData && window.AtlasCloud && !window.AtlasCloud.isReady()) {
+  if (!managerPinConfiguredData && window.AtlasCloud && !window.AtlasCloud.isReady()) {
     try {
       const connection = await window.AtlasCloud.initialize();
-      if (connection?.managerPinHash) managerPinHashData = connection.managerPinHash;
+      if (typeof connection?.managerPinConfigured === "boolean") managerPinConfiguredData = connection.managerPinConfigured;
     } catch (error) {
       console.warn("Chargement du code administrateur :", error);
     }
   }
-  if (!managerPinHashData) {
+  if (!managerPinConfiguredData) {
     alert("Aucun code administrateur synchronisé. Configure ton code à 6 chiffres dans Paramètres puis réessaie.");
     showSection("settingsSection", document.querySelector(".settings-nav"));
     return false;
@@ -5644,7 +5642,10 @@ async function requestEmployeeAdminPin(actionLabel) {
       submit.disabled = true;
       try {
         const candidate = await hashManagerPin(pin);
-        if (candidate && candidate === managerPinHashData) {
+        const valid = candidate && window.AtlasCloud
+          ? await window.AtlasCloud.verifyAdminManagerPin(candidate)
+          : false;
+        if (valid) {
           finish(true);
           return;
         }
@@ -5670,7 +5671,7 @@ async function flushEmployeeAdminChanges() {
     try {
       const connection = await window.AtlasCloud.initialize();
       if (!connection?.ready) return false;
-      if (connection.managerPinHash) managerPinHashData = connection.managerPinHash;
+      if (typeof connection.managerPinConfigured === "boolean") managerPinConfiguredData = connection.managerPinConfigured;
     } catch (error) {
       return false;
     }
@@ -6886,7 +6887,7 @@ document.addEventListener("DOMContentLoaded", function() {
     el("restaurantPhone").addEventListener("change", saveRestaurantPhone);
   }
   if (el("managerPinStatus")) {
-    el("managerPinStatus").textContent = managerPinHashData
+    el("managerPinStatus").textContent = managerPinConfiguredData
       ? "Un code administrateur est déjà configuré. Vous pouvez le remplacer ci-dessus."
       : "Aucun code administrateur configuré pour le moment.";
   }
@@ -6911,7 +6912,7 @@ document.addEventListener("DOMContentLoaded", function() {
       el("restaurantPhone").value = restaurantPhoneData;
     }
     if (el("managerPinStatus")) {
-      el("managerPinStatus").textContent = managerPinHashData
+      el("managerPinStatus").textContent = managerPinConfiguredData
         ? "Un code administrateur est déjà configuré."
         : "Aucun code administrateur configuré pour le moment.";
     }
@@ -6919,14 +6920,7 @@ document.addEventListener("DOMContentLoaded", function() {
   if(!pointageStandalone&&window.AtlasCloud){
     window.AtlasCloud.initialize().then(result=>{
       if(!result?.ready)return;
-      if(typeof result.managerPinHash==="string"&&result.managerPinHash){
-        managerPinHashData=result.managerPinHash;
-        try{
-          const stored=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")||{};
-          stored.managerPinHash=result.managerPinHash;
-          localStorage.setItem(STORAGE_KEY,JSON.stringify(stored));
-        }catch(error){}
-      }
+      managerPinConfiguredData = result.managerPinConfigured === true;
       const refreshFromCloud=()=>{
         loadData();
         initializeTables();
@@ -6951,7 +6945,7 @@ document.addEventListener("DOMContentLoaded", function() {
         updateAllTableSelects();
         updateDashboard();
         if(el("restaurantPhone")&&document.activeElement!==el("restaurantPhone"))el("restaurantPhone").value=restaurantPhoneData;
-        if(el("managerPinStatus"))el("managerPinStatus").textContent=managerPinHashData
+        if(el("managerPinStatus"))el("managerPinStatus").textContent=managerPinConfiguredData
           ?"Un code administrateur est déjà configuré."
           :"Aucun code administrateur configuré pour le moment.";
       };
