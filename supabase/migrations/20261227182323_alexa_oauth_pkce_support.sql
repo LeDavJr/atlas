@@ -1,0 +1,1 @@
+alter table public.alexa_oauth_states add column if not exists code_challenge text, add column if not exists code_challenge_method text; alter table public.alexa_oauth_codes add column if not exists code_challenge text, add column if not exists code_challenge_method text;
