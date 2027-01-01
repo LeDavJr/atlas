@@ -2019,14 +2019,19 @@ function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
     merged.set(String(order.id),{...previous,...order,items:Array.isArray(previous.items)&&previous.items.length?previous.items:(Array.isArray(order.items)?order.items:[]),stationStatus:mergeMirroredStationStatus(previous.stationStatus,order.stationStatus),stationReceivedAt:mergeMirroredStationTimes(previous.stationReceivedAt,order.stationReceivedAt),stationCompletedAt:mergeMirroredStationTimes(previous.stationCompletedAt,order.stationCompletedAt),stationAcknowledgedAt:mergeMirroredStationTimes(previous.stationAcknowledgedAt,order.stationAcknowledgedAt),closed:Boolean(previous.closed||order.closed),cancelled:Boolean(previous.cancelled||order.cancelled),cancelledAt:previous.cancelledAt||order.cancelledAt,stockReturnedAt:previous.stockReturnedAt||order.stockReturnedAt});
   });
   return [...merged.values()]
+    // Un ticket annulé, fermé ou dont le stock a déjà été restitué ne doit
+    // plus déclencher d'alerte "prêt" sur le PAD.
+    .filter(order=>!order.closed&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt&&!order.stockReturnedAt)
     .sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
 function getPadReadyStations(order){
+  if(!order||order.closed||order.cancelled||order.cancelledAt||order.voidedAt||order.stockReturnedAt)return [];
   return getPadOrderStationKeys(order).filter(station=>
     order?.stationStatus?.[station]==="done"&&!order?.stationAcknowledgedAt?.[station]
   );
 }
 function getPadOverdueStations(order,now=Date.now()){
+  if(!order||order.closed||order.cancelled||order.cancelledAt||order.voidedAt||order.stockReturnedAt)return [];
   return getPadOrderStationKeys(order).filter(station=>{
     if(order?.stationStatus?.[station]!=="done"||order?.stationAcknowledgedAt?.[station])return false;
     const completedValue=order.stationCompletedAt?.[station]||order.updatedAt||order.createdAt;
