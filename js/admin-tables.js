@@ -1572,8 +1572,9 @@ async function recordTablePayment(session,method,methodLabel,state){
     let remainingCredit=getTablePaymentCredits(data),covered=0;
     for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
       if(!remainingCredit)break;
-      const use=Math.min(remainingCredit,selectedCents-covered);
-      if(use<=0)break;
+      const availableCredit=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0);
+      const use=Math.min(availableCredit,remainingCredit,selectedCents-covered);
+      if(use<=0)continue;
       creditUses.push({transactionId:tx.id,amountCents:use});covered+=use;remainingCredit-=use;
     }
     chosen.forEach(line=>{
@@ -1655,8 +1656,9 @@ async function recordTablePayment(session,method,methodLabel,state){
       let remainingCredit=getTablePaymentCredits(data);
       for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
         if(!remainingCredit)break;
-        const use=Math.min(remainingCredit,totals.dueCents);
-        if(use<=0)break;
+        const availableCredit=Math.max(0,Number(previous.creditRemainingCents??previous.amountCents)||0);
+        const use=Math.min(availableCredit,remainingCredit,totals.dueCents);
+        if(use<=0)continue;
         creditUses.push({transactionId:previous.id,amountCents:use});remainingCredit-=use;
       }
       totals.lines.forEach(line=>{
