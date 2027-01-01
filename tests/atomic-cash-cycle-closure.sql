@@ -16,7 +16,7 @@ declare p jsonb; rev bigint; result jsonb;
 begin
  select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='90000000-0000-0000-0000-000000000009';
  if rev<>8 then raise exception 'atomic closure did not increment revision exactly once'; end if;
- if p#>>'{cashRegister,currentCycle}'<>'null' then raise exception 'cash cycle was not closed'; end if;
+ if p#>'{cashRegister,currentCycle}' is distinct from 'null'::jsonb then raise exception 'cash cycle was not closed'; end if;
  if jsonb_array_length(p#>'{cashRegister,closings}')<>1 then raise exception 'cash closure record was not appended exactly once'; end if;
  result:=public.atlas_close_cash_cycle(
   '90000000-0000-0000-0000-000000000009','cycle-atomic-1',
