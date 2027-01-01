@@ -32,6 +32,11 @@ const managerVerifyEnd = edge.indexOf('if (action === "reset-pin")', managerVeri
 assert.ok(managerVerifyStart >= 0 && managerVerifyEnd > managerVerifyStart, "manager PIN verification handler must exist");
 const managerVerifyBlock = edge.slice(managerVerifyStart, managerVerifyEnd);
 assert.ok(managerVerifyBlock.indexOf("verifyPadSessionToken(") < managerVerifyBlock.indexOf("managerPinAttempts.get("), "unauthenticated requests must not consume or exhaust manager PIN attempt limits");
+const lockPadStart = employee.indexOf("function lockPadWhenLeaving()");
+const lockPadEnd = employee.indexOf("document.addEventListener(\"visibilitychange\"", lockPadStart);
+assert.ok(lockPadStart >= 0 && lockPadEnd > lockPadStart, "PAD lock-on-leave handler must exist");
+const lockPadBlock = employee.slice(lockPadStart, lockPadEnd);
+assert.ok(lockPadBlock.indexOf("saveEmployeeState({flush:true})") < lockPadBlock.indexOf("cloud.clearManagerAuthorization?.()"), "manager changes must flush before the in-memory manager authorization is cleared on PAD lock");
 assert.equal(edge.includes('if (action === "stock-movements")'), false, "generic arbitrary stock movement endpoint must be removed");
 assert.doesNotMatch(edge.slice(0, edge.indexOf("const found = await findInviteState")), /action !== "stock-movements"/, "retired stock-movements action must not remain in the PAD action allowlist");
 assert.equal(cloud.includes("applyEmployeeStockMovements"), false, "unused generic stock movement client API must be removed");
