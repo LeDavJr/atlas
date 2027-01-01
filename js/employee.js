@@ -502,7 +502,7 @@ function saveEmployeeState(options={}){
       const activeSession=getCurrentEmployeeSession();
       if(activeSession)activeSession.updatedAt=employeeState.updatedAt;
     }
-    if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder});
+    if(options.syncShared!==false)writeEmployeeSharedToAtlas({serviceOrder:options.serviceOrder,avatarRemoved:options.avatarRemoved===true});
     sessionStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(employeeState));
     if(isForeignEmployeeSession()&&options.syncShared!==false&&options.syncForeignTable!==false){
       queueSharedEmployeeTableSave(options.sharedTableMode||"save",activeSharedTable);
