@@ -535,20 +535,22 @@ async function openTableWindow(session,p){
    const recordedMain=Array.isArray(freshLine.stockDeductions)?freshLine.stockDeductions:[];
    const recordedRecipe=Array.isArray(freshLine.recipeStockDeductions)?freshLine.recipeStockDeductions:[];
    if(freshLine.menuParent&&Array.isArray(freshLine.menuSelections)){
+    let menuRestoreError="";
     freshLine.menuSelections.forEach(selection=>{
      if(Array.isArray(selection.stockDeductions)&&selection.stockDeductions.length){
       selection.stockDeductions.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
       return;
      }
      const component=(p.stockProducts||[]).find(product=>String(product.id)===String(selection.productId));
-     if(!component){alert("Un composant du menu est introuvable. Annulation interrompue.");return;}
+     if(!component){menuRestoreError="Un composant du menu est introuvable. Annulation interrompue.";return;}
      const requirement=getAdminStockRequirement(component,qty,p);
      if(requirement?.product&&Number.isFinite(requirement.quantity)&&requirement.quantity>0)addStock(requirement.product.id,requirement.quantity);
      const recipeNeeds=getAdminRecipeNeeds(component,qty,p);
-     if(Array.isArray(component.recipeIngredients)&&component.recipeIngredients.length&&!recipeNeeds){alert("La recette du composant "+component.name+" est invalide. Annulation interrompue.");return;}
+     if(Array.isArray(component.recipeIngredients)&&component.recipeIngredients.length&&!recipeNeeds){menuRestoreError="La recette du composant "+component.name+" est invalide. Annulation interrompue.";return;}
      if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)addStock(stockId,amount);
      (selection.options||[]).forEach(option=>addStock(option.stockProductId,(Number(option.stockQuantity)||0)*qty));
     });
+    if(menuRestoreError){alert(menuRestoreError);return;}
    }else if(freshLine.menuChild&&recordedMain.length){
     recordedMain.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
    }else{
