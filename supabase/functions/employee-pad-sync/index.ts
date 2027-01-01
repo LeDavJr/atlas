@@ -857,6 +857,15 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     next.reservations = [...additions, ...currentReservations];
     return next;
   }
+  if (Array.isArray(incoming.stockMovements)) {
+    const movements = new Map<string, Record<string, any>>();
+    for (const raw of [...(Array.isArray(next.stockMovements) ? next.stockMovements : []), ...incoming.stockMovements]) {
+      if (!isObject(raw) || raw.id == null || String(raw.id) === "") continue;
+      const id = String(raw.id).slice(0, 160);
+      if (!movements.has(id)) movements.set(id, clone(raw));
+    }
+    next.stockMovements = Array.from(movements.values()).slice(-5000);
+  }
   if (Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
     const quantities = new Map<string, number>();
     for (const product of incoming.stockProducts) {
@@ -866,7 +875,13 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     }
     next.stockProducts = next.stockProducts.map((product: any) => {
       const quantity = quantities.get(String(product?.id || ""));
-      return quantity === undefined ? product : { ...product, quantity };
+      if (quantity === undefined) return product;
+      const incomingProduct = incoming.stockProducts.find((item: any) => isObject(item) && String(item.id) === String(product?.id || ""));
+      const currentAt = Date.parse(String(product?.updatedAt || ""));
+      const incomingAt = Date.parse(String(incomingProduct?.updatedAt || ""));
+      // Une copie PAD plus ancienne ne doit pas rétablir une quantité déjà modifiée ailleurs.
+      if (Number.isFinite(currentAt) && (!Number.isFinite(incomingAt) || incomingAt < currentAt)) return product;
+      return { ...product, quantity, ...(Number.isFinite(incomingAt) ? { updatedAt: incomingProduct.updatedAt } : {}) };
     });
   }
   if (isObject(incoming.floorPlanTableStates)) {
