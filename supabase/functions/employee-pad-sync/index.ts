@@ -241,6 +241,8 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
     stockAreas: Array.isArray(source.stockAreas) ? source.stockAreas : [],
     stockCategories: Array.isArray(source.stockCategories) ? source.stockCategories : [],
     stockProducts: Array.isArray(source.stockProducts) ? source.stockProducts : [],
+    // Les mouvements sont un historique append-only : les renvoyer évite de les perdre côté PAD.
+    stockMovements: Array.isArray(source.stockMovements) ? source.stockMovements.slice(-5000) : [],
     productionScreens: Array.isArray(source.productionScreens) ? source.productionScreens : [],
     // Les menus doivent être transmis à chaque PAD pour refléter les catégories ajoutées ou modifiées dans Admin.
     stockMenus: Array.isArray(source.stockMenus) ? source.stockMenus.slice(0, 200) : [],
