@@ -454,9 +454,10 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
           if(!lock||typeof lock!=="object")return;
           const sameOwner=String(lock.ownerInviteId||"")===ownerId;
           const sameSession=String(lock.sessionId||"")===String(snapshot.id);
-          const sameFloor=Boolean(snapshot.floorTableId)&&String(lock.floorTableId||"")===String(snapshot.floorTableId);
-          const sameName=String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(snapshot.tableName||"").trim().toLocaleLowerCase("fr-FR");
-          if(sameSession||sameFloor||sameName)delete sharedState.activeTableLocks[key];
+          // La clôture d'une table ne doit libérer que son verrou exact.
+          // Un nom ou un emplacement identique ne suffit pas à supprimer
+          // le verrou d'une autre session/propriétaire.
+          if(sameOwner&&sameSession)delete sharedState.activeTableLocks[key];
         });
       }
       ownerEntry.updatedAt=new Date().toISOString();
