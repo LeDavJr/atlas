@@ -206,7 +206,7 @@ function paymentLines(s,p,includeClosed=false){
     g.sources.push({orderId:String(o.id),lineIndex:index,quantity:qty,unitCents:shareUnit,personId,sharePersonId:personId,allocationId,physicalQuantity:quantity,physicalUnitCents:unit});groups.set(key,g);
    });
   });
-  const freeQty=Math.max(0,quantity-assignedQty);if(freeQty){const personId=String(item.personId||""),key=[o.id,index,"unassigned",personId].join("|"),g={key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:unit,baseUnitCents,quantity:freeQty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:""};g.sources.push({orderId:String(o.id),lineIndex:index,quantity:freeQty,unitCents:unit,personId,sharePersonId:"",allocationId:"",physicalQuantity:quantity,physicalUnitCents:unit});groups.set(key,g);}
+  const freeQty=Math.max(0,quantity-assignedSoFar);if(freeQty){const personId=String(item.personId||""),key=[o.id,index,"unassigned",personId].join("|"),g={key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:unit,baseUnitCents,quantity:freeQty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:""};g.sources.push({orderId:String(o.id),lineIndex:index,quantity:freeQty,unitCents:unit,personId,sharePersonId:"",allocationId:"",physicalQuantity:quantity,physicalUnitCents:unit});groups.set(key,g);}
  }));
  groups.forEach(g=>{g.paidQuantity=0;g.sources.forEach(src=>{
   const rawPaid=paidByAllocation.get(JSON.stringify([src.orderId,src.lineIndex,String(src.sharePersonId||""),String(src.allocationId||"")]))||0;
