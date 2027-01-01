@@ -20,12 +20,15 @@ begin
 
   v_permission := case p_report_id
     when 'overview' then 'analytics.overview'
+    when 'overview_simple' then 'analytics.overview'
+    when 'revenue_summary' then 'analytics.cash'
     when 'orders_trend' then 'analytics.sales'
     when 'products' then 'analytics.sales'
     when 'employee_sales' then 'analytics.sales.employee'
     when 'stock_movements' then 'analytics.stock'
     when 'reservations' then 'analytics.reservations'
     when 'cash_report' then 'analytics.cash'
+    when 'payments_employee' then 'analytics.cash'
     when 'tax_report' then 'analytics.tax'
     when 'product_sales_summary' then 'analytics.sales'
     when 'product_sales_employee' then 'analytics.sales.employee'
