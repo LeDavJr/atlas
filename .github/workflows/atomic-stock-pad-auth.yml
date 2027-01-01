@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "supabase/functions/employee-pad-sync/index.ts"
+      - "supabase/migrations/20270101220000_atlas_persistent_pin_rate_limits.sql"
       - "js/atlas-cloud.js"
       - "js/employee.js"
       - "js/admin-tables.js"
