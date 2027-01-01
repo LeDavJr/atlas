@@ -3638,9 +3638,11 @@ function paymentCreditUsesValid(tx,transactions){
     const sourceAmount=Number(matches[0].amountCents);
     const activeUses=transactions.reduce((sum,consumer)=>{
       if(consumer?.voidedAt||!Array.isArray(consumer?.creditUses))return sum;
-      return sum+consumer.creditUses.reduce((used,entry)=>
-        String(entry?.transactionId||"")===id&&Number.isSafeInteger(Number(entry?.amountCents))&&Number(entry.amountCents)>0
-          ?used+Number(entry.amountCents):used,0);
+      return sum+consumer.creditUses.reduce((used,entry)=>{
+        if(String(entry?.transactionId||"")!==id)return used;
+        const value=Number(entry?.amountCents);
+        return Number.isSafeInteger(value)&&value>0?used+value:Number.POSITIVE_INFINITY;
+      },0);
     },0);
     return activeUses<=sourceAmount;
   });
