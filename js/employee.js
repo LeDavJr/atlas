@@ -5110,18 +5110,33 @@ async function dismissEmptyEmployeeTable(sessionId){
     :"Table fermée. Aucun couvert ne sera comptabilisé.");
 }
 async function closeEmployeeTable(sessionId){
-  const session=getEmployeeSessionById(sessionId);
-  const foreign=isForeignEmployeeSession(session);
-  const index=foreign?-1:employeeState.activeTables.findIndex(item=>item.id===sessionId);
+  let session=getEmployeeSessionById(sessionId);
   if(!session){showToast("Cette table n'est plus ouverte.");return;}
-  const paymentTotals=getTablePaymentTotals(session);
+  let foreign=isForeignEmployeeSession(session);
+  let paymentTotals=getTablePaymentTotals(session);
   if(paymentTotals.dueCents>0){
     alert("Impossible de clôturer cette table : il reste "+paymentEuro(paymentTotals.dueCents)+" à encaisser. Ouvre Paiement pour terminer l'encaissement.");
     openTablePayment(session.id);return;
   }
   if(!(await showPadActionConfirmation("Clôturer la table")))return;
+  // La confirmation peut rester ouverte pendant un moment : reprendre le verrou
+  // et relire la table avant d'archiver un état qui pourrait être devenu ancien.
+  session=getEmployeeSessionById(sessionId);
+  if(!session){showToast("Cette table n'est plus ouverte. Actualise les tables.");return;}
+  if(!await claimPadTableAccess(session)){
+    showToast("Le verrou de cette table n'est plus disponible. Actualise les tables.");
+    return;
+  }
+  session=getEmployeeSessionById(sessionId)||session;
+  foreign=isForeignEmployeeSession(session);
+  paymentTotals=getTablePaymentTotals(session);
+  if(paymentTotals.dueCents>0){
+    alert("La table a changé pendant la confirmation : il reste "+paymentEuro(paymentTotals.dueCents)+" à encaisser. La clôture est annulée.");
+    openTablePayment(session.id);return;
+  }
+  const index=foreign?-1:employeeState.activeTables.findIndex(item=>String(item.id)===String(sessionId));
   const tableTickets=getPadOrdersForSession(session);
-  const tableRevenue=Number((getTablePaymentTotals(session).totalCents/100).toFixed(2));
+  const tableRevenue=Number((paymentTotals.totalCents/100).toFixed(2));
   if(foreign){
     session.revenue=tableRevenue;
     activeSessionId=session.id;
@@ -5144,6 +5159,7 @@ async function closeEmployeeTable(sessionId){
   showEmployeeView("home");
   showToast("Table clôturée et commande archivée.");
 }
+
 window.addEventListener("pagehide",()=>{releasePadTableAccess();});
 window.addEventListener("storage",event=>{
   if(event.key===ATLAS_SHARED_STORAGE_KEY&&employeeState){
