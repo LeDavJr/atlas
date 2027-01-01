@@ -4926,7 +4926,7 @@ function setEmployeeDraftWaiting(sessionId,index,waiting){
  if(waiting){openEmployeeWaitingQuantity(sessionId,index);return;}
  line.dispatchStatus="ready";line.dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");
 }
-async function sendEmployeeOrder(sessionId,selection=null){
+async function sendEmployeeOrderInternal(sessionId,selection=null){
   // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
   // On attend leur enregistrement, sans recharger un ancien panier depuis le cloud.
   if(!window.AtlasCloud?.isReady?.()&&!adminTableMode&&!adminPadHomeMode){
@@ -5075,7 +5075,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
   };
 
   productsToDeduct.forEach(({product,quantity})=>{
-    product.quantity=Number(((Number(product.quantity)||0)-quantity).toFixed(3));
+    product.quantity=Number(((Number(product.quantity)||0)-quantity).toFixed(6));
     product.updatedAt=now;
   });
   const previousSentOrders=Array.isArray(session.sentOrders)?clone(session.sentOrders):[];
@@ -5085,7 +5085,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
   const foreignTable=isForeignEmployeeSession(session);
   const saved=saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:!foreignTable});
   if(!saved){
-    productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
+    productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(6));});
     session.items=previousDraft;
     session.sentOrders=previousSentOrders;
     return;
@@ -5093,7 +5093,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
   if(foreignTable){
     const cloudSaved=await queueSharedEmployeeTableSave("save",session);
     if(!cloudSaved){
-      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
+      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(6));});
       session.items=previousDraft;
       session.sentOrders=previousSentOrders;
       try{
@@ -5112,7 +5112,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
     try{cloudSaved=Boolean(await window.AtlasCloud.flush());}
     catch(error){console.error("Synchronisation de la commande PAD impossible :",error);}
     if(!cloudSaved){
-      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
+      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(6));});
       session.items=previousDraft;
       session.sentOrders=previousSentOrders;
       try{
@@ -5132,6 +5132,17 @@ async function sendEmployeeOrder(sessionId,selection=null){
 }
 
 
+const employeeOrderDispatchLocks=new Set();
+async function sendEmployeeOrder(sessionId,selection=null){
+  const key=String(sessionId||"");
+  if(!key||employeeOrderDispatchLocks.has(key)){
+    showToast("L'envoi de cette table est déjà en cours.");
+    return;
+  }
+  employeeOrderDispatchLocks.add(key);
+  try{return await sendEmployeeOrderInternal(sessionId,selection);}
+  finally{employeeOrderDispatchLocks.delete(key);}
+}
 async function editEmployeeTable(sessionId){
   const session=getEmployeeSessionById(sessionId);
   if(!session)return;
