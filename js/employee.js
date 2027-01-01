@@ -5431,7 +5431,15 @@ async function dismissEmptyEmployeeTable(sessionId){
   const cancelOrder=order=>{
     if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
     (order.items||[]).forEach(item=>{
-      addReturn(item.productId,item.quantity);
+      const source=employeeState.stockProducts.find(product=>String(product.id)===String(item.productId||""));
+      const requirement=getEmployeeStockRequirement(source,Number(item.quantity)||0);
+      if(requirement.product&&Number.isFinite(requirement.quantity)&&requirement.quantity>0)addReturn(requirement.product.id,requirement.quantity);
+      if(Array.isArray(item.recipeStockDeductions)){
+        item.recipeStockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
+      }else if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length){
+        const needs=getEmployeeRecipeNeeds(source,Number(item.quantity)||0);
+        if(needs)needs.forEach((quantity,productId)=>addReturn(productId,quantity));
+      }
       const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
         ?Math.min(Number(item.quantity)||0,Math.max(0,Number(item.optionStockDeductedQuantity)||0))
         :(item.options||[]).some(option=>option.stockProductId)?Math.max(0,Number(item.quantity)||0):0;
