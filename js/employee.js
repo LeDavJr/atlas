@@ -3314,8 +3314,8 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
   employeeOrderRemovalLocks.add(lockKey);
   const previousStockProducts=clone(employeeState.stockProducts),previousItems=clone(session.items);
   (line.menuSelections||[]).forEach(selection=>{
-    if(Array.isArray(selection.stockDeductions))selection.stockDeductions.forEach(deduction=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(deduction.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(deduction.quantity)||0)).toFixed(3));});
-    else{const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));(selection.options||[]).forEach(option=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));});}
+    if(Array.isArray(selection.stockDeductions))selection.stockDeductions.forEach(deduction=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(deduction.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(deduction.quantity)||0)).toFixed(6));});
+    else{const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(6));(selection.options||[]).forEach(option=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(6));});}
   });
   session.items.splice(lineIndex,1);
   if(await confirmEmployeeOrderRemovalSave(session,previousStockProducts,previousItems))showEmployeeView("service");
@@ -4829,11 +4829,11 @@ async function removeEmployeeOrderLine(sessionId,index){
    if(line.type==="menu"){
      (line.menuSelections||[]).forEach(selection=>{
        if(Array.isArray(selection.stockDeductions)){
-         selection.stockDeductions.forEach(deduction=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(deduction.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(deduction.quantity)||0)).toFixed(3));});
+         selection.stockDeductions.forEach(deduction=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(deduction.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(deduction.quantity)||0)).toFixed(6));});
        }else{
          const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
-         if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
-         (selection.options||[]).forEach(option=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));});
+         if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(6));
+         (selection.options||[]).forEach(option=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(6));});
        }
      });
    }else{
@@ -4849,7 +4849,7 @@ async function removeEmployeeOrderLine(sessionId,index){
     (line.options||[]).forEach(option=>{
       if(option.stockProductId&&trackedOptionQuantity>0){
         const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));
-        if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*trackedOptionQuantity).toFixed(3));
+        if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*trackedOptionQuantity).toFixed(6));
       }
     });
   }
