@@ -3309,6 +3309,9 @@ function openEmployeeMenuSelection(menuId){
 }
 async function removeEmployeeMenuLine(sessionId,lineIndex){
   const session=getEmployeeSessionById(sessionId),line=session?.items?.[lineIndex];if(!session||line?.type!=="menu")return;
+  const lockKey=String(sessionId)+"|"+String(line.id||lineIndex);
+  if(employeeOrderRemovalLocks.has(lockKey))return;
+  employeeOrderRemovalLocks.add(lockKey);
   const previousStockProducts=clone(employeeState.stockProducts),previousItems=clone(session.items);
   (line.menuSelections||[]).forEach(selection=>{
     if(Array.isArray(selection.stockDeductions))selection.stockDeductions.forEach(deduction=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(deduction.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(deduction.quantity)||0)).toFixed(3));});
@@ -3316,6 +3319,7 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
   });
   session.items.splice(lineIndex,1);
   if(await confirmEmployeeOrderRemovalSave(session,previousStockProducts,previousItems))showEmployeeView("service");
+  employeeOrderRemovalLocks.delete(lockKey);
 }
 
 function openPaymentAssignmentPicker(session,line,onSave){
@@ -4793,6 +4797,7 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
  saveEmployeeState();for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);refreshEmployeeOrderCart(session);
  return {line:existingLine||session.items[session.items.length-1],quantity};
 }
+const employeeOrderRemovalLocks=new Set();
 async function confirmEmployeeOrderRemovalSave(session,previousStockProducts,previousItems){
   const localSaved=saveEmployeeState();
   let confirmed=localSaved;
@@ -4816,6 +4821,9 @@ async function removeEmployeeOrderLine(sessionId,index){
   if(!isForeignEmployeeSession())syncEmployeeSharedFromAtlas(false);
   const session=getEmployeeSessionById(sessionId);
   if(!session||!session.items[index])return;
+  const lockKey=String(sessionId)+"|"+String(session.items[index].id||index);
+  if(employeeOrderRemovalLocks.has(lockKey))return;
+  employeeOrderRemovalLocks.add(lockKey);
   const previousStockProducts=clone(employeeState.stockProducts),previousItems=clone(session.items);
   const line=session.items[index];
    if(line.type==="menu"){
@@ -4847,6 +4855,7 @@ async function removeEmployeeOrderLine(sessionId,index){
   }
   session.items.splice(index,1);
   if(await confirmEmployeeOrderRemovalSave(session,previousStockProducts,previousItems))showEmployeeView("service");
+  employeeOrderRemovalLocks.delete(lockKey);
 }
 function getEmployeeOrderStations(product){
   const categoryId=String(product?.categoryId||"");
