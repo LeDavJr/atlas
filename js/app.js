@@ -166,6 +166,7 @@ function saveData(stockReason = "ajustement", stockDetails = null) {
       floorPlanConfigured: floorPlanConfiguredData,
       floorPlanTableStates: floorPlanTableStatesData
     };
+    delete payload.managerPinHash;
     localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));
     if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(payload);
   } catch (error) {
@@ -179,6 +180,11 @@ function loadData() {
     const saved = JSON.parse(
       localStorage.getItem(STORAGE_KEY) || "{}"
     );
+
+    if (Object.prototype.hasOwnProperty.call(saved, "managerPinHash")) {
+      delete saved.managerPinHash;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    }
 
     if (Array.isArray(saved.orders)) ordersData = saved.orders;
     if (Array.isArray(saved.serviceOrders)) serviceOrdersData = saved.serviceOrders;
