@@ -64,7 +64,7 @@ Deno.serve(async(req:Request)=>{
    const {data:m,error:me}=await admin.from("restaurant_members").select("roles,status").eq("restaurant_id",rid).eq("user_id",user.id).maybeSingle();if(me)throw me;
    if(!m||m.status!=="active"||!Array.isArray(m.roles)||!m.roles.includes("owner"))return json({error:"Accès propriétaire requis."},403);
    const access=token(),refresh=token(48);const {data:old,error:oe}=await admin.from("alexa_account_links").select("id").eq("user_id",user.id).eq("restaurant_id",rid).maybeSingle();if(oe)throw oe;
-   const values={user_id:user.id,restaurant_id:rid,encrypted_access_token:await crypt(access,"encrypt"),encrypted_refresh_token:await crypt(refresh,"encrypt"),access_expires_at:new Date(Date.now()+3600000).toISOString(),updated_at:new Date().toISOString()};
+   const values={user_id:user.id,restaurant_id:rid,encrypted_access_token:await crypt(access,"encrypt"),encrypted_refresh_token:await crypt(refresh,"encrypt"),refresh_token_hash:await hash(refresh),access_expires_at:new Date(Date.now()+3600000).toISOString(),updated_at:new Date().toISOString()};
    let linkId=old?.id;if(linkId){const {error}=await admin.from("alexa_account_links").update(values).eq("id",linkId);if(error)throw error;}else{const {data,error}=await admin.from("alexa_account_links").insert(values).select("id").single();if(error)throw error;linkId=data.id;}
    const code=token();const {error}=await admin.from("alexa_oauth_codes").insert({code_hash:await hash(code),link_id:linkId,redirect_uri:redirect,code_challenge:stateRow.code_challenge||null,code_challenge_method:stateRow.code_challenge_method||null,expires_at:new Date(Date.now()+300000).toISOString()});if(error)throw error;return json({code});
   }
@@ -86,10 +86,21 @@ Deno.serve(async(req:Request)=>{
    }
    if(grant==="refresh_token"){
     const refresh=String(f.get("refresh_token")||"");if(!refresh)return json({error:"invalid_grant"},400);
-    const {data:links,error}=await admin.from("alexa_account_links").select("id,encrypted_refresh_token").limit(500);if(error)throw error;
-    let match:any=null;for(const x of links||[]){if(await crypt("","decrypt",x.encrypted_refresh_token)===refresh){match=x;break;}}
-    if(!match)return json({error:"invalid_grant"},400);const a=token(),r=token(48);
-    const {error:up}=await admin.from("alexa_account_links").update({encrypted_access_token:await crypt(a,"encrypt"),encrypted_refresh_token:await crypt(r,"encrypt"),access_expires_at:new Date(Date.now()+3600000).toISOString(),updated_at:new Date().toISOString()}).eq("id",match.id);if(up)throw up;
+    const oldHash=await hash(refresh);
+    const {data:indexed,error:indexError}=await admin.from("alexa_account_links").select("id").eq("refresh_token_hash",oldHash).maybeSingle();
+    if(indexError)throw indexError;
+    let match=indexed;
+    if(!match){
+     // Compatibilité avec les liaisons créées avant l'index de hachage.
+     const {data:legacy,error:legacyError}=await admin.from("alexa_account_links").select("id,encrypted_refresh_token").is("refresh_token_hash",null).limit(500);
+     if(legacyError)throw legacyError;
+     for(const x of legacy||[]){if(await crypt("","decrypt",x.encrypted_refresh_token)===refresh){match=x;break;}}
+    }
+    if(!match)return json({error:"invalid_grant"},400);const a=token(),r=token(48),nextHash=await hash(r);
+    let update=admin.from("alexa_account_links").update({encrypted_access_token:await crypt(a,"encrypt"),encrypted_refresh_token:await crypt(r,"encrypt"),refresh_token_hash:nextHash,access_expires_at:new Date(Date.now()+3600000).toISOString(),updated_at:new Date().toISOString()}).eq("id",match.id);
+    update= indexed ? update.eq("refresh_token_hash",oldHash) : update.is("refresh_token_hash",null);
+    const {data:rotated,error:up}=await update.select("id").maybeSingle();
+    if(up)throw up;if(!rotated)return json({error:"invalid_grant"},400);
     const {error:del}=await admin.from("alexa_oauth_tokens").delete().eq("link_id",match.id);if(del)throw del;const {error:ins}=await admin.from("alexa_oauth_tokens").insert({token_hash:await hash(a),link_id:match.id,expires_at:new Date(Date.now()+3600000).toISOString()});if(ins)throw ins;return json({access_token:a,refresh_token:r,token_type:"bearer",expires_in:3600});
    }
    return json({error:"unsupported_grant_type"},400);
