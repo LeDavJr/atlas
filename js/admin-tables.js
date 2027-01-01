@@ -222,7 +222,7 @@ function persist(s,mutate){
 
 const ADMIN_READY_ALERT_DELAY_MS=60*1000;
 function adminScreenName(station,p){return (p?.productionScreens||[]).find(screen=>String(screen.id)===String(station))?.name||({bar:"Bar",cuisine:"Cuisine"}[station]||String(station));}
-function adminOrderStationKeys(order){return [...new Set((order?.items||[]).flatMap(item=>Array.isArray(item.stationIds)&&item.stationIds.length?item.stationIds:(item.station&&item.station!=="none"?[item.station]:[])).map(String))];}
+function adminOrderStationKeys(order){return [...new Set((order?.items||[]).filter(item=>Number(item?.quantity??1)>0).flatMap(item=>Array.isArray(item.stationIds)&&item.stationIds.length?item.stationIds:(item.station&&item.station!=="none"?[item.station]:[])).map(String))];}
 function adminElapsed(ms){const total=Math.max(0,Math.floor(ms/1000)),pad=n=>String(n).padStart(2,"0"),hours=Math.floor(total/3600),minutes=Math.floor(total/60)%60,seconds=total%60;return hours>0?hours+":"+pad(minutes)+":"+pad(seconds):pad(Math.floor(total/60))+":"+pad(seconds);}
 function adminStationTimerData(order,station){
  const status=order.stationStatus?.[station]||"none",sentValue=order.stationReceivedAt?.[station]||order.serverSentAt||order.createdAt,sentAt=Date.parse(sentValue),completedValue=order.stationCompletedAt?.[station]||order.updatedAt||sentValue,completedAt=Date.parse(completedValue),ackAt=Date.parse(order.stationAcknowledgedAt?.[station]||""),start=status==="done"&&Number.isFinite(completedAt)?completedAt:(Number.isFinite(sentAt)?sentAt:Date.now());
