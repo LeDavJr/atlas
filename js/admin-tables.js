@@ -1836,7 +1836,8 @@ async function recordTablePayment(session,method,methodLabel,state){
   session=latestSession;
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey)){alert("Un encaissement est déjà en cours de validation.");return;}
-  const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
+  // Snapshot avant toute mutation (notamment la consommation des crédits).
+  const paymentSnapshot=localStorage.getItem(KEY);
   let amountCents=0,tenderedCents=0,changeCents=0,tipCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
   if(state.mode==="items"){
     const selected=state.selected||{};
@@ -1965,13 +1966,18 @@ async function recordTablePayment(session,method,methodLabel,state){
   let cloudSaved=false;
   try{cloudSaved=Boolean(window.AtlasCloud?.isReady?.()&&await window.AtlasCloud.flush());}catch(error){console.error("Synchronisation du paiement impossible :",error);}
   if(!cloudSaved){
-    const rollbackSession=current().session||session;
-    const rollbackData=getTablePaymentData(rollbackSession);
-    rollbackData.transactions=rollbackData.transactions.filter(item=>item.id!==tx.id);
-    (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
+    // Restaurer le snapshot intégral : une simple suppression du ticket ne
+    // suffit pas, car les crédits imputés ont déjà été décrémentés.
+    try{
+      const previous=paymentSnapshot===null?{}:JSON.parse(paymentSnapshot);
+      if(paymentSnapshot===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,paymentSnapshot);
+      if(window.AtlasCloud?.isReady?.()){
+        window.AtlasCloud.queueSave(previous);
+        try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud du paiement fractionné impossible :",rollbackError);}
+      }
+    }catch(rollbackError){console.error("Restauration complète du paiement impossible :",rollbackError);}
     tablePaymentSaveLocks.delete(lockKey);
-    persist(session);
-    alert("Le paiement n'a pas été confirmé par le cloud. Aucun encaissement n'a été validé. Vérifie la connexion puis recommence.");
+    alert("Le paiement n'a pas été confirmé par le cloud. L'état précédent a été restauré localement ; vérifie la connexion et le paiement avant de recommencer.");
     return;
   }
   tablePaymentSaveLocks.delete(lockKey);
