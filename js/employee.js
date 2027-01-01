@@ -4926,6 +4926,7 @@ function openEmployeeWaitingQuantity(sessionId,index){
   const addDelta=(id,amount)=>{const key=String(id||""),value=Number(amount)||0;if(key&&value>0)deltas.set(key,(deltas.get(key)||0)+value);};
   const source=employeeState.stockProducts.find(x=>String(x.id)===String(line.productId));
   if(!source){showToast("Le produit n'existe plus dans le stock.");return;}
+  if(line.stockDeducted===true&&Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length&&(!Array.isArray(line.recipeStockDeductions)||!line.recipeStockDeductions.length)){showToast("Mise en attente impossible : recette déjà déduite sans historique de consommation. Fais vérifier le stock.");return;}
   let waitingStockDeductions=[],remainingStockDeductions=[],waitingRecipeDeductions=[],remainingRecipeDeductions=[];
   if(line.stockDeducted===true){
     const req=getEmployeeStockRequirement(source,total);
@@ -5000,6 +5001,7 @@ async function sendEmployeeOrderInternal(sessionId,selection=null){
     const personId=String(line.personId||""),sharePersonIds=Array.isArray(line.sharePersonIds)?line.sharePersonIds.map(String).sort():[];const key=id+"|"+cuisson+"|"+optionKey+"|"+note+"|"+personId+"|"+sharePersonIds.join(",");
     const source=employeeState.stockProducts.find(item=>String(item.id)===id);
     if(!source){dispatchValidationError=true;alert("Un article de la commande n'existe plus dans le catalogue.");return;}
+    if(line.stockDeducted===true&&Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length&&(!Array.isArray(line.recipeStockDeductions)||!line.recipeStockDeductions.length)){dispatchValidationError=true;alert("Envoi impossible : recette déjà déduite sans historique de consommation. Fais vérifier le stock.");return;}
     const current=orderLines.get(key)||{productId:id,quantity:0,optionStockDeductedQuantity:0,cuisson,options,note,personId,sharePersonIds,stockDeductions:new Map(),recipeStockDeductions:new Map()};
     current.quantity+=quantity;
     current.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
