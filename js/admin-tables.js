@@ -1201,7 +1201,10 @@ function openAdminDispatchPicker(session){
  const actions=document.createElement("div");actions.className="product-options-actions";const cancel=document.createElement("button");cancel.type="button";cancel.className="small-button";cancel.textContent="Annuler";cancel.onclick=()=>overlay.remove();const send=document.createElement("button");send.type="button";send.className="button button-primary";send.textContent="Envoyer la sélection";send.onclick=()=>{if(!selection.lines.length&&!Object.values(selection.menuSteps).some(x=>x.length)){alert("Sélectionne au moins un article ou une étape de menu.");return;}overlay.remove();sendDraft(session.id,selection);};actions.append(cancel,send);
  modal.append(choices,actions);overlay.appendChild(modal);overlay.onclick=event=>{if(event.target===overlay)overlay.remove();};document.body.appendChild(overlay);
 }
+const adminDraftSendLocks=new Set();
 async function sendDraft(id,selection=null){
+ const sendLockKey=String(id||"");
+ if(adminDraftSendLocks.has(sendLockKey))return;
  const {p,session}=current();
  if(!session||String(session.id)!==String(id)){alert("Cette table n'est plus disponible. Actualise les tables.");return;}
  if(!Array.isArray(session.items)||!session.items.length){alert("Ajoute au moins un article avant d'envoyer.");return;}
@@ -1242,11 +1245,13 @@ async function sendDraft(id,selection=null){
   stationStatus:Object.fromEntries((p.productionScreens||[{id:"bar"},{id:"cuisine"}]).map(screen=>[screen.id,orderItems.some(item=>(item.stationIds||[item.station]).includes(screen.id))?"pending":"none"])),
   stationReceivedAt:Object.fromEntries((p.productionScreens||[{id:"bar"},{id:"cuisine"}]).map(screen=>[screen.id,orderItems.some(item=>(item.stationIds||[item.station]).includes(screen.id))?now:null])),
   stationCompletedAt:{},closed:false,source:"employee-pad",employeeName:session.employeeName||"Administration"};
+ adminDraftSendLocks.add(sendLockKey);
  deductions.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)-quantity).toFixed(3));product.updatedAt=now;});
  const beforeOrders=Array.isArray(session.sentOrders)?JSON.parse(JSON.stringify(session.sentOrders)):[];
  session.sentOrders=Array.isArray(session.sentOrders)?session.sentOrders:[];session.sentOrders.push(JSON.parse(JSON.stringify(order)));session.items=remainingDraft;
  const ok=await persistAndConfirm(session,payload=>{payload.stockProducts=p.stockProducts;if(!Array.isArray(payload.serviceOrders))payload.serviceOrders=[];if(!payload.serviceOrders.some(x=>String(x.id)===String(order.id)))payload.serviceOrders.unshift(JSON.parse(JSON.stringify(order)));});
- if(!ok){deductions.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});session.items=beforeItems;session.sentOrders=beforeOrders;return;}
+ if(!ok){deductions.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});session.items=beforeItems;session.sentOrders=beforeOrders;adminDraftSendLocks.delete(sendLockKey);return;}
+ adminDraftSendLocks.delete(sendLockKey);
  render();
 }
 
