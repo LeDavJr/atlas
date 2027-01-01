@@ -497,7 +497,25 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
 function saveEmployeeState(options={}){
   if(!employeeState)return false;
   try{
-    employeeState.updatedAt=new Date().toISOString();
+    const stockSaveTimestamp=new Date().toISOString();
+    // Centralise le marquage des changements de quantité, y compris les
+    // retours/annulations qui ne passent pas tous par le même gestionnaire.
+    let previousStockQuantities=null;
+    try{
+      const previousState=JSON.parse(sessionStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");
+      if(previousState&&Array.isArray(previousState.stockProducts)){
+        previousStockQuantities=new Map(previousState.stockProducts.map(product=>[String(product.id),Number(product.quantity)]));
+      }
+    }catch(error){}
+    if(previousStockQuantities){
+      (employeeState.stockProducts||[]).forEach(product=>{
+        const previousQuantity=previousStockQuantities.get(String(product.id));
+        if(previousQuantity!==undefined&&Number(previousQuantity)!==Number(product.quantity)){
+          product.updatedAt=stockSaveTimestamp;
+        }
+      });
+    }
+    employeeState.updatedAt=stockSaveTimestamp;
     if(activeSessionId){
       const activeSession=getCurrentEmployeeSession();
       if(activeSession)activeSession.updatedAt=employeeState.updatedAt;
