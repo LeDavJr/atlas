@@ -215,8 +215,13 @@
     }
     if(!data||data.ok!==true||!data.inviteId)throw new Error(data?.error||"Code incorrect ou non configuré.");
     employeeInviteId=String(data.inviteId);
-    sessionStorage.setItem(EMPLOYEE_ACCESS_KEY,employeeInviteId);
-    sessionStorage.setItem(KIOSK_VERIFIED_KEY,JSON.stringify({inviteId:employeeInviteId,restaurantId:String(restaurantId)}));
+    // Session storage is optional: browser privacy settings must not turn a
+    // successful server-side PIN verification into a failed PAD login.
+    const accessStored=safeStorageSet("session",EMPLOYEE_ACCESS_KEY,employeeInviteId);
+    const verificationStored=safeStorageSet("session",KIOSK_VERIFIED_KEY,JSON.stringify({inviteId:employeeInviteId,restaurantId:String(restaurantId)}));
+    if(!accessStored||!verificationStored){
+      global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:"La session PAD est active, mais le navigateur ne permet pas de la mémoriser. Elle devra être réauthentifiée après fermeture de cet onglet."}}));
+    }
     return {inviteId:employeeInviteId};
   }
   async function invokeEmployeeSync(action,extra={}){
