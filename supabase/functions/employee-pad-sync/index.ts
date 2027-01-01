@@ -657,7 +657,8 @@ async function mergeEmployeeTablesOnCloud(
         : [];
       data.notes = Array.isArray(data.notes) ? data.notes : [];
       data.creditUses = Array.isArray(data.creditUses) ? data.creditUses : [];
-      data.discountCents = Math.max(0, Number(data.discountCents) || 0);
+      const discountCents = Number(data.discountCents);
+      data.discountCents = Number.isSafeInteger(discountCents) && discountCents >= 0 ? discountCents : 0;
       return data;
     };
     const targetPayments = paymentData(target);
