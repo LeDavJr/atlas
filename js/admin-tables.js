@@ -198,10 +198,14 @@ function mergeAdminTableSessions(source,target,p){
  target.items=[...(Array.isArray(target.items)?target.items:[]),...(Array.isArray(source.items)?source.items.map(remapItem):[])];
  const td=paymentData(target),sd=paymentData(source);
  const usedTxIds=new Set(td.transactions.map(t=>String(t.id||"")).filter(Boolean));
+ const sourceTxIdCounts=new Map();
+ sd.transactions.forEach(t=>{const id=String(t?.id||"");if(id)sourceTxIdCounts.set(id,(sourceTxIdCounts.get(id)||0)+1);});
  const remap=new Map();
+ // Duplicate source IDs cannot be mapped to one transaction safely.
+ sourceTxIdCounts.forEach((count,id)=>{if(count>1)remap.set(id,"ambiguous-credit-ref-"+String(source.id||"").slice(-12)+"-"+id);});
  const incomingTx=sd.transactions.map(t=>{
    const z={...t};
-   if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);let candidate;do{candidate=old+"-merge-"+Math.random().toString(36).slice(2,10);}while(usedTxIds.has(candidate));z.id=candidate;remap.set(old,candidate);}
+   if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);let candidate;do{candidate=old+"-merge-"+Math.random().toString(36).slice(2,10);}while(usedTxIds.has(candidate));z.id=candidate;if((sourceTxIdCounts.get(old)||0)===1)remap.set(old,candidate);}
    if(z.id)usedTxIds.add(String(z.id));
    if(Array.isArray(z.creditUses))z.creditUses=z.creditUses.map(use=>remap.has(String(use.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);
    if(Array.isArray(z.allocations))z.allocations=z.allocations.map(a=>a&&typeof a==="object"&&a.sharePersonId&&personRemap.has(String(a.sharePersonId))?{...a,sharePersonId:personRemap.get(String(a.sharePersonId))}:a);
