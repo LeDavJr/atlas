@@ -83,7 +83,7 @@ function ordersFor(s,p,includeClosed=false){
   if(o?.employeeSessionId||String(o?.tableName||"").toLocaleLowerCase("fr-FR")!==table)return false;
   const openedAt=Date.parse(s.openedAt||"");
   const orderAt=Date.parse(o.serverSentAt||o.createdAt||"");
-  return !Number.isFinite(openedAt)||!Number.isFinite(orderAt)||orderAt>=openedAt;
+  return !Number.isFinite(openedAt)||(Number.isFinite(orderAt)&&orderAt>=openedAt);
  };
  sessionOrders.forEach(o=>{if(o&&o.source==="employee-pad"&&(o.employeeSessionId===s.id||legacyOrderMatches(o)))map.set(String(o.id),o);});
  sharedOrders.forEach(o=>{
