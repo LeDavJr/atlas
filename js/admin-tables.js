@@ -407,7 +407,24 @@ async function openTableWindow(session,p){
     }
    }else if(source){const requirement=getAdminStockRequirement(source,qty,p);if(requirement?.product&&Number(requirement.quantity)>0)addStock(requirement.product.id,requirement.quantity);}
    if(freshLine.menuParent){
-    const menuSelections=Array.isArray(freshLine.menuSelections)?freshLine.menuSelections:[];
+    const menuInstanceId=String(freshLine.menuInstanceId||"");
+    const parentLineId=String(freshLine.lineId||"");
+    const dispatchedChildren=(freshSession.sentOrders||[]).flatMap(sentOrder=>(sentOrder.items||[]).filter(child=>
+     child.menuChild===true&&String(child.menuInstanceId||"")===menuInstanceId&&String(child.menuParentLineId||"")===parentLineId
+    ));
+    const dispatchedCounts=new Map();
+    for(const child of dispatchedChildren){
+     const key=String(child.productId||"")+"|"+String(Number(child.menuStepIndex)||0);
+     dispatchedCounts.set(key,(dispatchedCounts.get(key)||0)+1);
+    }
+    const menuSelections=(Array.isArray(freshLine.menuSelections)?freshLine.menuSelections:[]).filter(selection=>{
+     const key=String(selection?.productId||"")+"|"+String(Number(selection?.stepIndex)||0);
+     const count=dispatchedCounts.get(key)||0;
+     if(count<=0)return false;
+     dispatchedCounts.set(key,count-1);
+     return true;
+    });
+    if(!menuSelections.length){abortCancellation("Impossible de retrouver les composants réellement envoyés pour ce menu. Aucun stock n'a été modifié.");return;}
     for(const selection of menuSelections){
      const selectedProduct=(p.stockProducts||[]).find(product=>String(product.id)===String(selection?.productId||""));
      if(!selectedProduct){abortCancellation("Un article de la composition du menu est introuvable. Annulation interrompue sans modifier les stocks.");return;}
