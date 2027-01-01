@@ -92,8 +92,15 @@
   function mergeConcurrentPayload(base,local,remote){
     return mergeConcurrentValue(base||{},local||{},remote||{})||{};
   }
+  let volatileLocalState={};
+  let storageWarningEmitted=false;
+  function safeStorageGet(kind,key,fallback=""){try{const storage=kind==="session"?global.sessionStorage:global.localStorage;return storage.getItem(key)??fallback;}catch(error){return fallback;}}
+  function safeStorageSet(kind,key,value){try{const storage=kind==="session"?global.sessionStorage:global.localStorage;storage.setItem(key,value);return true;}catch(error){return false;}}
+  function safeStorageRemove(kind,key){try{const storage=kind==="session"?global.sessionStorage:global.localStorage;storage.removeItem(key);return true;}catch(error){return false;}}
   function localState(){
-    return parseJson(localStorage.getItem(APP_STATE_KEY)||"{}",{});
+    const parsed=parseJson(safeStorageGet("local",APP_STATE_KEY,"{}"),null);
+    if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed)){volatileLocalState=clone(parsed);return parsed;}
+    return clone(volatileLocalState);
   }
   function pendingStorageKey(){
     const scope=employeeInviteId?"employee:"+employeeInviteId:(context?.restaurantId?"restaurant:"+context.restaurantId:"");
@@ -114,7 +121,7 @@
   }
   function restorePendingPayload(remotePayload){
     const key=pendingStorageKey();if(!key)return false;
-    const envelope=parseJson(localStorage.getItem(key)||"null",null);
+    const envelope=parseJson(safeStorageGet("local",key,"null"),null);
     if(!envelope||envelope.version!==1||!envelope.payload||typeof envelope.payload!=="object"||Array.isArray(envelope.payload))return false;
     pendingBasePayload=envelope.basePayload&&typeof envelope.basePayload==="object"&&!Array.isArray(envelope.basePayload)?clone(envelope.basePayload):clone(remotePayload||{});
     pendingPayload=employeeInviteId?clone(envelope.payload):mergeConcurrentPayload(pendingBasePayload,envelope.payload,remotePayload||{});
@@ -131,7 +138,7 @@
   let volatileClientId="";
   function clientId(){
     let id="";
-    try{id=sessionStorage.getItem(CLIENT_KEY)||"";}catch(error){}
+    id=safeStorageGet("session",CLIENT_KEY,"");
     if(!id)id=volatileClientId;
     if(!id){
       if(global.crypto?.randomUUID){
@@ -165,8 +172,8 @@
     if(!location.pathname.endsWith("/employee.html"))return "";
     const parameters=new URLSearchParams(location.hash.slice(1));
     if(parameters.has("kiosk")){
-      let verified={};try{verified=JSON.parse(sessionStorage.getItem(KIOSK_VERIFIED_KEY)||"{}")||{};}catch(error){}
-      const stored=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
+      let verified={};try{verified=JSON.parse(safeStorageGet("session",KIOSK_VERIFIED_KEY,"{}"))||{};}catch(error){}
+      const stored=safeStorageGet("session",EMPLOYEE_ACCESS_KEY,"");
       return verified.inviteId===stored&&verified.restaurantId===parameters.get("kiosk")&&/^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
     }
     const fromUrl=parameters.get("i")||"";
@@ -189,7 +196,7 @@
         }
       }catch(error){}
     }
-    const stored=sessionStorage.getItem(EMPLOYEE_ACCESS_KEY)||"";
+    const stored=safeStorageGet("session",EMPLOYEE_ACCESS_KEY,"");
     return /^[A-Za-z0-9_-]{20,32}$/.test(stored)?stored:"";
   }
   function detectKioskRestaurantId(){
@@ -238,7 +245,8 @@
     if(!employeeInviteId&&local.managerPinHash&&!Object.prototype.hasOwnProperty.call(next,"managerPinHash")){
       next.managerPinHash=local.managerPinHash;
     }
-    localStorage.setItem(APP_STATE_KEY,JSON.stringify(next));
+    volatileLocalState=clone(next);
+    if(!safeStorageSet("local",APP_STATE_KEY,JSON.stringify(next))&&!storageWarningEmitted){storageWarningEmitted=true;global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:"Le stockage local du navigateur est indisponible. Les modifications restent en mémoire et la synchronisation cloud continue."}}));}
     return next;
   }
   function emit(payload,meta){
@@ -294,7 +302,7 @@
       userId:userId||next.userId||"",
       selectedAt:new Date().toISOString()
     };
-    localStorage.setItem(CONTEXT_KEY,JSON.stringify(context));
+    safeStorageSet("local",CONTEXT_KEY,JSON.stringify(context));
   }
   function projectBasePath(){
     const parts=location.pathname.split("/").filter(Boolean);
@@ -311,7 +319,7 @@
     return safe;
   }
   async function resolveContext(){
-    const stored=parseJson(localStorage.getItem(CONTEXT_KEY)||"null",null);
+    const stored=parseJson(safeStorageGet("local",CONTEXT_KEY,"null"),null);
     const {data:memberships,error}=await client
       .from("restaurant_members")
       .select("restaurant_id,roles,restaurants(id,name)")
@@ -325,7 +333,7 @@
     let membership=stored&&memberships.find(item=>item.restaurant_id===stored.restaurantId);
     if(!membership&&memberships.length===1)membership=memberships[0];
     if(!membership){
-      localStorage.removeItem(CONTEXT_KEY);
+      safeStorageRemove("local",CONTEXT_KEY);
       redirectToLogin();
       return false;
     }
@@ -776,7 +784,7 @@
       if(employeePollTimer)global.clearInterval(employeePollTimer);
       employeePollTimer=null;
       if(client)await client.auth.signOut();
-      localStorage.removeItem(CONTEXT_KEY);
+      safeStorageRemove("local",CONTEXT_KEY);
     }
   };
 })(window);
