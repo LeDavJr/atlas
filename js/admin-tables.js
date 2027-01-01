@@ -197,6 +197,26 @@ function write(p,stockReason="ajustement",employeeName=""){
  window.dispatchEvent(new CustomEvent("atlasadmin:tables-updated"));
 }
 
+async function writeAndConfirm(p,stockReason="ajustement",employeeName=""){
+ const before=localStorage.getItem(KEY);
+ write(p,stockReason,employeeName);
+ if(!window.AtlasCloud?.isReady?.())return true;
+ let confirmed=false;
+ try{confirmed=await window.AtlasCloud.flush()===true;}
+ catch(error){console.error("Confirmation cloud de clôture impossible :",error);}
+ if(confirmed)return true;
+ try{
+  if(before!==null){
+   const previous=JSON.parse(before);
+   localStorage.setItem(KEY,before);
+   window.AtlasCloud.queueSave(previous);
+   try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de clôture impossible :",rollbackError);}
+  }
+ }catch(error){console.error("Restauration locale après clôture impossible :",error);}
+ alert("Le cloud n'a pas confirmé la clôture. L'état précédent a été restauré ; actualise les tables avant de réessayer.");
+ return false;
+}
+
 function mergeAdminTableSessions(source,target,p){
  if(!source?.id||!target?.id||String(source.id)===String(target.id)){alert("Fusion impossible : les deux tables doivent être différentes et identifiables.");return null;}
  const ownerMap=p.employeePadSessionsByEmployee&&typeof p.employeePadSessionsByEmployee==="object"?p.employeePadSessionsByEmployee:{};
@@ -1041,7 +1061,7 @@ async function closeTable(id){
  });
  p.activeTableLocks=locks;entry.updatedAt=new Date().toISOString();
  if(session.floorTableId&&p.floorPlanTableStates)p.floorPlanTableStates[session.floorTableId]=false;
- p.employeePadSessionsByEmployee=map;write(p);
+ p.employeePadSessionsByEmployee=map;if(!await writeAndConfirm(p))return;
  document.querySelector(".admin-table-window-overlay")?.remove();selectedId="";render();
 }
 function reservationForCurrentService(p,tableName){
