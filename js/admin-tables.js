@@ -1419,12 +1419,32 @@ function getTablePaymentData(session){return paymentData(session);}
 function getTablePaymentLines(session,includeClosed=false){return paymentLines(session,current().p,includeClosed);}
 function getTablePaymentTotals(session,includeClosed=false){return totals(session,current().p,includeClosed);}
 function getTablePaymentCredits(data){return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+paymentCreditAvailable(tx),0);}
+function paymentPartPaidCents(transactions,index,targetCents){
+ const target=Math.max(0,Math.floor(Number(targetCents)||0));
+ if(!target)return 0;
+ let total=0;
+ (Array.isArray(transactions)?transactions:[]).forEach(tx=>{
+  if(!tx||tx.voidedAt||total>=target)return;
+  const progress=Array.isArray(tx.partProgress)?tx.partProgress.filter(item=>Number(item?.index)===index):[];
+  let paid=0;
+  if(progress.length){
+   paid=progress.reduce((sum,item)=>{
+    const amount=Number(item?.amountCents);
+    return sum+(Number.isFinite(amount)&&amount>0?Math.floor(amount):0);
+   },0);
+  }else if(Array.isArray(tx.partIndexes)&&tx.partIndexes.some(value=>Number(value)===index)){
+   paid=target;
+  }
+  total+=Math.min(target,paid);
+ });
+ return Math.min(target,total);
+}
 function refreshTablePaymentSplit(data,dueCents){
  const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
  if(!data.partSplitId){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);splitTransactions.forEach(tx=>{if(!tx.partSplitId)tx.partSplitId=data.partSplitId;});}
  const currentSplit=splitTransactions.filter(tx=>tx.partSplitId===data.partSplitId);if(!currentSplit.length)return;
  const count=Math.max(2,Math.min(100,Number(data.partCount)||2)),total=Math.max(0,Number(data.partTotalCents)||0),base=Math.floor(total/count),remainder=total%count;let remaining=0;
- for(let index=0;index<count;index++){const target=base+(index<remainder?1:0),paid=currentSplit.reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(x=>Number(x.index)===index);return sum+(progress.length?progress.reduce((n,x)=>n+(Number(x.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target:0));},0);remaining+=Math.max(0,target-paid);}
+ for(let index=0;index<count;index++){const target=base+(index<remainder?1:0),paid=paymentPartPaidCents(currentSplit,index,target);remaining+=Math.max(0,target-paid);}
  if(dueCents>0&&remaining!==dueCents){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);data.partTotalCents=dueCents;data.partCount=0;}
 }
 
@@ -1852,7 +1872,7 @@ function renderTablePaymentModal(session,state={}){
     const splitTotal=Number(data.partTotalCents)||totals.dueCents;
     const base=Math.floor(splitTotal/count),remainder=splitTotal%count;
     const partTarget=index=>base+(index<remainder?1:0);
-    const partPaid=index=>data.transactions.filter(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&Number(tx.partCount)===count).reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(p=>Number(p.index)===index);return sum+(progress.length?progress.reduce((n,p)=>n+(Number(p.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?partTarget(index):0));},0);
+    const partPaid=index=>paymentPartPaidCents(data.transactions.filter(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&Number(tx.partCount)===count),index,partTarget(index));
     const availablePartIndexes=Array.from({length:count},(_,i)=>i).filter(i=>partPaid(i)<partTarget(i));
     const paying=Math.max(1,Math.min(availablePartIndexes.length||1,Number(state.partsToPay)||1));
     const partAmount=availablePartIndexes.slice(0,paying).reduce((sum,index)=>sum+partTarget(index)-partPaid(index),0);
@@ -2054,7 +2074,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       if(!data.partTotalCents)data.partTotalCents=splitTotal;
       const base=Math.floor(splitTotal/count),remainder=splitTotal%count;
       const target=index=>base+(index<remainder?1:0);
-      const paid=index=>data.transactions.filter(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&Number(tx.partCount)===count).reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(p=>Number(p.index)===index);return sum+(progress.length?progress.reduce((n,p)=>n+(Number(p.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target(index):0));},0);
+      const paid=index=>paymentPartPaidCents(data.transactions.filter(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&Number(tx.partCount)===count),index,target(index));
       const available=Array.from({length:count},(_,i)=>i).filter(i=>paid(i)<target(i));
       const paying=Math.max(1,Math.min(available.length||1,Number(state.partsToPay)||1));
       const indexes=available.slice(0,paying);
