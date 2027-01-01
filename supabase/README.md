@@ -29,6 +29,7 @@ Realtime est activé pour les sessions de table, les paniers, les commandes, les
 
 - Seule la clé publishable `sb_publishable_...` est utilisée côté navigateur.
 - Aucune clé `service_role` / `sb_secret_...` n'est présente dans le dépôt.
+- La protection Supabase Auth contre les mots de passe compromis est signalée comme désactivée. Supabase réserve cette option aux offres Pro et supérieures ; le projet `atlas-dev` étant sur Free, ce contrôle ne peut pas être activé sans changement d'offre.
 - La fonction de bootstrap de restaurant est SECURITY INVOKER ; la création est autorisée par les politiques RLS.
 - Les données opérationnelles du projet de développement peuvent évoluer pendant les essais. Ne pas considérer `atlas-dev` comme une base vierge : vérifier les snapshots et historiques présents avant toute remise à zéro.
 
