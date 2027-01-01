@@ -930,7 +930,7 @@ async function closeTable(id){
  p.employeePadSessionsByEmployee=map;
  write(p);
  const cloudReady=Boolean(window.AtlasCloud?.isReady?.());
- const saved=!cloudReady||await window.AtlasCloud.flush();
+ const saved=cloudReady&&await window.AtlasCloud.flush();
  if(!saved){
   // Restore the local snapshot and queue that rollback so a failed close cannot
   // leave the Admin UI showing a closed table while the cloud still has it open.
