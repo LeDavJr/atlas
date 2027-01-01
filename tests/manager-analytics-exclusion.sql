@@ -3,6 +3,7 @@ begin;
 -- A manager with explicit analytics permissions must still be denied.
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','93000000-0000-0000-0000-000000000002',true);
+set role authenticated;
 do $$
 begin
   if private.has_analytics_permission('93000000-0000-0000-0000-000000000009'::uuid,'analytics.access') then
@@ -64,4 +65,5 @@ begin
 end;
 $$;
 
+reset role;
 rollback;
