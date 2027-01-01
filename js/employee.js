@@ -5217,24 +5217,38 @@ async function closeEmployeeTable(sessionId){
     openTablePayment(session.id);return;
   }
   if(!(await showPadActionConfirmation("Clôturer la table")))return;
-  const tableTickets=getPadOrdersForSession(session);
   const tableRevenue=Number((getTablePaymentTotals(session).totalCents/100).toFixed(2));
   if(foreign){
     session.revenue=tableRevenue;
     activeSessionId=session.id;
-    saveEmployeeState({flush:true,sharedTableMode:"close"});
+    if(!saveEmployeeState({flush:true,sharedTableMode:"close"})){
+      showToast("La clôture n'a pas pu être enregistrée. La table reste ouverte.");
+      return;
+    }
     const committed=await sharedTableSaveQueue;
     if(!committed)return;
     await releasePadTableAccess();
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
     selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
   }else{
+    const previousCompletedLength=employeeState.completedOrders.length;
+    const previousFloorState=session.floorTableId?employeeState.floorPlanTableStates[session.floorTableId]:undefined;
     employeeState.completedOrders.unshift({...session,revenue:tableRevenue,closedAt:new Date().toISOString()});
     if(index>=0)employeeState.activeTables.splice(index,1);
     if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
     selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
-    saveEmployeeState();showEmployeeView("home");saveEmployeeState({flush:true});
+    if(!saveEmployeeState({flush:true})){
+      employeeState.completedOrders.splice(0,employeeState.completedOrders.length-previousCompletedLength);
+      if(index>=0)employeeState.activeTables.splice(index,0,session);
+      if(session.floorTableId){
+        if(previousFloorState===undefined)delete employeeState.floorPlanTableStates[session.floorTableId];
+        else employeeState.floorPlanTableStates[session.floorTableId]=previousFloorState;
+      }
+      activeSessionId=session.id;activeSessionOwnerId=null;activeSharedTable=null;
+      showToast("La clôture n'a pas pu être enregistrée. La table reste ouverte.");
+      return;
+    }
     try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
     catch(error){console.warn("Libération du verrou de table impossible:",error);}
   }
