@@ -439,7 +439,10 @@ async function mutateOwnedEmployeeTable(
       transactions: Array.isArray(value.transactions) ? value.transactions : [],
       discountCents: Math.max(0, Number(value.discountCents) || 0),
       notes: Array.isArray(value.notes) ? value.notes : [],
-      creditUses: Array.isArray(value.creditUses) ? value.creditUses : []
+      creditUses: Array.isArray(value.creditUses) ? value.creditUses : [],
+      partCount: Math.max(0, Math.floor(Number(value.partCount) || 0)),
+      partTotalCents: Math.max(0, Math.floor(Number(value.partTotalCents) || 0)),
+      partSplitId: String(value.partSplitId || "")
     });
     let acceptedPaymentData = clone(currentPaymentData);
     if (incomingPaymentRevision === currentPaymentRevision + 1) {
