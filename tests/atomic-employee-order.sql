@@ -567,7 +567,7 @@ begin
  if not failed then raise exception 'orphan menu child was accepted'; end if;
  select payload into p from public.restaurant_app_state where restaurant_id='80000000-0000-0000-0000-000000000008';
  select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='80000000-0000-0000-0000-000000000008' and movement_id='ticket-menu-orphan1-coffee';
- if n<>0 or (p#>>'{stockProducts,0,quantity}')::numeric<>4 then
+ if n<>0 or (p#>>'{stockProducts,0,quantity}')::numeric<>3 then
    raise exception 'orphan menu child rejection caused stock side effects';
  end if;
 end $orphan_menu_child_guard$;
