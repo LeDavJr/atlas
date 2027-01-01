@@ -499,7 +499,7 @@ async function openTableWindow(session,p){
  const actions=document.createElement("div");actions.className="product-options-actions";
  const close=document.createElement("button");close.type="button";close.className="small-button";close.textContent="Annuler";close.onclick=()=>overlay.remove();
  const confirmButton=document.createElement("button");confirmButton.type="button";confirmButton.className="button button-primary";confirmButton.textContent="Confirmer l'annulation";
- confirmButton.onclick=()=>{
+ confirmButton.onclick=async()=>{
   const qty=Number(quantity.value),why=reason.value;
   if(!Number.isInteger(qty)||qty<1||qty>available){alert("Choisis une quantité entière comprise entre 1 et "+available+".");return;}
   const fresh=current(),freshSession=fresh.all.find(item=>String(item.id)===String(sessionId)),freshOrder=freshSession&&(freshSession.sentOrders||[]).find(item=>String(item.id)===String(orderId)),freshLine=freshOrder?.items?.[itemIndex];
@@ -541,9 +541,10 @@ async function openTableWindow(session,p){
    p.stockMovements.push({id:eventId,productId:String(freshLine.productId||""),productName:String(freshLine.name||"Article"),quantityChange:-qty,unit:String(freshLine.unit||"unité"),reason:"perte:"+why,createdAt:now,employeeName:"Administration",amountCents,lossReason:why,lossComment:String(comment.value||"").trim(),declaredProductId:String(freshLine.productId||""),declaredProductName:String(freshLine.name||"Article"),source:"admin-table-cancellation",stockRestored:restore.checked});
   }
   p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(item=>String(item?.id)===String(freshOrder.id)?freshOrder:item);
-  if(!persist(freshSession,payload=>{payload.stockProducts=p.stockProducts;payload.stockMovements=p.stockMovements;payload.serviceOrders=p.serviceOrders;})){return;}
-  const saved=window.AtlasCloud?.isReady?.()?window.AtlasCloud.flush():Promise.resolve(true);
-  Promise.resolve(saved).then(ok=>{if(ok===false){alert("L'annulation a été enregistrée localement mais la confirmation cloud n'est pas revenue. Vérifie la synchronisation avant toute nouvelle action.");return;}overlay.remove();render();}).catch(error=>{console.error("Annulation article : synchronisation impossible",error);alert("L'annulation est locale mais la synchronisation cloud a échoué. Vérifie la connexion.");});
+  confirmButton.disabled=true;confirmButton.textContent="Synchronisation…";
+  const confirmed=await persistAndConfirm(freshSession,payload=>{payload.stockProducts=p.stockProducts;payload.stockMovements=p.stockMovements;payload.serviceOrders=p.serviceOrders;});
+  if(confirmed){overlay.remove();render();}
+  else{confirmButton.disabled=false;confirmButton.textContent="Confirmer l'annulation";}
  };
  actions.append(close,confirmButton);modal.appendChild(actions);overlay.append(modal);overlay.addEventListener("click",event=>{if(event.target===overlay)overlay.remove();});document.body.appendChild(overlay);
 }
