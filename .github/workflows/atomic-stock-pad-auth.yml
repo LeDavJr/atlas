@@ -10,6 +10,7 @@ on:
       - "js/cash-closing.js"
       - "employee.html"
       - "tests/atomic-stock-pad-auth.test.mjs"
+      - "supabase/migrations/20270101210000_restrict_analytics_payment_ledger_writes.sql"
       - ".github/workflows/atomic-stock-pad-auth.yml"
   push:
     branches:
