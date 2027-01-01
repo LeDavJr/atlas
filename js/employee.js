@@ -3537,6 +3537,7 @@ function paymentEuro(cents){return (Number(cents||0)/100).toLocaleString("fr-FR"
 function getTablePaymentData(session){
   if(!session.paymentData||typeof session.paymentData!=="object")session.paymentData={transactions:[],discountCents:0,notes:[],revision:0};
   if(!Array.isArray(session.paymentData.transactions))session.paymentData.transactions=[];
+  else session.paymentData.transactions=session.paymentData.transactions.map(tx=>tx&&typeof tx==="object"&&!Array.isArray(tx)?tx:{legacyInvalid:true,legacyRaw:tx});
   if(!Array.isArray(session.paymentData.notes))session.paymentData.notes=[];
   session.paymentData.revision=Math.max(0,Math.floor(Number(session.paymentData.revision)||0));
   return session.paymentData;
