@@ -469,10 +469,14 @@
     const {error}=await api.rpc("atlas_analytics_log_export",{p_restaurant_id:ctx.restaurantId,p_report_id:currentReport,p_period_start:dates.start,p_period_end:dates.end});
     if(error)throw error;
   }
+  function spreadsheetSafe(value) {
+    if (typeof value !== "string") return value ?? "";
+    return /^\\s*[=+\\-@]/.test(value) ? "'" + value : value;
+  }
   async function exportXlsx() {
     const rows=exportRows();if(!rows.length)throw new Error("Aucune donnée à exporter.");await authorizeExport();
     if(!window.XLSX)throw new Error("Le moteur Excel n'est pas chargé. Recharge la page.");
-    const keys=[...new Set(rows.flatMap(row=>Object.keys(row)))],sheet=window.XLSX.utils.aoa_to_sheet([keys,...rows.map(row=>keys.map(k=>row[k]??""))]);
+    const keys=[...new Set(rows.flatMap(row=>Object.keys(row)))],sheet=window.XLSX.utils.aoa_to_sheet([keys.map(spreadsheetSafe),...rows.map(row=>keys.map(k=>spreadsheetSafe(row[k])))]);
     const book=window.XLSX.utils.book_new();window.XLSX.utils.book_append_sheet(book,sheet,"ATLAS Analytics");
     const dates=period();window.XLSX.writeFile(book,"atlas-"+currentReport+"-"+dates.start.slice(0,10)+".xlsx");status("Fichier Excel généré.");
   }
@@ -501,7 +505,7 @@
     if (!rows.length) throw new Error("Aucune donnée à exporter.");
     const keys = [...new Set(rows.flatMap(row => Object.keys(row)))];
     const csv = [keys, ...rows.map(row => keys.map(key => row[key] ?? ""))]
-      .map(row => row.map(value => '"' + String(value).replace(/"/g,'""') + '"').join(";")).join("\r\n");
+      .map(row => row.map(value => '"' + String(spreadsheetSafe(value)).replace(/"/g,'""') + '"').join(";")).join("\r\n");
     const blob = new Blob(["\ufeff" + csv],{type:"text/csv;charset=utf-8"});
     const url = URL.createObjectURL(blob), anchor = document.createElement("a");
     anchor.href = url; anchor.download = "atlas-" + currentReport + "-" + dates.start.slice(0,10) + ".csv";
