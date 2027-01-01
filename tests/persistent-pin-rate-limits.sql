@@ -24,11 +24,20 @@ begin
      or (v->>'attempts')::integer <> 1 then
     raise exception 'successful authentication reset should clear the bucket';
   end if;
+end;
+$$;
+reset role;
 
-  update private.atlas_pin_rate_limits
-    set window_started_at=clock_timestamp()-interval '16 minutes'
-    where key_hash=k;
-  v := public.atlas_consume_pin_attempt(k,8,900);
+-- Simulate an expired window as the database owner, then verify it restarts.
+update private.atlas_pin_rate_limits
+  set window_started_at=clock_timestamp()-interval '16 minutes'
+  where key_hash=repeat('a',64);
+set role service_role;
+do $$
+declare
+  v jsonb;
+begin
+  v := public.atlas_consume_pin_attempt(repeat('a',64),8,900);
   if coalesce((v->>'allowed')::boolean,false) is not true
      or (v->>'attempts')::integer <> 1 then
     raise exception 'expired windows should restart at one attempt';
