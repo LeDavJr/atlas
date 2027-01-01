@@ -5020,9 +5020,13 @@ async function dismissEmptyEmployeeTable(sessionId){
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
   if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
   const orderIds=new Set(sentOrders.map(order=>String(order.id)));
+  const returnedOrderIds=new Set();
   const cancelOrder=order=>{
     if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
-    (order.items||[]).forEach(item=>{
+    const orderId=String(order.id);
+    const shouldReturnStock=!returnedOrderIds.has(orderId);
+    returnedOrderIds.add(orderId);
+    if(shouldReturnStock)(order.items||[]).forEach(item=>{
       if(Array.isArray(item.stockDeductions))item.stockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
       else{addReturn(item.productId,item.quantity);(Array.isArray(item.recipeStockDeductions)?item.recipeStockDeductions:[]).forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));}
       const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
