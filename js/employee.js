@@ -4019,7 +4019,8 @@ function renderTablePaymentModal(session,state={}){
     const selectedGrossCents=lines.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
     const remainingGrossCents=totals.lines.reduce((sum,line)=>sum+Math.max(0,Number(line.remainingCents)||0),0);
     const paidGrossCents=Math.max(0,totals.subtotalCents-remainingGrossCents);
-    const discountAlreadyAllocated=totals.subtotalCents>0?Math.min(totals.discountCents,Math.round(totals.discountCents*paidGrossCents/totals.subtotalCents)):0;
+    const paidNetCents=Math.max(0,totals.paidCents-getTablePaymentCredits(data));
+    const discountAlreadyAllocated=Math.min(totals.discountCents,Math.max(0,paidGrossCents-paidNetCents));
     const remainingDiscountCents=Math.max(0,totals.discountCents-discountAlreadyAllocated);
     const selectedDiscountCents=remainingGrossCents>0?(selectedGrossCents>=remainingGrossCents?remainingDiscountCents:Math.min(remainingDiscountCents,Math.round(remainingDiscountCents*selectedGrossCents/remainingGrossCents))):0;
     const chosenCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
@@ -4192,7 +4193,8 @@ async function recordTablePayment(session,method,methodLabel,state){
     const selectedGrossCents=chosen.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
     const remainingGrossCents=totals.lines.reduce((sum,line)=>sum+Math.max(0,Number(line.remainingCents)||0),0);
     const paidGrossCents=Math.max(0,totals.subtotalCents-remainingGrossCents);
-    const discountAlreadyAllocated=totals.subtotalCents>0?Math.min(totals.discountCents,Math.round(totals.discountCents*paidGrossCents/totals.subtotalCents)):0;
+    const paidNetCents=Math.max(0,totals.paidCents-getTablePaymentCredits(data));
+    const discountAlreadyAllocated=Math.min(totals.discountCents,Math.max(0,paidGrossCents-paidNetCents));
     const remainingDiscountCents=Math.max(0,totals.discountCents-discountAlreadyAllocated);
     const selectedDiscountCents=remainingGrossCents>0?(selectedGrossCents>=remainingGrossCents?remainingDiscountCents:Math.min(remainingDiscountCents,Math.round(remainingDiscountCents*selectedGrossCents/remainingGrossCents))):0;
     const selectedCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
