@@ -4036,7 +4036,6 @@ async function recordTablePayment(session,method,methodLabel,state){
       if(!remainingCredit)break;
       const use=Math.min(remainingCredit,selectedCents-covered);
       if(use<=0)break;
-      tx.creditRemainingCents=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)-use);
       creditUses.push({transactionId:tx.id,amountCents:use});covered+=use;remainingCredit-=use;
     }
     chosen.forEach(line=>{
@@ -4057,9 +4056,13 @@ async function recordTablePayment(session,method,methodLabel,state){
       else if(method!=="ancv"&&method!=="meal_ticket"&&tenderedCents>amountCents){alert("Ce moyen de paiement ne permet pas de dépasser le montant sélectionné.");return;}
     }
     if(amountCents>totals.dueCents){
-      creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
       alert("Le montant sélectionné dépasse le reste à payer.");return;
     }
+    // Ne consommer le crédit qu'après validation complète de la saisie.
+    creditUses.forEach(use=>{
+      const credit=data.transactions.find(item=>item.id===use.transactionId);
+      if(credit)credit.creditRemainingCents=Math.max(0,Number(credit.creditRemainingCents??credit.amountCents)-Number(use.amountCents||0));
+    });
   }else{
     const raw=String(state.amountValue||"").trim();
     if(state.mode==="parts"){
