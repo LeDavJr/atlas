@@ -5000,8 +5000,20 @@ async function dismissEmptyEmployeeTable(sessionId){
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
   if(!Array.isArray(shared.serviceOrders))shared.serviceOrders=[];
   const orderIds=new Set(sentOrders.map(order=>String(order.id)));
+  const processedOrderIds=new Set();
   const cancelOrder=order=>{
-    if(!order||!orderIds.has(String(order.id))||order.cancelledAt||order.stockReturnedAt)return order;
+    const orderId=String(order?.id||"");
+    if(!order||!orderIds.has(orderId))return order;
+    // Le même ticket existe dans serviceOrders et dans sentOrders. Ne restitue
+    // son stock qu'une seule fois, tout en marquant les deux copies comme annulées.
+    if(order.cancelledAt||order.stockReturnedAt){
+      processedOrderIds.add(orderId);
+      return order;
+    }
+    if(processedOrderIds.has(orderId)){
+      return {...order,closed:true,cancelled:true,cancelledAt:now,stockReturnedAt:now,updatedAt:now};
+    }
+    processedOrderIds.add(orderId);
     (order.items||[]).forEach(item=>{
       addReturn(item.productId,item.quantity);
       const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
