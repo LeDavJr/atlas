@@ -465,13 +465,17 @@
           if(attempt<2)continue;
           const remote=persistPayload(data.payload||{});
           emit(remote,{revision,source:"conflict"});
-          emitConflict({message:"Les modifications ont changé plusieurs fois pendant la sauvegarde. Réessaie.",revision});
+          emitConflict({message:"Les modifications ont changé plusieurs fois pendant la sauvegarde. Une nouvelle tentative sera effectuée automatiquement.",revision});
+          // Keep the unsaved employee snapshot. A newer queued snapshot takes
+          // precedence because it contains the same state plus later edits.
+          if(!pendingPayload)pendingPayload=payload;
           break;
         }
         break;
       }
     }catch(error){
       console.error("Erreur de synchronisation du PAD:",error);
+      if(!pendingPayload)pendingPayload=payload;
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
       sending=false;
