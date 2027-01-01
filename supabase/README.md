@@ -30,7 +30,7 @@ Realtime est activé pour les sessions de table, les paniers, les commandes, les
 - Seule la clé publishable `sb_publishable_...` est utilisée côté navigateur.
 - Aucune clé `service_role` / `sb_secret_...` n'est présente dans le dépôt.
 - La fonction de bootstrap de restaurant est SECURITY INVOKER ; la création est autorisée par les politiques RLS.
-- Les tables sont vides ; aucune donnée locale ou réelle n'a été importée.
+- Les données opérationnelles du projet de développement peuvent évoluer pendant les essais. Ne pas considérer `atlas-dev` comme une base vierge : vérifier les snapshots et historiques présents avant toute remise à zéro.
 
 ## Configuration navigateur
 
@@ -46,7 +46,7 @@ Secrets à renseigner dans Supabase → Edge Functions → Secrets :
 - `RESEND_API_KEY` : clé API Resend avec droit d'envoi.
 - `ATLAS_EMAIL_FROM` : expéditeur appartenant à un domaine vérifié dans Resend, par exemple `Atlas <notifications@votredomaine.fr>`.
 
-Le code source de la fonction est dans `supabase/functions/send-employee-invite/index.ts`. La fonction est déployée avec `verify_jwt=true`.
+Le code source de la fonction est dans `supabase/functions/send-employee-invite/index.ts`. La fonction est déployée avec `verify_jwt=true` : la passerelle Supabase valide le JWT avant l'exécution, puis le code revérifie l'utilisateur et son rôle `owner` ou `manager`.
 
 Resend n'autorise pas l'expéditeur de test `onboarding@resend.dev` à envoyer librement à des destinataires externes ; un domaine d'envoi vérifié est nécessaire pour les e-mails des employés.
 
@@ -114,3 +114,10 @@ The Admin analytics module is a separate frontend feature (`js/analytics.js`, `c
 - Alia's Analytics context is limited to a rolling 30-day window; detailed arbitrary-period natural-language queries are not yet exposed as a dedicated Alia tool.
 - No browser-based visual smoke test has been completed. The code is prepared for GitHub Pages, but the live Pages deployment still needs to be checked in a browser.
 
+
+
+## Alexa / Alia
+
+- La fonction de liaison de compte Alexa est versionnée dans `supabase/functions/alexa-alia/index.ts`.
+- Le endpoint du Skill Alexa est versionné dans `supabase/functions/alexa-skill/index.ts` et déployé séparément.
+- Les sources suivies dans GitHub doivent rester la référence avant tout redéploiement. Le Skill Alexa utilise son propre mécanisme de validation des requêtes Alexa ; son endpoint reste déployé avec `verify_jwt=false`.
