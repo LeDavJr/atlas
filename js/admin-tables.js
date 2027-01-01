@@ -1755,7 +1755,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       if(!Number.isInteger(tenderedCents)||tenderedCents<amountCents){creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});alert("La somme remise doit couvrir le montant des articles sélectionnés.");return;}
       if(method==="cash")changeCents=tenderedCents-amountCents;
       else if(method==="card")tipCents=tenderedCents-amountCents;
-      else if(method!=="ancv"&&method!=="meal_ticket"&&tenderedCents>amountCents){creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});alert("Ce moyen de paiement ne permet pas de dépasser le montant sélectionné.");return;}
+      else if(tenderedCents>amountCents){creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});alert("Le montant remis ne peut pas dépasser les articles sélectionnés avec ce moyen de paiement.");return;}
     }
     if(amountCents>totals.dueCents){
       creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
@@ -1777,15 +1777,17 @@ async function recordTablePayment(session,method,methodLabel,state){
       const available=Array.from({length:count},(_,i)=>i).filter(i=>paid(i)<target(i));
       const paying=Math.max(1,Math.min(available.length||1,Number(state.partsToPay)||1));
       const indexes=available.slice(0,paying);
+      if(!indexes.length){restoreSplitState();alert("Aucune part ne reste à régler. Actualise le paiement avant de continuer.");return;}
       const partDue=indexes.reduce((sum,index)=>sum+target(index)-paid(index),0);
       const entered=String(state.amountValue??"").trim();
       const enteredNumber=entered?Number(entered.replace(/\s/g,"").replace(",", ".")):partDue;
       const requested=Number.isFinite(enteredNumber)?Math.round(enteredNumber*100):NaN;
       if(!Number.isInteger(requested)||requested<=0){restoreSplitState();alert("Indique un montant valide supérieur à 0 €.");return;}
       tenderedCents=requested;
+      if((method==="ancv"||method==="meal_ticket")&&requested>partDue){restoreSplitState();alert("Le montant ANCV ou titres-restaurant ne peut pas dépasser le montant des parts sélectionnées.");return;}
       if(method==="cash"){amountCents=Math.min(requested,partDue);changeCents=Math.max(0,requested-partDue);}
       else if(method==="card"){amountCents=Math.min(requested,partDue);tipCents=Math.max(0,requested-partDue);}
-      else if(method==="ancv"||method==="meal_ticket")amountCents=Math.min(requested,partDue);
+      else if(method==="ancv"||method==="meal_ticket")amountCents=requested;
       else{if(requested>partDue){restoreSplitState();alert("Le montant dépasse le reste à payer sur cette/ces part(s).");return;}amountCents=requested;}
       let toAllocate=amountCents;const progress=[];
       indexes.forEach(index=>{const take=Math.min(toAllocate,target(index)-paid(index));if(take>0){progress.push({index,amountCents:take});toAllocate-=take;}});
@@ -1807,7 +1809,8 @@ async function recordTablePayment(session,method,methodLabel,state){
         amountCents=Math.min(tenderedCents,totals.dueCents);
         tipCents=Math.max(0,tenderedCents-totals.dueCents);
       }else if(method==="ancv"||method==="meal_ticket"){
-        amountCents=Math.min(tenderedCents,totals.dueCents);
+        if(tenderedCents>totals.dueCents){if(state.mode==="parts")restoreSplitState();alert("Le montant ANCV ou titres-restaurant ne peut pas dépasser le reste à payer.");return;}
+        amountCents=tenderedCents;
       }else{
         amountCents=tenderedCents;
       }
