@@ -781,6 +781,25 @@
     if(result.error)throw result.error;
     return result.data===true;
   }
+  async function closeCashCycle(cycleId,record){
+    if(employeeInviteId||!client||!context?.restaurantId)throw new Error("La clôture de caisse nécessite une session administrateur authentifiée.");
+    if(!(await flushSave()))throw new Error("Les dernières modifications cloud ne sont pas enregistrées. Réessaie avant de clôturer.");
+    const {data,error}=await client.rpc("atlas_close_cash_cycle",{
+      p_restaurant_id:context.restaurantId,
+      p_cycle_id:String(cycleId||""),
+      p_record:record
+    });
+    if(error)throw error;
+    if(!data||data.ok!==true)throw new Error(data?.error||"La clôture atomique n'a pas été confirmée.");
+    if(data.closed===true&&data.payload){
+      revision=Number(data.revision)||revision+1;
+      lastSyncedPayload=clone(data.payload);
+      const next=persistPayload(data.payload);
+      emit(next,{revision,source:"cash-closed"});
+      global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,atomicCashClosure:true}}));
+    }
+    return data;
+  }
   global.AtlasCloud={
     initialize,
     queueSave,
