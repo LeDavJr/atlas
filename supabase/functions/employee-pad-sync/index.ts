@@ -598,17 +598,34 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
 
         const incomingUpdatedAt = validTimestamp(raw.updatedAt);
         const existingUpdatedAt = validTimestamp(existingOrder.updatedAt);
+        const cancellationAt = validTimestamp(raw.cancelledAt);
+        const voidedAt = validTimestamp(raw.voidedAt);
+        const stockReturnedAt = validTimestamp(raw.stockReturnedAt);
+        const incomingCancelled = raw.cancelled === true || Boolean(cancellationAt) || Boolean(voidedAt) || Boolean(stockReturnedAt);
         output[existingIndex] = {
           ...existingOrder,
           stationStatus,
           stationReceivedAt,
           stationCompletedAt,
           stationAcknowledgedAt,
+          ...(incomingCancelled ? {
+            closed: true,
+            cancelled: true,
+            cancelledAt: cancellationAt || existingOrder.cancelledAt || incomingUpdatedAt || new Date().toISOString(),
+            ...(voidedAt ? { voidedAt } : {}),
+            ...(stockReturnedAt ? { stockReturnedAt } : {})
+          } : {}),
           updatedAt: incomingUpdatedAt && (!existingUpdatedAt || Date.parse(incomingUpdatedAt) > Date.parse(existingUpdatedAt))
             ? incomingUpdatedAt
             : (existingUpdatedAt || incomingUpdatedAt)
         };
       }
+      continue;
+    }
+
+    // Un ticket annulé/fermé ne doit jamais être recréé comme commande active
+    // si sa copie serveur a déjà été purgée ou n'est plus présente.
+    if (raw.cancelled === true || raw.closed === true || raw.cancelledAt || raw.voidedAt || raw.stockReturnedAt) {
       continue;
     }
 
