@@ -927,13 +927,15 @@ async function recordPayment(id,method,raw){
   if(amount<=0||amount>t.dueCents){alert("Le paiement dépasse le reste à payer.");return;}
   const allocations=[],creditUses=[];
   if(amount===t.dueCents){
-   let credit=data.transactions.filter(x=>!x.voidedAt).reduce((n,x)=>n+Math.max(0,Number(x.creditRemainingCents??x.amountCents)||0),0);
+   // Ne consommer que le crédit nécessaire au règlement courant : un excédent
+   // antérieur doit rester disponible et ne pas disparaître lors de la clôture.
+   let creditToUse=Math.min(amount,data.transactions.filter(x=>!x.voidedAt).reduce((n,x)=>n+Math.max(0,Number(x.creditRemainingCents??x.amountCents)||0),0));
    for(const tx of data.transactions.filter(x=>!x.voidedAt&&Number(x.creditRemainingCents??x.amountCents)>0)){
-    if(!credit)break;
-    const available=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),use=Math.min(credit,available);
+    if(creditToUse<=0)break;
+    const available=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),use=Math.min(creditToUse,available);
     if(use<=0)continue;
     tx.creditRemainingCents=Math.max(0,available-use);
-    creditUses.push({transactionId:tx.id,amountCents:use});credit-=use;
+    creditUses.push({transactionId:tx.id,amountCents:use});creditToUse-=use;
    }
    t.lines.forEach(line=>{let qty=line.remainingQuantity;line.sources.forEach(src=>{const available=Math.max(0,src.quantity-src.paidQuantity),take=Math.min(qty,available);if(take>0){allocations.push({orderId:src.orderId,lineIndex:src.lineIndex,quantity:take,unitCents:src.unitCents,...(src.allocationId?{allocationId:src.allocationId}:{}),...(src.sharePersonId?{sharePersonId:src.sharePersonId}:{})});qty-=take;}});});
   }
