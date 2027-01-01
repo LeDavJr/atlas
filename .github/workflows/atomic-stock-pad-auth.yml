@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "supabase/functions/employee-pad-sync/index.ts"
+      - "supabase/functions/admin-security/index.ts"
+      - "supabase/migrations/20270101230000_atlas_private_manager_pin_storage.sql"
+      - "js/app.js"
       - "supabase/migrations/20270101220000_atlas_persistent_pin_rate_limits.sql"
       - "js/atlas-cloud.js"
       - "js/employee.js"
@@ -31,7 +34,7 @@ jobs:
         with:
           node-version: "22"
       - name: Check Admin cloud and cash closure JavaScript syntax
-        run: node --check js/atlas-cloud.js && node --check js/admin-tables.js && node --check js/cash-closing.js
+        run: node --check js/app.js && node --check js/atlas-cloud.js && node --check js/admin-tables.js && node --check js/cash-closing.js
       - name: Check signed-session gate and atomic stock RPC contract
         run: node tests/atomic-stock-pad-auth.test.mjs
       - name: Re-run PAD session authentication regression checks

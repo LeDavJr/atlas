@@ -291,6 +291,12 @@ async function clearPinAttempts(admin: ReturnType<typeof createClient>, scope: s
   if (error) throw error;
 }
 
+async function getManagerPinHash(admin: ReturnType<typeof createClient>, restaurantId: string): Promise<string> {
+  const { data, error } = await admin.rpc("atlas_get_manager_pin_hash", { p_restaurant_id: restaurantId });
+  if (error) throw error;
+  return typeof data === "string" ? data : "";
+}
+
 async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string) {
   const scope = "kiosk:" + String(restaurantId || "all") + ":" + ip;
   const attempt = await consumePinAttempt(admin, scope);
@@ -1159,12 +1165,10 @@ Deno.serve(async (request: Request) => {
       if (!(await consumePinAttempt(admin, attemptScope)).allowed) {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
-      const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
-      if (settingsError) throw settingsError;
-      const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
-      const valid = Boolean(settings.managerPinHash && settings.managerPinHash === pinHash);
+      const managerPinHash = await getManagerPinHash(admin, String(found.row.restaurant_id || ""));
+      const valid = Boolean(managerPinHash && managerPinHash === pinHash.toLowerCase());
       if (valid) await clearPinAttempts(admin, attemptScope);
-      const managerSessionToken = valid ? await createManagerSessionToken(SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""), String(settings.managerPinHash || "")) : "";
+      const managerSessionToken = valid ? await createManagerSessionToken(SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""), managerPinHash) : "";
       return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
     }
     if (action === "reset-pin") {
@@ -1173,14 +1177,29 @@ Deno.serve(async (request: Request) => {
       if (!/^[a-f0-9]{64}$/i.test(adminPinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const authorization = request.headers.get("Authorization") || "";
+      const accessToken = authorization.replace(/^Bearer\s+/i, "").trim();
+      if (!accessToken) return jsonResponse({ ok: false, error: "Connexion Admin requise." }, 401);
+      const { data: adminUserData, error: adminUserError } = await admin.auth.getUser(accessToken);
+      const adminUser = adminUserData?.user;
+      if (adminUserError || !adminUser) return jsonResponse({ ok: false, error: "Session Admin expirée. Reconnecte-toi." }, 401);
+      const { data: adminMembership, error: adminMembershipError } = await admin.from("restaurant_members")
+        .select("roles,status")
+        .eq("restaurant_id", found.row.restaurant_id)
+        .eq("user_id", adminUser.id)
+        .eq("status", "active")
+        .maybeSingle();
+      if (adminMembershipError) throw adminMembershipError;
+      const adminRoles = Array.isArray(adminMembership?.roles) ? adminMembership.roles : [];
+      if (!adminMembership || !adminRoles.some((role: string) => role === "owner" || role === "manager")) {
+        return jsonResponse({ ok: false, error: "Seul un membre autorisé peut réinitialiser ce code employé." }, 403);
+      }
       const resetAttemptScope = "manager:" + String(found.row.restaurant_id || "") + ":" + clientIp(request);
       if (!(await consumePinAttempt(admin, resetAttemptScope)).allowed) {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
-      const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
-      if (settingsError) throw settingsError;
-      const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
-      if (!settings.managerPinHash || settings.managerPinHash !== adminPinHash) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
+      const managerPinHash = await getManagerPinHash(admin, String(found.row.restaurant_id || ""));
+      if (!managerPinHash || managerPinHash !== adminPinHash.toLowerCase()) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
       await clearPinAttempts(admin, resetAttemptScope);
       const payload = isObject(found.row.payload) ? clone(found.row.payload) : {};
       const hashes = isObject(payload.employeePinHashes) ? { ...payload.employeePinHashes } : {};
@@ -1539,10 +1558,8 @@ Deno.serve(async (request: Request) => {
     }
 
     const managerSessionToken = String(body.managerSessionToken || "");
-    const { data: currentSettingsRow, error: currentSettingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", row.restaurant_id).maybeSingle();
-    if (currentSettingsError) throw currentSettingsError;
-    const currentSettings = isObject(currentSettingsRow?.settings) ? currentSettingsRow.settings : {};
-    const managerAuthorized = Boolean(currentSettings.managerPinHash) && await verifyManagerSessionToken(SERVICE_ROLE_KEY, managerSessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""), String(currentSettings.managerPinHash || ""));
+    const currentManagerPinHash = await getManagerPinHash(admin, String(row.restaurant_id || ""));
+    const managerAuthorized = Boolean(currentManagerPinHash) && await verifyManagerSessionToken(SERVICE_ROLE_KEY, managerSessionToken, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""), currentManagerPinHash);
     if (managerSessionToken && !managerAuthorized) return jsonResponse({ ok: false, error: "Session administrateur expirée. Réactive le mode admin." }, 401);
     const merged = mergeEmployeePayload(row.payload || {}, body.payload, inviteId, invitation, managerAuthorized);
     const sourceClientId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(body.sourceClientId || ""))

@@ -202,11 +202,7 @@
     return data;
   }
   function persistPayload(payload){
-    const local=localState();
     const next=payload&&typeof payload==="object"?clone(payload):{};
-    if(!employeeInviteId&&local.managerPinHash&&!Object.prototype.hasOwnProperty.call(next,"managerPinHash")){
-      next.managerPinHash=local.managerPinHash;
-    }
     localStorage.setItem(APP_STATE_KEY,JSON.stringify(next));
     return next;
   }
@@ -222,39 +218,41 @@
     });
     global.dispatchEvent(new CustomEvent("atlascloud:conflict",{detail:details}));
   }
-  async function loadOrSyncManagerPinHash(localHash=""){
-    if(!context||!client)return "";
-    try{
-      const {data,error}=await client.from("restaurant_settings")
-        .select("settings")
-        .eq("restaurant_id",context.restaurantId)
-        .maybeSingle();
-      if(error)throw error;
-      const settings=data?.settings&&typeof data.settings==="object"&&!Array.isArray(data.settings)?data.settings:{};
-      const cloudHash=typeof settings.managerPinHash==="string"?settings.managerPinHash:"";
-      // Le cloud est la source de vérité : ne jamais réimporter un ancien hash local.
-      if(cloudHash)return cloudHash;
-      return "";
-    }catch(error){
-      console.warn("Lecture du code administrateur cloud impossible:",error);
-      throw new Error("Impossible de vérifier le code administrateur dans le cloud. Vérifie la connexion puis réessaie.");
+  async function invokeAdminSecurity(action,extra={}){
+    if(!client||!context?.restaurantId)throw new Error("La connexion Admin au cloud n'est pas disponible.");
+    const {data,error}=await client.functions.invoke("admin-security",{
+      body:{action,restaurantId:context.restaurantId,...extra}
+    });
+    if(error){
+      let detail="";
+      try{
+        const response=error.context;
+        if(response&&typeof response.clone==="function"){
+          const body=await response.clone().json();
+          detail=String(body?.error||body?.message||"");
+        }
+      }catch(parseError){}
+      throw new Error(detail||error.message||"Impossible de joindre le service de sécurité Admin.");
     }
+    if(!data||data.ok!==true)throw new Error(data?.error||"La réponse du service de sécurité Admin est invalide.");
+    return data;
+  }
+  async function loadManagerPinConfigured(){
+    const result=await invokeAdminSecurity("has-pin");
+    return result.configured===true;
+  }
+  async function hasManagerPinConfigured(){
+    return await loadManagerPinConfigured();
   }
   async function setManagerPinHash(hash){
     if(!context||!client||!/^[a-f0-9]{64}$/i.test(String(hash||"")))return false;
-    const {data,error}=await client.from("restaurant_settings")
-      .select("settings")
-      .eq("restaurant_id",context.restaurantId)
-      .maybeSingle();
-    if(error)throw error;
-    const settings=data?.settings&&typeof data.settings==="object"&&!Array.isArray(data.settings)?data.settings:{};
-    const {error:saveError}=await client.from("restaurant_settings").upsert({
-      restaurant_id:context.restaurantId,
-      settings:{...settings,managerPinHash:String(hash)},
-      updated_at:new Date().toISOString()
-    },{onConflict:"restaurant_id"});
-    if(saveError)throw saveError;
-    return true;
+    const result=await invokeAdminSecurity("set-pin",{pinHash:String(hash).toLowerCase()});
+    return result.configured===true;
+  }
+  async function verifyAdminManagerPin(pinHash){
+    if(!context||!client||!/^[a-f0-9]{64}$/i.test(String(pinHash||"")))throw new Error("Code administrateur invalide.");
+    const result=await invokeAdminSecurity("verify-pin",{pinHash:String(pinHash).toLowerCase()});
+    return result.valid===true;
   }
   function setContext(next,userId){
     context={
@@ -761,10 +759,10 @@
     const hasContext=await resolveContext();
     if(!hasContext)return {ready:false,redirecting:true};
     const payload=await seedOrLoadState();
-    const managerPinHash=await loadOrSyncManagerPinHash(localState().managerPinHash||"");
+    const managerPinConfigured=await loadManagerPinConfigured();
     ready=true;
     subscribeToState();
-    return {ready:true,context,revision,payload:clone(payload),userId:user.id,managerPinHash};
+    return {ready:true,context,revision,payload:clone(payload),userId:user.id,managerPinConfigured};
   }
   async function claimRestaurantTableViewLock(tableKey,holderName="Administration"){
     if(!client||!context?.restaurantId)throw new Error("La connexion administrateur au cloud n'est pas disponible.");
@@ -847,6 +845,8 @@
     getClient:()=>client,
     getContext:()=>context?clone(context):null,
     setManagerPinHash,
+    verifyAdminManagerPin,
+    hasManagerPinConfigured,
     getRevision:()=>revision,
     getState:()=>clone(localState()),
     isReady:()=>ready,
