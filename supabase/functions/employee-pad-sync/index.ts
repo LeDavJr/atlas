@@ -416,6 +416,14 @@ async function mutateOwnedEmployeeTable(
       ? ownerSession.employee
       : (isObject(ownerInvitation?.employee) ? ownerInvitation.employee : { firstName: isManagerOwner ? "Responsable" : "Équipe", lastName: "", role: isManagerOwner ? "responsable" : "employé" });
     const currentTable = ownerSession.activeTables[index];
+    // Un PAD peut renvoyer un instantané devenu ancien après un conflit CAS.
+    // Ne jamais remplacer une table plus récente par ce snapshot : le client
+    // doit recharger la table avant de poursuivre ses modifications.
+    const incomingUpdatedAt = Date.parse(String(incomingTable.updatedAt || ""));
+    const currentUpdatedAt = Date.parse(String(currentTable.updatedAt || ""));
+    if (Number.isFinite(incomingUpdatedAt) && Number.isFinite(currentUpdatedAt) && incomingUpdatedAt < currentUpdatedAt) {
+      return { ok: false, error: "Cette table a été modifiée plus récemment sur un autre appareil. Recharge la table avant de continuer.", status: 409 };
+    }
     const allSessions = isObject(payload.employeePadSessionsByEmployee) ? payload.employeePadSessionsByEmployee : {};
     for (const [otherOwnerId, otherSession] of Object.entries(allSessions)) {
       if (!isObject(otherSession) || !Array.isArray(otherSession.activeTables)) continue;
