@@ -421,7 +421,13 @@ async function mutateOwnedEmployeeTable(
     // doit recharger la table avant de poursuivre ses modifications.
     const incomingUpdatedAt = Date.parse(String(incomingTable.updatedAt || ""));
     const currentUpdatedAt = Date.parse(String(currentTable.updatedAt || ""));
-    if (Number.isFinite(incomingUpdatedAt) && Number.isFinite(currentUpdatedAt) && incomingUpdatedAt < currentUpdatedAt) {
+    // Les mutations ciblées doivent toujours porter la version du snapshot
+    // chargé par le PAD. Sans horodatage, impossible de distinguer un client
+    // ancien d'une modification légitime : on refuse plutôt que d'écraser.
+    if (!Number.isFinite(incomingUpdatedAt)) {
+      return { ok: false, error: "Version de table manquante ou invalide. Recharge la table avant de continuer.", status: 400 };
+    }
+    if (Number.isFinite(currentUpdatedAt) && incomingUpdatedAt < currentUpdatedAt) {
       return { ok: false, error: "Cette table a été modifiée plus récemment sur un autre appareil. Recharge la table avant de continuer.", status: 409 };
     }
     const allSessions = isObject(payload.employeePadSessionsByEmployee) ? payload.employeePadSessionsByEmployee : {};
