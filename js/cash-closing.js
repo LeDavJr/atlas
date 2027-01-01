@@ -6,7 +6,26 @@ const money=n=>(Number(n||0)/100).toLocaleString("fr-FR",{style:"currency",curre
 const cents=n=>Math.round((Number(n)||0)*100),uid=()=>"cash-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function get(){return window.AtlasCloud?.isReady()?window.AtlasCloud.getState():JSON.parse(localStorage.getItem(KEY)||"{}");}
-function save(p){if(!window.AtlasCloud?.isReady())throw Error("Connexion cloud obligatoire.");localStorage.setItem(KEY,JSON.stringify(p));window.AtlasCloud.queueSave(p);return window.AtlasCloud.flush();}
+async function save(p){
+ const cloud=window.AtlasCloud;
+ if(!cloud?.isReady?.())throw Error("Connexion cloud obligatoire.");
+ const previous=cloud.getState();
+ localStorage.setItem(KEY,JSON.stringify(p));
+ if(!cloud.queueSave(p)){
+  localStorage.setItem(KEY,JSON.stringify(previous));
+  throw Error("La sauvegarde cloud n'a pas pu être mise en file d'attente.");
+ }
+ let synced=false;
+ try{synced=await cloud.flush();}catch(error){console.error("Clôture de caisse : sauvegarde cloud impossible.",error);}
+ if(synced===true)return true;
+ // Ne jamais annoncer une clôture comme validée si Supabase ne l'a pas confirmée.
+ localStorage.setItem(KEY,JSON.stringify(previous));
+ cloud.queueSave(previous);
+ let restored=false;
+ try{restored=await cloud.flush();}catch(error){console.error("Restauration de l'état précédent impossible.",error);}
+ if(!restored)console.error("ATLAS : l'état précédent a été restauré localement, mais sa resynchronisation cloud reste à vérifier.");
+ throw Error("Supabase n'a pas confirmé l'enregistrement. La clôture ou le paramètre n'a pas été validé ; vérifie la connexion puis réessaie.");
+}
 function sessions(p){const a=[],seen=new Set(),add=s=>{if(s?.id&&!seen.has(String(s.id))){seen.add(String(s.id));a.push(s);}};Object.values(p.employeePadSessionsByEmployee||{}).forEach(e=>{(e?.activeTables||[]).forEach(add);(e?.completedOrders||[]).forEach(add);});(p.employeePadSessions?.activeTables||[]).forEach(add);(p.employeePadSessions?.completedOrders||[]).forEach(add);return a;}
 function openTables(p){const a=[],seen=new Set(),add=s=>{if(s?.id&&!seen.has(String(s.id))){seen.add(String(s.id));a.push(s);}};Object.values(p.employeePadSessionsByEmployee||{}).forEach(e=>(e?.activeTables||[]).forEach(add));(p.employeePadSessions?.activeTables||[]).forEach(add);return a;}
 function reg(p){p.cashRegister=p.cashRegister&&typeof p.cashRegister==="object"?p.cashRegister:{};const r=p.cashRegister;r.settings={closureMode:"service",defaultFundCents:15000,varianceAlertCents:500,...(r.settings||{})};r.closings=Array.isArray(r.closings)?r.closings:[];return r;}
