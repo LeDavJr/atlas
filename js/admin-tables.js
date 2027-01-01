@@ -906,7 +906,7 @@ function removeDraft(id,index){
  return true;
 }
 async function recordPayment(id,method,raw){if(busy)return;const {p,session}=current();if(!session)return;const data=paymentData(session),t=totals(session,p);let tender=raw.trim()?Math.round(Number(raw.replace(/\s/g,"").replace(",","."))*100):t.dueCents;if(!Number.isFinite(tender)||tender<=0||t.dueCents<=0){alert("Montant invalide ou aucun solde à encaisser.");return;}let amount=tender,change=0,tip=0;if(method==="cash"){amount=Math.min(tender,t.dueCents);change=Math.max(0,tender-t.dueCents);}else if(method==="card"){amount=Math.min(tender,t.dueCents);tip=Math.max(0,tender-t.dueCents);}else if(method==="ancv"||method==="meal_ticket")amount=Math.min(tender,t.dueCents);if(amount<=0||amount>t.dueCents){alert("Le paiement dépasse le reste à payer.");return;}
- const allocations=[],creditUses=[];if(amount===t.dueCents){let remainingCredit=getTablePaymentCredits(data);for(const tx of data.transactions.filter(x=>!x.voidedAt&&paymentCreditRemaining(x)>0)){if(remainingCredit<=0)break;const available=Math.max(0,paymentCreditRemaining(tx)||0),use=Math.min(available,remainingCredit);if(use<=0)continue;tx.creditRemainingCents=Math.max(0,available-use);creditUses.push({transactionId:tx.id,amountCents:use});remainingCredit-=use;}t.lines.forEach(line=>{let qty=line.remainingQuantity;line.sources.forEach(src=>{const available=Math.max(0,src.quantity-src.paidQuantity),take=Math.min(qty,available);if(take>0){allocations.push({orderId:src.orderId,lineIndex:src.lineIndex,quantity:take,unitCents:src.unitCents,...(src.sharePersonId?{sharePersonId:src.sharePersonId}:{}),...(src.allocationId?{allocationId:src.allocationId}:{})});qty-=take;}});});}
+ const allocations=[],creditUses=[];if(amount===t.dueCents){let remainingCredit=getTablePaymentCredits(data);for(const tx of data.transactions.filter(x=>!x.voidedAt&&paymentCreditRemaining(x,data.transactions)>0)){if(remainingCredit<=0)break;const available=Math.max(0,paymentCreditRemaining(tx,data.transactions)||0),use=Math.min(available,remainingCredit);if(use<=0)continue;tx.creditRemainingCents=Math.max(0,available-use);creditUses.push({transactionId:tx.id,amountCents:use});remainingCredit-=use;}t.lines.forEach(line=>{let qty=line.remainingQuantity;line.sources.forEach(src=>{const available=Math.max(0,src.quantity-src.paidQuantity),take=Math.min(qty,available);if(take>0){allocations.push({orderId:src.orderId,lineIndex:src.lineIndex,quantity:take,unitCents:src.unitCents,...(src.sharePersonId?{sharePersonId:src.sharePersonId}:{}),...(src.allocationId?{allocationId:src.allocationId}:{})});qty-=take;}});});}
  const now=new Date().toISOString(),labels={card:"Carte bancaire",cash:"Espèces",check:"Chèque",ancv:"ANCV",meal_ticket:"Chèque restaurant",meal_card:"Carte restaurant",other:"Autre"};data.transactions.push({id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:labels[method]||method,amountCents:amount,tenderedCents:tender,changeCents:change,tipCents:tip,allocations,creditUses,createdAt:now,employeeName:"Administration",creditRemainingCents:allocations.length?0:amount});session.paymentUpdatedAt=now;busy=true;const ok=persist(session);if(!ok){busy=false;return;}const saved=await window.AtlasCloud?.flush?.();if(saved!==true){busy=false;alert("Le paiement n’a pas encore été confirmé par le cloud. Il est conservé localement et sera réessayé automatiquement. Ne l’encaisse pas une seconde fois : vérifie la synchronisation avant de recommencer.");render();return;}busy=false;if(change)alert("Monnaie à rendre : "+money(change));if(tip)alert("Pourboire CB enregistré : "+money(tip));render();}
 async function applyDiscount(id,type="remise"){if(busy)return;const {p,session}=current();if(!session)return;const data=paymentData(session),t=totals(session,p);if(data.transactions.some(x=>!x.voidedAt)){alert("Les remises et offres doivent être appliquées avant le premier encaissement.");return;}const raw=prompt(type==="offert"?"Montant offert en euros :":"Montant de la remise en euros :","0,00");if(raw===null)return;const amount=Math.round(Number(raw.replace(",","."))*100);if(!Number.isInteger(amount)||amount<=0||amount>t.subtotalCents-data.discountCents){alert("Montant invalide.");return;}data.discountCents=(Number(data.discountCents)||0)+amount;data.notes.push({type,amountCents:amount,createdAt:new Date().toISOString(),by:"Administration"});busy=true;const ok=persist(session);if(!ok){busy=false;return;}const saved=await window.AtlasCloud?.flush?.();if(saved!==true){busy=false;alert("La remise n’a pas encore été confirmée par le cloud. Elle est conservée localement et sera réessayée automatiquement. Vérifie la synchronisation avant de recommencer.");render();return;}busy=false;render();}
 async function addPaymentNote(id){if(busy)return;const {p,session}=current();if(!session)return;const note=prompt("Note interne sur l’encaissement :");if(!note?.trim())return;paymentData(session).notes.push({type:"note",text:note.trim(),createdAt:new Date().toISOString(),by:"Administration"});busy=true;const ok=persist(session);if(!ok){busy=false;return;}const saved=await window.AtlasCloud?.flush?.();if(saved!==true){busy=false;alert("La note n’a pas encore été confirmée par le cloud. Elle est conservée localement et sera réessayée automatiquement. Vérifie la synchronisation avant de recommencer.");render();return;}busy=false;render();}
@@ -1170,7 +1170,9 @@ function paymentCents(value){return Math.round((Number(value)||0)*100);}
 function getTablePaymentData(session){return paymentData(session);}
 function getTablePaymentLines(session,includeClosed=false){return paymentLines(session,current().p,includeClosed);}
 function getTablePaymentTotals(session,includeClosed=false){return totals(session,current().p,includeClosed);}
-function paymentCreditRemaining(tx){
+function paymentCreditRemaining(tx,transactions=[]){
+  const id=String(tx?.id||"");
+  if(!id||transactions.filter(item=>String(item?.id||"")===id).length!==1)return 0;
   if(tx?.creditRemainingCents!=null)return Math.max(0,Number(tx.creditRemainingCents)||0);
   const legacyCredit=Array.isArray(tx?.allocations)&&tx.allocations.length?0:Number(tx?.amountCents)||0;
   return Math.max(0,legacyCredit);
@@ -1760,11 +1762,11 @@ async function recordTablePayment(session,method,methodLabel,state){
     const selectedDiscountCents=remainingGrossCents>0?(selectedGrossCents>=remainingGrossCents?remainingDiscountCents:Math.min(remainingDiscountCents,Math.round(remainingDiscountCents*selectedGrossCents/remainingGrossCents))):0;
     const selectedCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
     let remainingCredit=getTablePaymentCredits(data),covered=0;
-    for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditRemaining(tx)>0)){
+    for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditRemaining(tx,data.transactions)>0)){
       if(!remainingCredit)break;
       const use=Math.min(remainingCredit,selectedCents-covered);
       if(use<=0)break;
-      tx.creditRemainingCents=Math.max(0,paymentCreditRemaining(tx)-use);
+      tx.creditRemainingCents=Math.max(0,paymentCreditRemaining(tx,data.transactions)-use);
       creditUses.push({transactionId:tx.id,amountCents:use});covered+=use;remainingCredit-=use;
     }
     chosen.forEach(line=>{
@@ -1849,9 +1851,9 @@ async function recordTablePayment(session,method,methodLabel,state){
     }
     if(amountCents===totals.dueCents){
       let remainingCredit=getTablePaymentCredits(data);
-      for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditRemaining(tx)>0)){
+      for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditRemaining(tx,data.transactions)>0)){
         if(!remainingCredit)break;
-        const availableCredit=Math.max(0,paymentCreditRemaining(previous));
+        const availableCredit=Math.max(0,paymentCreditRemaining(previous,data.transactions));
         const use=Math.min(remainingCredit,availableCredit);
         if(use<=0)break;
         previous.creditRemainingCents=Math.max(0,availableCredit-use);
