@@ -608,6 +608,8 @@ assert.match(adminSecurity, /atlas_get_manager_pin_hash/, "Admin PIN verificatio
 assert.doesNotMatch(adminSecurity, /managerPinHash\s*[:=]/, "Admin security responses must never expose the stored PIN hash");
 assert.match(cloud, /functions\.invoke\("admin-security"/, "Admin PIN status, configuration and verification must use the authenticated security endpoint");
 assert.match(cloud, /verifyAdminManagerPin/, "Admin PIN confirmation must be verified by the server, not by a local hash comparison");
+assert.match(cloud, /hasManagerPinConfigured/, "Admin PIN configuration must be refreshed from the server for cross-device changes");
+assert.match(app, /hasManagerPinConfigured\(\)/, "Admin confirmation must not trust a stale local PIN-configured flag");
 assert.doesNotMatch(cloud, /select\("settings"\)[\s\S]*?settings\.managerPinHash/, "the browser must not read the Admin PIN hash from restaurant settings");
 assert.match(edge, /getManagerPinHash\(admin/, "PAD manager sessions must validate against the private PIN store");
 assert.doesNotMatch(edge, /settings\.managerPinHash|currentSettings\.managerPinHash/, "PAD Edge Function must no longer read the PIN hash from public settings");
