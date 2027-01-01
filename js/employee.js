@@ -4739,7 +4739,7 @@ function setEmployeeDraftWaiting(sessionId,index,waiting){
  if(waiting){openEmployeeWaitingQuantity(sessionId,index);return;}
  line.dispatchStatus="ready";line.dispatchUpdatedAt=new Date().toISOString();saveEmployeeState({flush:true});showEmployeeView("service");
 }
-async function sendEmployeeOrder(sessionId,selection=null){
+async async function sendEmployeeOrder(sessionId,selection=null){
   // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
   // On attend leur enregistrement, sans recharger un ancien panier depuis le cloud.
   if(window.AtlasCloud?.isReady()){
