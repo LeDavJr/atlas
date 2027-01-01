@@ -272,37 +272,62 @@ function kdsUpdateTimers(){
     if(Number.isFinite(start))timer.textContent=kdsFormatDuration(Date.now()-start);
   });
 }
-function kdsCompleteTicket(orderId){
-  const state=kdsReadState();
-  if(!Array.isArray(state.serviceOrders))state.serviceOrders=[];
-  let order=state.serviceOrders.find(item=>item.id===orderId&&!item.closed);
-  if(!order){
-    const sessions=state.employeePadSessionsByEmployee&&typeof state.employeePadSessionsByEmployee==="object"
-      ?Object.values(state.employeePadSessionsByEmployee):[];
-    for(const entry of sessions){
-      const session=[...(Array.isArray(entry?.activeTables)?entry.activeTables:[]),...(Array.isArray(entry?.completedOrders)?entry.completedOrders:[])]
-        .find(item=>(item.sentOrders||[]).some(ticket=>ticket.id===orderId));
-      if(session){order=session.sentOrders.find(ticket=>ticket.id===orderId);break;}
-    }
-    if(order)state.serviceOrders.unshift(order);
+const kdsCompletingOrders=new Set();
+async function kdsCompleteTicket(orderId){
+  const id=String(orderId||"");
+  if(!id||kdsCompletingOrders.has(id))return;
+  if(!window.AtlasCloud?.isReady?.()){
+    alert("Connexion cloud indisponible. Le ticket n'a pas été marqué comme terminé.");
+    return;
   }
-  if(!order||order.closed)return;
-  const current=order.stationStatus?.[kdsStation]||"none";
-  if(current!=="pending"&&current!=="preparing")return;
-  const completedAt=new Date().toISOString();
-  if(!order.stationStatus)order.stationStatus={};
-  if(!order.stationCompletedAt)order.stationCompletedAt={};
-  order.stationStatus[kdsStation]="done";
-  order.stationCompletedAt[kdsStation]=completedAt;
-  order.updatedAt=completedAt;
+  kdsCompletingOrders.add(id);
+  const previous=kdsReadState();
+  const snapshot=JSON.parse(JSON.stringify(previous));
   try{
+    const state=kdsReadState();
+    if(!Array.isArray(state.serviceOrders))state.serviceOrders=[];
+    let order=state.serviceOrders.find(item=>String(item.id)===id&&!item.closed);
+    if(!order){
+      const sessions=state.employeePadSessionsByEmployee&&typeof state.employeePadSessionsByEmployee==="object"
+        ?Object.values(state.employeePadSessionsByEmployee):[];
+      for(const entry of sessions){
+        const session=[...(Array.isArray(entry?.activeTables)?entry.activeTables:[]),...(Array.isArray(entry?.completedOrders)?entry.completedOrders:[])]
+          .find(item=>(item.sentOrders||[]).some(ticket=>String(ticket.id)===id));
+        if(session){order=session.sentOrders.find(ticket=>String(ticket.id)===id);break;}
+      }
+      if(order)state.serviceOrders.unshift(order);
+    }
+    if(!order||order.closed)return;
+    const current=order.stationStatus?.[kdsStation]||"none";
+    if(current!=="pending"&&current!=="preparing")return;
+    const completedAt=new Date().toISOString();
+    if(!order.stationStatus)order.stationStatus={};
+    if(!order.stationCompletedAt)order.stationCompletedAt={};
+    order.stationStatus[kdsStation]="done";
+    order.stationCompletedAt[kdsStation]=completedAt;
+    order.updatedAt=completedAt;
     localStorage.setItem(ATLAS_KDS_STORAGE_KEY,JSON.stringify(state));
-    if(window.AtlasCloud?.isReady())window.AtlasCloud.queueSave(state);
+    if(!window.AtlasCloud.queueSave(state)){
+      localStorage.setItem(ATLAS_KDS_STORAGE_KEY,JSON.stringify(snapshot));
+      throw new Error("La sauvegarde cloud n'a pas pu être mise en file d'attente.");
+    }
+    const synced=await window.AtlasCloud.flush();
+    if(synced!==true){
+      localStorage.setItem(ATLAS_KDS_STORAGE_KEY,JSON.stringify(snapshot));
+      window.AtlasCloud.queueSave(snapshot);
+      try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Restauration du ticket KDS impossible:",rollbackError);}
+      throw new Error("Supabase n'a pas confirmé la fin du ticket. Son état précédent a été restauré ; réessaie.");
+    }
     kdsRender();
   }catch(error){
-    alert("Impossible d'enregistrer l'état de cette commande.");
+    console.error("Clôture du ticket KDS impossible:",error);
+    alert(error?.message||"Impossible d'enregistrer l'état de cette commande.");
+    kdsRender();
+  }finally{
+    kdsCompletingOrders.delete(id);
   }
 }
+
 kdsElement("kdsConnection").textContent="Connexion au cloud…";
 window.addEventListener("storage",event=>{
   if(event.key===ATLAS_KDS_STORAGE_KEY)kdsRender();
