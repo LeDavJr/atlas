@@ -1131,7 +1131,7 @@ function sendDraft(id,selection=null){
  const beforeOrders=Array.isArray(session.sentOrders)?JSON.parse(JSON.stringify(session.sentOrders)):[];
  session.sentOrders=Array.isArray(session.sentOrders)?session.sentOrders:[];session.sentOrders.push(JSON.parse(JSON.stringify(order)));session.items=remainingDraft;
  const ok=persist(session,payload=>{payload.stockProducts=p.stockProducts;if(!Array.isArray(payload.serviceOrders))payload.serviceOrders=[];if(!payload.serviceOrders.some(x=>String(x.id)===String(order.id)))payload.serviceOrders.unshift(JSON.parse(JSON.stringify(order)));});
- if(!ok){deductions.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});session.items=beforeItems;session.sentOrders=beforeOrders;return;}
+ if(!ok){deductions.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));product.updatedAt=new Date().toISOString();});session.items=beforeItems;session.sentOrders=beforeOrders;return;}
  render();
 }
 
