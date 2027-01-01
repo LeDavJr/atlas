@@ -1110,17 +1110,19 @@ Deno.serve(async (request: Request) => {
       if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
       const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
       const attemptKey = "manager:" + ip;
-      const now = Date.now();
-      const attempt = managerPinAttempts.get(attemptKey);
-      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
-      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
-      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const sessionToken = String(body.sessionToken || "");
       if (!await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""))) {
         return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
       }
+      // Only a signed PAD session may consume manager PIN attempts. Otherwise
+      // unauthenticated requests could exhaust the IP bucket and lock out staff.
+      const now = Date.now();
+      const attempt = managerPinAttempts.get(attemptKey);
+      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
+      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
