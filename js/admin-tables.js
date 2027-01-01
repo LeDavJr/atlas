@@ -1206,7 +1206,9 @@ function paymentCreditUsesValid(tx,transactions){
         return Number.isSafeInteger(value)&&value>0?used+value:Number.POSITIVE_INFINITY;
       },0);
     },0);
-    return activeUses<=sourceAmount;
+    const remaining=Number(matches[0].creditRemainingCents);
+    return activeUses<=sourceAmount&&Number.isSafeInteger(remaining)&&remaining>=0&&
+      activeUses+remaining===sourceAmount;
   });
 }
 function refreshTablePaymentSplit(data,dueCents){
