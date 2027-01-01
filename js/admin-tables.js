@@ -1727,7 +1727,7 @@ async function voidTablePayment(session,transactionId,state){
       if(credit&&amountCents>0){credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+amountCents;restoredCredits.push({credit,amountCents});}
     });
     tx.voidedAt=new Date().toISOString();tx.voidedBy=session.employeeName||"Administration";
-    if((Array.isArray(tx.partIndexes)&&tx.partIndexes.length||Array.isArray(tx.partProgress)&&tx.partProgress.length)&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&((Array.isArray(other.partIndexes)&&other.partIndexes.length)||(Array.isArray(other.partProgress)&&other.partProgress.length)))){data.partCount=0;data.partTotalCents=0;}
+    if((Array.isArray(tx.partIndexes)&&tx.partIndexes.length||Array.isArray(tx.partProgress)&&tx.partProgress.length)&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&String(other.partSplitId||"")===String(tx.partSplitId||"")&&((Array.isArray(other.partIndexes)&&other.partIndexes.length)||(Array.isArray(other.partProgress)&&other.partProgress.length)))){data.partCount=0;data.partTotalCents=0;}
     if(!persist(session)){rollback();return;}
     let cloudSaved=false;
     try{cloudSaved=Boolean(window.AtlasCloud?.isReady?.()&&await window.AtlasCloud.flush());}catch(error){console.error("Synchronisation de l'annulation du paiement impossible :",error);}
