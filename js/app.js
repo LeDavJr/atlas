@@ -778,7 +778,7 @@ function formatPreparationElapsed(value) {
 
 function createDashboardPreparationCell(order, station) {
   const cell = document.createElement("td");
-  const hasItems = Array.isArray(order.items) && order.items.some(item => item.station === station);
+  const hasItems = Array.isArray(order.items) && order.items.some(item => Number(item?.quantity ?? 1) > 0 && (Array.isArray(item.stationIds) && item.stationIds.length ? item.stationIds.includes(station) : item.station === station));
   if (!hasItems) {
     cell.textContent = "—";
     cell.className = "dashboard-preparation-na";
