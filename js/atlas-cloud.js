@@ -378,6 +378,7 @@
     employeeRestaurantId=String(data.restaurantId||"");
     employeeAccessEnabled=data.accessEnabled!==false;
     const payload=persistPayload(data.payload||{});
+    lastSyncedPayload=clone(payload);
     ready=true;
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
@@ -401,15 +402,17 @@
         const hasPendingLocal=Boolean(saveTimer||pendingPayload||sending);
         revision=nextRevision;
         employeeAccessEnabled=nextAccessEnabled;
+        const remotePayload=persistPayload(data.payload||{});
         if(hasPendingLocal){
-          // Une autre interface a écrit pendant que le PAD préparait sa sauvegarde.
-          // On conserve la modification locale : l'Edge Function fusionne les champs PAD
-          // autorisés avec la dernière version cloud lors de la sauvegarde suivante.
+          // Rebase les changements locaux sur la dernière version distante avant de réessayer.
+          const previousBase=clone(lastSyncedPayload||{});
+          if(pendingPayload)pendingPayload=mergeConcurrentPayload(previousBase,pendingPayload,remotePayload);
+          lastSyncedPayload=clone(remotePayload);
           if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,150);
           return;
         }
-        const payload=persistPayload(data.payload||{});
-        emit(payload,{revision,source:"remote",accessEnabled:employeeAccessEnabled});
+        lastSyncedPayload=clone(remotePayload);
+        emit(remotePayload,{revision,source:"remote",accessEnabled:employeeAccessEnabled});
       }
     }catch(error){
       console.warn("Synchronisation du PAD momentanément indisponible:",error);
@@ -433,6 +436,7 @@
     if(!pendingPayload)return false;
     sending=true;
     let payload=pendingPayload;
+    let basePayload=clone(lastSyncedPayload||{});
     pendingPayload=null;
     global.clearTimeout(saveTimer);
     saveTimer=null;
@@ -447,6 +451,7 @@
         if(data.saved){
           revision=Number(data.revision)||revision+1;
           const next=persistPayload(data.payload||payload);
+          lastSyncedPayload=clone(next);
           emit(next,{revision,source:rebased?"saved-merged":"saved"});
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:rebased}}));
           saved=true;
@@ -454,6 +459,10 @@
         }
         if(data.conflict){
           revision=Number(data.revision)||revision;
+          const remotePayload=persistPayload(data.payload||{});
+          payload=mergeConcurrentPayload(basePayload,payload,remotePayload);
+          basePayload=clone(remotePayload);
+          lastSyncedPayload=clone(remotePayload);
           rebased=true;
           if(attempt<2)continue;
           const remote=persistPayload(data.payload||{});
