@@ -4071,6 +4071,8 @@ function openNewStockDelivery(){
     try{
       changes.forEach(change=>{change.product.quantity=change.next;});
       saveData("livraison");
+      const locallySaved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}");
+      if(!Array.isArray(locallySaved.stockProducts)||changes.some(change=>{const stored=locallySaved.stockProducts.find(item=>String(item.id)===String(change.product.id));return !stored||Number(stored.quantity)!==change.next;}))throw new Error("La sauvegarde locale de la livraison a échoué.");
       if(!(await cloud.flush()))throw new Error("Supabase n'a pas confirmé la livraison.");
       renderStock();overlay.remove();
       const total=changes.length;
