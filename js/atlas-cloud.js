@@ -202,7 +202,6 @@
     return data;
   }
   function persistPayload(payload){
-    const local=localState();
     const next=payload&&typeof payload==="object"?clone(payload):{};
     localStorage.setItem(APP_STATE_KEY,JSON.stringify(next));
     return next;
