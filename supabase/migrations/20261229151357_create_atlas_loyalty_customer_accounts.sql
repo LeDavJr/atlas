@@ -1,5 +1,4 @@
--- Customer accounts for the public ATLAS loyalty portal.
--- Passwords remain exclusively in Supabase Auth; this table only links identities to loyalty records.
+
 create table if not exists public.atlas_loyalty_accounts (
   id uuid primary key default gen_random_uuid(),
   brand_id uuid not null references public.atlas_brands(id) on delete cascade,
