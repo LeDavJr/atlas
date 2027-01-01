@@ -144,7 +144,8 @@ function mergeAdminTableSessions(source,target,p){
  const sourceOrders=Array.isArray(source.sentOrders)?source.sentOrders:[];
  const targetOrders=Array.isArray(target.sentOrders)?target.sentOrders:[];
  const sourceIds=new Set(sourceOrders.map(o=>String(o?.id||"")).filter(Boolean));
- const sourceName=String(source.tableName||"").toLocaleLowerCase("fr-FR").trim();
+ // Relier les tickets par identifiant de session ou identifiant de ticket,
+ // jamais par le seul nom de table qui peut avoir été réutilisé.
 
  // A merged table must keep the people of both original tables distinct.
  // PAD/admin sessions commonly start with person-1, person-2, etc.
@@ -179,16 +180,14 @@ function mergeAdminTableSessions(source,target,p){
  };
  const remapOrder=order=>({...order,items:(Array.isArray(order?.items)?order.items:[]).map(remapItem)});
  const globalSourceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).filter(o=>o&&o.source==="employee-pad"&&(
-   String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||
-   (!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===sourceName)
- ));
+   String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))
+  ));
  const usedOrderIds=new Set(targetOrders.map(o=>String(o?.id||"")).filter(Boolean));
  const incomingIds=new Set(usedOrderIds);
  const incoming=[...sourceOrders,...globalSourceOrders].filter(o=>{const id=String(o?.id||"");if(!id||incomingIds.has(id))return false;incomingIds.add(id);return true;}).map(o=>({...remapOrder(o),employeeSessionId:target.id,tableName:target.tableName}));
  target.sentOrders=[...targetOrders,...incoming];
  p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(o=>o&&(
-   String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))||
-   (!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR").trim()===sourceName)
+   String(o.employeeSessionId||"")===String(source.id)||sourceIds.has(String(o.id||""))
  )?{...remapOrder(o),employeeSessionId:target.id,tableName:target.tableName}:o);
  target.items=[...(Array.isArray(target.items)?target.items:[]),...(Array.isArray(source.items)?source.items.map(remapItem):[])];
  const td=paymentData(target),sd=paymentData(source);
