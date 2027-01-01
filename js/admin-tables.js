@@ -93,7 +93,7 @@ function ordersFor(s,p,includeClosed=false){
  });
  return [...map.values()].filter(o=>!o.cancelled&&!o.cancelledAt&&!o.voidedAt&&(includeClosed||!o.closed)).sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
-function paymentData(s){if(!s.paymentData||typeof s.paymentData!=="object")s.paymentData={transactions:[],discountCents:0,notes:[]};if(!Array.isArray(s.paymentData.transactions))s.paymentData.transactions=[];if(!Array.isArray(s.paymentData.notes))s.paymentData.notes=[];return s.paymentData;}
+function paymentData(s){if(!s.paymentData||typeof s.paymentData!=="object")s.paymentData={transactions:[],discountCents:0,notes:[]};if(!Array.isArray(s.paymentData.transactions))s.paymentData.transactions=[];else s.paymentData.transactions=s.paymentData.transactions.map(tx=>tx&&typeof tx==="object"&&!Array.isArray(tx)?tx:{legacyInvalid:true,legacyRaw:tx});if(!Array.isArray(s.paymentData.notes))s.paymentData.notes=[];return s.paymentData;}
 function adminDialog(s,p,person,index){
  // Utilise exactement les lignes calculées par le moteur de caisse, pour éviter
  // toute divergence entre l'attribution affichée et l'attribution encaissable.
