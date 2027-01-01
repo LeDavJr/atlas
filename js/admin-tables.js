@@ -159,12 +159,23 @@ function mergeAdminTableSessions(source,target,p){
  const targetIdentityId=target.id;
  target.items=[...(Array.isArray(target.items)?target.items:[]),...(Array.isArray(source.items)?source.items:[])];
  const td=paymentData(target),sd=paymentData(source);
- const usedTxIds=new Set(td.transactions.map(t=>String(t.id||"")).filter(Boolean));
+ const usedTxIds=new Set(td.transactions.map(t=>String(t?.id||"")).filter(Boolean));
  const remap=new Map();
+ const makeMergedPaymentId=()=>{
+   let id="";
+   do{id="pay-merge-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);}while(usedTxIds.has(id));
+   usedTxIds.add(id);return id;
+ };
  const incomingTx=sd.transactions.map(t=>{
-   const z={...t};
-   if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);z.id=old+"-merge-"+Math.random().toString(36).slice(2,8);remap.set(old,z.id);}
-   if(z.id)usedTxIds.add(String(z.id));return z;
+   const z={...t},oldId=String(z.id||"");
+   if(!oldId){z.id=makeMergedPaymentId();}
+   else if(usedTxIds.has(oldId)){z.id=makeMergedPaymentId();if(!remap.has(oldId))remap.set(oldId,z.id);}
+   else usedTxIds.add(oldId);
+   if(Array.isArray(z.creditUses))z.creditUses=z.creditUses.map(use=>{
+     const referencedId=String(use?.transactionId||"");
+     return remap.has(referencedId)?{...use,transactionId:remap.get(referencedId)}:use;
+   });
+   return z;
  });
  td.transactions=[...td.transactions,...incomingTx];
  td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
