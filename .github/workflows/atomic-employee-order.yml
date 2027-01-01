@@ -7,6 +7,8 @@ on:
       - "tests/atomic-stock-pad-auth.test.mjs"
       - "tests/persistent-pin-rate-limits.sql"
       - "tests/private-manager-pin-storage.sql"
+      - "tests/manager-analytics-exclusion.sql"
+      - "supabase/migrations/20270101240000_enforce_manager_no_analytics.sql"
       - "supabase/functions/admin-security/index.ts"
       - "js/app.js"
       - "supabase/functions/employee-pad-sync/index.ts"
@@ -91,8 +93,48 @@ jobs:
           create schema private;
           create function auth.uid() returns uuid language sql stable as
             'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
-          create function private.has_restaurant_role(uuid, text[]) returns boolean
-          language sql stable as 'select auth.uid() is not null and current_setting(''request.jwt.claim.test_manager'', true) = ''true''';
+          create table public.restaurant_members (
+            restaurant_id uuid not null,
+            user_id uuid not null,
+            roles text[] not null default '{}',
+            status text not null default 'active',
+            primary key (restaurant_id,user_id)
+          );
+          create table public.restaurant_user_permissions (
+            restaurant_id uuid not null,
+            user_id uuid not null,
+            permissions text[] not null default '{}',
+            primary key (restaurant_id,user_id)
+          );
+          create table public.restaurant_analytics_settings (
+            restaurant_id uuid primary key,
+            settings jsonb not null default '{}',
+            updated_by uuid,
+            updated_at timestamptz not null default now()
+          );
+          alter table public.restaurant_analytics_settings enable row level security;
+          grant select,insert,update,delete on public.restaurant_analytics_settings to authenticated;
+          insert into public.restaurant_members(restaurant_id,user_id,roles) values
+            ('90000000-0000-0000-0000-000000000009','90000000-0000-0000-0000-000000000009',array['manager']),
+            ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000001',array['owner']),
+            ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000002',array['manager']),
+            ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000003',array['server']);
+          insert into public.restaurant_user_permissions(restaurant_id,user_id,permissions) values
+            ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000002',array['analytics.access','analytics.cash']),
+            ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000003',array['analytics.access']);
+          insert into public.restaurant_analytics_settings(restaurant_id,settings)
+          values ('93000000-0000-0000-0000-000000000009','{"sample":true}');
+          create function private.has_restaurant_role(p_restaurant_id uuid, p_roles text[]) returns boolean
+          language sql stable security definer set search_path=''
+          as $
+            select exists (
+              select 1 from public.restaurant_members rm
+              where rm.restaurant_id=p_restaurant_id
+                and rm.user_id=(select auth.uid())
+                and rm.status='active'
+                and (p_roles is null or rm.roles && p_roles)
+            );
+          $;
           SQL
       - name: Apply atomic cash closure migration
         env:
@@ -134,3 +176,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/private-manager-pin-storage.sql
+      - name: Apply manager Analytics exclusion migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101240000_enforce_manager_no_analytics.sql
+      - name: Test manager Analytics exclusion and owner-only settings
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/manager-analytics-exclusion.sql
