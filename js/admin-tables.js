@@ -1765,7 +1765,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       refreshTablePaymentSplit(data,totals.dueCents);
       const hasPaidParts=data.transactions.some(tx=>!tx.voidedAt&&tx.partSplitId===data.partSplitId&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
       const count=Math.max(2,Math.min(100,Number(data.partCount)||Number(state.partCount)||2));
-      if(hasPaidParts&&Number(data.partCount)!==count){alert("Le nombre de parts ne peut plus être modifié après le premier paiement.");return;}
+      if(hasPaidParts&&Number(data.partCount)!==count){restoreSplitState();alert("Le nombre de parts ne peut plus être modifié après le premier paiement.");return;}
       if(!hasPaidParts)data.partCount=count;
       const splitTotal=Number(data.partTotalCents)||totals.dueCents;
       if(!data.partTotalCents)data.partTotalCents=splitTotal;
@@ -1877,7 +1877,7 @@ async function voidTablePayment(session,transactionId,state){
   }
   if(!confirm("Annuler ce paiement de "+paymentEuro(tx.amountCents)+" ? L'opération restera visible dans l'historique."))return;
   tablePaymentSaveLocks.add(lockKey);
-  const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents;
+  const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents,oldPartSplitId=data.partSplitId;
   (tx.creditUses||[]).forEach(use=>{
     const credit=data.transactions.find(item=>item.id===use.transactionId);
     if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);
@@ -1888,7 +1888,7 @@ async function voidTablePayment(session,transactionId,state){
   if(!locallySaved){
     tx.voidedAt=null;tx.voidedBy="";
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
-    data.partCount=oldPartCount;data.partTotalCents=oldPartTotal;
+    data.partCount=oldPartCount;data.partTotalCents=oldPartTotal;data.partSplitId=oldPartSplitId;
     tablePaymentSaveLocks.delete(lockKey);
     alert("L'annulation n'a pas pu être enregistrée localement. Le paiement reste inchangé.");
     return;
