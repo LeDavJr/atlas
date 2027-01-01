@@ -128,6 +128,9 @@ function saveData(stockReason = "ajustement", stockDetails = null) {
       if(!before) return;
       const delta = Number(product.quantity||0)-Number(before.quantity||0);
       if(!Number.isFinite(delta)||Math.abs(delta)<0.0000001) return;
+      // Horodate toutes les variations de quantité, quelle que soit l'écran
+      // Admin à l'origine de l'ajustement, livraison, perte ou correction.
+      product.updatedAt=movementAt;
       const lossDetails=stockDetails?.loss===true?stockDetails:null;
       const lossCost=lossDetails?.costsByProductId&&Object.prototype.hasOwnProperty.call(lossDetails.costsByProductId,String(product.id))?lossDetails.costsByProductId[String(product.id)]:null;
       stockChanges.push({id:"stock-movement-"+makeId(),productId:String(product.id),productName:String(product.name||before.name||"Article"),quantityChange:Number(delta.toFixed(3)),unit:String(product.unit||before.unit||"unité"),reason:String(stockReason||"ajustement"),createdAt:movementAt,employeeName:"Administration",source:"admin",...(lossDetails?{amountCents:lossCost,lossComment:String(lossDetails.comment||""),declaredProductId:String(lossDetails.productId||product.id),declaredProductName:String(lossDetails.productName||product.name||"Article"),lossReason:String(lossDetails.reason||"autre")}: {})});
