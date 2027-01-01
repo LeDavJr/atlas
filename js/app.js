@@ -18,7 +18,7 @@ let messagesData = [];
 let employeesData = [];
 let employeeInvitationsData = {};
 let employeeSchedulesData = {};
-let employeePinHashesData = {};
+let employeePinConfiguredData = {};
 let employeeTimeEntriesData = [];
 let employeeTimePeriodsData = [];
 let employeeTimePeriodStartedAtData = new Date().toISOString();
@@ -149,7 +149,7 @@ function saveData(stockReason = "ajustement", stockDetails = null) {
       employees: employeesData,
       employeeInvitations: employeeInvitationsData,
       employeeSchedules: employeeSchedulesData,
-      employeePinHashes: employeePinHashesData,
+      employeePinConfigured: employeePinConfiguredData,
       employeeTimeEntries: employeeTimeEntriesData,
       employeeTimePeriods: employeeTimePeriodsData,
       employeeTimePeriodStartedAt: employeeTimePeriodStartedAtData,
@@ -180,6 +180,18 @@ function loadData() {
     const saved = JSON.parse(
       localStorage.getItem(STORAGE_KEY) || "{}"
     );
+
+    if (saved.employeePinHashes && typeof saved.employeePinHashes === "object" && !Array.isArray(saved.employeePinHashes)) {
+      const currentFlags = saved.employeePinConfigured && typeof saved.employeePinConfigured === "object" && !Array.isArray(saved.employeePinConfigured)
+        ? saved.employeePinConfigured
+        : {};
+      saved.employeePinConfigured = {
+        ...currentFlags,
+        ...Object.fromEntries(Object.keys(saved.employeePinHashes).map(id => [id, true]))
+      };
+      delete saved.employeePinHashes;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (error) {}
+    }
 
     if (Object.prototype.hasOwnProperty.call(saved, "managerPinHash")) {
       delete saved.managerPinHash;
@@ -229,8 +241,8 @@ function loadData() {
     employeeSchedulesData = saved.employeeSchedules && typeof saved.employeeSchedules === "object" && !Array.isArray(saved.employeeSchedules)
       ? saved.employeeSchedules
       : {};
-    employeePinHashesData = saved.employeePinHashes && typeof saved.employeePinHashes === "object" && !Array.isArray(saved.employeePinHashes)
-      ? saved.employeePinHashes
+    employeePinConfiguredData = saved.employeePinConfigured && typeof saved.employeePinConfigured === "object" && !Array.isArray(saved.employeePinConfigured)
+      ? saved.employeePinConfigured
       : {};
     employeeTimeEntriesData = Array.isArray(saved.employeeTimeEntries) ? saved.employeeTimeEntries : [];
     employeeTimePeriodsData = Array.isArray(saved.employeeTimePeriods) ? saved.employeeTimePeriods : [];
@@ -5497,7 +5509,7 @@ async function copySavedEmployeePadLink(inviteId) {
   }
   const link = new URL("employee.html", window.location.href);
   link.searchParams.set("pad", "140");
-  if (employeePinHashesData?.[inviteId]) {
+  if (employeePinConfiguredData?.[inviteId]) {
     const restaurantId = window.AtlasCloud?.getContext?.()?.restaurantId || "";
     if (!restaurantId) {
       alert("Impossible de récupérer l'identifiant du restaurant. Actualise Atlas puis réessaie.");
@@ -5759,7 +5771,7 @@ async function deleteEmployeeInvite(inviteId) {
   const previousEmployees = employeesData.map(item => ({ ...item }));
   const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
   const previousSchedules = JSON.parse(JSON.stringify(employeeSchedulesData || {}));
-  const previousPinHashes = JSON.parse(JSON.stringify(employeePinHashesData || {}));
+  const previousPinConfigured = JSON.parse(JSON.stringify(employeePinConfiguredData || {}));
   let previousState = {};
   try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
   const hadPreviousSessions = Object.prototype.hasOwnProperty.call(previousState, "employeePadSessionsByEmployee");
@@ -5773,7 +5785,7 @@ async function deleteEmployeeInvite(inviteId) {
     delete employeeInvitationsData[inviteId];
   }
   delete employeeSchedulesData[inviteId];
-  delete employeePinHashesData[inviteId];
+  delete employeePinConfiguredData[inviteId];
 
   if (hadPreviousSessions) {
     const sessionsByEmployee = previousState.employeePadSessionsByEmployee &&
@@ -5812,7 +5824,7 @@ async function deleteEmployeeInvite(inviteId) {
     employeesData = previousEmployees;
     employeeInvitationsData = previousInvitations;
     employeeSchedulesData = previousSchedules;
-    employeePinHashesData = previousPinHashes;
+    employeePinConfiguredData = previousPinConfigured;
     employeePadSessionsData = previousAggregate;
     try {
       const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
@@ -5835,7 +5847,7 @@ async function deleteEmployeeInvite(inviteId) {
 
 async function deleteAllEmployeeInvites() {
   const inviteCount = Object.keys(employeeInvitationsData || {}).length;
-  const pinCount = Object.keys(employeePinHashesData || {}).length;
+  const pinCount = Object.values(employeePinConfiguredData || {}).filter(Boolean).length;
   if (!employeesData.length && !inviteCount && !pinCount) {
     alert("Aucun lien d’invitation à supprimer.");
     return;
@@ -5847,7 +5859,7 @@ async function deleteAllEmployeeInvites() {
   const previousEmployees = employeesData.map(item => ({ ...item }));
   const previousInvitations = JSON.parse(JSON.stringify(employeeInvitationsData || {}));
   const previousSchedules = JSON.parse(JSON.stringify(employeeSchedulesData || {}));
-  const previousPinHashes = JSON.parse(JSON.stringify(employeePinHashesData || {}));
+  const previousPinConfigured = JSON.parse(JSON.stringify(employeePinConfiguredData || {}));
   let previousState = {};
   try { previousState = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {}; } catch (error) {}
   const previousSessions = previousState.employeePadSessionsByEmployee;
@@ -5856,7 +5868,7 @@ async function deleteAllEmployeeInvites() {
   employeesData = [];
   employeeInvitationsData = {};
   employeeSchedulesData = {};
-  employeePinHashesData = {};
+  employeePinConfiguredData = {};
   employeeScheduleExpandedId = null;
   employeePadSessionsData = {
     employee: null,
@@ -5874,7 +5886,7 @@ async function deleteAllEmployeeInvites() {
     employeesData = previousEmployees;
     employeeInvitationsData = previousInvitations;
     employeeSchedulesData = previousSchedules;
-    employeePinHashesData = previousPinHashes;
+    employeePinConfiguredData = previousPinConfigured;
     employeePadSessionsData = previousAggregate;
     try {
       const restored = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
@@ -6530,10 +6542,10 @@ async function resetEmployeePin(inviteId) {
     const adminPinHash = await hashManagerPin(adminPin);
     if (!adminPinHash) throw new Error("Impossible de sécuriser le code administrateur.");
     await cloud.requestEmployeePinReset(inviteId, adminPinHash);
-    delete employeePinHashesData[inviteId];
+    delete employeePinConfiguredData[inviteId];
     try {
       const local = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-      if (local.employeePinHashes) delete local.employeePinHashes[inviteId];
+      if (local.employeePinConfigured) delete local.employeePinConfigured[inviteId];
       localStorage.setItem(STORAGE_KEY, JSON.stringify(local));
     } catch (storageError) { console.warn("Nettoyage du PIN local impossible :", storageError); }
     alert("PIN réinitialisé. " + employee.firstName + " retrouvera l’écran de création d’un nouveau PIN à sa prochaine synchronisation. Toutes ses autres données sont conservées.");
@@ -6644,7 +6656,7 @@ function renderEmployees() {
     const linkButton = document.createElement("button");
     linkButton.type = "button";
     linkButton.className = "secondary-button employee-access-button employee-copy-pad-link";
-    const employeeHasPin=Boolean(employeePinHashesData?.[employee.id]);
+    const employeeHasPin=Boolean(employeePinConfiguredData?.[employee.id]);
     linkButton.textContent = employeeHasPin ? "Copier le lien commun PAD" : "Copier le lien de création PIN";
     linkButton.title = employeeHasPin ? "Copier le lien unique utilisé par toute l'équipe pour ouvrir les PAD" : "Copier le lien personnel permettant à cet employé de créer son PIN";
     linkButton.addEventListener("click", () => copySavedEmployeePadLink(employee.id));

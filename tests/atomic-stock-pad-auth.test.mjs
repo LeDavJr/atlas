@@ -627,3 +627,17 @@ assert.match(managerAnalyticsGuard, /p_permission <> 'analytics\.permissions\.ma
 assert.match(managerAnalyticsGuard, /analytics settings owner only/i, "Analytics settings must be owner-only");
 assert.match(managerAnalyticsGuard, /private\.has_restaurant_role\(restaurant_id, array\['owner'\]::text\[\]\)/i, "Analytics settings RLS must enforce owner-only access");
 console.log("PASS: manager role is excluded from Analytics regardless of granular grants");
+
+const privateEmployeePinMigration = readFileSync("supabase/migrations/20270101250000_atlas_private_employee_pin_storage.sql", "utf8");
+assert.match(privateEmployeePinMigration, /create table if not exists private\.atlas_employee_pin_secrets/i, "employee PIN hashes must be stored in a private table");
+assert.match(privateEmployeePinMigration, /payload = jsonb_set[\s\S]*?payload - 'employeePinHashes'/i, "legacy employee PIN hashes must be removed from the global payload");
+assert.match(privateEmployeePinMigration, /grant execute on function public\.atlas_get_employee_pin_hashes\(uuid\) to service_role/i, "only trusted server code may enumerate employee PIN hashes");
+assert.match(privateEmployeePinMigration, /atlas_prune_employee_pin_secrets/i, "deleted employee invitations must prune private PIN hashes");
+assert.match(edge, /getEmployeePinHashes\(admin/, "kiosk PIN authentication must use private employee PIN storage");
+assert.match(edge, /atlas_register_employee_pin/, "employee PIN registration must use the private PIN RPC");
+assert.match(edge, /atlas_reset_employee_pin/, "Admin employee PIN reset must remove the private PIN hash");
+assert.doesNotMatch(edge, /row\.payload\?\.employeePinHashes|payload\.employeePinHashes|found\.row\.payload\?\.employeePinHashes/, "PAD Edge Function must not read or write employee PIN hashes in the global payload");
+assert.match(app, /employeePinConfigured/, "Admin may persist only a boolean employee PIN configured flag");
+assert.doesNotMatch(app, /employeePinHashes\s*:/, "Admin browser must not write employee PIN hashes into app state");
+assert.match(app, /delete saved\.employeePinHashes/, "legacy employee PIN hashes must be purged from browser storage");
+console.log("PASS: employee PIN hashes are private and Admin stores only configured flags");

@@ -5,7 +5,11 @@ on:
     paths:
       - "supabase/functions/employee-pad-sync/index.ts"
       - "supabase/functions/admin-security/index.ts"
+      - "supabase/migrations/20270101250000_atlas_private_employee_pin_storage.sql"
       - "supabase/migrations/20270101230000_atlas_private_manager_pin_storage.sql"
+      - "supabase/migrations/20270101250000_atlas_private_employee_pin_storage.sql"
+      - "tests/private-employee-pin-storage-fixture.sql"
+      - "tests/private-employee-pin-storage.sql"
       - "js/app.js"
       - "supabase/migrations/20270101220000_atlas_persistent_pin_rate_limits.sql"
       - "js/atlas-cloud.js"
