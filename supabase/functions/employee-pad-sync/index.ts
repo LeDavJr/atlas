@@ -609,11 +609,11 @@ async function mergeEmployeeTablesOnCloud(
 
     const sourceOrders = Array.isArray(source.sentOrders) ? source.sentOrders : [];
     const sourceOrderIds = new Set(sourceOrders.map((order: any) => String(order?.id || "")).filter(Boolean));
-    const sourceName = String(source.tableName || "").trim().toLocaleLowerCase("fr-FR");
     const globalOrders = Array.isArray(payload.serviceOrders) ? payload.serviceOrders : [];
+    // Only attach orders by immutable session or ticket ID. Matching by table
+    // name alone could pull an old ticket from a previous use of that table.
     const related = globalOrders.filter((order: any) => isObject(order) && order.source === "employee-pad" && (
-      String(order.employeeSessionId || "") === sourceSessionId || sourceOrderIds.has(String(order.id || "")) ||
-      (!order.employeeSessionId && String(order.tableName || "").trim().toLocaleLowerCase("fr-FR") === sourceName)
+      String(order.employeeSessionId || "") === sourceSessionId || sourceOrderIds.has(String(order.id || ""))
     ));
     const usedOrderIds = new Set((Array.isArray(target.sentOrders) ? target.sentOrders : []).map((order: any) => String(order?.id || "")).filter(Boolean));
     const incomingOrders = [...sourceOrders, ...related].filter((order: any) => {
@@ -623,8 +623,7 @@ async function mergeEmployeeTablesOnCloud(
     }).map((order: any) => ({ ...remapOrder(order), employeeSessionId: targetSessionId, tableName: target.tableName }));
     target.sentOrders = [...(Array.isArray(target.sentOrders) ? target.sentOrders : []), ...incomingOrders];
     payload.serviceOrders = globalOrders.map((order: any) => order && (
-      String(order.employeeSessionId || "") === sourceSessionId || sourceOrderIds.has(String(order.id || "")) ||
-      (!order.employeeSessionId && String(order.tableName || "").trim().toLocaleLowerCase("fr-FR") === sourceName)
+      String(order.employeeSessionId || "") === sourceSessionId || sourceOrderIds.has(String(order.id || ""))
     ) ? { ...remapOrder(order), employeeSessionId: targetSessionId, tableName: target.tableName } : order);
     target.items = [...(Array.isArray(target.items) ? target.items : []), ...(Array.isArray(source.items) ? source.items.map(remapItem) : [])];
 
