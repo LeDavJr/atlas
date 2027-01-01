@@ -559,3 +559,15 @@ assert.match(menuCancelScope, /String\(child\.menuParentLineId\|\|""\)===parentL
 assert.match(menuCancelScope, /const dispatchedCounts=new Map\(\)/, "duplicate menu selections must be counted individually");
 assert.match(menuCancelScope, /if\(!menuSelections\.length\)\{abortCancellation\(/, "cancellation must fail closed when no dispatched component is provable");
 console.log("PASS: Admin menu cancellation restores only components dispatched across all tickets");
+
+
+const analyticsPaymentGuard = readFileSync("supabase/migrations/20270101210000_restrict_analytics_payment_ledger_writes.sql", "utf8");
+assert.match(analyticsPaymentGuard, /DROP POLICY IF EXISTS "analytics payments insert permitted"/i, "direct authenticated inserts into the normalized payment ledger must be removed");
+assert.match(analyticsPaymentGuard, /DROP POLICY IF EXISTS "analytics payments update permitted"/i, "direct authenticated updates to the normalized payment ledger must be removed");
+assert.match(analyticsPaymentGuard, /REVOKE INSERT, UPDATE, DELETE ON TABLE public\.restaurant_analytics_payments\s+FROM PUBLIC, anon, authenticated/i, "authenticated users must not write normalized payment rows directly");
+assert.match(analyticsPaymentGuard, /SECURITY DEFINER/i, "the guarded cash snapshot importer must perform the controlled ledger write with definer privileges");
+assert.match(analyticsPaymentGuard, /auth\.uid\(\).*?private\.has_analytics_permission\(p_restaurant_id,'analytics\.cash'\)/s, "the privileged importer must independently require an authenticated user with analytics.cash permission");
+assert.match(analyticsPaymentGuard, /GRANT EXECUTE ON FUNCTION public\.atlas_analytics_sync_cash_snapshot\(uuid\) TO authenticated/i, "the authenticated analytics UI must retain access to the guarded importer");
+assert.match(analyticsPaymentGuard, /WHERE nullif\(tx->>'voidedAt',''\) IS NULL/i, "voided source payments must remain excluded from the imported ledger");
+assert.match(analyticsPaymentGuard, /ON CONFLICT \(restaurant_id,transaction_id\) DO UPDATE/i, "the guarded importer must retain idempotent upsert behavior");
+console.log("PASS: analytics payment ledger writes are restricted to the permission-checked importer");
