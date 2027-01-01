@@ -83,7 +83,7 @@ function ordersFor(s,p,includeClosed=false){
  sharedOrders.forEach(o=>{
   if(!o||o.source!=="employee-pad"||!(o.employeeSessionId===s.id||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR")===table)))return;
   const previous=map.get(String(o.id))||{};
-  map.set(String(o.id),{...previous,...o,items:previous.items||o.items,stationStatus:o.stationStatus||previous.stationStatus||{},stationReceivedAt:o.stationReceivedAt||previous.stationReceivedAt||{},stationCompletedAt:o.stationCompletedAt||previous.stationCompletedAt||{},stationAcknowledgedAt:o.stationAcknowledgedAt||previous.stationAcknowledgedAt||{}});
+  map.set(String(o.id),{...previous,...o,items:Array.isArray(previous.items)&&previous.items.length?previous.items:(Array.isArray(o.items)?o.items:[]),stationStatus:{...(previous.stationStatus||{}),...(o.stationStatus||{})},stationReceivedAt:{...(previous.stationReceivedAt||{}),...(o.stationReceivedAt||{})},stationCompletedAt:{...(previous.stationCompletedAt||{}),...(o.stationCompletedAt||{})},stationAcknowledgedAt:{...(previous.stationAcknowledgedAt||{}),...(o.stationAcknowledgedAt||{})}});
  });
  return [...map.values()].filter(o=>!o.cancelled&&!o.cancelledAt&&!o.voidedAt&&(includeClosed||!o.closed)).sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
