@@ -972,6 +972,7 @@ async function removeDraft(id,index){
    if(!requirement?.product||!Number.isFinite(requirement.quantity)||requirement.quantity<0)return fail("La liaison de stock de "+source.name+" est invalide. Suppression interrompue.");
    if(requirement.quantity>0)addStock(requirement.product.id,requirement.quantity);
    const savedRecipe=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;
+   if(Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length&&(!savedRecipe||!savedRecipe.length))return fail("Suppression impossible : cette recette a été déduite sans historique de consommation. Fais vérifier le stock avant de la retirer.");
    const recipeNeeds=savedRecipe?new Map(savedRecipe.map(item=>[String(item.stockProductId),Number(item.quantity)||0])):getAdminRecipeNeeds(source,quantity,p);
    if(Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds)return fail("La recette de "+source.name+" est invalide. Suppression interrompue.");
    if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)if(!addStock(stockId,amount))return fail("Une trace de recette est invalide. Suppression interrompue.");
@@ -1300,6 +1301,7 @@ async function sendDraft(id,selection=null){
   const entry=grouped.get(key)||{productId,quantity:0,cuisson:String(line.cuisson||""),options,note:String(line.note||""),optionStockDeductedQuantity:0,recipeStockDeductions:new Map(),personId,sharePersonIds};
   entry.quantity+=quantity;entry.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));grouped.set(key,entry);
   const source=(p.stockProducts||[]).find(x=>String(x.id)===productId);
+  if(line.stockDeducted===true&&Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&(!Array.isArray(line.recipeStockDeductions)||!line.recipeStockDeductions.length)){alert("Envoi impossible : cette recette a déjà été déduite sans historique de consommation. Fais vérifier le stock avant de l'envoyer.");return;}
   let recipeNeeds=null;
   if(line.stockDeducted===true){recipeNeeds=Array.isArray(line.recipeStockDeductions)?new Map(line.recipeStockDeductions.map(item=>[String(item.stockProductId),Number(item.quantity)||0])):getAdminRecipeNeeds(source,quantity,p);}
   else{const req=getAdminStockRequirement(source,quantity,p);if(!req.product||!Number.isFinite(req.quantity)){alert("La bouteille liée à "+(source?.name||"cet article")+" doit avoir une contenance valide.");return;}if(req.quantity>0){const sid=String(req.product.id);pending.set(sid,(pending.get(sid)||0)+req.quantity);}recipeNeeds=getAdminRecipeNeeds(source,quantity,p);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds){alert("La recette de "+(source?.name||"ce cocktail")+" contient une unité ou une quantité invalide.");return;}if(recipeNeeds)for(const [sid,amount] of recipeNeeds)pending.set(sid,(pending.get(sid)||0)+amount);}
@@ -2174,6 +2176,7 @@ session.items=beforeItems;const previousById=new Map(beforeStock.map(item=>[item
 async function adjustDraft(id,index,delta){
  const {p,session}=current(),line=session?.items?.[index];if(!session||String(session.id)!==String(id)||!line||![-1,1].includes(delta))return;
  const product=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId));if(!product){alert("Ce produit n'existe plus dans le stock.");return;}
+ if(line.stockDeducted===true&&Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&(!Array.isArray(line.recipeStockDeductions)||!line.recipeStockDeductions.length)){alert("Modification impossible : cette recette a été déduite sans historique de consommation. Fais vérifier le stock avant de la modifier.");return;}
  const beforeItems=JSON.parse(JSON.stringify(session.items)),beforeStock=(p.stockProducts||[]).map(item=>({id:String(item.id),quantity:Number(item.quantity)||0,updatedAt:item.updatedAt||""}));
  const qty=Number(line.quantity)||0,tracked=Math.min(qty,Math.max(0,Number(line.optionStockDeductedQuantity)||0)),opts=new Map();
  (line.options||[]).forEach(o=>{const sid=String(o.stockProductId||""),n=Number(o.stockQuantity)||0;if(sid&&n>0)opts.set(sid,(opts.get(sid)||0)+n);});
