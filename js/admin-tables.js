@@ -1156,13 +1156,13 @@ function openAdminWaitingQuantity(sessionId,index){
   if(line.stockDeducted!==true){const source=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId));const recipeNeeds=getAdminRecipeNeeds(source,qty,p);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length){if(!recipeNeeds){alert("Vérifie la recette et les unités du cocktail.");return;}for(const [sid,amount] of recipeNeeds)deltas.set(sid,(deltas.get(sid)||0)+amount);}else{const req=getAdminStockRequirement(source,qty,p);if(!req.product||!Number.isFinite(req.quantity)){alert("Vérifie le stock de "+(source?.name||"cet article")+".");return;}if(req.quantity>0)deltas.set(String(req.product.id),req.quantity);}}
   (line.options||[]).forEach(o=>{const sid=String(o.stockProductId||""),amount=(Number(o.stockQuantity)||0)*untracked;if(sid&&amount>0)deltas.set(sid,(deltas.get(sid)||0)+amount);});
   for(const [sid,amount] of deltas){const stock=(p.stockProducts||[]).find(x=>String(x.id)===sid);if(!stock||Number(stock.quantity||0)<amount){alert("Stock insuffisant pour "+(stock?.name||line.name)+". Mise en attente annulée.");return;}}
-  deltas.forEach((amount,sid)=>{const stock=(p.stockProducts||[]).find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(3));stock.updatedAt=now;});
   const source=(p.stockProducts||[]).find(x=>String(x.id)===String(line.productId));
   const savedRecipe=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;
   const recipeNeeds=line.stockDeducted===true&&savedRecipe
     ?new Map(savedRecipe.map(item=>[String(item.stockProductId),Number(item.quantity)||0]))
     :getAdminRecipeNeeds(source,total,p);
   if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds){alert("Vérifie la recette et les unités du cocktail.");return;}
+  deltas.forEach((amount,sid)=>{const stock=(p.stockProducts||[]).find(x=>String(x.id)===sid);stock.quantity=Number(((Number(stock.quantity)||0)-amount).toFixed(3));stock.updatedAt=now;});
   const ratio=total>0?qty/total:1;
   const waitingRecipe=recipeNeeds?Array.from(recipeNeeds,([stockProductId,amount])=>({stockProductId,quantity:Number((line.stockDeducted===true?amount*ratio:getAdminRecipeNeeds(source,qty,p)?.get(stockProductId)||0).toFixed(6))})):[];
   const remainingRecipe=recipeNeeds?Array.from(recipeNeeds,([stockProductId,amount])=>({stockProductId,quantity:Number((line.stockDeducted===true?amount*(1-ratio):amount-(getAdminRecipeNeeds(source,qty,p)?.get(stockProductId)||0)).toFixed(6))})).filter(item=>item.quantity>0):[];
