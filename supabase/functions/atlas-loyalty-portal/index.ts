@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
         .select("id,email").eq("brand_id", brandId).eq("phone_normalized", phoneNormalized).is("deleted_at", null).maybeSingle();
       if (phoneError) throw phoneError;
       const { data: byEmail, error: emailError } = await db.from("atlas_loyalty_customers")
-        .select("id,phone_normalized").eq("brand_id", brandId).ilike("email", email).is("deleted_at", null).maybeSingle();
+        .select("id,phone_normalized").eq("brand_id", brandId).eq("email", email).is("deleted_at", null).maybeSingle();
       if (emailError) throw emailError;
       if (byEmail && (!byPhone || byEmail.id !== byPhone.id)) return reply({ ok: false, error: "Cette adresse e-mail est déjà associée à un autre compte de cette enseigne." }, 409);
       if (byPhone) {
@@ -149,7 +149,7 @@ Deno.serve(async (req: Request) => {
         email = customer.email.toLowerCase();
       } else {
         const { data: customer, error } = await db.from("atlas_loyalty_customers")
-          .select("id").eq("brand_id", brandId).ilike("email", email).is("deleted_at", null).maybeSingle();
+          .select("id").eq("brand_id", brandId).eq("email", email).is("deleted_at", null).maybeSingle();
         if (error) throw error;
         if (!customer) return reply({ ok: false, error: "Identifiants incorrects." }, 401);
         const { data: account } = await db.from("atlas_loyalty_accounts").select("id").eq("brand_id", brandId).eq("customer_id", customer.id).maybeSingle();
