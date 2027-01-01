@@ -207,19 +207,19 @@ function mergeAdminTableSessions(source,target,p){
    const z={...t};
    if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);let candidate;do{candidate=old+"-merge-"+Math.random().toString(36).slice(2,10);}while(usedTxIds.has(candidate));z.id=candidate;if((sourceTxIdCounts.get(old)||0)===1)remap.set(old,candidate);}
    if(z.id)usedTxIds.add(String(z.id));
-   if(Array.isArray(z.creditUses))z.creditUses=z.creditUses.map(use=>remap.has(String(use.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);
+   if(Array.isArray(z.creditUses))z.creditUses=z.creditUses.map(use=>remap.has(String(use?.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);
    if(Array.isArray(z.allocations))z.allocations=z.allocations.map(a=>a&&typeof a==="object"&&a.sharePersonId&&personRemap.has(String(a.sharePersonId))?{...a,sharePersonId:personRemap.get(String(a.sharePersonId))}:a);
    return z;
  });
  // Rewrite references after all transaction IDs have been assigned.
  incomingTx.forEach(tx=>{
-   if(Array.isArray(tx.creditUses))tx.creditUses=tx.creditUses.map(use=>remap.has(String(use.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);
+   if(Array.isArray(tx.creditUses))tx.creditUses=tx.creditUses.map(use=>remap.has(String(use?.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);
  });
  td.transactions=[...td.transactions,...incomingTx];
  td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
  // Payment notes are an array throughout the application; preserve their records.
  td.notes=[...(Array.isArray(td.notes)?td.notes:[]),...(Array.isArray(sd.notes)?sd.notes:[])];
- td.creditUses=[...(Array.isArray(td.creditUses)?td.creditUses:[]),...(Array.isArray(sd.creditUses)?sd.creditUses:[]).map(u=>remap.has(String(u.transactionId||""))?{...u,transactionId:remap.get(String(u.transactionId))}:u)];
+ td.creditUses=[...(Array.isArray(td.creditUses)?td.creditUses:[]),...(Array.isArray(sd.creditUses)?sd.creditUses:[]).map(u=>remap.has(String(u?.transactionId||""))?{...u,transactionId:remap.get(String(u.transactionId))}:u)];
  target.paymentData=td;
  target.people=targetPeople;
  target.guests=Math.max(0,Number(target.guests)||0)+Math.max(0,Number(source.guests)||0);
@@ -1196,7 +1196,7 @@ function paymentCreditUsesValid(tx,transactions){
   const seen=new Set();
   return tx.creditUses.every(use=>{
     if(!use||typeof use!=="object")return false;
-    const id=String(use.transactionId||""),amount=Number(use.amountCents);
+    const id=String(use?.transactionId||""),amount=Number(use.amountCents);
     if(!id||id===String(tx.id||"")||!Number.isSafeInteger(amount)||amount<=0||seen.has(id))return false;
     seen.add(id);
     const matches=transactions.filter(item=>String(item?.id||"")===id);
