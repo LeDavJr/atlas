@@ -3798,11 +3798,35 @@ function addStockArea() {
   renderStock();
 }
 
+function getStockProductReferences(productIds){
+  const ids=new Set((productIds||[]).map(String));
+  const references=[];
+  (stockProductsData||[]).forEach(product=>{
+    if(ids.has(String(product.id)))return;
+    const add=(target,kind)=>{if(target!=null&&ids.has(String(target)))references.push({name:String(product.name||"Article"),kind});};
+    add(product.stockSourceKegProductId,"fût associé");
+    add(product.stockSourceBottleProductId,"bouteille associée");
+    add(product.wineSourceProductId,"bouteille de référence");
+    add(product.stockProductId,"liaison de stock");
+    (Array.isArray(product.recipeIngredients)?product.recipeIngredients:[]).forEach(item=>add(item?.productId,"ingrédient de recette"));
+    (Array.isArray(product.options)?product.options:[]).forEach(item=>add(item?.stockProductId,"option"));
+  });
+  return references;
+}
+function blockStockProductDeletion(productIds){
+  const references=getStockProductReferences(productIds);
+  if(!references.length)return false;
+  const examples=references.slice(0,3).map(item=>item.name+" ("+item.kind+")").join(", ");
+  alert("Suppression impossible : produit(s) encore utilisé(s) par "+examples+". Retirez d’abord ces liaisons.");
+  return true;
+}
 function deleteStockArea(areaId) {
   const area = stockAreasData.find(item => item.id === areaId);
   if (!area) return;
   if (stockAreasData.length <= 1) { alert("Conservez au moins un espace de stock."); return; }
   const categoryIds = stockCategoriesData.filter(item => item.area === areaId).map(item => item.id);
+  const productIds=stockProductsData.filter(item=>categoryIds.includes(item.categoryId)).map(item=>item.id);
+  if(blockStockProductDeletion(productIds))return;
   const productCount = stockProductsData.filter(item => categoryIds.includes(item.categoryId)).length;
   if (!confirm("Retirer « " + area.name + " » ? " + categoryIds.length +
       " sous-catégorie(s) et " + productCount + " produit(s) seront également supprimés.")) return;
@@ -5013,6 +5037,8 @@ function deleteStockCategory(categoryId) {
   if (!category) return;
   const ids=getStockCategoryDescendantIds(categoryId);
   const count=stockProductsData.filter(product=>ids.has(String(product.categoryId))).length;
+  const productIds=stockProductsData.filter(product=>ids.has(String(product.categoryId))).map(product=>product.id);
+  if(blockStockProductDeletion(productIds))return;
   const nested=Math.max(0,ids.size-1);
   const warning=(nested?" "+nested+" sous-catégorie(s) imbriquée(s) et ":" ")+count+" produit(s) seront également supprimés.";
   if(!confirm("Supprimer la catégorie « "+category.name+" » ?"+warning))return;
@@ -5266,6 +5292,7 @@ window.AtlasWinePairings.apply=async function(batch){if(!batch||batch.type!=="wi
 function deleteStockProduct(productId) {
   const product = stockProductsData.find(item => item.id === productId);
   if (!product) return;
+  if(blockStockProductDeletion([productId]))return;
   if (!confirm("Supprimer le produit « " + product.name + " » ?")) return;
   stockProductsData = stockProductsData.filter(item => item.id !== productId);
   if (editingStockProductId === productId) editingStockProductId = null;
