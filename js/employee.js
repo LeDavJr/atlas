@@ -1946,6 +1946,20 @@ function isPadOrderFullyAcknowledged(order){
     order.stationStatus?.[station]==="done"&&Boolean(order.stationAcknowledgedAt?.[station])
   );
 }
+function mergeMirroredStationStatus(previous,next){
+ const rank={none:0,pending:1,preparing:2,done:3},result={...(previous||{})};
+ Object.entries(next||{}).forEach(([station,status])=>{
+  const old=String(result[station]||"none"),incoming=String(status||"none");
+  if((rank[incoming]??-1)>(rank[old]??-1))result[station]=incoming;
+  else if(!(old in rank)&&incoming in rank)result[station]=incoming;
+ });
+ return result;
+}
+function mergeMirroredStationTimes(previous,next){
+ const result={...(next||{})};
+ Object.entries(previous||{}).forEach(([station,value])=>{if(value)result[station]=value;});
+ return result;
+}
 function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
   if(!session)return [];
   const tableName=String(session.tableName||"").toLocaleLowerCase("fr-FR");
@@ -1965,7 +1979,7 @@ function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
     const matchesLegacy=!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName;
     if(!matchesSession&&!matchesLegacy)return;
     const previous=merged.get(String(order.id))||{};
-    merged.set(String(order.id),{...previous,...order,items:Array.isArray(previous.items)&&previous.items.length?previous.items:(Array.isArray(order.items)?order.items:[]),stationStatus:{...(previous.stationStatus||{}),...(order.stationStatus||{})},stationReceivedAt:{...(previous.stationReceivedAt||{}),...(order.stationReceivedAt||{})},stationCompletedAt:{...(previous.stationCompletedAt||{}),...(order.stationCompletedAt||{})},stationAcknowledgedAt:{...(previous.stationAcknowledgedAt||{}),...(order.stationAcknowledgedAt||{})}});
+    merged.set(String(order.id),{...previous,...order,items:Array.isArray(previous.items)&&previous.items.length?previous.items:(Array.isArray(order.items)?order.items:[]),stationStatus:mergeMirroredStationStatus(previous.stationStatus,order.stationStatus),stationReceivedAt:mergeMirroredStationTimes(previous.stationReceivedAt,order.stationReceivedAt),stationCompletedAt:mergeMirroredStationTimes(previous.stationCompletedAt,order.stationCompletedAt),stationAcknowledgedAt:mergeMirroredStationTimes(previous.stationAcknowledgedAt,order.stationAcknowledgedAt),closed:Boolean(previous.closed||order.closed),cancelled:Boolean(previous.cancelled||order.cancelled),cancelledAt:previous.cancelledAt||order.cancelledAt,stockReturnedAt:previous.stockReturnedAt||order.stockReturnedAt});
   });
   return [...merged.values()]
     .sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
