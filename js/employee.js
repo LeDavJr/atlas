@@ -3608,7 +3608,8 @@ function getTablePaymentLines(session){
 function getTablePaymentTotals(session){
   const data=getTablePaymentData(session),lines=getTablePaymentLines(session);
   const subtotalCents=lines.reduce((sum,line)=>sum+line.grossCents,0);
-  const discountCents=Math.min(subtotalCents,Math.max(0,Number(data.discountCents)||0));
+  const discountValue=Number(data.discountCents);
+  const discountCents=Math.min(subtotalCents,Number.isSafeInteger(discountValue)&&discountValue>=0?discountValue:0);
   const paidCents=data.transactions.filter(tx=>!tx.voidedAt&&Number.isSafeInteger(Number(tx?.amountCents))&&Number(tx.amountCents)>=0).reduce((sum,tx)=>sum+Number(tx.amountCents),0);
   const totalCents=Math.max(0,subtotalCents-discountCents);
   return {lines,subtotalCents,discountCents,totalCents,paidCents,dueCents:Math.max(0,totalCents-paidCents)};
