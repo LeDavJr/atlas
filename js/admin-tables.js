@@ -79,9 +79,15 @@ function ordersFor(s,p,includeClosed=false){
  const map=new Map(),table=String(s.tableName||"").toLocaleLowerCase("fr-FR");
  const sessionOrders=Array.isArray(s.sentOrders)?s.sentOrders:[];
  const sharedOrders=Array.isArray(p.serviceOrders)?p.serviceOrders:[];
- sessionOrders.forEach(o=>{if(o&&o.source==="employee-pad"&&(o.employeeSessionId===s.id||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR")===table)))map.set(String(o.id),o);});
+ const legacyOrderMatches=o=>{
+  if(o?.employeeSessionId||String(o?.tableName||"").toLocaleLowerCase("fr-FR")!==table)return false;
+  const openedAt=Date.parse(s.openedAt||"");
+  const orderAt=Date.parse(o.serverSentAt||o.createdAt||"");
+  return !Number.isFinite(openedAt)||!Number.isFinite(orderAt)||orderAt>=openedAt;
+ };
+ sessionOrders.forEach(o=>{if(o&&o.source==="employee-pad"&&(o.employeeSessionId===s.id||legacyOrderMatches(o)))map.set(String(o.id),o);});
  sharedOrders.forEach(o=>{
-  if(!o||o.source!=="employee-pad"||!(o.employeeSessionId===s.id||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR")===table)))return;
+  if(!o||o.source!=="employee-pad"||!(o.employeeSessionId===s.id||legacyOrderMatches(o)))return;
   const previous=map.get(String(o.id))||{};
   map.set(String(o.id),{...previous,...o,items:previous.items||o.items,stationStatus:o.stationStatus||previous.stationStatus||{},stationReceivedAt:o.stationReceivedAt||previous.stationReceivedAt||{},stationCompletedAt:o.stationCompletedAt||previous.stationCompletedAt||{},stationAcknowledgedAt:o.stationAcknowledgedAt||previous.stationAcknowledgedAt||{}});
  });
