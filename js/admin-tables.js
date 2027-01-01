@@ -1594,7 +1594,6 @@ async function recordTablePayment(session,method,methodLabel,state){
       else if(method!=="ancv"&&method!=="meal_ticket"&&tenderedCents>amountCents){alert("Ce moyen de paiement ne permet pas de dépasser le montant sélectionné.");return;}
     }
     if(amountCents>totals.dueCents){
-      creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
       alert("Le montant sélectionné dépasse le reste à payer.");return;
     }
   }else{
