@@ -392,6 +392,7 @@ async function openTableWindow(session,p){
   const freshOriginalQuantity=Math.max(0,Number(freshLine.originalQuantity)||Number(freshLine.quantity)||0),freshCancelledQuantity=Math.max(0,Number(freshLine.cancelledQuantity)||0),freshAvailableQuantity=Math.max(0,freshOriginalQuantity-freshCancelledQuantity);
   if(!Number.isInteger(qty)||qty<1||qty>freshAvailableQuantity){alert("La quantité annulable a changé sur un autre appareil. Actualise puis recommence.");return;}
   cancellationSubmitting=true;confirmButton.disabled=true;close.disabled=true;confirmButton.textContent="Enregistrement de l’annulation…";
+  const abortCancellation=message=>{cancellationSubmitting=false;confirmButton.disabled=false;close.disabled=false;confirmButton.textContent="Confirmer l'annulation";abortCancellation(message);};
   const now=new Date().toISOString(),eventId="item-cancel-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),p=fresh.p;
   const stockDeltas=new Map(),addStock=(id,amount)=>{if(id&&Number.isFinite(amount)&&amount>0)stockDeltas.set(String(id),(stockDeltas.get(String(id))||0)+amount);};
   const source=(p.stockProducts||[]).find(product=>String(product.id)===String(freshLine.productId));
@@ -401,7 +402,7 @@ async function openTableWindow(session,p){
    if(recorded.length){
     for(const entry of recorded){
      const amount=Number(entry?.quantity)*ratio,stockId=String(entry?.stockProductId||"");
-     if(!stockId||!Number.isFinite(amount)||amount<0){alert("Les données de déduction de stock de cet article sont invalides. Annulation interrompue sans modifier les stocks.");return;}
+     if(!stockId||!Number.isFinite(amount)||amount<0){abortCancellation("Les données de déduction de stock de cet article sont invalides. Annulation interrompue sans modifier les stocks.");return;}
      if(amount>0)addStock(stockId,amount);
     }
    }else if(source){const requirement=getAdminStockRequirement(source,qty,p);if(requirement?.product&&Number(requirement.quantity)>0)addStock(requirement.product.id,requirement.quantity);}
@@ -409,17 +410,17 @@ async function openTableWindow(session,p){
     const menuSelections=Array.isArray(freshLine.menuSelections)?freshLine.menuSelections:[];
     for(const selection of menuSelections){
      const selectedProduct=(p.stockProducts||[]).find(product=>String(product.id)===String(selection?.productId||""));
-     if(!selectedProduct){alert("Un article de la composition du menu est introuvable. Annulation interrompue sans modifier les stocks.");return;}
+     if(!selectedProduct){abortCancellation("Un article de la composition du menu est introuvable. Annulation interrompue sans modifier les stocks.");return;}
      const selectedRequirement=getAdminStockRequirement(selectedProduct,qty,p);
-     if(!selectedRequirement?.product||!Number.isFinite(Number(selectedRequirement.quantity))||Number(selectedRequirement.quantity)<0){alert("La quantité de stock d'un composant du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
+     if(!selectedRequirement?.product||!Number.isFinite(Number(selectedRequirement.quantity))||Number(selectedRequirement.quantity)<0){abortCancellation("La quantité de stock d'un composant du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
      if(Number(selectedRequirement.quantity)>0)addStock(selectedRequirement.product.id,Number(selectedRequirement.quantity));
      const selectedRecipe=getAdminRecipeNeeds(selectedProduct,qty,p);
-     if(Array.isArray(selectedProduct.recipeIngredients)&&selectedProduct.recipeIngredients.length&&!selectedRecipe){alert("La recette d'un composant du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
-     if(selectedRecipe)for(const [stockId,amount] of selectedRecipe){if(!Number.isFinite(amount)||amount<0){alert("Une quantité de recette du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}if(amount>0)addStock(stockId,amount);}
+     if(Array.isArray(selectedProduct.recipeIngredients)&&selectedProduct.recipeIngredients.length&&!selectedRecipe){abortCancellation("La recette d'un composant du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
+     if(selectedRecipe)for(const [stockId,amount] of selectedRecipe){if(!Number.isFinite(amount)||amount<0){abortCancellation("Une quantité de recette du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}if(amount>0)addStock(stockId,amount);}
      for(const option of (Array.isArray(selection.options)?selection.options:[])){
       const stockId=String(option?.stockProductId||"");if(!stockId)continue;
       const perUnit=Number(option.stockQuantity);
-      if(!Number.isFinite(perUnit)||perUnit<0){alert("Une quantité de composant d'option du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
+      if(!Number.isFinite(perUnit)||perUnit<0){abortCancellation("Une quantité de composant d'option du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
       if(perUnit>0)addStock(stockId,perUnit*qty);
      }
     }
@@ -429,11 +430,11 @@ async function openTableWindow(session,p){
     for(const option of (freshLine.options||[])){
      if(!option?.stockProductId)continue;
      const perUnit=Number(option.stockQuantity);
-     if(!Number.isFinite(perUnit)||perUnit<0){alert("Une quantité de composant liée à cet article est invalide. Annulation interrompue sans modifier les stocks.");return;}
+     if(!Number.isFinite(perUnit)||perUnit<0){abortCancellation("Une quantité de composant liée à cet article est invalide. Annulation interrompue sans modifier les stocks.");return;}
      addStock(option.stockProductId,perUnit*Math.min(qty,tracked)/oldQty);
     }
    }
-   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId),currentQuantity=Number(stock?.quantity);if(!stock){alert("Un composant de stock lié à cet article est introuvable. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(amount)||amount<0||!Number.isFinite(currentQuantity)||currentQuantity<0){alert("Le stock actuel ou le calcul de restitution est invalide. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(Number((currentQuantity+amount).toFixed(3)))){alert("Le nouveau stock calculé est invalide. Annulation interrompue sans modifier les stocks.");return;}}
+   for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId),currentQuantity=Number(stock?.quantity);if(!stock){abortCancellation("Un composant de stock lié à cet article est introuvable. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(amount)||amount<0||!Number.isFinite(currentQuantity)||currentQuantity<0){abortCancellation("Le stock actuel ou le calcul de restitution est invalide. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(Number((currentQuantity+amount).toFixed(3)))){abortCancellation("Le nouveau stock calculé est invalide. Annulation interrompue sans modifier les stocks.");return;}}
    for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId);stock.quantity=Number((Number(stock.quantity)+amount).toFixed(3));stock.updatedAt=now;}
   }
   const unitCost=Math.max(0,Number(source?.purchasePriceHT)||0),amountCents=Math.round(unitCost*qty*100);
