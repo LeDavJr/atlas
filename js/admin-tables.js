@@ -569,6 +569,7 @@ async function openTableWindow(session,p){
   const remainingRatio=1-qty/qtyBeforeCancel;
   if(Array.isArray(freshLine.stockDeductions))freshLine.stockDeductions=freshLine.stockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*remainingRatio).toFixed(6))}));
   if(Array.isArray(freshLine.recipeStockDeductions))freshLine.recipeStockDeductions=freshLine.recipeStockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*remainingRatio).toFixed(6))}));
+  if(Array.isArray(freshLine.menuSelections))freshLine.menuSelections=freshLine.menuSelections.map(selection=>({...selection,stockDeductions:Array.isArray(selection.stockDeductions)?selection.stockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*remainingRatio).toFixed(6))})):selection.stockDeductions}));
   freshLine.optionStockDeductedQuantity=Math.max(0,(Number(freshLine.optionStockDeductedQuantity)||0)-Math.min(qty,Number(freshLine.optionStockDeductedQuantity)||0));
   freshLine.cancelledQuantity=(Number(freshLine.cancelledQuantity)||0)+qty;
   freshLine.cancellationHistory=Array.isArray(freshLine.cancellationHistory)?freshLine.cancellationHistory:[];
