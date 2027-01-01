@@ -4204,10 +4204,10 @@ async function recordTablePayment(session,method,methodLabel,state){
     if(itemTenderRaw){
       const entered=Number(itemTenderRaw.replace(/\s/g,"").replace(",","."));
       tenderedCents=Number.isFinite(entered)?Math.round(entered*100):NaN;
-      if(!Number.isInteger(tenderedCents)||tenderedCents<amountCents){alert("La somme remise doit couvrir le montant des articles sélectionnés.");return;}
+      if(!Number.isInteger(tenderedCents)||tenderedCents<amountCents){creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});alert("La somme remise doit couvrir le montant des articles sélectionnés.");return;}
       if(method==="cash")changeCents=tenderedCents-amountCents;
       else if(method==="card")tipCents=tenderedCents-amountCents;
-      else if(method!=="ancv"&&method!=="meal_ticket"&&tenderedCents>amountCents){alert("Ce moyen de paiement ne permet pas de dépasser le montant sélectionné.");return;}
+      else if(method!=="ancv"&&method!=="meal_ticket"&&tenderedCents>amountCents){creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});alert("Ce moyen de paiement ne permet pas de dépasser le montant sélectionné.");return;}
     }
     if(amountCents>totals.dueCents){
       creditUses.forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
@@ -4231,7 +4231,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       const indexes=available.slice(0,paying);
       const partDue=indexes.reduce((sum,index)=>sum+target(index)-paid(index),0);
       const entered=String(state.amountValue??"").trim();
-      const enteredNumber=entered?Number(entered.replace(/\\s/g,"").replace(",", ".")):partDue;
+      const enteredNumber=entered?Number(entered.replace(/\s/g,"").replace(",", ".")):partDue;
       const requested=Number.isFinite(enteredNumber)?Math.round(enteredNumber*100):NaN;
       if(!Number.isInteger(requested)||requested<=0){alert("Indique un montant valide supérieur à 0 €.");return;}
       tenderedCents=requested;
