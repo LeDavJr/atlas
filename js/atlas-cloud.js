@@ -467,8 +467,11 @@
       console.error("Erreur de synchronisation du PAD:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
+      // Une panne réseau ne doit pas faire disparaître le snapshot qui vient
+      // d'être retiré de pendingPayload. Un snapshot plus récent reste prioritaire.
+      if(!saved&&!pendingPayload)pendingPayload=clone(payload);
       sending=false;
-      if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,250);
+      if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,1500);
       const waiters=employeeSaveWaiters.splice(0);
       waiters.forEach(resolve=>resolve(saved));
     }
@@ -530,11 +533,14 @@
       console.error("Erreur de synchronisation Atlas:",error);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
+      // Conserver le snapshot échoué si aucune écriture plus récente n'est en attente.
+      // queueSave() remplace pendingPayload par l'état le plus récent pendant l'envoi.
+      if(!saved&&!pendingPayload)pendingPayload=clone(payload);
       lastSaveSucceeded=saved;
       sending=false;
       const waiters=saveFlushWaiters.splice(0);
       waiters.forEach(resolve=>resolve());
-      if(pendingPayload&&!saveTimer)saveTimer=setTimeout(flushSave,100);
+      if(pendingPayload&&!saveTimer)saveTimer=setTimeout(flushSave,1500);
     }
     return saved;
   }
