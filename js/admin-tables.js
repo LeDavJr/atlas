@@ -198,7 +198,7 @@ function write(p,stockReason="ajustement",employeeName=""){
 }
 
 async function writeAndConfirm(p,stockReason="ajustement",employeeName=""){
- const before=localStorage.getItem(KEY);
+ const before=localStorage.getItem(KEY),previousState=read();
  write(p,stockReason,employeeName);
  if(!window.AtlasCloud?.isReady?.())return true;
  let confirmed=false;
@@ -206,9 +206,8 @@ async function writeAndConfirm(p,stockReason="ajustement",employeeName=""){
  catch(error){console.error("Confirmation cloud de clôture impossible :",error);}
  if(confirmed)return true;
  try{
-  const previous=before===null?{}:JSON.parse(before);
   if(before===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,before);
-  window.AtlasCloud.queueSave(previous);
+  window.AtlasCloud.queueSave(previousState);
   try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de clôture impossible :",rollbackError);}
  }catch(error){console.error("Restauration locale après clôture impossible :",error);}
  alert("Le cloud n'a pas confirmé la clôture. L'état précédent a été restauré ; actualise les tables avant de réessayer.");
@@ -293,7 +292,7 @@ function persist(s,mutate){
 }
 
 async function persistAndConfirm(s,mutate){
- const before=localStorage.getItem(KEY);
+ const before=localStorage.getItem(KEY),previousState=read();
  if(!persist(s,mutate))return false;
  if(!window.AtlasCloud?.isReady?.())return true;
  let confirmed=false;
@@ -301,9 +300,8 @@ async function persistAndConfirm(s,mutate){
  catch(error){console.error("Confirmation cloud de la caisse impossible :",error);}
  if(confirmed)return true;
  try{
-  const previous=before===null?{}:JSON.parse(before);
   if(before===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,before);
-  window.AtlasCloud.queueSave(previous);
+  window.AtlasCloud.queueSave(previousState);
   try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de la caisse impossible :",rollbackError);}
  }catch(rollbackError){console.error("Restauration locale de la caisse impossible :",rollbackError);}
  alert("Le cloud n'a pas confirmé cette opération de caisse. L'état précédent a été restauré ; vérifie le paiement avant de recommencer.");
