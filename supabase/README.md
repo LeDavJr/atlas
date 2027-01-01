@@ -108,6 +108,14 @@ The Admin analytics module is a separate frontend feature (`js/analytics.js`, `c
 
 ### Verification and known limits
 
+### Contrôles supplémentaires (2027-01-01)
+
+- Les helpers privés `atlas_try_bigint(text)` et `atlas_try_timestamptz(text)` sont des parseurs défensifs sans effet de bord. Leur exécution est accordée à `authenticated` pour permettre à la RPC protégée `atlas_analytics_sync_cash_snapshot` d'importer les paiements ; les droits directs sur les tables financières restent gouvernés par RLS.
+- Le test de synchronisation de la caisse avec un contexte owner authentifié a importé/mis à jour 3 paiements récents. Les 3 transactions du snapshot courant sont désormais toutes présentes dans `restaurant_analytics_payments`.
+- Tests RPC authentifiés exécutés : synchronisation caisse, rapport caisse, rapport TVA, pertes, annulations de paiements et ventes par employé.
+- Dans les données de développement testées, 6 anciennes lignes de commande n'ont pas de taux TVA historique ; elles restent explicitement inconnues, sans reconstruction à partir des taux actuels.
+
+
 - Supabase migrations were applied additively to `atlas-dev`.
 - Cash snapshot import was tested against the existing development data: 4 unique payment transactions were imported, totaling 6,135 cents (61.35 €), with 0 cents of explicit tips.
 - The development database currently has no normalized service orders or order items, so sales and VAT reports currently return empty/zero results until those operational records are written.
