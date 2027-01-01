@@ -140,6 +140,17 @@ function write(p,stockReason="ajustement",employeeName=""){
 }
 
 function mergeAdminTableSessions(source,target,p){
+ const sourceTransactions=Array.isArray(source?.paymentData?.transactions)?source.paymentData.transactions:[];
+ const targetTransactions=Array.isArray(target?.paymentData?.transactions)?target.paymentData.transactions:[];
+ const hasDuplicateIds=transactions=>{
+  const seen=new Set();
+  for(const tx of transactions){const id=String(tx?.id||"");if(!id)continue;if(seen.has(id))return true;seen.add(id);}
+  return false;
+ };
+ if(hasDuplicateIds(sourceTransactions)||hasDuplicateIds(targetTransactions)){
+  alert("Fusion interrompue : l'historique contient des identifiants de paiement en double. Les paiements doivent être vérifiés avant de fusionner les tables.");
+  return false;
+ }
  const targetIdentity={id:target.id,tableName:target.tableName,floorTableId:target.floorTableId,ownerInviteId:target.ownerInviteId,employeeSessionKey:target.employeeSessionKey,employeeName:target.employeeName};
  const sourceOrders=Array.isArray(source.sentOrders)?source.sentOrders:[];
  const targetOrders=Array.isArray(target.sentOrders)?target.sentOrders:[];
@@ -194,7 +205,7 @@ function mergeAdminTableSessions(source,target,p){
  if(sourceEntry)sourceEntry.activeTables=(sourceEntry.activeTables||[]).filter(t=>String(t.id)!==String(source.id));
  if(p.activeTableLocks&&typeof p.activeTableLocks==="object")Object.keys(p.activeTableLocks).forEach(key=>{const lock=p.activeTableLocks[key];if(lock&&String(lock.sessionId||"")===String(source.id))delete p.activeTableLocks[key];});
  if(source.floorTableId&&p.floorPlanTableStates&&typeof p.floorPlanTableStates==="object")p.floorPlanTableStates[source.floorTableId]=false;
- return target;
+ return true;
 }
 
 function persist(s,mutate){
@@ -487,7 +498,7 @@ function openAdminTableDetails(session){
    const duplicate=latest.all.find(item=>String(item.id)!==String(session.id)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));
    if(duplicate){
     if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être recomptés."))return;
-    mergeAdminTableSessions(fresh,duplicate,latest.p);write(latest.p);selectedId=String(duplicate.id);overlay.remove();render();return;
+    if(!mergeAdminTableSessions(fresh,duplicate,latest.p))return;write(latest.p);selectedId=String(duplicate.id);overlay.remove();render();return;
    }
   }
   fresh.tableName=name;fresh.guests=count;
