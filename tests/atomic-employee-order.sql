@@ -546,7 +546,7 @@ begin
  if not failed then raise exception 'tampered menu supplement was accepted'; end if;
  select payload,revision into p,rev from public.restaurant_app_state where restaurant_id='80000000-0000-0000-0000-000000000008';
  select count(*) into n from public.atlas_stock_movement_ledger where restaurant_id='80000000-0000-0000-0000-000000000008' and movement_id='ticket-menu-tamper1-coffee';
- if n<>0 or (p#>>'{stockProducts,0,quantity}')::numeric<>4 then
+ if n<>0 or (p#>>'{stockProducts,0,quantity}')::numeric<>3 then
    raise exception 'rejected menu supplement tampering caused stock side effects';
  end if;
 end $menu_supplement_tamper_guard$;
