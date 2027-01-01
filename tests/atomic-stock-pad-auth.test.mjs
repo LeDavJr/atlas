@@ -613,4 +613,6 @@ assert.match(edge, /getManagerPinHash\(admin/, "PAD manager sessions must valida
 assert.doesNotMatch(edge, /settings\.managerPinHash|currentSettings\.managerPinHash/, "PAD Edge Function must no longer read the PIN hash from public settings");
 assert.match(app, /verifyAdminManagerPin\(candidate\)/, "Admin confirmation prompts must delegate PIN verification to the server");
 assert.doesNotMatch(app, /candidate === managerPinConfiguredData/, "Admin PIN must never be compared against a browser-cached hash");
+assert.match(app, /delete payload\.managerPinHash/, "legacy Admin PIN hashes must be removed before local state is saved");
+assert.match(app, /delete saved\.managerPinHash/, "legacy Admin PIN hashes must be purged from existing browser storage");
 console.log("PASS: Admin PIN hashes are private and all Admin verification is server-side");
