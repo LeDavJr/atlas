@@ -1296,7 +1296,7 @@ async function sendDraft(id,selection=null){
   entry.quantity+=quantity;entry.optionStockDeductedQuantity+=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));grouped.set(key,entry);
   const source=(p.stockProducts||[]).find(x=>String(x.id)===productId);
   let recipeNeeds=null;
-  if(line.stockDeducted===true){recipeNeeds=Array.isArray(line.recipeStockDeductions)&&line.recipeStockDeductions.length?new Map(line.recipeStockDeductions.map(item=>[String(item.stockProductId),Number(item.quantity)||0])):getAdminRecipeNeeds(source,quantity,p);}
+  if(line.stockDeducted===true){recipeNeeds=Array.isArray(line.recipeStockDeductions)?new Map(line.recipeStockDeductions.map(item=>[String(item.stockProductId),Number(item.quantity)||0])):getAdminRecipeNeeds(source,quantity,p);}
   else{const req=getAdminStockRequirement(source,quantity,p);if(!req.product||!Number.isFinite(req.quantity)){alert("La bouteille liée à "+(source?.name||"cet article")+" doit avoir une contenance valide.");return;}if(req.quantity>0){const sid=String(req.product.id);pending.set(sid,(pending.get(sid)||0)+req.quantity);}recipeNeeds=getAdminRecipeNeeds(source,quantity,p);if(Array.isArray(source?.recipeIngredients)&&source.recipeIngredients.length&&!recipeNeeds){alert("La recette de "+(source?.name||"ce cocktail")+" contient une unité ou une quantité invalide.");return;}if(recipeNeeds)for(const [sid,amount] of recipeNeeds)pending.set(sid,(pending.get(sid)||0)+amount);}
   if(recipeNeeds)for(const [sid,amount] of recipeNeeds)entry.recipeStockDeductions.set(String(sid),(entry.recipeStockDeductions.get(String(sid))||0)+amount);
   const untracked=Math.max(0,quantity-Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0)));
