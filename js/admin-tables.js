@@ -1222,9 +1222,26 @@ function refreshTablePaymentSplit(data,dueCents){
  const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
  if(!data.partSplitId){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);splitTransactions.forEach(tx=>{if(!tx.partSplitId)tx.partSplitId=data.partSplitId;});}
  const currentSplit=splitTransactions.filter(tx=>tx.partSplitId===data.partSplitId);if(!currentSplit.length)return;
- const count=Math.max(2,Math.min(100,Number(data.partCount)||2)),total=Math.max(0,Number(data.partTotalCents)||0),base=Math.floor(total/count),remainder=total%count;let remaining=0;
- for(let index=0;index<count;index++){const target=base+(index<remainder?1:0),paid=currentSplit.reduce((sum,tx)=>{const progress=(tx.partProgress||[]).filter(x=>Number(x.index)===index);return sum+(progress.length?progress.reduce((n,x)=>n+(Number(x.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target:0));},0);remaining+=Math.max(0,target-paid);}
- if(dueCents>0&&remaining!==dueCents){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);data.partTotalCents=dueCents;data.partCount=0;}
+ const count=Number(data.partCount),total=Number(data.partTotalCents),due=Number(dueCents);
+ let invalid=!Number.isSafeInteger(count)||count<2||count>100||!Number.isSafeInteger(total)||total<0||!Number.isSafeInteger(due)||due<0;
+ const base=Math.floor(total/count),remainder=total%count,paidByIndex=Array(count).fill(0);
+ if(!invalid)currentSplit.forEach(tx=>{
+  if(tx.partCount!=null&&Number(tx.partCount)!==count)invalid=true;
+  const indexes=Array.isArray(tx.partIndexes)?tx.partIndexes:[];
+  const progress=Array.isArray(tx.partProgress)?tx.partProgress:[];
+  if(tx.partIndexes!=null&&!Array.isArray(tx.partIndexes)||tx.partProgress!=null&&!Array.isArray(tx.partProgress))invalid=true;
+  const seenIndexes=new Set(),seenProgress=new Set();
+  indexes.forEach(index=>{if(!Number.isSafeInteger(index)||index<0||index>=count||seenIndexes.has(index))invalid=true;seenIndexes.add(index);});
+  progress.forEach(entry=>{
+   const index=Number(entry?.index),amount=Number(entry?.amountCents);
+   if(!Number.isSafeInteger(index)||index<0||index>=count||seenProgress.has(index)||!Number.isSafeInteger(amount)||amount<=0){invalid=true;return;}
+   seenProgress.add(index);paidByIndex[index]+=amount;
+  });
+  if(!progress.length)indexes.forEach(index=>{paidByIndex[index]+=base+(index<remainder?1:0);});
+ });
+ let remaining=0;
+ if(!invalid)for(let index=0;index<count;index++){const target=base+(index<remainder?1:0);if(paidByIndex[index]>target){invalid=true;break;}remaining+=target-paidByIndex[index];}
+ if(invalid||remaining!==due){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);data.partTotalCents=due;data.partCount=0;}
 }
 
 function openTableAddition(session, mode, includeClosed=false){
