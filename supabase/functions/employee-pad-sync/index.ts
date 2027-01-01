@@ -1009,7 +1009,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Code ou opération invalide." }, 400);
       }
       const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const auth = await authenticateKioskPin(admin, pin, ip);
+      const auth = await authenticateKioskPin(admin, pin, ip, String(body?.restaurantId || ""));
       if (auth.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!auth.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
       const found = await findInviteState(admin, auth.inviteId);
