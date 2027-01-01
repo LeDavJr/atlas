@@ -4422,6 +4422,7 @@ async function voidTablePayment(session,transactionId,state){
       const currentCredit=rollbackData.transactions.find(item=>item.id===previous.id);
       if(currentCredit&&previous.creditRemainingCents!==undefined)currentCredit.creditRemainingCents=previous.creditRemainingCents;
     });
+    rollbackData.revision=Math.max(0,Math.floor(Number(previousData.revision)||0));
     rollbackData.partCount=oldPartCount;rollbackData.partTotalCents=oldPartTotal;rollbackData.partSplitId=oldPartSplitId;
     let rollbackSaved=false;
     try{
