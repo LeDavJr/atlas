@@ -497,5 +497,3 @@ begin
   return new;
 end;
 $$;
-revoke all on function public.atlas_analytics_capture_state_events() from public, anon;
-grant execute on function public.atlas_analytics_capture_state_events() to authenticated;
