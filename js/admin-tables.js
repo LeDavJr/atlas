@@ -230,11 +230,13 @@ function createAdminStationTimer(order,station,compact=false){
 function getAdminOrderStations(orders){return [...new Set((orders||[]).flatMap(adminOrderStationKeys))].filter(station=>(orders||[]).some(order=>(order.stationStatus?.[station]||"none")!=="none"&&!order.stationAcknowledgedAt?.[station]));}
 function adminOrderOverdue(order,station,now=Date.now()){if(order.stationStatus?.[station]!=="done"||order.stationAcknowledgedAt?.[station])return false;const value=order.stationCompletedAt?.[station]||order.updatedAt||order.createdAt,at=Date.parse(value);return Number.isFinite(at)&&now-at>=ADMIN_READY_ALERT_DELAY_MS;}
 function acknowledgeAdminOrderStation(orderId,station){
- const p=read(),shared=Array.isArray(p.serviceOrders)?p.serviceOrders:[],order=shared.find(x=>String(x.id)===String(orderId));
- if(!order||order.stationStatus?.[station]!=="done"||order.stationAcknowledgedAt?.[station])return;
- const now=new Date().toISOString();order.stationAcknowledgedAt={...(order.stationAcknowledgedAt||{}),[station]:now};order.updatedAt=now;
- const map=p.employeePadSessionsByEmployee||{};
- Object.values(map).forEach(entry=>(entry.activeTables||[]).forEach(session=>(session.sentOrders||[]).forEach(item=>{if(String(item.id)===String(orderId)){item.stationAcknowledgedAt={...(item.stationAcknowledgedAt||{}),[station]:now};item.updatedAt=now;}})));
+ const p=read(),shared=Array.isArray(p.serviceOrders)?p.serviceOrders:[],map=p.employeePadSessionsByEmployee||{},matches=[];
+ shared.forEach(order=>{if(order&&String(order.id)===String(orderId))matches.push(order);});
+ Object.values(map).forEach(entry=>(Array.isArray(entry?.activeTables)?entry.activeTables:[]).forEach(session=>(Array.isArray(session?.sentOrders)?session.sentOrders:[]).forEach(order=>{if(order&&String(order.id)===String(orderId))matches.push(order);})));
+ const eligible=matches.filter(order=>order.stationStatus?.[station]==="done"&&!order.stationAcknowledgedAt?.[station]);
+ if(!eligible.length)return;
+ const now=new Date().toISOString();
+ eligible.forEach(order=>{order.stationAcknowledgedAt={...(order.stationAcknowledgedAt||{}),[station]:now};order.updatedAt=now;});
  write(p);render();
 }
 function renderAdminOrderStationStatus(host,order){
