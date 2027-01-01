@@ -4774,17 +4774,17 @@ function removeEmployeeOrderLine(sessionId,index){
   const session=getEmployeeSessionById(sessionId);
   if(!session||!session.items[index])return;
   const line=session.items[index];
-  if(line.type==="menu"){
-    (line.menuSelections||[]).forEach(selection=>{
-      const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
-      if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
-      (selection.options||[]).forEach(option=>{
-        if(!option.stockProductId)return;
-        const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));
-        if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));
-      });
-    });
-  }else{
+   if(line.type==="menu"){
+     (line.menuSelections||[]).forEach(selection=>{
+       if(Array.isArray(selection.stockDeductions)){
+         selection.stockDeductions.forEach(deduction=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(deduction.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(deduction.quantity)||0)).toFixed(3));});
+       }else{
+         const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
+         if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));
+         (selection.options||[]).forEach(option=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));});
+       }
+     });
+   }else{
     if(line.stockDeducted===true){
       const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
       const savedStockDeductions=Array.isArray(line.stockDeductions)?line.stockDeductions:null;
