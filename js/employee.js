@@ -5207,18 +5207,23 @@ async function dismissEmptyEmployeeTable(sessionId){
     const shouldReturnStock=!returnedOrderIds.has(orderId);
     returnedOrderIds.add(orderId);
     if(shouldReturnStock)(order.items||[]).forEach(item=>{
-      if(Array.isArray(item.stockDeductions))item.stockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
-      else{
-        const source=employeeState.stockProducts.find(product=>String(product.id)===String(item.productId));
+      const source=employeeState.stockProducts.find(product=>String(product.id)===String(item.productId));
+      if(Array.isArray(item.stockDeductions)){
+        item.stockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
+      }else{
         const requirement=getEmployeeStockRequirement(source,Number(item.quantity)||0);
         if(requirement.product&&Number.isFinite(requirement.quantity))addReturn(requirement.product.id,requirement.quantity);
-        if(Array.isArray(item.recipeStockDeductions))item.recipeStockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
-        else{const recipeNeeds=getEmployeeRecipeNeeds(source,Number(item.quantity)||0);if(recipeNeeds)recipeNeeds.forEach((amount,id)=>addReturn(id,amount));}
+      }
+      if(Array.isArray(item.recipeStockDeductions)){
+        item.recipeStockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
+      }else if(!item.menuChild){
+        const recipeNeeds=getEmployeeRecipeNeeds(source,Number(item.quantity)||0);
+        if(recipeNeeds)recipeNeeds.forEach((amount,id)=>addReturn(id,amount));
       }
       const trackedOptionQuantity=Number.isFinite(Number(item.optionStockDeductedQuantity))
         ?Math.min(Number(item.quantity)||0,Math.max(0,Number(item.optionStockDeductedQuantity)||0))
         :(item.options||[]).some(option=>option.stockProductId)?Math.max(0,Number(item.quantity)||0):0;
-      if(!Array.isArray(item.stockDeductions))(item.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
+      if(!item.menuChild)(item.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
     });
     return {...order,closed:true,cancelled:true,cancelledAt:now,stockReturnedAt:now,updatedAt:now};
   };
