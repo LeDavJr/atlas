@@ -576,6 +576,7 @@ console.log("PASS: analytics payment ledger writes are restricted to the permiss
 const persistentPinLimiter = readFileSync("supabase/migrations/20270101220000_atlas_persistent_pin_rate_limits.sql", "utf8");
 assert.match(persistentPinLimiter, /create table if not exists private\.atlas_pin_rate_limits/i, "PIN lockout state must persist in a private database table");
 assert.match(persistentPinLimiter, /on conflict \(key_hash\) do update/i, "concurrent PIN attempts must increment one atomic shared counter");
+assert.match(persistentPinLimiter, /updated_at < v_now - interval '24 hours'[\s\S]*?limit 100/i, "expired PIN buckets must be pruned in bounded batches");
 assert.match(persistentPinLimiter, /auth\.role\(\).*service_role/s, "only the service role may consume or clear PIN rate limit buckets");
 assert.match(persistentPinLimiter, /revoke all on function public\.atlas_consume_pin_attempt[\s\S]*?from public,anon,authenticated/i, "PIN rate limit RPCs must not be executable by browser roles");
 assert.match(edge, /atlas_consume_pin_attempt/, "all PIN checks must use the persistent rate limiter");
