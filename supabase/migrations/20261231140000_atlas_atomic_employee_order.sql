@@ -272,6 +272,22 @@ begin
             or parent->>'lineId'=child->>'menuParentLineId'
           )
       )
+      and not exists(
+        select 1
+        from jsonb_array_elements(coalesce(v_payload->'serviceOrders','[]'::jsonb)) prior_order
+        cross join lateral jsonb_array_elements(coalesce(prior_order->'items','[]'::jsonb)) parent
+        cross join lateral jsonb_array_elements(coalesce(parent->'menuSelections','[]'::jsonb)) selected
+        where prior_order->>'employeeSessionId'=p_session_id
+          and coalesce(parent->>'menuParent','false')='true'
+          and parent->>'menuId'=substring(parent->>'productId' from 6)
+          and selected->>'productId'=child->>'productId'
+          and coalesce(nullif(selected->>'stepIndex','')::integer,-1)
+            = coalesce(nullif(child->>'menuStepIndex','')::integer,-2)
+          and coalesce(child->>'menuInstanceId','')<>''
+          and parent->>'menuInstanceId'=child->>'menuInstanceId'
+          and coalesce(child->>'menuParentLineId','')<>''
+          and parent->>'lineId'=child->>'menuParentLineId'
+      )
   ) then
     raise exception 'Order menu child does not match a selected menu composition' using errcode='23514';
   end if;
