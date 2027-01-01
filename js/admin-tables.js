@@ -1854,8 +1854,9 @@ async function recordTablePayment(session,method,methodLabel,state){
     rollbackData.partCount=previousSplitState.partCount;rollbackData.partTotalCents=previousSplitState.partTotalCents;rollbackData.partSplitId=previousSplitState.partSplitId;
     (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
     tablePaymentSaveLocks.delete(lockKey);
-    persist(rollbackSession);
-    alert("Le paiement n'a pas été confirmé par le cloud. La modification locale est annulée ; vérifie la synchronisation avant de recommencer.");
+    let rollbackSaved=false;
+    try{rollbackSaved=persist(rollbackSession);}catch(error){console.error("Restauration locale du paiement impossible :",error);}
+    alert(rollbackSaved?"Le paiement n'a pas été confirmé par le cloud. La modification locale est annulée ; vérifie la synchronisation avant de recommencer.":"Le paiement n'a pas été confirmé par le cloud et ATLAS n'a pas pu confirmer sa restauration locale. Ne relance pas cet encaissement avant d'avoir vérifié l'historique et la synchronisation.");
     return;
   }
   tablePaymentSaveLocks.delete(lockKey);
@@ -1904,8 +1905,9 @@ async function voidTablePayment(session,transactionId,state){
     if(rollbackTx){rollbackTx.voidedAt=null;rollbackTx.voidedBy="";}
     (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
     rollbackData.partCount=oldPartCount;rollbackData.partTotalCents=oldPartTotal;rollbackData.partSplitId=oldPartSplitId;
-    persist(rollbackSession);
-    alert("L'annulation n'a pas été confirmée par le cloud. Le paiement est restauré localement ; vérifie la synchronisation.");
+    let rollbackSaved=false;
+    try{rollbackSaved=persist(rollbackSession);}catch(error){console.error("Restauration locale de l’annulation impossible :",error);}
+    alert(rollbackSaved?"L'annulation n'a pas été confirmée par le cloud. Le paiement est restauré localement ; vérifie la synchronisation.":"L'annulation n'a pas été confirmée par le cloud et ATLAS n'a pas pu confirmer la restauration locale du paiement. Vérifie l'historique et la synchronisation avant toute nouvelle opération.");
     return;
   }
   renderTablePaymentModal(current().session||session,state);
