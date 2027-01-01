@@ -1864,6 +1864,28 @@ function addAdminStockArea(event){
   employeeState.stockAreas.push({id:"employee-area-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name});
   saveEmployeeState();showEmployeeView("adminStocks");showToast("Espace ajouté.");
 }
+function getEmployeeStockProductReferences(productIds){
+  const ids=new Set((productIds||[]).map(String));
+  const references=[];
+  (employeeState.stockProducts||[]).forEach(product=>{
+    if(ids.has(String(product.id)))return;
+    const add=(target,kind)=>{if(target!=null&&ids.has(String(target)))references.push({name:String(product.name||"Article"),kind});};
+    add(product.stockSourceKegProductId,"fût associé");
+    add(product.stockSourceBottleProductId,"bouteille associée");
+    add(product.wineSourceProductId,"bouteille de référence");
+    add(product.stockProductId,"liaison de stock");
+    (Array.isArray(product.recipeIngredients)?product.recipeIngredients:[]).forEach(item=>add(item?.productId,"ingrédient de recette"));
+    (Array.isArray(product.options)?product.options:[]).forEach(item=>add(item?.stockProductId,"option"));
+  });
+  return references;
+}
+function blockEmployeeStockDeletion(productIds){
+  const references=getEmployeeStockProductReferences(productIds);
+  if(!references.length)return false;
+  const examples=references.slice(0,3).map(item=>item.name+" ("+item.kind+")").join(", ");
+  showToast("Suppression impossible : produit(s) encore utilisé(s) par "+examples+". Retire d’abord ces liaisons.");
+  return true;
+}
 function removeAdminStockArea(areaId){
   if(!requireAdminMode())return;
   const area=employeeState.stockAreas.find(item=>item.id===areaId);if(!area)return;
@@ -1872,6 +1894,8 @@ function removeAdminStockArea(areaId){
     adminPendingDelete={type:"area",id:areaId};showEmployeeView("adminStocks");showToast("Appuie une seconde fois pour confirmer.");return;
   }
   const ids=employeeState.stockCategories.filter(item=>item.area===areaId).map(item=>item.id);
+  const productIds=employeeState.stockProducts.filter(item=>ids.includes(item.categoryId)).map(item=>item.id);
+  if(blockEmployeeStockDeletion(productIds))return;
   employeeState.stockAreas=employeeState.stockAreas.filter(item=>item.id!==areaId);
   employeeState.stockCategories=employeeState.stockCategories.filter(item=>item.area!==areaId);
   employeeState.stockProducts=employeeState.stockProducts.filter(item=>!ids.includes(item.categoryId));
@@ -1891,6 +1915,8 @@ function removeAdminSubcategory(categoryId){
   if(adminPendingDelete?.type!=="category"||adminPendingDelete.id!==categoryId){
     adminPendingDelete={type:"category",id:categoryId};showEmployeeView("adminStocks");showToast("Appuie une seconde fois pour confirmer.");return;
   }
+  const productIds=employeeState.stockProducts.filter(item=>item.categoryId===categoryId).map(item=>item.id);
+  if(blockEmployeeStockDeletion(productIds))return;
   employeeState.stockCategories=employeeState.stockCategories.filter(item=>item.id!==categoryId);
   employeeState.stockProducts=employeeState.stockProducts.filter(item=>item.categoryId!==categoryId);
   adminPendingDelete=null;adminSelectedCategoryId=null;
@@ -1925,6 +1951,7 @@ function removeAdminProduct(productId){
   if(adminPendingDelete?.type!=="product"||adminPendingDelete.id!==productId){
     adminPendingDelete={type:"product",id:productId};showEmployeeView("adminStocks");showToast("Appuie une seconde fois pour confirmer.");return;
   }
+  if(blockEmployeeStockDeletion([productId]))return;
   employeeState.stockProducts=employeeState.stockProducts.filter(item=>item.id!==productId);
   adminPendingDelete=null;saveEmployeeState();showEmployeeView("adminStocks");showToast("Produit retiré du stock.");
 }
