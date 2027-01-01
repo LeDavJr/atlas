@@ -27,6 +27,11 @@ assert.match(employeeFlushBlock, /if\(!saved&&!pendingPayload\)pendingPayload=cl
 
 const sessionGate = edge.indexOf('if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized)');
 assert.ok(sessionGate >= 0, "atomic employee actions must remain behind the signed PAD session gate");
+const managerVerifyStart = edge.indexOf('if (action === "verify-manager-pin")');
+const managerVerifyEnd = edge.indexOf('if (action === "reset-pin")', managerVerifyStart);
+assert.ok(managerVerifyStart >= 0 && managerVerifyEnd > managerVerifyStart, "manager PIN verification handler must exist");
+const managerVerifyBlock = edge.slice(managerVerifyStart, managerVerifyEnd);
+assert.ok(managerVerifyBlock.indexOf("verifyPadSessionToken(") < managerVerifyBlock.indexOf("managerPinAttempts.get("), "unauthenticated requests must not consume or exhaust manager PIN attempt limits");
 assert.equal(edge.includes('if (action === "stock-movements")'), false, "generic arbitrary stock movement endpoint must be removed");
 assert.doesNotMatch(edge.slice(0, edge.indexOf("const found = await findInviteState")), /action !== "stock-movements"/, "retired stock-movements action must not remain in the PAD action allowlist");
 assert.equal(cloud.includes("applyEmployeeStockMovements"), false, "unused generic stock movement client API must be removed");
