@@ -206,12 +206,10 @@ async function writeAndConfirm(p,stockReason="ajustement",employeeName=""){
  catch(error){console.error("Confirmation cloud de clôture impossible :",error);}
  if(confirmed)return true;
  try{
-  if(before!==null){
-   const previous=JSON.parse(before);
-   localStorage.setItem(KEY,before);
-   window.AtlasCloud.queueSave(previous);
-   try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de clôture impossible :",rollbackError);}
-  }
+  const previous=before===null?{}:JSON.parse(before);
+  if(before===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,before);
+  window.AtlasCloud.queueSave(previous);
+  try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de clôture impossible :",rollbackError);}
  }catch(error){console.error("Restauration locale après clôture impossible :",error);}
  alert("Le cloud n'a pas confirmé la clôture. L'état précédent a été restauré ; actualise les tables avant de réessayer.");
  return false;
@@ -302,14 +300,12 @@ async function persistAndConfirm(s,mutate){
  try{confirmed=await window.AtlasCloud.flush()===true;}
  catch(error){console.error("Confirmation cloud de la caisse impossible :",error);}
  if(confirmed)return true;
- if(before!==null){
-  try{
-   const previous=JSON.parse(before);
-   localStorage.setItem(KEY,before);
-   window.AtlasCloud.queueSave(previous);
-   try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de la caisse impossible :",rollbackError);}
-  }catch(rollbackError){console.error("Restauration locale de la caisse impossible :",rollbackError);}
- }
+ try{
+  const previous=before===null?{}:JSON.parse(before);
+  if(before===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,before);
+  window.AtlasCloud.queueSave(previous);
+  try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de la caisse impossible :",rollbackError);}
+ }catch(rollbackError){console.error("Restauration locale de la caisse impossible :",rollbackError);}
  alert("Le cloud n'a pas confirmé cette opération de caisse. L'état précédent a été restauré ; vérifie le paiement avant de recommencer.");
  return false;
 }
