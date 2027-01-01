@@ -393,6 +393,10 @@ async function openTableWindow(session,p){
   if(!Number.isInteger(qty)||qty<1||qty>freshAvailableQuantity){alert("La quantité annulable a changé sur un autre appareil. Actualise puis recommence.");return;}
   cancellationSubmitting=true;confirmButton.disabled=true;close.disabled=true;confirmButton.textContent="Enregistrement de l’annulation…";
   const abortCancellation=message=>{cancellationSubmitting=false;confirmButton.disabled=false;close.disabled=false;confirmButton.textContent="Confirmer l'annulation";alert(message);};
+  const freshLineIndex=(freshOrder.items||[]).indexOf(freshLine);
+  const paidQuantity=paymentData(freshSession).transactions.filter(transaction=>!transaction.voidedAt).flatMap(transaction=>Array.isArray(transaction.allocations)?transaction.allocations:[]).filter(allocation=>String(allocation.orderId)===String(freshOrder.id)&&Number(allocation.lineIndex)===freshLineIndex).reduce((total,allocation)=>total+Math.max(0,Number(allocation.quantity)||0),0);
+  const quantityAfterCancellation=Math.max(0,Number(freshLine.quantity)||0)-qty;
+  if(paidQuantity>quantityAfterCancellation){abortCancellation("Cet article a déjà été réglé en partie ou en totalité. Annule d'abord le paiement concerné avant de réduire sa quantité.");return;}
   const now=new Date().toISOString(),eventId="item-cancel-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),p=fresh.p;
   const stockDeltas=new Map(),addStock=(id,amount)=>{if(id&&Number.isFinite(amount)&&amount>0)stockDeltas.set(String(id),(stockDeltas.get(String(id))||0)+amount);};
   const source=(p.stockProducts||[]).find(product=>String(product.id)===String(freshLine.productId));
