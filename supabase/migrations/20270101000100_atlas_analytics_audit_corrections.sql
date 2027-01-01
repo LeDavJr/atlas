@@ -221,3 +221,130 @@ end;
 $$;
 revoke all on function public.atlas_analytics_get_payments_by_employee(uuid, timestamptz, timestamptz, integer) from public, anon;
 grant execute on function public.atlas_analytics_get_payments_by_employee(uuid, timestamptz, timestamptz, integer) to authenticated;
+
+
+-- Align server-side employee report authorization with the UI and exclude cancelled orders from option sales.
+create or replace function public.atlas_analytics_get_extended_report(
+  p_restaurant_id uuid,p_report_id text,p_period_start timestamptz,p_period_end timestamptz,p_limit integer default 100
+) returns jsonb language plpgsql security invoker set search_path = '' as $$
+declare v_orders jsonb := '[]'::jsonb; v_result jsonb; v_limit integer:=greatest(1,least(coalesce(p_limit,100),500));
+begin
+  if auth.uid() is null then raise exception 'Authentification requise.' using errcode='42501'; end if;
+  if p_period_start is null or p_period_end is null or p_period_end<=p_period_start or p_period_end-p_period_start>interval '731 days' then
+    raise exception 'Période invalide.' using errcode='22023';
+  end if;
+  if not private.has_analytics_permission(p_restaurant_id,'analytics.access') then
+    raise exception 'Accès à l''analyse refusé.' using errcode='42501';
+  end if;
+  if p_report_id in ('product_sales_employee','options_sales_employee') then
+    if not private.has_analytics_permission(p_restaurant_id,'analytics.sales.employee') then raise exception 'Accès aux ventes par employé refusé.' using errcode='42501'; end if;
+  elsif p_report_id in ('product_sales_summary','options_sales_summary','production_time') then
+    if not private.has_analytics_permission(p_restaurant_id,'analytics.sales') then raise exception 'Accès aux ventes refusé.' using errcode='42501'; end if;
+  elsif p_report_id in ('product_cancellations','order_cancellations','discounts_summary','discounts_external','discounts_internal','offers_summary') then
+    if not private.has_analytics_permission(p_restaurant_id,'analytics.sales') then raise exception 'Accès aux ventes refusé.' using errcode='42501'; end if;
+  elsif p_report_id='payment_cancellations' then
+    if not private.has_analytics_permission(p_restaurant_id,'analytics.cash') then raise exception 'Accès aux encaissements refusé.' using errcode='42501'; end if;
+  elsif p_report_id='losses' then
+    if not private.has_analytics_permission(p_restaurant_id,'analytics.stock') then raise exception 'Accès aux stocks refusé.' using errcode='42501'; end if;
+  else raise exception 'Rapport inconnu.' using errcode='22023';
+  end if;
+
+  select coalesce(jsonb_agg(order_json),'[]'::jsonb) into v_orders from (
+    select distinct on (order_key) order_key,order_json from (
+      select coalesce(nullif(o->>'id',''),md5(o::text)) order_key,o order_json,0 priority
+      from public.restaurant_app_state s cross join lateral jsonb_array_elements(case when jsonb_typeof(s.payload->'serviceOrders')='array' then s.payload->'serviceOrders' else '[]'::jsonb end) o
+      where s.restaurant_id=p_restaurant_id
+      union all
+      select coalesce(nullif(o->>'id',''),md5(o::text)),o,1
+      from public.restaurant_app_state s
+      cross join lateral jsonb_each(case when jsonb_typeof(s.payload->'employeePadSessionsByEmployee')='object' then s.payload->'employeePadSessionsByEmployee' else '{}'::jsonb end) e
+      cross join lateral (select value session from jsonb_array_elements(case when jsonb_typeof(e.value->'activeTables')='array' then e.value->'activeTables' else '[]'::jsonb end)
+        union all select value from jsonb_array_elements(case when jsonb_typeof(e.value->'completedOrders')='array' then e.value->'completedOrders' else '[]'::jsonb end)) sessions
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(sessions.session->'sentOrders')='array' then sessions.session->'sentOrders' else '[]'::jsonb end) o
+      where s.restaurant_id=p_restaurant_id
+    ) all_orders order by order_key,priority
+  ) unique_orders;
+
+  if p_report_id in ('product_sales_summary','product_sales_employee') then
+    select jsonb_build_object('report_id',p_report_id,'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.amount_cents desc),'[]'::jsonb))
+    into v_result from (
+      select coalesce(i->>'productId','unknown') product_id,coalesce(i->>'name','Article') product_name,
+        coalesce(i->>'categoryName','Sans catégorie') category_name,
+        case when p_report_id='product_sales_employee' then coalesce(o->>'employeeName','Non attribué') else null end employee_name,
+        sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)) quantity,
+        round(sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)*greatest(coalesce(nullif(i->>'price','')::numeric,0),0))*100)::bigint amount_cents
+      from jsonb_array_elements(v_orders) o cross join lateral jsonb_array_elements(case when jsonb_typeof(o->'items')='array' then o->'items' else '[]'::jsonb end) i
+      where coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)>=p_period_start
+        and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)<p_period_end
+        and lower(coalesce(o->>'status','')) not in ('cancelled','canceled','annule','annulee','void','deleted')
+      group by 1,2,3,4 order by 6 desc limit v_limit
+    ) x;
+  elsif p_report_id in ('options_sales_summary','options_sales_employee') then
+    select jsonb_build_object('report_id',p_report_id,'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.amount_cents desc),'[]'::jsonb))
+    into v_result from (
+      select coalesce(opt->>'id','unknown') option_id,coalesce(opt->>'groupName','Sans groupe') group_name,
+        coalesce(opt->>'name','Option') option_name,
+        case when p_report_id='options_sales_employee' then coalesce(o->>'employeeName','Non attribué') else null end employee_name,
+        count(*) line_count,sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)) quantity,
+        round(sum(greatest(coalesce(nullif(i->>'quantity','')::numeric,0),0)*greatest(coalesce(nullif(opt->>'price','')::numeric,0),0))*100)::bigint amount_cents
+      from jsonb_array_elements(v_orders) o
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(o->'items')='array' then o->'items' else '[]'::jsonb end) i
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(i->'options')='array' then i->'options' else '[]'::jsonb end) opt
+      where coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)>=p_period_start
+        and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)<p_period_end
+        and lower(coalesce(o->>'status','')) not in ('cancelled','canceled','annule','annulee','void','deleted')
+      group by 1,2,3,4 order by 7 desc limit v_limit
+    ) x;
+  elsif p_report_id='production_time' then
+    select jsonb_build_object('report_id',p_report_id,'rows',coalesce(jsonb_agg(to_jsonb(x) order by x.average_seconds desc),'[]'::jsonb))
+    into v_result from (
+      select coalesce(st.key,'poste') station_id,
+        coalesce(st.key,'Poste') station_name,count(*) line_count,
+        round(avg(extract(epoch from (nullif(o->'stationCompletedAt'->>st.key,'')::timestamptz-nullif(o->'stationReceivedAt'->>st.key,'')::timestamptz)))::numeric,1) average_seconds,
+        round(sum(extract(epoch from (nullif(o->'stationCompletedAt'->>st.key,'')::timestamptz-nullif(o->'stationReceivedAt'->>st.key,'')::timestamptz)))::numeric,1) total_seconds
+      from jsonb_array_elements(v_orders) o
+      cross join lateral jsonb_each(case when jsonb_typeof(o->'stationReceivedAt')='object' then o->'stationReceivedAt' else '{}'::jsonb end) st
+      where nullif(o->'stationCompletedAt'->>st.key,'') is not null
+        and nullif(st.value#>>'{}','') is not null
+        and nullif(o->'stationCompletedAt'->>st.key,'')::timestamptz>=nullif(st.value#>>'{}','')::timestamptz
+        and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)>=p_period_start
+        and coalesce(nullif(o->>'serverSentAt','')::timestamptz,nullif(o->>'createdAt','')::timestamptz)<p_period_end
+      group by st.key
+    ) x;
+  else
+    select jsonb_build_object('report_id',p_report_id,'event_count',count(*),
+      'total_quantity',coalesce(sum(quantity),0),'total_amount_cents',coalesce(sum(amount_cents),0),
+      'rows',coalesce((select jsonb_agg(to_jsonb(x) order by x.happened_at desc) from (
+        select event_type,happened_at,employee_name,product_name,quantity,amount_cents,reason,metadata
+        from public.restaurant_analytics_events
+        where restaurant_id=p_restaurant_id and happened_at>=p_period_start and happened_at<p_period_end
+          and case p_report_id
+            when 'product_cancellations' then event_type='product_cancelled'
+            when 'order_cancellations' then event_type='order_cancelled'
+            when 'payment_cancellations' then event_type='payment_cancelled'
+            when 'discounts_summary' then event_type='discount'
+            when 'discounts_external' then event_type='discount' and metadata->>'scope'='external'
+            when 'discounts_internal' then event_type='discount' and metadata->>'scope'='internal'
+            when 'offers_summary' then event_type='offer'
+            when 'losses' then event_type='loss' else false end
+        order by happened_at desc limit v_limit
+      ) x),'[]'::jsonb))
+    into v_result from public.restaurant_analytics_events
+    where restaurant_id=p_restaurant_id and happened_at>=p_period_start and happened_at<p_period_end
+      and case p_report_id
+        when 'product_cancellations' then event_type='product_cancelled'
+        when 'order_cancellations' then event_type='order_cancelled'
+        when 'payment_cancellations' then event_type='payment_cancelled'
+        when 'discounts_summary' then event_type='discount'
+        when 'discounts_external' then event_type='discount' and metadata->>'scope'='external'
+        when 'discounts_internal' then event_type='discount' and metadata->>'scope'='internal'
+        when 'offers_summary' then event_type='offer'
+        when 'losses' then event_type='loss' else false end;
+  end if;
+  insert into public.restaurant_analytics_audit(restaurant_id,user_id,event_type,report_id,period_start,period_end)
+  values(p_restaurant_id,auth.uid(),'report_view',p_report_id,p_period_start,p_period_end);
+  return coalesce(v_result,'{}'::jsonb);
+end;
+$$;
+revoke all on function public.atlas_analytics_get_extended_report(uuid,text,timestamptz,timestamptz,integer) from public, anon;
+grant execute on function public.atlas_analytics_get_extended_report(uuid,text,timestamptz,timestamptz,integer) to authenticated;
