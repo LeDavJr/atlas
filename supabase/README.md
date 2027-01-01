@@ -133,7 +133,7 @@ The Admin analytics module is a separate frontend feature (`js/analytics.js`, `c
 
 ## Historique des migrations
 
-Le projet `atlas-dev` possède un historique Supabase de 51 migrations appliquées. Les fichiers de migration sont nommés avec les versions de l'historique Supabase ; les SQL dont le contenu divergeait ont été réalignés sur les instructions effectivement enregistrées dans la base. Deux scripts SQL exécutés manuellement hors de l'historique de migrations sont conservés dans `supabase/manual-sql-history/` : ils ne doivent pas être déplacés dans `supabase/migrations/` ni rejoués aveuglément. Ils documentent notamment le nettoyage des empreintes PIN d'employés supprimés et la lecture Analytics des ventes employés depuis le snapshot cloud. Avant toute remise à zéro ou reconstruction, comparer `supabase_migrations.schema_migrations` et le schéma courant.
+Le projet `atlas-dev` possède un historique Supabase de 52 migrations appliquées. Les fichiers de migration sont nommés avec les versions de l'historique Supabase ; les SQL dont le contenu divergeait ont été réalignés sur les instructions effectivement enregistrées dans la base. Deux scripts SQL exécutés manuellement hors de l'historique de migrations sont conservés dans `supabase/manual-sql-history/` : ils ne doivent pas être déplacés dans `supabase/migrations/` ni rejoués aveuglément. Ils documentent notamment le nettoyage des empreintes PIN d'employés supprimés et la lecture Analytics des ventes employés depuis le snapshot cloud. Avant toute remise à zéro ou reconstruction, comparer `supabase_migrations.schema_migrations` et le schéma courant.
 
 ## Helpers RLS privés
 
