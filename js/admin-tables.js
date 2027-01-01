@@ -1162,6 +1162,7 @@ function openAdminWaitingQuantity(sessionId,index){
   const remainingRecipe=recipeNeeds?Array.from(recipeNeeds,([stockProductId,amount])=>({stockProductId,quantity:Number((line.stockDeducted===true?amount*(1-ratio):amount-(getAdminRecipeNeeds(source,qty,p)?.get(stockProductId)||0)).toFixed(6))})).filter(item=>item.quantity>0):[];
   if(remaining>0){
     const waitingLine=JSON.parse(JSON.stringify(line));line.quantity=remaining;
+    line.optionStockDeductedQuantity=Math.max(0,tracked-Math.min(qty,tracked));
     if(line.stockDeducted===true)line.recipeStockDeductions=remainingRecipe;
     waitingLine.quantity=qty;waitingLine.recipeStockDeductions=waitingRecipe;waitingLine.stockDeducted=true;waitingLine.optionStockDeductedQuantity=qty;waitingLine.dispatchStatus="waiting";waitingLine.dispatchUpdatedAt=now;session.items.splice(index+1,0,waitingLine);
   }else{line.recipeStockDeductions=waitingRecipe;line.stockDeducted=true;line.optionStockDeductedQuantity=qty;line.dispatchStatus="waiting";line.dispatchUpdatedAt=now;}
