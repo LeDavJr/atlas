@@ -478,6 +478,14 @@ async function mutateOwnedEmployeeTable(
       ownerSession.completedOrders = ownerSession.completedOrders.slice(0, 100);
     } else if (mode === "dismiss") {
       ownerSession.activeTables.splice(index, 1);
+      // Persist a tombstone in the real owner's session so an older PAD snapshot
+      // cannot resurrect this dismissed table during the next payload merge.
+      if (!Array.isArray(ownerSession.dismissedTableIds)) ownerSession.dismissedTableIds = [];
+      if (!ownerSession.dismissedTableIds.includes(sessionId)) ownerSession.dismissedTableIds.push(sessionId);
+      ownerSession.dismissedTableIds = ownerSession.dismissedTableIds
+        .map((id: any) => String(id || ""))
+        .filter((id: string) => /^session-[A-Za-z0-9_-]{4,100}$/.test(id))
+        .slice(-500);
       const now = new Date().toISOString();
       const orderIds = new Set((nextTable.sentOrders || []).map((order: any) => String(order?.id || "")));
       if (Array.isArray(payload.serviceOrders)) {
