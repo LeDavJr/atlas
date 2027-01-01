@@ -127,7 +127,7 @@ jobs:
           values ('93000000-0000-0000-0000-000000000009','{"sample":true}');
           create function private.has_restaurant_role(p_restaurant_id uuid, p_roles text[]) returns boolean
           language sql stable security definer set search_path=''
-          as $
+          as $fn$
             select exists (
               select 1 from public.restaurant_members rm
               where rm.restaurant_id=p_restaurant_id
@@ -135,7 +135,7 @@ jobs:
                 and rm.status='active'
                 and (p_roles is null or rm.roles && p_roles)
             );
-          $;
+          $fn$;
           SQL
       - name: Apply atomic cash closure migration
         env:
