@@ -1127,7 +1127,7 @@ async function openAdminTable(){
  const entry=p.employeePadSessionsByEmployee[owner]||{employee:{firstName:"Administration",lastName:""},activeTables:[],completedOrders:[]};
  entry.employee=entry.employee||{firstName:"Administration",lastName:""};entry.activeTables=Array.isArray(entry.activeTables)?entry.activeTables:[];
  entry.activeTables.unshift({id:"session-admin-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests,openedAt:new Date().toISOString(),items:[],employeeName:"Administration",ownerInviteId:owner});
- p.employeePadSessionsByEmployee[owner]=entry;write(p);selectedId=entry.activeTables[0].id;render();
+ p.employeePadSessionsByEmployee[owner]=entry;if(await writeAndConfirm(p)){selectedId=entry.activeTables[0].id;render();}
 }
 
 function getAdminProductStations(product,p){
