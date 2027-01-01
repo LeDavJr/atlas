@@ -465,9 +465,11 @@
           lastSyncedPayload=clone(remotePayload);
           rebased=true;
           if(attempt<2)continue;
-          const remote=persistPayload(data.payload||{});
-          emit(remote,{revision,source:"conflict"});
-          emitConflict({message:"Les modifications ont changé plusieurs fois pendant la sauvegarde. Réessaie.",revision});
+          // Garder le snapshot fusionné localement : un conflit répété ne doit pas jeter la modification PAD.
+          pendingPayload=clone(payload);
+          persistPayload(payload);
+          emit(payload,{revision,source:"local-retry"});
+          emitConflict({message:"Les modifications ont changé plusieurs fois pendant la sauvegarde. Tes modifications sont conservées et seront réessayées automatiquement.",revision});
           break;
         }
         break;
