@@ -4884,7 +4884,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
   if(foreignTable){
     const cloudSaved=await queueSharedEmployeeTableSave("save",session);
     if(!cloudSaved){
-      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
+      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));product.updatedAt=new Date().toISOString();});
       session.items=previousDraft;
       session.sentOrders=previousSentOrders;
       try{
