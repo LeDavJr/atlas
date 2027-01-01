@@ -10,7 +10,7 @@ const cashClosing = readFileSync("js/cash-closing.js", "utf8");
 const atlasCloud = readFileSync("js/atlas-cloud.js", "utf8");
 assert.match(atlasCloud, /async function closeCashCycle\(cycleId,record\)/, "cash closure must use the dedicated authenticated atomic RPC");
 assert.match(atlasCloud, /client\.rpc\("atlas_close_cash_cycle"/, "cash closure RPC must be called through the authenticated Supabase client");
-assert.match(atlasCloud, /if\(data\.closed===true&&data\.payload\)/, "the winning atomic closure must apply the authoritative server payload and revision");
+assert.match(atlasCloud, /if\(data\.payload\)/, "both winning closures and idempotent replays must apply the authoritative server payload and revision");
 assert.match(cashClosing, /window\.AtlasCloud\.closeCashCycle\(c\.id,record\)/, "cash closure must not save a full stale payload after closing the cycle");
 
 
