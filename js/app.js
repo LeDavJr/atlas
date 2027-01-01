@@ -652,7 +652,7 @@ function updateDashboardCovers(){
     const previous=completedByTable.get(key);
     if(!previous||new Date(session.closedAt||0)>new Date(previous.closedAt||0))completedByTable.set(key,session);
   });
-  serviceOrdersData.filter(order=>!order.closed)
+  serviceOrdersData.filter(order=>!order.closed&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt&&!order.stockReturnedAt)
     .forEach(order=>{
       const key=normalizeTableName(order.tableName);
       if(!key||openByTable.has(key))return;
@@ -723,7 +723,7 @@ function updateDashboard() {
     const sessionId=String(session?.id||"");
     const tableName=normalizeTableName(session?.tableName||"");
     const matchingTickets=(Array.isArray(serviceOrdersData)?serviceOrdersData:[]).filter(order=>
-      order&&order.source==="employee-pad"&&(
+      order&&order.source==="employee-pad"&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt&&!order.stockReturnedAt&&(
         (sessionId&&String(order.employeeSessionId||"")===sessionId)||
         (!order.employeeSessionId&&tableName&&normalizeTableName(order.tableName||"")===tableName)
       )
@@ -821,7 +821,7 @@ function renderDashboardPreparations() {
   if (!rows) return;
 
   const openOrders = serviceOrdersData
-    .filter(order => !order.closed && Array.isArray(order.items) && order.items.length)
+    .filter(order => !order.closed && !order.cancelled && !order.cancelledAt && !order.voidedAt && !order.stockReturnedAt && Array.isArray(order.items) && order.items.length)
     .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
 
   if (count) {
@@ -1244,7 +1244,7 @@ function closeAllOpenTablesFromAdmin(){
   const aggregateActive=Array.isArray(employeePadSessionsData.activeTables)?employeePadSessionsData.activeTables:[];
   const knownIds=new Set(allSessions.map(session=>String(session?.id||"")));
   aggregateActive.forEach(session=>{if(session&&!knownIds.has(String(session.id||"")))allSessions.push(session);});
-  const openOrders=serviceOrdersData.filter(order=>order&&!order.closed);
+  const openOrders=serviceOrdersData.filter(order=>order&&!order.closed&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt&&!order.stockReturnedAt);
   const hasAny=allSessions.length>0||openOrders.length>0||tablesData.some(Boolean)||Object.values(floorPlanTableStatesData||{}).some(Boolean);
   if(!hasAny){alert("Aucune table ouverte à fermer.");return;}
   const count=allSessions.length;
