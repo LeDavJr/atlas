@@ -460,6 +460,8 @@ assert.match(edge, /rawProducts[\s\S]*?categoryIds\.has\(product\.categoryId\)/,
 assert.match(edge, /new Set\(products\.map\(\(product: any\) => product\.id\)\)/, "manager product catalog must reject duplicate product IDs");
 assert.match(edge, /rawAreas\.length > 0[\s\S]*?const validGraph[\s\S]*?next\.stockAreas = clone\(areas\);[\s\S]*?next\.stockCategories = clone\(categories\);[\s\S]*?next\.stockProducts = clone\(products\);/, "manager catalog areas, categories and products must be validated and published as one complete graph");
 assert.match(edge, /categories\.length === rawCategories\.length[\s\S]*?products\.length === rawProducts\.length/, "manager catalog must reject orphaned category/product references instead of partially applying a snapshot");
+assert.match(edge, /function isValidManagerStockCatalogGraph\([\s\S]*?return validAreas\.length === areas\.length[\s\S]*?validProducts\.length === products\.length/, "manager stock catalog snapshots must pass a complete graph validation");
+assert.match(edge, /hasStockCatalog[\s\S]*?isValidManagerStockCatalogGraph\(body\.payload\)[\s\S]*?Catalogue de stock invalide ou incomplet[\s\S]*?}, 400\)/, "invalid or partial manager catalog snapshots must return an explicit error instead of reporting a successful save");
 
 assert.match(cloud, /sourceClientId:clientId\(\),\s*managerSessionToken/, "employee saves must carry the in-memory manager authorization token");
 assert.match(auth, /payload\?\.scope === "manager"/, "manager tokens must be scope-separated from ordinary PAD sessions");
