@@ -140,6 +140,10 @@ function write(p,stockReason="ajustement",employeeName=""){
 }
 
 function mergeAdminTableSessions(source,target,p){
+ const ownerMap=p.employeePadSessionsByEmployee&&typeof p.employeePadSessionsByEmployee==="object"?p.employeePadSessionsByEmployee:{};
+ const targetOwnerEntry=Object.entries(ownerMap).find(([,entry])=>Array.isArray(entry?.activeTables)&&entry.activeTables.some(item=>String(item?.id)===String(target.id)));
+ const legacyTargetIndex=Array.isArray(p.employeePadSessions?.activeTables)?p.employeePadSessions.activeTables.findIndex(item=>String(item?.id)===String(target.id)):-1;
+ if(!targetOwnerEntry&&legacyTargetIndex<0){alert("Fusion impossible : la table de destination n'est plus enregistrée. Actualise les tables.");return null;}
  const targetIdentity={id:target.id,tableName:target.tableName,floorTableId:target.floorTableId,ownerInviteId:target.ownerInviteId,employeeSessionKey:target.employeeSessionKey,employeeName:target.employeeName};
  const sourceOrders=Array.isArray(source.sentOrders)?source.sentOrders:[];
  const targetOrders=Array.isArray(target.sentOrders)?target.sentOrders:[];
@@ -185,17 +189,12 @@ function mergeAdminTableSessions(source,target,p){
  const sourceOwner=String(source.ownerInviteId||source.employeeSessionKey||"");
  const sourceEntry=map[sourceOwner];
  if(sourceEntry)sourceEntry.activeTables=(sourceEntry.activeTables||[]).filter(t=>String(t.id)!==String(source.id));
- let targetStored=false;
- Object.entries(map).forEach(([ownerId,entry])=>{
-   if(targetStored||!Array.isArray(entry?.activeTables))return;
+ if(targetOwnerEntry){
+   const [ownerId,entry]=targetOwnerEntry;
    const index=entry.activeTables.findIndex(item=>String(item?.id)===String(target.id));
-   if(index<0)return;
    entry.activeTables[index]={...target,ownerInviteId:ownerId};
-   targetStored=true;
- });
- if(!targetStored&&Array.isArray(p.employeePadSessions?.activeTables)){
-   const index=p.employeePadSessions.activeTables.findIndex(item=>String(item?.id)===String(target.id));
-   if(index>=0)p.employeePadSessions.activeTables[index]={...target};
+ }else if(legacyTargetIndex>=0){
+   p.employeePadSessions.activeTables[legacyTargetIndex]={...target};
  }
  if(p.activeTableLocks&&typeof p.activeTableLocks==="object")Object.keys(p.activeTableLocks).forEach(key=>{const lock=p.activeTableLocks[key];if(lock&&String(lock.sessionId||"")===String(source.id))delete p.activeTableLocks[key];});
  if(source.floorTableId&&p.floorPlanTableStates&&typeof p.floorPlanTableStates==="object")p.floorPlanTableStates[source.floorTableId]=false;
@@ -492,7 +491,7 @@ function openAdminTableDetails(session){
    const duplicate=latest.all.find(item=>String(item.id)!==String(session.id)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));
    if(duplicate){
     if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être recomptés."))return;
-    mergeAdminTableSessions(fresh,duplicate,latest.p);write(latest.p);selectedId=String(duplicate.id);overlay.remove();render();return;
+    if(!mergeAdminTableSessions(fresh,duplicate,latest.p))return;write(latest.p);selectedId=String(duplicate.id);overlay.remove();render();return;
    }
   }
   fresh.tableName=name;fresh.guests=count;
@@ -529,7 +528,7 @@ function appendAdminEditableTableField(host,session,field,value){
     const duplicate=latest.all.find(item=>String(item.id)!==String(session.id)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===next.toLocaleLowerCase("fr-FR"));
     if(duplicate){
      if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être recomptés.")){input.focus();return;}
-     mergeAdminTableSessions(fresh,duplicate,latest.p);
+     if(!mergeAdminTableSessions(fresh,duplicate,latest.p))return;
      write(latest.p);selectedId=String(duplicate.id);render();return;
     }
    }
@@ -1008,7 +1007,7 @@ async function editTable(id){
  const duplicate=all.find(x=>String(x.id)!==String(id)&&String(x.tableName||"").toLocaleLowerCase("fr-FR")===name.toLocaleLowerCase("fr-FR"));
  if(duplicate){
   if(!confirm("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés seront conservés sans être encaissés une deuxième fois."))return;
-  mergeAdminTableSessions(session,duplicate,p);
+  if(!mergeAdminTableSessions(session,duplicate,p))return;
   write(p);selectedId=String(duplicate.id);render();return;
  }
  const raw=prompt("Nombre de couverts :",String(session.guests||2));if(raw===null)return;
