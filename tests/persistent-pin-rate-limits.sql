@@ -32,6 +32,9 @@ reset role;
 update private.atlas_pin_rate_limits
   set window_started_at=clock_timestamp()-interval '16 minutes'
   where key_hash=repeat('a',64);
+insert into private.atlas_pin_rate_limits(key_hash,window_started_at,attempts,updated_at)
+values (repeat('b',64),clock_timestamp()-interval '25 hours',1,clock_timestamp()-interval '25 hours')
+on conflict (key_hash) do update set updated_at=excluded.updated_at;
 set role service_role;
 do $$
 declare
@@ -45,6 +48,14 @@ begin
 end;
 $$;
 reset role;
+
+do $
+begin
+  if exists (select 1 from private.atlas_pin_rate_limits where key_hash=repeat('b',64)) then
+    raise exception 'stale buckets should be pruned in bounded cleanup batches';
+  end if;
+end;
+$;
 
 select set_config('request.jwt.claim.role','authenticated',false);
 set role authenticated;
