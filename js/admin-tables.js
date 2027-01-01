@@ -1653,13 +1653,13 @@ async function recordTablePayment(session,method,methodLabel,state){
       return;
     }
     if(amountCents===totals.dueCents){
-      let remainingCredit=getTablePaymentCredits(data);
+      let remainingCredit=getTablePaymentCredits(data),covered=0;
       for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
-        if(!remainingCredit)break;
+        if(!remainingCredit||covered>=totals.dueCents)break;
         const availableCredit=Math.max(0,Number(previous.creditRemainingCents??previous.amountCents)||0);
-        const use=Math.min(availableCredit,remainingCredit,totals.dueCents);
+        const use=Math.min(availableCredit,remainingCredit,totals.dueCents-covered);
         if(use<=0)continue;
-        creditUses.push({transactionId:previous.id,amountCents:use});remainingCredit-=use;
+        creditUses.push({transactionId:previous.id,amountCents:use});covered+=use;remainingCredit-=use;
       }
       totals.lines.forEach(line=>{
         let qty=line.remainingQuantity;
