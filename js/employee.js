@@ -4798,6 +4798,10 @@ function setEmployeeDraftWaiting(sessionId,index,waiting){
 async function sendEmployeeOrder(sessionId,selection=null){
   // Les derniers ajouts au panier peuvent encore être dans la file de sauvegarde.
   // On attend leur enregistrement, sans recharger un ancien panier depuis le cloud.
+  if(!window.AtlasCloud?.isReady?.()&&!adminTableMode&&!adminPadHomeMode){
+    showToast("Connexion au cloud indisponible. La commande n'a pas été envoyée.");
+    return;
+  }
   if(window.AtlasCloud?.isReady()){
     const synced=await window.AtlasCloud.flush();
     if(!synced){showToast("La synchronisation du panier n’est pas confirmée. Réessaie dans un instant.");return;}
@@ -4955,6 +4959,25 @@ async function sendEmployeeOrder(sessionId,selection=null){
       }catch(error){console.warn("Rollback commande partagée impossible:",error);}
       saveEmployeeState({syncShared:false});
       showEmployeeView("service");
+      return;
+    }
+  }else if(window.AtlasCloud?.isReady?.()){
+    let cloudSaved=false;
+    try{cloudSaved=Boolean(await window.AtlasCloud.flush());}
+    catch(error){console.error("Synchronisation de la commande PAD impossible :",error);}
+    if(!cloudSaved){
+      productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));});
+      session.items=previousDraft;
+      session.sentOrders=previousSentOrders;
+      try{
+        const shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}");
+        if(Array.isArray(shared.serviceOrders))shared.serviceOrders=shared.serviceOrders.filter(item=>String(item.id)!==String(order.id));
+        localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,JSON.stringify(shared));
+        saveEmployeeState({flush:true});
+        if(window.AtlasCloud?.isReady?.())await window.AtlasCloud.flush();
+      }catch(error){console.warn("Rollback de la commande PAD impossible :",error);}
+      showEmployeeView("service");
+      showToast("Le cloud n'a pas confirmé la commande. Le panier et le stock ont été restaurés ; réessaie.");
       return;
     }
   }
