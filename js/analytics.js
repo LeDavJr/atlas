@@ -471,7 +471,7 @@
   }
   function spreadsheetSafe(value) {
     if (typeof value !== "string") return value ?? "";
-    return /^\\s*[=+\\-@]/.test(value) ? "'" + value : value;
+    return /^\s*[=+\-@]/.test(value) ? "'" + value : value;
   }
   async function exportXlsx() {
     const rows=exportRows();if(!rows.length)throw new Error("Aucune donnée à exporter.");await authorizeExport();
