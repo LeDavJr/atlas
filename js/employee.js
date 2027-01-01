@@ -4160,29 +4160,34 @@ async function recordTablePayment(session,method,methodLabel,state){
     tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;
   }
   let cloudSaved=false;
-  if(!window.AtlasCloud?.isReady()){
-    cloudSaved=false;
-  }else if(isForeignEmployeeSession(session)){
-    cloudSaved=await sharedTableSaveQueue;
-  }else{
-    cloudSaved=await window.AtlasCloud.flush();
-  }
-  // Une première réponse négative peut venir d'une sauvegarde PAD concurrente.
-  // Rejouer une fois le snapshot courant avant d'annuler l'encaissement.
-  if(!cloudSaved&&window.AtlasCloud?.isReady()){
-    try{
-      if(isForeignEmployeeSession(session)){
-        cloudSaved=await queueSharedEmployeeTableSave("save",getEmployeeSessionById(session.id)||session);
-      }else{
-        let latestShared={};
-        try{latestShared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
-        window.AtlasCloud.queueSave(latestShared);
-        cloudSaved=await window.AtlasCloud.flush();
-      }
-    }catch(error){
-      console.warn("Nouvelle tentative de sauvegarde du paiement PAD impossible :",error);
+  try{
+    if(!window.AtlasCloud?.isReady()){
       cloudSaved=false;
+    }else if(isForeignEmployeeSession(session)){
+      cloudSaved=await sharedTableSaveQueue;
+    }else{
+      cloudSaved=await window.AtlasCloud.flush();
     }
+    // Une première réponse négative peut venir d'une sauvegarde PAD concurrente.
+    // Rejouer une fois le snapshot courant avant d'annuler l'encaissement.
+    if(!cloudSaved&&window.AtlasCloud?.isReady()){
+      try{
+        if(isForeignEmployeeSession(session)){
+          cloudSaved=await queueSharedEmployeeTableSave("save",getEmployeeSessionById(session.id)||session);
+        }else{
+          let latestShared={};
+          try{latestShared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){}
+          window.AtlasCloud.queueSave(latestShared);
+          cloudSaved=await window.AtlasCloud.flush();
+        }
+      }catch(error){
+        console.warn("Nouvelle tentative de sauvegarde du paiement PAD impossible :",error);
+        cloudSaved=false;
+      }
+    }
+  }catch(error){
+    console.error("Confirmation du paiement PAD impossible :",error);
+    cloudSaved=false;
   }
   if(!cloudSaved){
     try{
