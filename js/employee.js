@@ -3467,8 +3467,15 @@ function refreshEmployeeOrderCart(session){
 }
 
 
-function paymentCents(value){return Math.round((Number(value)||0)*100);}
-function paymentEuro(cents){return (Number(cents||0)/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"});}
+function paymentCents(value){
+ const amount=Number(value);
+ if(!Number.isFinite(amount))return 0;
+ return Math.max(-Number.MAX_SAFE_INTEGER,Math.min(Number.MAX_SAFE_INTEGER,Math.round(amount*100)));
+}
+function paymentEuro(cents){
+ const amount=Number(cents);
+ return ((Number.isFinite(amount)?amount:0)/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
+}
 function getTablePaymentData(session){
   if(!session.paymentData||typeof session.paymentData!=="object")session.paymentData={transactions:[],discountCents:0,notes:[]};
   if(!Array.isArray(session.paymentData.transactions))session.paymentData.transactions=[];
