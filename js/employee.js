@@ -4732,9 +4732,17 @@ function addProductToEmployeeOrder(productId,cuisson="",options=[],note=""){
  const quantity=1,mainRequirement=getEmployeeStockRequirement(product,quantity),stockDeltas=new Map();if(mainRequirement.quantity>0)stockDeltas.set(String(mainRequirement.product.id),mainRequirement.quantity);const recipeNeeds=getEmployeeRecipeNeeds(product,quantity);if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){alert("Vérifie les unités et les quantités de la recette de "+product.name+".");return null;}if(recipeNeeds)for(const [sid,amount] of recipeNeeds)stockDeltas.set(sid,(stockDeltas.get(sid)||0)+amount);
  const optionKey=list=>JSON.stringify((list||[]).map(o=>[String(o.groupId||""),String(o.id||"")]).sort((a,b)=>(a[0]+"|"+a[1]).localeCompare(b[0]+"|"+b[1])));
  const personId=String(session.activePersonId||"");
- const existingLine=session.items.find(line=>line.dispatchStatus!=="waiting"&&String(line.productId)===String(productId)&&String(line.cuisson||"")===String(cuisson||"")&&optionKey(line.options)===optionKey(options)&&String(line.note||"")===String(note||"")&&String(line.personId||"")===personId);
+ const existingLine=session.items.find(line=>line.dispatchStatus!=="waiting"&&line.stockDeducted!==true&&String(line.productId)===String(productId)&&String(line.cuisson||"")===String(cuisson||"")&&optionKey(line.options)===optionKey(options)&&String(line.note||"")===String(note||"")&&String(line.personId||"")===personId);
  (Array.isArray(options)?options:[]).forEach(option=>{const stockId=String(option?.stockProductId||""),amount=(Number(option?.stockQuantity)||0)*quantity;if(stockId&&amount>0)stockDeltas.set(stockId,(stockDeltas.get(stockId)||0)+amount);});
- if(existingLine){existingLine.quantity=Number(((Number(existingLine.quantity)||0)+quantity).toFixed(3));}
+ const requestedLineQuantity=(Number(existingLine?.quantity)||0)+quantity;
+ for(const [stockId,amountPerUnit] of stockDeltas){
+   const linked=employeeState.stockProducts.find(item=>String(item.id)===String(stockId));
+   if(!linked||!Number.isFinite(amountPerUnit)||amountPerUnit<0||Number(linked.quantity||0)+1e-9<amountPerUnit*requestedLineQuantity){
+     showStockNotification(linked||product,0);
+     return null;
+   }
+ }
+ if(existingLine){existingLine.quantity=Number(requestedLineQuantity.toFixed(3));}
  else session.items.push({productId,name:product.name,cuisson:String(cuisson||""),options:clone(options||[]),note:String(note||""),personId:String(session.activePersonId||""),price:Number(product.price)||0,quantity,unit:product.unit||"unité",stockDeducted:false,optionStockDeductedQuantity:0});
  // Sauvegarde locale et synchronisation cloud en arrière-plan : ne pas bloquer la cadence de saisie.
  saveEmployeeState();for(const stockId of stockDeltas.keys())refreshEmployeeStockProductButton(stockId);refreshEmployeeOrderCart(session);
