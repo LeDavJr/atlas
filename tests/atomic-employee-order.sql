@@ -503,7 +503,7 @@ values ('80000000-0000-0000-0000-000000000008',
 
 select public.atlas_commit_employee_order(
  '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
- '{"id":"ticket-menu-valid1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"lineId":"ticket-menu-valid1-line-1","productId":"menu:menu-lunch","menuId":"menu-lunch","menuParent":true,"name":"Menu midi","quantity":1,"price":12,"menuBasePrice":10,"menuSupplementTotal":2,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":2}],"stockDeductions":[]},{"lineId":"ticket-menu-valid1-line-2","productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuStep":"Plat","menuStepIndex":0,"menuSupplement":2,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+ '{"id":"ticket-menu-valid1","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"lineId":"ticket-menu-valid1-line-1","productId":"menu:menu-lunch","menuId":"menu-lunch","menuInstanceId":"menu-instance-1","menuParent":true,"name":"Menu midi","quantity":1,"price":12,"menuBasePrice":10,"menuSupplementTotal":2,"menuSelections":[{"productId":"coffee","name":"Cafe","stepName":"Plat","stepIndex":0,"supplement":2}],"stockDeductions":[]},{"lineId":"ticket-menu-valid1-line-2","productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuInstanceId":"menu-instance-1","menuParentLineId":"ticket-menu-valid1-line-1","menuStep":"Plat","menuStepIndex":0,"menuSupplement":2,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
  '[]'::jsonb,
  '[{"movementId":"ticket-menu-valid1-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-valid1","lineId":"ticket-menu-valid1-line-2"}}]'::jsonb
 );
@@ -514,6 +514,22 @@ begin
  if (p#>>'{stockProducts,0,quantity}')::numeric<>4 then raise exception 'valid menu child stock was not deducted'; end if;
  if jsonb_array_length(p->'serviceOrders')<>1 then raise exception 'valid menu order not persisted'; end if;
 end $menu_valid_price_guard$;
+
+-- Remaining menu selections may be sent in a later ticket, linked to the
+-- parent menu already committed for this same table session.
+select public.atlas_commit_employee_order(
+ '80000000-0000-0000-0000-000000000008','employee_123456','employee_123456','session-menu1',
+ '{"id":"ticket-menu-valid2","source":"employee-pad","employeeSessionId":"session-menu1","tableName":"8","items":[{"lineId":"ticket-menu-valid2-line-1","productId":"coffee","name":"Cafe","quantity":1,"price":0,"menuChild":true,"menuInstanceId":"menu-instance-1","menuParentLineId":"ticket-menu-valid1-line-1","menuStep":"Plat","menuStepIndex":0,"stockDeductions":[{"productId":"coffee","quantity":1}]}]}'::jsonb,
+ '[]'::jsonb,
+ '[{"movementId":"ticket-menu-valid2-coffee","productId":"coffee","quantityChange":-1,"reason":"order","metadata":{"orderId":"ticket-menu-valid2","lineId":"ticket-menu-valid2-line-1"}}]'::jsonb
+);
+do $menu_later_partial_dispatch_guard$
+declare p jsonb;
+begin
+ select payload into p from public.restaurant_app_state where restaurant_id='80000000-0000-0000-0000-000000000008';
+ if (p#>>'{stockProducts,0,quantity}')::numeric<>3 then raise exception 'later partial menu dispatch did not deduct stock'; end if;
+ if jsonb_array_length(p->'serviceOrders')<>2 then raise exception 'later partial menu dispatch was not persisted'; end if;
+end $menu_later_partial_dispatch_guard$;
 
 do $menu_supplement_tamper_guard$
 declare failed boolean:=false; p jsonb; rev bigint; n integer;
