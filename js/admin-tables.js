@@ -1713,7 +1713,8 @@ async function recordTablePayment(session,method,methodLabel,state){
         amountCents=tenderedCents;
       }
     }
-    if(!Number.isInteger(amountCents)||amountCents<=0||amountCents>totals.dueCents){
+    const creditOnlyItemImputation=state.mode==="items"&&amountCents===0&&creditUses.length>0;
+  if(!Number.isInteger(amountCents)||(!creditOnlyItemImputation&&amountCents<=0)||amountCents>totals.dueCents){
       alert(method==="cash"?"Le montant en espèces doit être supérieur à 0 € et la table doit avoir un solde à régler.":"Montant invalide. Le paiement doit être supérieur à 0 € et ne pas dépasser le reste dû.");
       return;
     }
