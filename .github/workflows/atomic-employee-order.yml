@@ -5,6 +5,7 @@ on:
       - "supabase/migrations/**"
       - "tests/atomic-employee-order.sql"
       - "tests/atomic-stock-pad-auth.test.mjs"
+      - "tests/persistent-pin-rate-limits.sql"
       - "supabase/functions/employee-pad-sync/index.ts"
       - "js/atlas-cloud.js"
       - ".github/workflows/atomic-employee-order.yml"
@@ -98,3 +99,11 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/atomic-cash-cycle-closure.sql
+      - name: Apply persistent PIN rate limit migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101220000_atlas_persistent_pin_rate_limits.sql
+      - name: Test persistent PIN lockout and service-role isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/persistent-pin-rate-limits.sql
