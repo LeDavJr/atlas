@@ -1177,6 +1177,23 @@ Deno.serve(async (request: Request) => {
       if (!/^[a-f0-9]{64}$/i.test(adminPinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
+      const authorization = request.headers.get("Authorization") || "";
+      const accessToken = authorization.replace(/^Bearer\\s+/i, "").trim();
+      if (!accessToken) return jsonResponse({ ok: false, error: "Connexion Admin requise." }, 401);
+      const { data: adminUserData, error: adminUserError } = await admin.auth.getUser(accessToken);
+      const adminUser = adminUserData?.user;
+      if (adminUserError || !adminUser) return jsonResponse({ ok: false, error: "Session Admin expirée. Reconnecte-toi." }, 401);
+      const { data: adminMembership, error: adminMembershipError } = await admin.from("restaurant_members")
+        .select("roles,status")
+        .eq("restaurant_id", found.row.restaurant_id)
+        .eq("user_id", adminUser.id)
+        .eq("status", "active")
+        .maybeSingle();
+      if (adminMembershipError) throw adminMembershipError;
+      const adminRoles = Array.isArray(adminMembership?.roles) ? adminMembership.roles : [];
+      if (!adminMembership || !adminRoles.some((role: string) => role === "owner" || role === "manager")) {
+        return jsonResponse({ ok: false, error: "Seul un membre autorisé peut réinitialiser ce code employé." }, 403);
+      }
       const resetAttemptScope = "manager:" + String(found.row.restaurant_id || "") + ":" + clientIp(request);
       if (!(await consumePinAttempt(admin, resetAttemptScope)).allowed) {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
