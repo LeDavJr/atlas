@@ -638,5 +638,6 @@ assert.match(edge, /atlas_register_employee_pin/, "employee PIN registration mus
 assert.match(edge, /atlas_reset_employee_pin/, "Admin employee PIN reset must remove the private PIN hash");
 assert.doesNotMatch(edge, /row\.payload\?\.employeePinHashes|payload\.employeePinHashes|found\.row\.payload\?\.employeePinHashes/, "PAD Edge Function must not read or write employee PIN hashes in the global payload");
 assert.match(app, /employeePinConfigured/, "Admin may persist only a boolean employee PIN configured flag");
-assert.doesNotMatch(app, /employeePinHashes/, "Admin browser must not persist employee PIN hashes");
+assert.doesNotMatch(app, /employeePinHashes\s*:/, "Admin browser must not write employee PIN hashes into app state");
+assert.match(app, /delete saved\.employeePinHashes/, "legacy employee PIN hashes must be purged from browser storage");
 console.log("PASS: employee PIN hashes are private and Admin stores only configured flags");
