@@ -4365,7 +4365,7 @@ async function voidTablePayment(session,transactionId,state){
   tablePaymentSaveLocks.add(lockKey);
   const previousData=clone(data);
   const previousTransaction=clone(tx);
-  const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents;
+  const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents,oldPartSplitId=data.partSplitId;
   (tx.creditUses||[]).forEach(use=>{
     const credit=data.transactions.find(item=>item.id===use.transactionId);
     if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);
@@ -4398,7 +4398,7 @@ async function voidTablePayment(session,transactionId,state){
       const currentCredit=rollbackData.transactions.find(item=>item.id===previous.id);
       if(currentCredit&&previous.creditRemainingCents!==undefined)currentCredit.creditRemainingCents=previous.creditRemainingCents;
     });
-    rollbackData.partCount=oldPartCount;rollbackData.partTotalCents=oldPartTotal;
+    rollbackData.partCount=oldPartCount;rollbackData.partTotalCents=oldPartTotal;rollbackData.partSplitId=oldPartSplitId;
     let rollbackSaved=false;
     try{
       if(isForeignEmployeeSession(rollbackSession)){
