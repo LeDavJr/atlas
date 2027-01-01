@@ -1,5 +1,6 @@
 begin;
 select set_config('request.jwt.claim.sub','90000000-0000-0000-0000-000000000009',true);
+select set_config('request.jwt.claim.test_manager','true',true);
 select set_config('request.jwt.claim.role','authenticated',true);
 
 insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
@@ -46,5 +47,26 @@ begin
  select revision into rev from public.restaurant_app_state where restaurant_id='91000000-0000-0000-0000-000000000009';
  if rev<>3 then raise exception 'failed closure changed restaurant revision'; end if;
 end $$;
+
+
+insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
+values ('92000000-0000-0000-0000-000000000009',
+'{"cashRegister":{"currentCycle":{"id":"cycle-no-role"},"closings":[]}}'::jsonb,5,now());
+
+select set_config('request.jwt.claim.test_manager','false',true);
+do $unauthorized$
+declare failed boolean:=false; rev bigint;
+begin
+ begin
+  perform public.atlas_close_cash_cycle(
+   '92000000-0000-0000-0000-000000000009','cycle-no-role',
+   '{"id":"cash-record-no-role","cycleId":"cycle-no-role","closedAt":"2027-01-01T22:00:00Z"}'::jsonb
+  );
+ exception when insufficient_privilege then failed:=true;
+ end;
+ if not failed then raise exception 'non-manager account was allowed to close cash'; end if;
+ select revision into rev from public.restaurant_app_state where restaurant_id='92000000-0000-0000-0000-000000000009';
+ if rev<>5 then raise exception 'unauthorized cash closure changed restaurant revision'; end if;
+end $unauthorized$;
 
 rollback;
