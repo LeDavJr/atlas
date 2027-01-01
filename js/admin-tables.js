@@ -1838,6 +1838,7 @@ async function recordTablePayment(session,method,methodLabel,state){
   if(tablePaymentSaveLocks.has(lockKey)){alert("Un encaissement est déjà en cours de validation.");return;}
   // Snapshot avant toute mutation (notamment la consommation des crédits).
   const paymentSnapshot=localStorage.getItem(KEY);
+  const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
   let amountCents=0,tenderedCents=0,changeCents=0,tipCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
   if(state.mode==="items"){
     const selected=state.selected||{};
