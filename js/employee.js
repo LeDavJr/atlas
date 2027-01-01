@@ -3633,8 +3633,16 @@ function paymentCreditUsesValid(tx,transactions){
     if(!id||id===String(tx.id||"")||!Number.isSafeInteger(amount)||amount<=0||seen.has(id))return false;
     seen.add(id);
     const matches=transactions.filter(item=>String(item?.id||"")===id);
-    return matches.length===1&&!matches[0].voidedAt&&matches[0].creditRemainingCents!=null&&
-      Number.isSafeInteger(Number(matches[0].amountCents))&&amount<=Number(matches[0].amountCents);
+    if(matches.length!==1||matches[0].voidedAt||matches[0].creditRemainingCents==null||
+      !Number.isSafeInteger(Number(matches[0].amountCents))||amount>Number(matches[0].amountCents))return false;
+    const sourceAmount=Number(matches[0].amountCents);
+    const activeUses=transactions.reduce((sum,consumer)=>{
+      if(consumer?.voidedAt||!Array.isArray(consumer?.creditUses))return sum;
+      return sum+consumer.creditUses.reduce((used,entry)=>
+        String(entry?.transactionId||"")===id&&Number.isSafeInteger(Number(entry?.amountCents))&&Number(entry.amountCents)>0
+          ?used+Number(entry.amountCents):used,0);
+    },0);
+    return activeUses<=sourceAmount;
   });
 }
 function refreshTablePaymentSplit(data,dueCents){
