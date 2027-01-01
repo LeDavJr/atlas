@@ -1616,7 +1616,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       const indexes=available.slice(0,paying);
       const partDue=indexes.reduce((sum,index)=>sum+target(index)-paid(index),0);
       const entered=String(state.amountValue??"").trim();
-      const enteredNumber=entered?Number(entered.replace(/\\s/g,"").replace(",", ".")):partDue;
+      const enteredNumber=entered?Number(entered.replace(/\s/g,"").replace(",", ".")):partDue;
       const requested=Number.isFinite(enteredNumber)?Math.round(enteredNumber*100):NaN;
       if(!Number.isInteger(requested)||requested<=0){alert("Indique un montant valide supérieur à 0 €.");return;}
       tenderedCents=requested;
