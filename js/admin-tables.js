@@ -1727,6 +1727,8 @@ async function recordTablePayment(session,method,methodLabel,state){
     const selected=state.selected||{};
     const chosen=totals.lines.filter(line=>(Number(selected[line.key])||0)>0);
     if(!chosen.length){alert("Sélectionne au moins un article.");return;}
+    const invalidSelection=chosen.some(line=>!Number.isInteger(Number(selected[line.key]))||Number(selected[line.key])>Number(line.remainingQuantity||0));
+    if(invalidSelection){alert("La quantité sélectionnée a changé. Actualise les articles avant d'encaisser.");return;}
     const selectedGrossCents=chosen.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
     const selectedDiscountCents=totals.subtotalCents>0?Math.round(totals.discountCents*selectedGrossCents/totals.subtotalCents):0;
     const selectedCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
