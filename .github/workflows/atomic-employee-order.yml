@@ -88,7 +88,7 @@ jobs:
           create function auth.uid() returns uuid language sql stable as
             'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
           create function private.has_restaurant_role(uuid, text[]) returns boolean
-          language sql stable as 'select auth.uid() is not null';
+          language sql stable as 'select auth.uid() is not null and current_setting(''request.jwt.claim.test_manager'', true) = ''true''';
           SQL
       - name: Apply atomic cash closure migration
         env:
