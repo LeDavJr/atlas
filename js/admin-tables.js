@@ -75,6 +75,20 @@ function sessions(p){
  return out.sort((a,b)=>String(a.tableName||"").localeCompare(String(b.tableName||""),"fr",{numeric:true,sensitivity:"base"}));
 }
 function current(){const p=read(),all=sessions(p);return {p,all,session:all.find(s=>String(s.id)===String(selectedId))||null};}
+function mergeMirroredStationStatus(previous,next){
+ const rank={none:0,pending:1,preparing:2,done:3},result={...(previous||{})};
+ Object.entries(next||{}).forEach(([station,status])=>{
+  const old=String(result[station]||"none"),incoming=String(status||"none");
+  if((rank[incoming]??-1)>(rank[old]??-1))result[station]=incoming;
+  else if(!(old in rank)&&incoming in rank)result[station]=incoming;
+ });
+ return result;
+}
+function mergeMirroredStationTimes(previous,next){
+ const result={...(next||{})};
+ Object.entries(previous||{}).forEach(([station,value])=>{if(value)result[station]=value;});
+ return result;
+}
 function ordersFor(s,p,includeClosed=false){
  const map=new Map(),table=String(s.tableName||"").toLocaleLowerCase("fr-FR");
  const sessionOrders=Array.isArray(s.sentOrders)?s.sentOrders:[];
@@ -83,7 +97,7 @@ function ordersFor(s,p,includeClosed=false){
  sharedOrders.forEach(o=>{
   if(!o||o.source!=="employee-pad"||!(o.employeeSessionId===s.id||(!o.employeeSessionId&&String(o.tableName||"").toLocaleLowerCase("fr-FR")===table)))return;
   const previous=map.get(String(o.id))||{};
-  map.set(String(o.id),{...previous,...o,items:Array.isArray(previous.items)&&previous.items.length?previous.items:(Array.isArray(o.items)?o.items:[]),stationStatus:{...(previous.stationStatus||{}),...(o.stationStatus||{})},stationReceivedAt:{...(previous.stationReceivedAt||{}),...(o.stationReceivedAt||{})},stationCompletedAt:{...(previous.stationCompletedAt||{}),...(o.stationCompletedAt||{})},stationAcknowledgedAt:{...(previous.stationAcknowledgedAt||{}),...(o.stationAcknowledgedAt||{})}});
+  map.set(String(o.id),{...previous,...o,items:Array.isArray(previous.items)&&previous.items.length?previous.items:(Array.isArray(o.items)?o.items:[]),stationStatus:mergeMirroredStationStatus(previous.stationStatus,o.stationStatus),stationReceivedAt:mergeMirroredStationTimes(previous.stationReceivedAt,o.stationReceivedAt),stationCompletedAt:mergeMirroredStationTimes(previous.stationCompletedAt,o.stationCompletedAt),stationAcknowledgedAt:mergeMirroredStationTimes(previous.stationAcknowledgedAt,o.stationAcknowledgedAt),closed:Boolean(previous.closed||o.closed),cancelled:Boolean(previous.cancelled||o.cancelled),cancelledAt:previous.cancelledAt||o.cancelledAt,stockReturnedAt:previous.stockReturnedAt||o.stockReturnedAt});
  });
  return [...map.values()].filter(o=>!o.cancelled&&!o.cancelledAt&&!o.voidedAt&&(includeClosed||!o.closed)).sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
