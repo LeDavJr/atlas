@@ -216,7 +216,8 @@ function mergeAdminTableSessions(source,target,p){
    if(Array.isArray(tx.creditUses))tx.creditUses=tx.creditUses.map(use=>remap.has(String(use?.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);
  });
  td.transactions=[...td.transactions,...incomingTx];
- td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
+ const targetDiscount=Number(td.discountCents),sourceDiscount=Number(sd.discountCents);
+ td.discountCents=Math.min(Number.MAX_SAFE_INTEGER,(Number.isSafeInteger(targetDiscount)&&targetDiscount>=0?targetDiscount:0)+(Number.isSafeInteger(sourceDiscount)&&sourceDiscount>=0?sourceDiscount:0));
  // Payment notes are an array throughout the application; preserve their records.
  td.notes=[...(Array.isArray(td.notes)?td.notes:[]),...(Array.isArray(sd.notes)?sd.notes:[])];
  td.creditUses=[...(Array.isArray(td.creditUses)?td.creditUses:[]),...(Array.isArray(sd.creditUses)?sd.creditUses:[]).map(u=>remap.has(String(u?.transactionId||""))?{...u,transactionId:remap.get(String(u.transactionId))}:u)];
