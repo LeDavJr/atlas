@@ -171,12 +171,14 @@ function mergeAdminTableSessions(source,target,p){
    if(!oldId){z.id=makeMergedPaymentId();}
    else if(usedTxIds.has(oldId)){z.id=makeMergedPaymentId();if(!remap.has(oldId))remap.set(oldId,z.id);}
    else usedTxIds.add(oldId);
-   if(Array.isArray(z.creditUses))z.creditUses=z.creditUses.map(use=>{
+   return z;
+ }).map(z=>({
+   ...z,
+   ...(Array.isArray(z.creditUses)?{creditUses:z.creditUses.map(use=>{
      const referencedId=String(use?.transactionId||"");
      return remap.has(referencedId)?{...use,transactionId:remap.get(referencedId)}:use;
-   });
-   return z;
- });
+   })}:{})
+ }));
  td.transactions=[...td.transactions,...incomingTx];
  td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
  td.notes=[String(td.notes||"").trim(),String(sd.notes||"").trim()].filter(Boolean).join("\n");
