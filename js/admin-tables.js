@@ -240,7 +240,7 @@ function persist(s,mutate){
  if(i<0){alert("Cette table a été clôturée ou modifiée sur un autre appareil. Actualise.");return false;}
  const previousPayment=entry.activeTables[i].paymentData&&typeof entry.activeTables[i].paymentData==="object"?entry.activeTables[i].paymentData:{};
  const nextPayment=s.paymentData&&typeof s.paymentData==="object"?{...s.paymentData}:{transactions:[],discountCents:0,notes:[],revision:0};
- const paymentSnapshot=value=>JSON.stringify({transactions:Array.isArray(value.transactions)?value.transactions:[],discountCents:Math.max(0,Number(value.discountCents)||0),notes:Array.isArray(value.notes)?value.notes:[],creditUses:Array.isArray(value.creditUses)?value.creditUses:[]});
+ const paymentSnapshot=value=>JSON.stringify({transactions:Array.isArray(value.transactions)?value.transactions:[],discountCents:Math.max(0,Number(value.discountCents)||0),notes:Array.isArray(value.notes)?value.notes:[],creditUses:Array.isArray(value.creditUses)?value.creditUses:[],partCount:Math.max(0,Math.floor(Number(value.partCount)||0)),partTotalCents:Math.max(0,Math.floor(Number(value.partTotalCents)||0)),partSplitId:String(value.partSplitId||"")});
  const previousRevision=Math.max(0,Math.floor(Number(previousPayment.revision)||0));
  const incomingRevision=Math.max(0,Math.floor(Number(nextPayment.revision)||0));
  nextPayment.revision=paymentSnapshot(previousPayment)!==paymentSnapshot(nextPayment)?Math.max(previousRevision,incomingRevision)+1:Math.max(previousRevision,incomingRevision);
