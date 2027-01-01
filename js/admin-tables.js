@@ -870,7 +870,7 @@ function refreshAdminCartOnly(session,p){
   button.classList.toggle("product-unavailable",quantity<=0);
  });
 }
-function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
+async function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
  const {p,session}=current();if(!session||String(session.id)!==String(id))return;
  const product=(p.stockProducts||[]).find(x=>String(x.id)===String(productId));if(!product)return;
  const available=getAdminPreviewStockQuantity(product.id,p,session);if(available<=0){showStockNotification(product,0);return;}
@@ -884,7 +884,7 @@ function addProduct(id,productId,quantity=1,cuisson="",options=[],note=""){
  const existing=session.items.find(x=>x.dispatchStatus!=="waiting"&&String(x.productId)===String(product.id)&&String(x.cuisson||"")===String(cuisson||"")&&optionKey(x.options)===optionKey(options)&&String(x.note||"")===String(note||"")&&String(x.personId||"")===personId);
  if(existing){existing.quantity=Number(((Number(existing.quantity)||0)+n).toFixed(3));}
  else session.items.push({productId:String(product.id),name:product.name,price:Number(product.price)||0,quantity:n,unit:product.unit||"unité",cuisson:String(cuisson||""),options:options||[],note:String(note||""),stockDeducted:false,optionStockDeductedQuantity:0,personId});
- adminSuppressTableUpdateRender=true;let saved=false;try{saved=persist(session,payload=>payload.stockProducts=p.stockProducts);}finally{adminSuppressTableUpdateRender=false;}if(saved)refreshAdminCartOnly(session,p);
+ adminSuppressTableUpdateRender=true;let saved=false;try{saved=await persistAndConfirm(session,payload=>payload.stockProducts=p.stockProducts);}finally{adminSuppressTableUpdateRender=false;}if(saved)refreshAdminCartOnly(session,p);else render();
 }
 async function removeDraft(id,index){
  const {p,session}=current();
