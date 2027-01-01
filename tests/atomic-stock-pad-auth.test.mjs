@@ -455,7 +455,7 @@ assert.match(adminCancelBlock, /stockDeltas=new Map/, "Admin cancellation stock 
 assert.match(adminCancelBlock, /if\(!stock\)\{abortCancellation\(/, "Admin cancellation must abort all stock restoration and unlock the dialog if a linked component is missing");
 assert.match(adminCancelBlock, /Number\.isFinite\(amount\)\|\|amount<0/, "Admin cancellation must reject malformed recipe deduction quantities before restoring stock");
 assert.match(adminCancelBlock, /Number\.isFinite\(perUnit\)\|\|perUnit<0/, "Admin cancellation must reject malformed option component quantities before restoring stock");
-assert.match(adminCancelBlock, /addStock\\(option\\.stockProductId,perUnit\\*Math\\.min\\(qty,tracked\\)\\)/, "Admin cancellation must restore each tracked option component per cancelled unit without dividing by the remaining line quantity");
+assert.match(adminCancelBlock, /addStock\(option\.stockProductId,perUnit\*Math\.min\(qty,tracked\)\)/, "Admin cancellation must restore each tracked option component per cancelled unit without dividing by the remaining line quantity");
 assert.match(adminCancelBlock, /if\(!Number\.isFinite\(amount\)\|\|amount<0(?:\|\|[^)]*)?\)/, "Admin cancellation must validate every accumulated stock return before changing inventory");
 assert.match(adminCancelBlock, /!Number\.isFinite\(currentQuantity\)\|\|currentQuantity<0/, "Admin cancellation must reject an invalid current stock balance before applying any return");
 assert.match(adminCancelBlock, /Number\(stock\.quantity\)\+amount/, "Admin cancellation must apply validated returns without silently coercing invalid stock balances to zero");
