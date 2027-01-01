@@ -4884,8 +4884,8 @@ async function removeEmployeeOrderLine(sessionId,index){
    }else{
     if(line.stockDeducted===true){
       const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
-      if(!source){showToast("Suppression impossible : produit d'origine introuvable. Vérifie le stock.");return;}
-      if(Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length&&(!Array.isArray(line.recipeStockDeductions)||!line.recipeStockDeductions.length)){showToast("Suppression impossible : recette déjà déduite sans historique de consommation. Fais vérifier le stock.");return;}
+      if(!source){employeeOrderRemovalLocks.delete(lockKey);showToast("Suppression impossible : produit d'origine introuvable. Vérifie le stock.");return;}
+      if(Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length&&(!Array.isArray(line.recipeStockDeductions)||!line.recipeStockDeductions.length)){employeeOrderRemovalLocks.delete(lockKey);showToast("Suppression impossible : recette déjà déduite sans historique de consommation. Fais vérifier le stock.");return;}
       const savedStockDeductions=Array.isArray(line.stockDeductions)?line.stockDeductions:null;
       const req=savedStockDeductions?null:getEmployeeStockRequirement(source,Number(line.quantity)||0);
       const stockDeductions=savedStockDeductions||((req?.product&&Number.isFinite(req.quantity)&&req.quantity>0)?[{stockProductId:String(req.product.id),quantity:req.quantity}]:[]);
