@@ -729,16 +729,38 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     return next;
   }
   if (Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
-    const quantities = new Map<string, number>();
+    const incomingById = new Map<string, Record<string, any>>();
     for (const product of incoming.stockProducts) {
       if (!isObject(product) || !product.id) continue;
       const quantity = Number(product.quantity);
-      if (Number.isFinite(quantity) && quantity >= 0) quantities.set(String(product.id), quantity);
+      const updatedAt = Date.parse(String(product.updatedAt || ""));
+      if (Number.isFinite(quantity) && quantity >= 0 && Number.isFinite(updatedAt)) {
+        incomingById.set(String(product.id), product);
+      }
     }
     next.stockProducts = next.stockProducts.map((product: any) => {
-      const quantity = quantities.get(String(product?.id || ""));
-      return quantity === undefined ? product : { ...product, quantity };
+      const incomingProduct = incomingById.get(String(product?.id || ""));
+      if (!incomingProduct) return product;
+      const incomingAt = Date.parse(String(incomingProduct.updatedAt || ""));
+      const currentAt = Date.parse(String(product?.updatedAt || ""));
+      // Absolute quantities from a PAD snapshot are only accepted when that
+      // product snapshot is demonstrably newer than the cloud copy.
+      if (!Number.isFinite(incomingAt) || (Number.isFinite(currentAt) && incomingAt <= currentAt)) return product;
+      return { ...product, quantity: Number(incomingProduct.quantity), updatedAt: incomingProduct.updatedAt };
     });
+  }
+  if (Array.isArray(incoming.stockMovements)) {
+    const currentMovements = Array.isArray(next.stockMovements) ? next.stockMovements : [];
+    const byId = new Map<string, any>();
+    for (const movement of currentMovements) {
+      if (isObject(movement) && movement.id) byId.set(String(movement.id), movement);
+    }
+    for (const movement of incoming.stockMovements.slice(-5000)) {
+      if (isObject(movement) && movement.id && !byId.has(String(movement.id))) {
+        byId.set(String(movement.id), clone(movement));
+      }
+    }
+    next.stockMovements = Array.from(byId.values()).slice(-5000);
   }
   if (isObject(incoming.floorPlanTableStates)) {
     const states = isObject(next.floorPlanTableStates) ? { ...next.floorPlanTableStates } : {};
