@@ -57,6 +57,7 @@ jobs:
           create role anon nologin;
           create role authenticated nologin;
           create role service_role nologin bypassrls;
+          grant all on public.restaurant_app_state to service_role;
           SQL
       - name: Test signed PAD endpoint and client integration contract
         run: node tests/atomic-stock-pad-auth.test.mjs
