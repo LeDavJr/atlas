@@ -466,7 +466,9 @@ begin
             nullif(v_order->>'employeeName',''),v_item->>'productId',coalesce(v_item->>'name','Article'),
             greatest(coalesce(nullif(v_item->>'quantity','')::numeric,0),0),round(v_amount*100)::bigint,
             'Remise explicite',jsonb_build_object('order_id',v_order->>'id','table_name',v_order->>'tableName')
-          ) on conflict (restaurant_id,source_event_id) do nothing;
+          ) on conflict (restaurant_id,source_event_id) do update set
+            happened_at=excluded.happened_at, quantity=excluded.quantity, amount_cents=excluded.amount_cents,
+            reason=excluded.reason, metadata=excluded.metadata;
         end if;
         if lower(coalesce(v_item->>'offered','false')) in ('true','1','yes') or lower(coalesce(v_item->>'isOffered','false')) in ('true','1','yes') then
           insert into public.restaurant_analytics_events(
@@ -480,9 +482,32 @@ begin
             greatest(coalesce(nullif(v_item->>'quantity','')::numeric,0),0),
             round(greatest(coalesce(nullif(v_item->>'quantity','')::numeric,0),0)*greatest(coalesce(nullif(v_item->>'price','')::numeric,0),0)*100)::bigint,
             'Article offert',jsonb_build_object('order_id',v_order->>'id','table_name',v_order->>'tableName')
-          ) on conflict (restaurant_id,source_event_id) do nothing;
+          ) on conflict (restaurant_id,source_event_id) do update set
+            happened_at=excluded.happened_at, quantity=excluded.quantity, amount_cents=excluded.amount_cents,
+            reason=excluded.reason, metadata=excluded.metadata;
         end if;
       end loop;
+
+      -- If a previously recorded discount or offer is removed from a line, zero its
+      -- existing event instead of leaving stale revenue reductions in analytics.
+      update public.restaurant_analytics_events e
+      set quantity=0, amount_cents=0, reason='Remise retirée', happened_at=v_now
+      where e.restaurant_id=new.restaurant_id and e.event_type='discount'
+        and e.metadata->>'order_id'=v_order->>'id'
+        and not exists (
+          select 1 from jsonb_array_elements(v_order->'items') with ordinality current_item(value,ordinality)
+          where 'discount:'||coalesce(v_order->>'id','')||':'||coalesce(current_item.value->>'productId',md5(current_item.value::text))||':'||current_item.ordinality::text=e.source_event_id
+            and coalesce(nullif(current_item.value->>'discountAmount','')::numeric,nullif(current_item.value->>'discount','')::numeric,0)>0
+        );
+      update public.restaurant_analytics_events e
+      set quantity=0, amount_cents=0, reason='Offre retirée', happened_at=v_now
+      where e.restaurant_id=new.restaurant_id and e.event_type='offer'
+        and e.metadata->>'order_id'=v_order->>'id'
+        and not exists (
+          select 1 from jsonb_array_elements(v_order->'items') with ordinality current_item(value,ordinality)
+          where 'offer:'||coalesce(v_order->>'id','')||':'||coalesce(current_item.value->>'productId',md5(current_item.value::text))||':'||current_item.ordinality::text=e.source_event_id
+            and (lower(coalesce(current_item.value->>'offered','false')) in ('true','1','yes') or lower(coalesce(current_item.value->>'isOffered','false')) in ('true','1','yes'))
+        );
     end if;
   end loop;
 
