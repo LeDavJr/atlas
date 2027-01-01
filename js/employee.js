@@ -3267,7 +3267,7 @@ function openEmployeeMenuSelection(menuId){
         : [(employeeState.stockProducts||[]).find(item=>String(item.id)===String(entry.productId))].filter(Boolean);
       expandedProducts.forEach(product=>{
       const label=makeNode("label","product-option-choice employee-menu-choice");
-      const input=makeNode("input");input.type="checkbox";input.value=String(product.id);const unavailable=Number(product.quantity||0)<=0;input.disabled=unavailable;
+      const input=makeNode("input");input.type="checkbox";input.value=String(product.id);const availableForMenu=getEmployeePreviewStockQuantity(product.id),unavailable=availableForMenu<=0;input.disabled=unavailable;
       const extra=entry.included===false?Math.max(0,Number(entry.supplement)||0):0;
       const text=makeNode("span","",product.name);
       const price=makeNode("strong","",extra>0?"+"+extra.toFixed(2)+" €":"Inclus");const stockStatus=unavailable?makeNode("small","menu-choice-out-of-stock","RUPTURE DE STOCK"):null;if(unavailable)label.classList.add("menu-choice-disabled");
@@ -3296,7 +3296,7 @@ function openEmployeeMenuSelection(menuId){
     });
     if(invalidSelection){showToast("Un article du menu ou sa recette n'est plus disponible dans le stock.");return;}
     const previousQuantities=new Map();
-    for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}previousQuantities.set(id,Number(product.quantity)||0);}
+    for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id),available=getEmployeePreviewStockQuantity(id);if(!product||available+1e-9<qty){showToast("Stock insuffisant ou déjà réservé pour "+(product?.name||"un article du menu")+". Disponible après réservations : "+available+" "+(product?.unit||"unité")+".");return;}previousQuantities.set(id,Number(product.quantity)||0);}
     const previousSession=clone(session),previousStock=clone(employeeState.stockProducts),foreign=isForeignEmployeeSession(session);
     const supplement=selected.reduce((sum,item)=>sum+item.supplement+(item.options||[]).reduce((n,option)=>n+(Number(option.price)||0),0),0);
     session.items=Array.isArray(session.items)?session.items:[];
