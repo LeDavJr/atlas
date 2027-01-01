@@ -620,3 +620,10 @@ assert.doesNotMatch(app, /candidate === managerPinConfiguredData/, "Admin PIN mu
 assert.match(app, /delete payload\.managerPinHash/, "legacy Admin PIN hashes must be removed before local state is saved");
 assert.match(app, /delete saved\.managerPinHash/, "legacy Admin PIN hashes must be purged from existing browser storage");
 console.log("PASS: Admin PIN hashes are private and all Admin verification is server-side");
+
+const managerAnalyticsGuard = readFileSync("supabase/migrations/20270101240000_enforce_manager_no_analytics.sql", "utf8");
+assert.match(managerAnalyticsGuard, /not \(rm\.roles && array\['manager'\]::text\[\]\)/i, "manager membership must override any granular Analytics permission grant");
+assert.match(managerAnalyticsGuard, /p_permission <> 'analytics\.permissions\.manage'/i, "only owners may manage Analytics permissions");
+assert.match(managerAnalyticsGuard, /analytics settings owner only/i, "Analytics settings must be owner-only");
+assert.match(managerAnalyticsGuard, /private\.has_restaurant_role\(restaurant_id, array\['owner'\]::text\[\]\)/i, "Analytics settings RLS must enforce owner-only access");
+console.log("PASS: manager role is excluded from Analytics regardless of granular grants");
