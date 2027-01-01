@@ -5283,12 +5283,26 @@ async function closeEmployeeTable(sessionId){
   const index=foreign?-1:employeeState.activeTables.findIndex(item=>String(item.id)===String(sessionId));
   const tableTickets=getPadOrdersForSession(session);
   const tableRevenue=Number((paymentTotals.totalCents/100).toFixed(2));
+  const closeEmployeeSnapshot=clone(employeeState);
+  const closeSharedSnapshot=localStorage.getItem(ATLAS_SHARED_STORAGE_KEY);
+  const closeSessionSnapshot=sessionStorage.getItem(EMPLOYEE_DEMO_KEY);
+  const restoreCloseSnapshot=async()=>{
+    employeeState=closeEmployeeSnapshot;
+    activeSessionId=session.id;activeSessionOwnerId=foreign?String(session.ownerInviteId||session.employeeSessionKey||""):getEmployeeSessionStorageKey();
+    activeSharedTable=foreign?session:null;
+    try{sessionStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(closeEmployeeSnapshot));}catch(error){}
+    try{if(closeSessionSnapshot===null)sessionStorage.removeItem(EMPLOYEE_DEMO_KEY);else sessionStorage.setItem(EMPLOYEE_DEMO_KEY,closeSessionSnapshot);}catch(error){}
+    try{if(closeSharedSnapshot===null)localStorage.removeItem(ATLAS_SHARED_STORAGE_KEY);else localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,closeSharedSnapshot);}catch(error){}
+    if(window.AtlasCloud?.isReady?.()&&closeSharedSnapshot!==null){
+      try{window.AtlasCloud.queueSave(JSON.parse(closeSharedSnapshot));await window.AtlasCloud.flush();}catch(error){console.error("Restauration cloud après échec de clôture PAD impossible:",error);}
+    }
+  };
   if(foreign){
     session.revenue=tableRevenue;
     activeSessionId=session.id;
-    saveEmployeeState({flush:true,sharedTableMode:"close"});
-    const committed=await sharedTableSaveQueue;
-    if(!committed)return;
+    saveEmployeeState({flush:false,sharedTableMode:"close"});
+    let committed=false;try{committed=await sharedTableSaveQueue;}catch(error){console.error("Clôture de table partagée impossible:",error);}
+    if(!committed){await restoreCloseSnapshot();showEmployeeView("service");showToast("Le cloud n'a pas confirmé la clôture. La table a été restaurée.");return;}
     await releasePadTableAccess();
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
     selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
@@ -5298,8 +5312,11 @@ async function closeEmployeeTable(sessionId){
     if(session.floorTableId)employeeState.floorPlanTableStates[session.floorTableId]=false;
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
     selectedStockArea=null;selectedCategoryId=null;editingEmployeeTableField=null;
-    saveEmployeeState();showEmployeeView("home");saveEmployeeState({flush:true});
-    try{await window.AtlasCloud?.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
+    const saved=saveEmployeeState({flush:false});
+    let committed=false;
+    try{committed=Boolean(saved&&window.AtlasCloud?.isReady?.()&&await window.AtlasCloud.flush());}catch(error){console.error("Clôture de table PAD non confirmée:",error);}
+    if(!committed){await restoreCloseSnapshot();showEmployeeView("service");showToast("Le cloud n'a pas confirmé la clôture. La table a été restaurée.");return;}
+    try{await window.AtlasCloud.releaseEmployeeTable(employeeTableLockKey(session),session.id,session.tableName,session.floorTableId||"");}
     catch(error){console.warn("Libération du verrou de table impossible:",error);}
   }
   showEmployeeView("home");
