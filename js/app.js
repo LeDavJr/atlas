@@ -1045,7 +1045,15 @@ function renderProductionScreens() {
     const link=document.createElement("a");link.className="service-order-screen-link";link.href="kds.html?station="+encodeURIComponent(screen.id);link.target="_blank";link.rel="noopener";link.textContent="Ouvrir ↗";
     const copy=document.createElement("button");copy.type="button";copy.className="secondary-button";copy.textContent="Copier le lien";copy.addEventListener("click",()=>copyKdsLink(screen.id));
     const rename=document.createElement("button");rename.type="button";rename.className="secondary-button";rename.textContent="Renommer";rename.addEventListener("click",()=>{const value=prompt("Nouveau nom de l’écran :",screen.name);if(!value||!value.trim())return;screen.name=value.trim().slice(0,50);saveData();renderProductionScreens();});
-    const remove=document.createElement("button");remove.type="button";remove.className="danger-button";remove.textContent="Supprimer";remove.addEventListener("click",()=>{if(!confirm("Supprimer l’écran « "+screen.name+" » ? Les catégories concernées ne seront plus envoyées sur cet écran."))return;productionScreensData=productionScreensData.filter(item=>item.id!==screen.id);saveData();renderProductionScreens();});
+    const remove=document.createElement("button");remove.type="button";remove.className="danger-button";remove.textContent="Supprimer";remove.addEventListener("click",()=>{
+      const activeTickets=(Array.isArray(serviceOrdersData)?serviceOrdersData:[]).filter(order=>!order.closed&&!order.cancelled&&!order.cancelledAt&&!order.voidedAt&&!order.stockReturnedAt&&(order.items||[]).some(item=>(Array.isArray(item.stationIds)&&item.stationIds.length?item.stationIds.map(String).includes(String(screen.id)):String(item.station||"")===String(screen.id))&&(Number(item.quantity)||0)>0));
+      if(activeTickets.length){
+        alert("Impossible de supprimer cet écran : "+activeTickets.length+" ticket(s) actif(s) lui sont encore attribués. Termine ou annule ces tickets avant de supprimer le poste, afin de ne pas perdre leur suivi.");
+        return;
+      }
+      if(!confirm("Supprimer l’écran « "+screen.name+" » ? Les catégories concernées ne seront plus envoyées sur cet écran."))return;
+      productionScreensData=productionScreensData.filter(item=>item.id!==screen.id);saveData();renderProductionScreens();
+    });
     actions.append(link,copy,rename,remove);heading.append(title,actions);card.appendChild(heading);
     const hint=document.createElement("p");hint.textContent="Catégories envoyées vers cet écran :";card.appendChild(hint);
     stockCategoriesData.forEach(category=>{const label=document.createElement("label");label.style.display="inline-flex";label.style.alignItems="center";label.style.gap="6px";label.style.margin="5px 12px 5px 0";const check=document.createElement("input");check.type="checkbox";check.checked=(screen.categoryIds||[]).map(String).includes(String(category.id));check.addEventListener("change",()=>{const ids=new Set((screen.categoryIds||[]).map(String));if(check.checked)ids.add(String(category.id));else ids.delete(String(category.id));screen.categoryIds=[...ids];saveData();});label.append(check,document.createTextNode(category.name));card.appendChild(label);});
