@@ -3611,7 +3611,10 @@ function getTablePaymentTotals(session){
   return {lines,subtotalCents,discountCents,totalCents,paidCents,dueCents:Math.max(0,totalCents-paidCents)};
 }
 function getTablePaymentCredits(data){
-  return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),0);
+  return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>{
+    const legacyCredit=Array.isArray(tx.allocations)&&tx.allocations.length?0:Number(tx.amountCents)||0;
+    return sum+Math.max(0,Number(tx.creditRemainingCents??legacyCredit)||0);
+  },0);
 }
 function refreshTablePaymentSplit(data,dueCents){
   const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
