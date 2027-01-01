@@ -431,7 +431,7 @@ async function openTableWindow(session,p){
      if(!option?.stockProductId)continue;
      const perUnit=Number(option.stockQuantity);
      if(!Number.isFinite(perUnit)||perUnit<0){abortCancellation("Une quantité de composant liée à cet article est invalide. Annulation interrompue sans modifier les stocks.");return;}
-     addStock(option.stockProductId,perUnit*Math.min(qty,tracked)/oldQty);
+     addStock(option.stockProductId,perUnit*Math.min(qty,tracked));
     }
    }
    for(const [stockId,amount] of stockDeltas){const stock=(p.stockProducts||[]).find(product=>String(product.id)===stockId),currentQuantity=Number(stock?.quantity);if(!stock){abortCancellation("Un composant de stock lié à cet article est introuvable. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(amount)||amount<0||!Number.isFinite(currentQuantity)||currentQuantity<0){abortCancellation("Le stock actuel ou le calcul de restitution est invalide. Annulation interrompue sans modifier les stocks.");return;}if(!Number.isFinite(Number((currentQuantity+amount).toFixed(3)))){abortCancellation("Le nouveau stock calculé est invalide. Annulation interrompue sans modifier les stocks.");return;}}
