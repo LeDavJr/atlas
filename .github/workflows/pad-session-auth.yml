@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - "supabase/functions/employee-pad-sync/**"
+      - "supabase/functions/admin-security/**"
       - "supabase/functions/_shared/**"
       - "js/atlas-cloud.js"
       - "js/employee.js"
@@ -25,7 +26,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check PAD session token helpers
-        run: deno check supabase/functions/_shared/pad-session-auth.ts supabase/functions/_shared/pad-session-auth_test.ts
+        run: deno check supabase/functions/_shared/pad-session-auth.ts supabase/functions/_shared/pad-session-auth_test.ts supabase/functions/admin-security/index.ts
       - name: Test PAD session token behavior
         run: deno test supabase/functions/_shared/pad-session-auth_test.ts
       - name: Run PAD session authentication regression checks
