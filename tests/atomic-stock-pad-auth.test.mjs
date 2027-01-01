@@ -580,6 +580,8 @@ assert.match(persistentPinLimiter, /auth\.role\(\).*service_role/s, "only the se
 assert.match(persistentPinLimiter, /revoke all on function public\.atlas_consume_pin_attempt[\s\S]*?from public,anon,authenticated/i, "PIN rate limit RPCs must not be executable by browser roles");
 assert.match(edge, /atlas_consume_pin_attempt/, "all PIN checks must use the persistent rate limiter");
 assert.match(edge, /atlas_clear_pin_attempts/, "successful PIN authentication must clear its persistent attempt bucket");
+assert.match(edge, /manager-reset:[\s\S]*?consumePinAttempt[\s\S]*?clearPinAttempts/, "employee PIN reset must also rate-limit the manager PIN check");
+assert.match(edge, /crypto\.subtle\.importKey\("raw"[\s\S]*?HMAC/, "PIN attempt identifiers must be keyed with a server-secret HMAC rather than store raw IP addresses");
 assert.doesNotMatch(edge, /kioskPinAttempts|managerPinAttempts|employeePinAttempts/, "Edge-instance memory must not be used as the PIN lockout source of truth");
 assert.match(edge, /cf-connecting-ip.*x-forwarded-for/, "PIN attempt keys should prefer the platform-provided client IP header");
 console.log("PASS: kiosk, employee and manager PIN lockouts use persistent atomic database counters");
