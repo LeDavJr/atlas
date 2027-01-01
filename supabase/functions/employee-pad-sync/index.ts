@@ -1233,7 +1233,7 @@ Deno.serve(async (request: Request) => {
     }
 
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "merge-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
@@ -1242,8 +1242,19 @@ Deno.serve(async (request: Request) => {
     // Hors service, le PAD reste consultable pour les réservations et le planning,
     // mais ne doit plus pouvoir ouvrir/modifier des tables ni gérer un PIN.
     if (invitation.accessEnabled === false &&
-      ["register-pin", "change-pin", "validate-pin-change", "verify-pin", "claim-table", "release-table", "update-table"].includes(action)) {
+      ["register-pin", "change-pin", "validate-pin-change", "verify-pin", "claim-table", "release-table", "update-table", "merge-table"].includes(action)) {
       return jsonResponse({ ok: false, accessEnabled: false, error: "Accès employé désactivé." }, 403);
+    }
+    if (action === "merge-table") {
+      const sourceOwnerId = String(body.sourceOwnerId || "");
+      const sourceSessionId = String(body.sourceSessionId || "");
+      const targetOwnerId = String(body.targetOwnerId || "");
+      const targetSessionId = String(body.targetSessionId || "");
+      const result = await mergeEmployeeTablesOnCloud(admin, inviteId, sourceOwnerId, sourceSessionId, targetOwnerId, targetSessionId);
+      if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
+      const latest = await findInviteState(admin, inviteId);
+      if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
+      return jsonResponse({ ...result, payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
     }
     if (action === "update-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
