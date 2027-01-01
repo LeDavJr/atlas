@@ -652,7 +652,9 @@ async function mergeEmployeeTablesOnCloud(
 
     const paymentData = (session: any) => {
       const data = isObject(session.paymentData) ? clone(session.paymentData) : {};
-      data.transactions = Array.isArray(data.transactions) ? data.transactions : [];
+      data.transactions = Array.isArray(data.transactions)
+        ? data.transactions.map((tx: any) => isObject(tx) ? tx : { legacyInvalid: true, legacyRaw: tx })
+        : [];
       data.notes = Array.isArray(data.notes) ? data.notes : [];
       data.creditUses = Array.isArray(data.creditUses) ? data.creditUses : [];
       data.discountCents = Math.max(0, Number(data.discountCents) || 0);
