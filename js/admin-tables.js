@@ -1234,7 +1234,7 @@ function openTableAddition(session, mode, includeClosed=false){
         doc.text(item.lines,margin+2,nextY);
         if(item.priceCents>0){
           doc.text(money(item.priceCents),right-15,nextY,{align:"right"});
-          doc.text(money(item.priceCents*quantity),right,nextY,{align:"right"});
+          doc.text(money(item.priceCents*remainingQuantity),right,nextY,{align:"right"});
         }
         nextY+=Math.max(3.5,item.lines.length*3.5);
       });
