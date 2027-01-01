@@ -363,6 +363,8 @@ declare
   v_item_id text;
   v_old_qty numeric;
   v_new_qty numeric;
+  v_old_amount numeric;
+  v_new_amount numeric;
   v_now timestamptz := now();
   v_movement jsonb;
   v_type text;
@@ -419,6 +421,16 @@ begin
           from jsonb_array_elements(case when jsonb_typeof(v_order->'items')='array' then v_order->'items' else '[]'::jsonb end) line
           where coalesce(nullif(line->>'productId',''),nullif(line->>'id',''),md5(line::text))=v_item_id
         );
+        v_old_amount := (
+          select coalesce(sum(greatest(coalesce(nullif(line->>'quantity','')::numeric,0),0)*greatest(coalesce(nullif(line->>'price','')::numeric,0),0)),0)
+          from jsonb_array_elements(v_old_order->'items') line
+          where coalesce(nullif(line->>'productId',''),nullif(line->>'id',''),md5(line::text))=v_item_id
+        );
+        v_new_amount := (
+          select coalesce(sum(greatest(coalesce(nullif(line->>'quantity','')::numeric,0),0)*greatest(coalesce(nullif(line->>'price','')::numeric,0),0)),0)
+          from jsonb_array_elements(case when jsonb_typeof(v_order->'items')='array' then v_order->'items' else '[]'::jsonb end) line
+          where coalesce(nullif(line->>'productId',''),nullif(line->>'id',''),md5(line::text))=v_item_id
+        );
         if v_old_qty>v_new_qty then
           insert into public.restaurant_analytics_events(
             restaurant_id,event_type,source_event_id,happened_at,employee_name,product_id,product_name,
@@ -428,7 +440,7 @@ begin
             'product-cancel:'||coalesce(v_order->>'id','')||':'||v_item_id||':'||v_old_qty::text||':'||v_new_qty::text||':'||coalesce(v_order->>'updatedAt',v_order->>'serverSentAt',''),
             v_now,nullif(v_order->>'employeeName',''),v_old_item->>'productId',
             coalesce(v_old_item->>'name','Article'),v_old_qty-v_new_qty,
-            round((v_old_qty-v_new_qty)*coalesce((v_old_item->>'price')::numeric,0)*100)::bigint,
+            round(greatest(0,v_old_amount-v_new_amount)*100)::bigint,
             'Article retiré ou quantité réduite',
             jsonb_build_object('order_id',v_order->>'id','table_name',v_order->>'tableName')
           ) on conflict (restaurant_id,source_event_id) do nothing;
