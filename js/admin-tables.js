@@ -411,12 +411,9 @@ async function openTableWindow(session,p){
     for(const selection of menuSelections){
      const selectedProduct=(p.stockProducts||[]).find(product=>String(product.id)===String(selection?.productId||""));
      if(!selectedProduct){abortCancellation("Un article de la composition du menu est introuvable. Annulation interrompue sans modifier les stocks.");return;}
-     const selectedRequirement=getAdminStockRequirement(selectedProduct,qty,p);
-     if(!selectedRequirement?.product||!Number.isFinite(Number(selectedRequirement.quantity))||Number(selectedRequirement.quantity)<0){abortCancellation("La quantité de stock d'un composant du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
-     if(Number(selectedRequirement.quantity)>0)addStock(selectedRequirement.product.id,Number(selectedRequirement.quantity));
-     const selectedRecipe=getAdminRecipeNeeds(selectedProduct,qty,p);
-     if(Array.isArray(selectedProduct.recipeIngredients)&&selectedProduct.recipeIngredients.length&&!selectedRecipe){abortCancellation("La recette d'un composant du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}
-     if(selectedRecipe)for(const [stockId,amount] of selectedRecipe){if(!Number.isFinite(amount)||amount<0){abortCancellation("Une quantité de recette du menu est invalide. Annulation interrompue sans modifier les stocks.");return;}if(amount>0)addStock(stockId,amount);}
+     // Menu creation deducts the selected catalog product itself (not its linked keg/bottle or recipe).
+     // Return exactly that recorded unit and its separately deducted option components.
+     addStock(selectedProduct.id,qty);
      for(const option of (Array.isArray(selection.options)?selection.options:[])){
       const stockId=String(option?.stockProductId||"");if(!stockId)continue;
       const perUnit=Number(option.stockQuantity);
