@@ -5,6 +5,7 @@ on:
       - "supabase/migrations/**"
       - "tests/atomic-employee-order.sql"
       - "tests/atomic-stock-pad-auth.test.mjs"
+      - "tests/persistent-pin-rate-limits.sql"
       - "supabase/functions/employee-pad-sync/index.ts"
       - "js/atlas-cloud.js"
       - ".github/workflows/atomic-employee-order.yml"
