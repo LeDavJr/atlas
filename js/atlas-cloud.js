@@ -115,8 +115,8 @@
   function restorePendingPayload(remotePayload){
     const key=pendingStorageKey();if(!key)return false;
     const envelope=parseJson(localStorage.getItem(key)||"null",null);
-    if(!envelope||envelope.version!==1||!envelope.payload||typeof envelope.payload!=="object")return false;
-    pendingBasePayload=envelope.basePayload&&typeof envelope.basePayload==="object"?clone(envelope.basePayload):clone(remotePayload||{});
+    if(!envelope||envelope.version!==1||!envelope.payload||typeof envelope.payload!=="object"||Array.isArray(envelope.payload))return false;
+    pendingBasePayload=envelope.basePayload&&typeof envelope.basePayload==="object"&&!Array.isArray(envelope.basePayload)?clone(envelope.basePayload):clone(remotePayload||{});
     pendingPayload=employeeInviteId?clone(envelope.payload):mergeConcurrentPayload(pendingBasePayload,envelope.payload,remotePayload||{});
     if(!employeeInviteId)pendingBasePayload=clone(remotePayload||{});
     return clone(pendingPayload);
