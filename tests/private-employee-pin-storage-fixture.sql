@@ -9,7 +9,7 @@ values (
      'invite_old_001',jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','invite_old_001','employee',jsonb_build_object('firstName','Test')),
      'invite_new_001',jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','invite_new_001','employee',jsonb_build_object('firstName','New'))
    ),
-   'employeePinHashes',jsonb_build_object('invite_old_001',repeat('a',64)),
+   'employeePinHashes',jsonb_build_object('invite_old_001',repeat('a',64),'orphan_pin_001',repeat('d',64)),
    'preservedField','keep-me'
  ),
  10
