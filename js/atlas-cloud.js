@@ -119,7 +119,7 @@
     pendingBasePayload=envelope.basePayload&&typeof envelope.basePayload==="object"?clone(envelope.basePayload):clone(remotePayload||{});
     pendingPayload=employeeInviteId?clone(envelope.payload):mergeConcurrentPayload(pendingBasePayload,envelope.payload,remotePayload||{});
     if(!employeeInviteId)pendingBasePayload=clone(remotePayload||{});
-    return true;
+    return clone(pendingPayload);
   }
   function clearPendingPayloadIfMatches(payload){
     const key=pendingStorageKey();if(!key)return;
@@ -412,12 +412,13 @@
     employeeRestaurantId=String(data.restaurantId||"");
     employeeAccessEnabled=data.accessEnabled!==false;
     const payload=persistPayload(data.payload||{});
-    restorePendingPayload(payload);
+    const restoredPayload=restorePendingPayload(payload);
+    if(restoredPayload)persistPayload(restoredPayload);
     ready=true;
     if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,250);
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
-    return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId,restaurantId:String(data.restaurantId||""),accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
+    return {ready:true,context:null,revision,payload:clone(restoredPayload||payload),userId:null,employeePad:true,inviteId:employeeInviteId,restaurantId:String(data.restaurantId||""),accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
   }
   async function pollEmployeeState(){
     if(!ready||!employeeInviteId||employeePolling)return;
@@ -707,12 +708,13 @@
     const hasContext=await resolveContext();
     if(!hasContext)return {ready:false,redirecting:true};
     const payload=await seedOrLoadState();
-    restorePendingPayload(payload);
+    const restoredPayload=restorePendingPayload(payload);
+    if(restoredPayload)persistPayload(restoredPayload);
     const managerPinHash=await loadOrSyncManagerPinHash(localState().managerPinHash||"");
     ready=true;
     if(pendingPayload&&!saveTimer)saveTimer=setTimeout(flushSave,250);
     subscribeToState();
-    return {ready:true,context,revision,payload:clone(payload),userId:user.id,managerPinHash};
+    return {ready:true,context,revision,payload:clone(restoredPayload||payload),userId:user.id,managerPinHash};
   }
   async function claimRestaurantTableViewLock(tableKey,holderName="Administration"){
     if(!client||!context?.restaurantId)throw new Error("La connexion administrateur au cloud n'est pas disponible.");
