@@ -181,6 +181,14 @@ function loadData() {
       localStorage.getItem(STORAGE_KEY) || "{}"
     );
 
+    if (saved.employeePinHashes && typeof saved.employeePinHashes === "object" && !Array.isArray(saved.employeePinHashes)) {
+      if (!saved.employeePinConfigured || typeof saved.employeePinConfigured !== "object") {
+        saved.employeePinConfigured = Object.fromEntries(Object.keys(saved.employeePinHashes).map(id => [id, true]));
+      }
+      delete saved.employeePinHashes;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (error) {}
+    }
+
     if (Object.prototype.hasOwnProperty.call(saved, "managerPinHash")) {
       delete saved.managerPinHash;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
@@ -230,7 +238,7 @@ function loadData() {
       ? saved.employeeSchedules
       : {};
     employeePinConfiguredData = saved.employeePinConfigured && typeof saved.employeePinConfigured === "object" && !Array.isArray(saved.employeePinConfigured)
-      ? saved.employeePinHashes
+      ? saved.employeePinConfigured
       : {};
     employeeTimeEntriesData = Array.isArray(saved.employeeTimeEntries) ? saved.employeeTimeEntries : [];
     employeeTimePeriodsData = Array.isArray(saved.employeeTimePeriods) ? saved.employeeTimePeriods : [];
