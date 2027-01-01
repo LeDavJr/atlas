@@ -566,9 +566,14 @@ async function mergeOwnedEmployeeTables(
        sourceOrderIds.has(String(order.id || "")) ||
        (!order.employeeSessionId && normalizeEmployeeTableName(order.tableName) === sourceName))
     );
-    const usedOrderIds = new Set(targetOrders.map((order: any) => String(order?.id || "")).filter(Boolean));
+    const incomingOrderKeys = new Set(targetOrders.map((order: any) => String(order?.id || "") ? "id:" + String(order.id) : "legacy:" + JSON.stringify(order)));
     const incomingOrders = [...sourceOrders, ...globalSourceOrders]
-      .filter((order: any) => !usedOrderIds.has(String(order?.id || "")))
+      .filter((order: any) => {
+        const id = String(order?.id || ""), key = id ? "id:" + id : "legacy:" + JSON.stringify(order);
+        if (incomingOrderKeys.has(key)) return false;
+        incomingOrderKeys.add(key);
+        return true;
+      })
       .map((order: any) => ({ ...order, employeeSessionId: targetSessionId, tableName: target.tableName }));
     target.sentOrders = [...targetOrders, ...incomingOrders];
     if (Array.isArray(payload.serviceOrders)) {
