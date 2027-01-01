@@ -1053,12 +1053,24 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
     }
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "merge-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
     const row = found.row as Record<string, any>;
     const invitation = found.invitation as Record<string, any>;
+    if (action === "merge-table") {
+      const result = await mergeOwnedEmployeeTables(
+        admin,
+        inviteId,
+        String(body.sourceOwnerId || ""),
+        String(body.sourceSessionId || ""),
+        String(body.targetOwnerId || ""),
+        String(body.targetSessionId || "")
+      );
+      if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
+      return jsonResponse(result);
+    }
     if (action === "update-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
       const sessionId = String(body.sessionId || "");
