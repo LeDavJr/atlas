@@ -5581,13 +5581,22 @@ async function copyEmployeeInviteLink() {
 }
 
 async function requestEmployeeAdminPin(actionLabel) {
-  if (!managerPinConfiguredData && window.AtlasCloud && !window.AtlasCloud.isReady()) {
-    try {
+  if (!window.AtlasCloud) {
+    alert("La connexion sécurisée Admin n'est pas disponible. Actualise Atlas puis réessaie.");
+    return false;
+  }
+  try {
+    if (!window.AtlasCloud.isReady()) {
       const connection = await window.AtlasCloud.initialize();
-      if (typeof connection?.managerPinConfigured === "boolean") managerPinConfiguredData = connection.managerPinConfigured;
-    } catch (error) {
-      console.warn("Chargement du code administrateur :", error);
+      if (!connection?.ready) throw new Error("Connexion Admin indisponible.");
+      managerPinConfiguredData = connection.managerPinConfigured === true;
+    } else {
+      managerPinConfiguredData = await window.AtlasCloud.hasManagerPinConfigured();
     }
+  } catch (error) {
+    console.warn("Vérification du code administrateur :", error);
+    alert("Impossible de vérifier la configuration du code administrateur dans le cloud. Réessaie après avoir vérifié ta connexion.");
+    return false;
   }
   if (!managerPinConfiguredData) {
     alert("Aucun code administrateur synchronisé. Configure ton code à 6 chiffres dans Paramètres puis réessaie.");
