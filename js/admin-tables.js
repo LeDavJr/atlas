@@ -1182,7 +1182,8 @@ function getTablePaymentCredits(data){
     sum+paymentCreditRemaining(tx,data.transactions),0);
 }
 function paymentCreditUsesValid(tx,transactions){
-  if(!Array.isArray(tx?.creditUses))return false;
+  if(tx?.creditUses==null)return true;
+  if(!Array.isArray(tx.creditUses))return false;
   const seen=new Set();
   return tx.creditUses.every(use=>{
     if(!use||typeof use!=="object")return false;
