@@ -878,14 +878,14 @@ function removeDraft(id,index){
  }else{
   if(line.stockDeducted===true){
    const source=(p.stockProducts||[]).find(item=>String(item.id)===String(line.productId));const req=getAdminStockRequirement(source,quantity,p);
-   if(req.product&&req.quantity>0)req.product.quantity=Number(((Number(req.product.quantity)||0)+req.quantity).toFixed(6));
-   const savedRecipeDeductions=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;const recipeNeeds=savedRecipeDeductions?new Map(savedRecipeDeductions.map(x=>[String(x.stockProductId),Number(x.quantity)||0])):getAdminRecipeNeeds(source,quantity,p);if(recipeNeeds)for(const [sid,amount] of recipeNeeds){const ingredient=(p.stockProducts||[]).find(item=>String(item.id)===sid);if(ingredient)ingredient.quantity=Number(((Number(ingredient.quantity)||0)+amount).toFixed(6));}
+   if(req.product&&req.quantity>0){req.product.quantity=Number(((Number(req.product.quantity)||0)+req.quantity).toFixed(6));req.product.updatedAt=new Date().toISOString();}
+   const savedRecipeDeductions=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;const recipeNeeds=savedRecipeDeductions?new Map(savedRecipeDeductions.map(x=>[String(x.stockProductId),Number(x.quantity)||0])):getAdminRecipeNeeds(source,quantity,p);if(recipeNeeds)for(const [sid,amount] of recipeNeeds){const ingredient=(p.stockProducts||[]).find(item=>String(item.id)===sid);if(ingredient){ingredient.quantity=Number(((Number(ingredient.quantity)||0)+amount).toFixed(6));ingredient.updatedAt=new Date().toISOString();}}
   }
   const tracked=Math.min(quantity,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
   (line.options||[]).forEach(option=>{
    if(!option.stockProductId||tracked<=0)return;
    const linked=(p.stockProducts||[]).find(item=>String(item.id)===String(option.stockProductId));
-   if(linked)linked.quantity=Number(((Number(linked.quantity)||0)+(Number(option.stockQuantity)||0)*tracked).toFixed(3));
+   if(linked){linked.quantity=Number(((Number(linked.quantity)||0)+(Number(option.stockQuantity)||0)*tracked).toFixed(3));linked.updatedAt=new Date().toISOString();}
   });
  }
  session.items.splice(index,1);
