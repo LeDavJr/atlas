@@ -281,7 +281,7 @@ function syncEmployeeSharedFromAtlas(seedIfMissing=true){
   }
   const hasShared=Boolean(shared&&fields.some(field=>Object.prototype.hasOwnProperty.call(shared,field)));
   const avatarKey=getEmployeeAvatarKey();
-  if(avatarKey&&shared.employeeAvatars&&Object.prototype.hasOwnProperty.call(shared.employeeAvatars,avatarKey)){
+  if(avatarKey&&shared?.employeeAvatars&&Object.prototype.hasOwnProperty.call(shared.employeeAvatars,avatarKey)){
     const remoteAvatar=shared.employeeAvatars[avatarKey];
     employeeState.avatarDataUrl=typeof remoteAvatar==="string"&&remoteAvatar.startsWith("data:image/")?remoteAvatar:"";
   }
