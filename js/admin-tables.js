@@ -1574,7 +1574,6 @@ async function recordTablePayment(session,method,methodLabel,state){
       if(!remainingCredit)break;
       const use=Math.min(remainingCredit,selectedCents-covered);
       if(use<=0)break;
-      tx.creditRemainingCents=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)-use);
       creditUses.push({transactionId:tx.id,amountCents:use});covered+=use;remainingCredit-=use;
     }
     chosen.forEach(line=>{
@@ -1659,7 +1658,6 @@ async function recordTablePayment(session,method,methodLabel,state){
         if(!remainingCredit)break;
         const use=Math.min(remainingCredit,totals.dueCents);
         if(use<=0)break;
-        previous.creditRemainingCents=Math.max(0,Number(previous.creditRemainingCents??previous.amountCents)-use);
         creditUses.push({transactionId:previous.id,amountCents:use});remainingCredit-=use;
       }
       totals.lines.forEach(line=>{
@@ -1671,6 +1669,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       });
     }
   }
+  creditUses.forEach(use=>{const credit=data.transactions.find(item=>String(item.id)===String(use.transactionId));if(credit)credit.creditRemainingCents=Math.max(0,Number(credit.creditRemainingCents??credit.amountCents)-Number(use.amountCents||0));});
   const now=new Date().toISOString();
   const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partSplitId:state.mode==="parts"?data.partSplitId:"",partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:session.employeeName||"Administration",creditRemainingCents:allocations.length?0:amountCents};
   tablePaymentSaveLocks.add(lockKey);
