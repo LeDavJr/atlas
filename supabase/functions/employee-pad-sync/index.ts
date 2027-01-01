@@ -944,7 +944,7 @@ function isValidManagerStockCatalogGraph(incoming: Record<string, any>): boolean
     typeof product.categoryId === "string" && categoryIds.has(product.categoryId) &&
     typeof product.name === "string" && product.name.trim().length > 0 && product.name.length <= 160 &&
     typeof product.unit === "string" && product.unit.trim().length > 0 && product.unit.length <= 40 &&
-    Number.isFinite(Number(product.quantity)) && Number(product.quantity) >= 0 &&
+    product.quantity != null && product.quantity !== "" && Number.isFinite(Number(product.quantity)) && Number(product.quantity) >= 0 &&
     (product.price == null || Number.isFinite(Number(product.price)) && Number(product.price) >= 0) &&
     (product.purchasePriceHT == null || Number.isFinite(Number(product.purchasePriceHT)) && Number(product.purchasePriceHT) >= 0) &&
     (product.kegVolumeL == null || Number.isFinite(Number(product.kegVolumeL)) && Number(product.kegVolumeL) > 0) &&
@@ -1015,7 +1015,7 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
         typeof product.categoryId === "string" && categoryIds.has(product.categoryId) &&
         typeof product.name === "string" && product.name.trim().length > 0 && product.name.length <= 160 &&
         typeof product.unit === "string" && product.unit.trim().length > 0 && product.unit.length <= 40 &&
-        Number.isFinite(Number(product.quantity)) && Number(product.quantity) >= 0 &&
+        product.quantity != null && product.quantity !== "" && Number.isFinite(Number(product.quantity)) && Number(product.quantity) >= 0 &&
         (product.price == null || Number.isFinite(Number(product.price)) && Number(product.price) >= 0) &&
         (product.purchasePriceHT == null || Number.isFinite(Number(product.purchasePriceHT)) && Number(product.purchasePriceHT) >= 0) &&
         (product.kegVolumeL == null || Number.isFinite(Number(product.kegVolumeL)) && Number(product.kegVolumeL) > 0) &&
