@@ -543,6 +543,12 @@ async function mutateOwnedEmployeeTable(
     const existingIds = new Set(currentTransactions.map((transaction: any) => String(transaction.id || "")));
     for (const [paymentId, transaction] of incomingByPaymentId) {
       if (transaction.voidedAt) return { ok: false, error: "Un nouveau paiement ne peut pas être créé déjà annulé.", status: 400 };
+      const newAllocations = Array.isArray(transaction.allocations) ? transaction.allocations : [];
+      const expectedCreditRemaining = newAllocations.length ? 0 : Number(transaction.amountCents);
+      const initialCreditRemaining = Number(transaction.creditRemainingCents ?? expectedCreditRemaining);
+      if (!Number.isInteger(initialCreditRemaining) || initialCreditRemaining !== expectedCreditRemaining) {
+        return { ok: false, error: "Le solde initial d'un nouveau paiement ne correspond pas à ses affectations.", status: 400 };
+      }
       const uses = Array.isArray(transaction.creditUses) ? transaction.creditUses : [];
       const seenCredits = new Set<string>();
       for (const use of uses) {
