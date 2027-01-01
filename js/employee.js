@@ -501,20 +501,35 @@ function saveEmployeeState(options={}){
     const stockSaveTimestamp=new Date().toISOString();
     // Centralise le marquage des changements de quantité, y compris les
     // retours/annulations qui ne passent pas tous par le même gestionnaire.
-    let previousStockQuantities=null;
+    let previousStockQuantities=null,previousStockMovementIds=new Set();
     try{
       const previousState=JSON.parse(sessionStorage.getItem(EMPLOYEE_DEMO_KEY)||"null");
       if(previousState&&Array.isArray(previousState.stockProducts)){
         previousStockQuantities=new Map(previousState.stockProducts.map(product=>[String(product.id),Number(product.quantity)]));
+        previousStockMovementIds=new Set((Array.isArray(previousState.stockMovements)?previousState.stockMovements:[]).map(movement=>String(movement?.id||"")));
       }
     }catch(error){}
     if(previousStockQuantities){
+      const movements=Array.isArray(employeeState.stockMovements)?employeeState.stockMovements:[];
       (employeeState.stockProducts||[]).forEach(product=>{
         const previousQuantity=previousStockQuantities.get(String(product.id));
-        if(previousQuantity!==undefined&&Number(previousQuantity)!==Number(product.quantity)){
-          product.updatedAt=stockSaveTimestamp;
-        }
+        if(previousQuantity===undefined||!Number.isFinite(previousQuantity)||!Number.isFinite(Number(product.quantity)))return;
+        const delta=Number(product.quantity)-previousQuantity;
+        if(Math.abs(delta)<0.0000005)return;
+        product.updatedAt=stockSaveTimestamp;
+        const alreadyRecorded=movements.filter(movement=>movement&&String(movement.productId)===String(product.id)&&!previousStockMovementIds.has(String(movement.id||""))).reduce((sum,movement)=>sum+(Number(movement.quantityChange)||0),0);
+        if(Math.abs(alreadyRecorded-delta)<0.000001)return;
+        movements.push({
+          id:"stock-movement-pad-"+(crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,8)),
+          productId:String(product.id),productName:String(product.name||"Article"),
+          quantityChange:Number(delta.toFixed(6)),unit:String(product.unit||"unité"),
+          reason:String(options.stockReason||"ajustement_pad"),
+          createdAt:stockSaveTimestamp,
+          employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")||"Équipe",
+          source:"pad"
+        });
       });
+      employeeState.stockMovements=movements.slice(-5000);
     }
     employeeState.updatedAt=stockSaveTimestamp;
     if(activeSessionId){
