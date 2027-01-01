@@ -392,7 +392,7 @@ async function openTableWindow(session,p){
   const freshOriginalQuantity=Math.max(0,Number(freshLine.originalQuantity)||Number(freshLine.quantity)||0),freshCancelledQuantity=Math.max(0,Number(freshLine.cancelledQuantity)||0),freshAvailableQuantity=Math.max(0,freshOriginalQuantity-freshCancelledQuantity);
   if(!Number.isInteger(qty)||qty<1||qty>freshAvailableQuantity){alert("La quantité annulable a changé sur un autre appareil. Actualise puis recommence.");return;}
   cancellationSubmitting=true;confirmButton.disabled=true;close.disabled=true;confirmButton.textContent="Enregistrement de l’annulation…";
-  const abortCancellation=message=>{cancellationSubmitting=false;confirmButton.disabled=false;close.disabled=false;confirmButton.textContent="Confirmer l'annulation";abortCancellation(message);};
+  const abortCancellation=message=>{cancellationSubmitting=false;confirmButton.disabled=false;close.disabled=false;confirmButton.textContent="Confirmer l'annulation";alert(message);};
   const now=new Date().toISOString(),eventId="item-cancel-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),p=fresh.p;
   const stockDeltas=new Map(),addStock=(id,amount)=>{if(id&&Number.isFinite(amount)&&amount>0)stockDeltas.set(String(id),(stockDeltas.get(String(id))||0)+amount);};
   const source=(p.stockProducts||[]).find(product=>String(product.id)===String(freshLine.productId));
