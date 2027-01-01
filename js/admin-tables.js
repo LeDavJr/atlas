@@ -188,15 +188,21 @@ function paymentLines(s,p,includeClosed=false){
   let assignments=Array.isArray(item.shareAllocations)?item.shareAllocations.filter(x=>x&&Number(x.quantity)>0&&Array.isArray(x.personIds)&&x.personIds.length):[];
   if(!assignments.length&&Array.isArray(item.sharePersonIds)&&item.sharePersonIds.length>1)assignments=[{id:"legacy-share",quantity,personIds:item.sharePersonIds.map(String)}];
   const assignedQty=Math.min(quantity,assignments.reduce((n,x)=>n+Math.max(0,Math.floor(Number(x.quantity)||0)),0));
-  let assignedSoFar=0;
+  let assignedSoFar=0;const seenAllocationIds=new Set();
   assignments.forEach((assignment,ai)=>{
+   const allocationId=String(assignment.id||ai);
+   // Allocation IDs are the stable identity used by payment history. If a
+   // malformed order repeats one, ignore the duplicate instead of counting
+   // the same physical units twice or applying the same paid history twice.
+   if(seenAllocationIds.has(allocationId))return;
+   seenAllocationIds.add(allocationId);
    const requested=Math.max(0,Math.floor(Number(assignment.quantity)||0));
    const qty=Math.min(requested,Math.max(0,quantity-assignedSoFar));
    const people=[...new Set(assignment.personIds.map(String).filter(Boolean))];
    if(qty<=0||!people.length)return;
    assignedSoFar+=qty;
    people.forEach((personId,pi)=>{
-    const shareUnit=people.length===1?unit:Math.floor(unit/people.length)+(pi<unit%people.length?1:0),allocationId=String(assignment.id||ai),key=[o.id,index,allocationId,personId].join("|"),g=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:shareUnit,baseUnitCents,quantity:qty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:personId};
+    const shareUnit=people.length===1?unit:Math.floor(unit/people.length)+(pi<unit%people.length?1:0),key=[o.id,index,allocationId,personId].join("|"),g={key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:shareUnit,baseUnitCents,quantity:qty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:personId};
     g.sources.push({orderId:String(o.id),lineIndex:index,quantity:qty,unitCents:shareUnit,personId,sharePersonId:personId,allocationId,physicalQuantity:quantity,physicalUnitCents:unit});groups.set(key,g);
    });
   });
