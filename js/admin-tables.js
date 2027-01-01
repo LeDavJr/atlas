@@ -161,11 +161,18 @@ function mergeAdminTableSessions(source,target,p){
  const td=paymentData(target),sd=paymentData(source);
  const usedTxIds=new Set(td.transactions.map(t=>String(t.id||"")).filter(Boolean));
  const remap=new Map();
- const incomingTx=sd.transactions.map(t=>{
+ const incomingTx=[],seenSourceTxIds=new Set();
+ sd.transactions.forEach(t=>{
+   if(!t)return;
+   const sourceTxId=String(t.id||"");
+   if(sourceTxId&&seenSourceTxIds.has(sourceTxId))return;
+   if(sourceTxId)seenSourceTxIds.add(sourceTxId);
    const z={...t};
-   if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);let next="";do{next=old+"-merge-"+Math.random().toString(36).slice(2,10);}while(usedTxIds.has(next));z.id=next;remap.set(old,next);}
-   if(z.id)usedTxIds.add(String(z.id));return z;
- }).map(t=>({...t,creditUses:(t.creditUses||[]).map(use=>remap.has(String(use.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use)}));
+   if(sourceTxId&&usedTxIds.has(sourceTxId)){let next="";do{next=sourceTxId+"-merge-"+Math.random().toString(36).slice(2,10);}while(usedTxIds.has(next));z.id=next;remap.set(sourceTxId,next);}
+   if(z.id)usedTxIds.add(String(z.id));
+   incomingTx.push(z);
+ });
+ incomingTx.forEach(t=>{t.creditUses=(t.creditUses||[]).map(use=>remap.has(String(use.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);});
  td.transactions=[...td.transactions,...incomingTx];
  td.discountCents=Math.max(0,Number(td.discountCents)||0)+Math.max(0,Number(sd.discountCents)||0);
  td.notes=[String(td.notes||"").trim(),String(sd.notes||"").trim()].filter(Boolean).join("\n");
