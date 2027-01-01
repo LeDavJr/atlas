@@ -26,6 +26,8 @@
   let pendingPayload=null;
   let saveTimer=null;
   let sending=false;
+  let cashClosureInFlight=false;
+  let cashClosureWaiters=[];
   let employeeSaveWaiters=[];
   let saveFlushWaiters=[];
   let lastSaveSucceeded=false;
@@ -505,6 +507,10 @@
     return saved;
   }
   async function flushSave(){
+    if(cashClosureInFlight){
+      await new Promise(resolve=>cashClosureWaiters.push(resolve));
+      return flushSave();
+    }
     if(employeeInviteId)return flushEmployeeSave();
     if(!ready)return false;
     if(!pendingPayload&&!sending)return true;
@@ -580,7 +586,8 @@
     if(!ready)return false;
     pendingPayload=clone(payload||{});
     clearTimeout(saveTimer);
-    saveTimer=setTimeout(flushSave,employeeInviteId?300:300);
+    saveTimer=null;
+    if(!cashClosureInFlight)saveTimer=setTimeout(flushSave,300);
     return true;
   }
   const employeeTableHolderId=()=>String(employeeInviteId||"pad")+":"+tableLockTabId();
@@ -780,6 +787,41 @@
     });
     if(result.error)throw result.error;
     return result.data===true;
+  }
+  async function closeCashCycle(cycleId,record){
+    if(employeeInviteId||!client||!context?.restaurantId)throw new Error("La clôture de caisse nécessite une session administrateur authentifiée.");
+    if(cashClosureInFlight)throw new Error("Une clôture de caisse est déjà en cours sur cet appareil.");
+    if(!(await flushSave()))throw new Error("Les dernières modifications cloud ne sont pas enregistrées. Réessaie avant de clôturer.");
+    cashClosureInFlight=true;
+    const basePayload=clone(lastSyncedPayload||{});
+    try{
+      const {data,error}=await client.rpc("atlas_close_cash_cycle",{
+        p_restaurant_id:context.restaurantId,
+        p_cycle_id:String(cycleId||""),
+        p_record:record
+      });
+      if(error)throw error;
+      if(!data||data.ok!==true)throw new Error(data?.error||"La clôture atomique n'a pas été confirmée.");
+      if(data.payload){
+        const pendingLocal=pendingPayload?clone(pendingPayload):null;
+        clearTimeout(saveTimer);
+        saveTimer=null;
+        pendingPayload=null;
+        revision=Number(data.revision)||revision;
+        lastSyncedPayload=clone(data.payload);
+        const next=pendingLocal?mergeConcurrentPayload(basePayload,pendingLocal,data.payload):clone(data.payload);
+        const persisted=persistPayload(next);
+        emit(persisted,{revision,source:data.closed===true?"cash-closed":"cash-closure-replay"});
+        if(data.closed===true)global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,atomicCashClosure:true}}));
+        if(pendingLocal)queueSave(persisted);
+      }
+      return data;
+    }finally{
+      cashClosureInFlight=false;
+      const waiters=cashClosureWaiters.splice(0);
+      waiters.forEach(resolve=>resolve());
+      if(pendingPayload&&!saveTimer)saveTimer=setTimeout(flushSave,100);
+    }
   }
   global.AtlasCloud={
     initialize,

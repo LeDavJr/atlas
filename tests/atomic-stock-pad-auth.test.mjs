@@ -7,6 +7,23 @@ const cloud = readFileSync("js/atlas-cloud.js", "utf8");
 const employee = readFileSync("js/employee.js", "utf8");
 const admin = readFileSync("js/admin-tables.js", "utf8");
 const cashClosing = readFileSync("js/cash-closing.js", "utf8");
+const atlasCloud = readFileSync("js/atlas-cloud.js", "utf8");
+const cashClosureSql = readFileSync("supabase/migrations/20270101100000_atlas_atomic_cash_cycle_closure.sql", "utf8");
+assert.match(cashClosureSql, /for update/i, "cash closure must lock the restaurant state row before checking the active cycle");
+assert.match(cashClosureSql, /private\.has_restaurant_role\(p_restaurant_id,array\['owner','manager'\]/, "cash closure must require an authenticated owner or manager");
+assert.match(cashClosureSql, /where value->>'cycleId'=p_cycle_id/, "cash closure must detect a prior closure for the same cycle and return it idempotently");
+assert.match(cashClosureSql, /Cannot close cash cycle while tables are open/, "cash closure must independently reject open tables on the server");
+assert.match(cashClosureSql, /revision=revision\+1/, "a successful cash closure must advance the authoritative restaurant revision");
+
+assert.match(atlasCloud, /async function closeCashCycle\(cycleId,record\)/, "cash closure must use the dedicated authenticated atomic RPC");
+assert.match(atlasCloud, /client\.rpc\("atlas_close_cash_cycle"/, "cash closure RPC must be called through the authenticated Supabase client");
+assert.match(atlasCloud, /cashClosureInFlight=true/, "cash closure must serialize same-device saves while the server transaction is running");
+assert.match(atlasCloud, /mergeConcurrentPayload\(basePayload,pendingLocal,data\.payload\)/, "local edits queued during closure must be rebased over the authoritative closed-cycle state");
+assert.match(atlasCloud, /if\(cashClosureInFlight\)\{\s*await new Promise/, "other flush callers must wait until the atomic cash closure finishes");
+
+assert.match(atlasCloud, /if\(data\.payload\)/, "both winning closures and idempotent replays must apply the authoritative server payload and revision");
+assert.match(cashClosing, /window\.AtlasCloud\.closeCashCycle\(c\.id,record\)/, "cash closure must not save a full stale payload after closing the cycle");
+
 
 const adminCancellationStart = admin.indexOf("function openAdminSentItemCancellation(");
 const adminCancellationEnd = admin.indexOf("function renderAdminSentOrders(", adminCancellationStart);
