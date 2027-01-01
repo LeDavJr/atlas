@@ -4988,6 +4988,16 @@ async function dismissEmptyEmployeeTable(sessionId){
     if(id&&amount>0)returnedByProduct.set(id,(returnedByProduct.get(id)||0)+amount);
   };
   draftItems.forEach(line=>{
+    if(line.type==="menu"&&Array.isArray(line.menuSelections)){
+      line.menuSelections.forEach(selection=>{
+        if(Array.isArray(selection.stockDeductions))selection.stockDeductions.forEach(deduction=>addReturn(deduction.stockProductId,deduction.quantity));
+        else{
+          addReturn(selection.productId,1);
+          (selection.options||[]).forEach(option=>addReturn(option.stockProductId,Number(option.stockQuantity)||1));
+        }
+      });
+      return;
+    }
     if(line.stockDeducted===true)addReturn(line.productId,line.quantity);
     const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
     (line.options||[]).forEach(option=>addReturn(option.stockProductId,(Number(option.stockQuantity)||0)*trackedOptionQuantity));
