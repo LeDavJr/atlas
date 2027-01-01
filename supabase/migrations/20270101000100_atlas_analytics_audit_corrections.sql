@@ -82,6 +82,7 @@ as $$
 declare v_result jsonb;
 begin
   if (select auth.uid()) is null
+     or not private.has_analytics_permission(p_restaurant_id, 'analytics.access')
      or not private.has_analytics_permission(p_restaurant_id, 'analytics.cash') then
     raise exception 'Accès aux encaissements refusé.' using errcode = '42501';
   end if;
