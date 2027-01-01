@@ -539,6 +539,9 @@
       }
     }catch(error){
       console.error("Erreur de synchronisation Atlas:",error);
+      // Keep the failed snapshot unless a newer full snapshot is already queued.
+      // Otherwise a transient network error would silently discard the user's changes.
+      if(!pendingPayload)pendingPayload=clone(payload);
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
       lastSaveSucceeded=saved;
