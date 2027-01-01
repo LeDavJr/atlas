@@ -4979,12 +4979,11 @@ async function removeEmployeeOrderLine(sessionId,index){
   const line=session.items[index];
   if(line.type==="menu"){
     (line.menuSelections||[]).forEach(selection=>{
-      const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
-      if(product){product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));product.updatedAt=new Date().toISOString();}
-      (selection.options||[]).forEach(option=>{
-        if(!option.stockProductId)return;
-        const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));
-        if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));stock.updatedAt=new Date().toISOString();}
+      const needs=getEmployeeMenuSelectionStockNeeds(selection);
+      if(!needs)return;
+      needs.forEach((quantity,id)=>{
+        const stock=employeeState.stockProducts.find(item=>String(item.id)===String(id));
+        if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+quantity).toFixed(6));stock.updatedAt=new Date().toISOString();}
       });
     });
   }else{
