@@ -921,8 +921,8 @@ async function closeTable(id){
   if(!lock||typeof lock!=="object")return;
   const sameSession=String(lock.sessionId||"")===String(session.id);
   const sameFloor=Boolean(session.floorTableId)&&String(lock.floorTableId||"")===String(session.floorTableId);
-  const sameName=String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(session.tableName||"").trim().toLocaleLowerCase("fr-FR");
-  if(sameSession||sameFloor||sameName)delete locks[key];
+  const sameNameWithoutFloor=!session.floorTableId&&!lock.floorTableId&&String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(session.tableName||"").trim().toLocaleLowerCase("fr-FR");
+  if(sameSession||sameFloor||sameNameWithoutFloor)delete locks[key];
  });
  p.activeTableLocks=locks;
  entry.updatedAt=new Date().toISOString();
