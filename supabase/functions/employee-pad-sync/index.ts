@@ -594,10 +594,11 @@ async function mergeOwnedEmployeeTables(
     const targetTransactions = Array.isArray(targetData.transactions) ? targetData.transactions : [];
     const sourceTransactions = Array.isArray(sourceData.transactions) ? sourceData.transactions : [];
     const sourceIds = sourceTransactions.map((tx: any) => String(tx?.id || "")).filter(Boolean);
-    if (new Set(sourceIds).size !== sourceIds.length) {
-      return { ok: false, error: "La table source contient des identifiants de paiement en double. Fusion interrompue pour protéger l'historique.", status: 409 };
+    const targetIds = targetTransactions.map((tx: any) => String(tx?.id || "")).filter(Boolean);
+    if (new Set(sourceIds).size !== sourceIds.length || new Set(targetIds).size !== targetIds.length) {
+      return { ok: false, error: "L'historique source ou cible contient des identifiants de paiement en double. Fusion interrompue pour protéger l'historique.", status: 409 };
     }
-    const usedTxIds = new Set(targetTransactions.map((tx: any) => String(tx?.id || "")).filter(Boolean));
+    const usedTxIds = new Set(targetIds);
     const remap = new Map<string, string>();
     const makePaymentId = () => {
       let id = "";
