@@ -437,7 +437,7 @@ async function mutateOwnedEmployeeTable(
     const incomingPaymentRevision = Math.max(0, Math.floor(Number(incomingPaymentData.revision) || 0));
     const paymentSnapshot = (value: Record<string, any>) => JSON.stringify({
       transactions: Array.isArray(value.transactions) ? value.transactions : [],
-      discountCents: Math.max(0, Number(value.discountCents) || 0),
+      discountCents: (() => { const discount = Number(value.discountCents); return Number.isSafeInteger(discount) && discount >= 0 ? discount : 0; })(),
       notes: Array.isArray(value.notes) ? value.notes : [],
       creditUses: Array.isArray(value.creditUses) ? value.creditUses : [],
       partCount: Math.max(0, Math.floor(Number(value.partCount) || 0)),
