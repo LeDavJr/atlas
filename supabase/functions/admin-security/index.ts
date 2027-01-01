@@ -40,7 +40,7 @@ Deno.serve(async (request: Request) => {
   try {
     if (!SERVICE_ROLE_KEY) return jsonResponse({ ok: false, error: "Service de sécurité indisponible." }, 503);
     const authorization = request.headers.get("Authorization") ?? "";
-    const token = authorization.replace(/^Bearer\\s+/i, "").trim();
+    const token = authorization.replace(/^Bearer\s+/i, "").trim();
     if (!token) return jsonResponse({ ok: false, error: "Connexion Atlas requise." }, 401);
 
     const body = await request.json().catch(() => ({}));
