@@ -3612,7 +3612,9 @@ function getTablePaymentTotals(session){
   const totalCents=Math.max(0,subtotalCents-discountCents);
   return {lines,subtotalCents,discountCents,totalCents,paidCents,dueCents:Math.max(0,totalCents-paidCents)};
 }
-function paymentCreditRemaining(tx){
+function paymentCreditRemaining(tx,transactions=[]){
+  const id=String(tx?.id||"");
+  if(!id||transactions.filter(item=>String(item?.id||"")===id).length!==1)return 0;
   if(tx?.creditRemainingCents!=null)return Math.max(0,Number(tx.creditRemainingCents)||0);
   const legacyCredit=Array.isArray(tx?.allocations)&&tx.allocations.length?0:Number(tx?.amountCents)||0;
   return Math.max(0,legacyCredit);
@@ -4209,11 +4211,11 @@ async function recordTablePayment(session,method,methodLabel,state){
     const selectedDiscountCents=remainingGrossCents>0?(selectedGrossCents>=remainingGrossCents?remainingDiscountCents:Math.min(remainingDiscountCents,Math.round(remainingDiscountCents*selectedGrossCents/remainingGrossCents))):0;
     const selectedCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
     let remainingCredit=getTablePaymentCredits(data),covered=0;
-    for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditRemaining(tx)>0)){
+    for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditRemaining(tx,data.transactions)>0)){
       if(!remainingCredit)break;
       const use=Math.min(remainingCredit,selectedCents-covered);
       if(use<=0)break;
-      tx.creditRemainingCents=Math.max(0,paymentCreditRemaining(tx)-use);
+      tx.creditRemainingCents=Math.max(0,paymentCreditRemaining(tx,data.transactions)-use);
       creditUses.push({transactionId:tx.id,amountCents:use});covered+=use;remainingCredit-=use;
     }
     chosen.forEach(line=>{
@@ -4298,9 +4300,9 @@ async function recordTablePayment(session,method,methodLabel,state){
     }
     if(amountCents===totals.dueCents){
       let remainingCredit=getTablePaymentCredits(data);
-      for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditRemaining(tx)>0)){
+      for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditRemaining(tx,data.transactions)>0)){
         if(!remainingCredit)break;
-        const availableCredit=Math.max(0,paymentCreditRemaining(previous));
+        const availableCredit=Math.max(0,paymentCreditRemaining(previous,data.transactions));
         const use=Math.min(remainingCredit,availableCredit);
         if(use<=0)break;
         previous.creditRemainingCents=Math.max(0,availableCredit-use);
