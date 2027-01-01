@@ -3284,7 +3284,13 @@ function openEmployeeMenuSelection(menuId){
     for(const entry of stepHosts){const count=(choices.get(entry.index)||[]).length;if(count<entry.min||count>entry.max){showToast("Choisis entre "+entry.min+" et "+entry.max+" article(s) pour "+entry.step.name+".");return;}}
     const selected=[...choices.entries()].sort((a,b)=>a[0]-b[0]).flatMap(([,items])=>items);if(!selected.length){showToast("Sélectionne les articles du menu.");return;}
     const session=getCurrentEmployeeSession();if(!session){showToast("Aucune table active.");return;}
-    const deductions=new Map();selected.forEach(item=>{deductions.set(item.productId,(deductions.get(item.productId)||0)+1);(item.options||[]).forEach(o=>{if(o.stockProductId){const id=String(o.stockProductId);deductions.set(id,(deductions.get(id)||0)+(Number(o.stockQuantity)||1));}});});
+    const deductions=new Map();let invalidSelection=false;
+    selected.forEach(item=>{
+      const needs=getEmployeeMenuSelectionStockNeeds(item);
+      if(!needs){invalidSelection=true;return;}
+      needs.forEach((quantity,id)=>deductions.set(id,(deductions.get(id)||0)+quantity));
+    });
+    if(invalidSelection){showToast("Un article du menu ou sa recette n'est plus disponible dans le stock.");return;}
     const previousQuantities=new Map();
     for(const [id,qty] of deductions){const product=employeeState.stockProducts.find(item=>String(item.id)===id);if(!product||Number(product.quantity||0)<qty){showToast("Stock insuffisant pour "+(product?.name||"un article du menu")+".");return;}previousQuantities.set(id,Number(product.quantity)||0);}
     const previousSession=clone(session),previousStock=clone(employeeState.stockProducts),foreign=isForeignEmployeeSession(session);
@@ -3324,11 +3330,11 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
     return product;
   };
   (line.menuSelections||[]).forEach(selection=>{
-    const product=rememberStock(selection.productId);
-    if(product){product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(3));product.updatedAt=new Date().toISOString();}
-    (selection.options||[]).forEach(option=>{
-      const stock=rememberStock(option.stockProductId);
-      if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(3));stock.updatedAt=new Date().toISOString();}
+    const needs=getEmployeeMenuSelectionStockNeeds(selection);
+    if(!needs)return;
+    needs.forEach((quantity,id)=>{
+      const stock=rememberStock(id);
+      if(stock){stock.quantity=Number(((Number(stock.quantity)||0)+quantity).toFixed(6));stock.updatedAt=new Date().toISOString();}
     });
   });
   session.items.splice(lineIndex,1);
@@ -4868,6 +4874,27 @@ function getEmployeeLinkedKeg(product){const id=product?.stockSourceKegProductId
 function getEmployeeStockRequirement(product,quantity){if(Array.isArray(product?.recipeIngredients)&&product.recipeIngredients.length)return {product,quantity:0};const keg=getEmployeeLinkedKeg(product);if(keg){const serving=Number(product.servingVolumeCl)||0,litresPerKeg=Number(keg.kegVolumeL)||0;if(serving<=0||litresPerKeg<=0)return {product:keg,quantity:Infinity};return {product:keg,quantity:Number((Number(quantity)*serving/100/litresPerKeg).toFixed(6))};}const bottle=getEmployeeLinkedBottle(product);if(!bottle)return {product,quantity};const bottleVolume=Number(bottle.bottleVolumeCl)||0,serving=Number(product.servingVolumeCl)||0;if(bottleVolume<=0||serving<=0)return {product:bottle,quantity:Infinity};return {product:bottle,quantity:Number((Number(quantity)*serving/bottleVolume).toFixed(6))};}
 function getEmployeeRecipeNeeds(product,cocktailQty){const needs=new Map();for(const item of Array.isArray(product?.recipeIngredients)?product.recipeIngredients:[]){const ingredient=(employeeState?.stockProducts||[]).find(x=>String(x.id)===String(item.productId));if(!ingredient)return null;const u=String(item.unit||ingredient.unit||"unité").toLowerCase(),stockUnit=String(ingredient.unit||"unité").toLowerCase();let amount=Number(item.quantity)*Number(cocktailQty);if(!Number.isFinite(amount)||amount<=0)return null;if((u==="cl"||u==="ml")&&Number(ingredient.bottleVolumeCl)>0)amount=(u==="ml"?amount/10:amount)/Number(ingredient.bottleVolumeCl);else if((u==="cl"||u==="ml")&&stockUnit==="l")amount=amount/(u==="ml"?1000:100);else if(ingredient.kegVolumeL&&u==="l")amount=amount/Number(ingredient.kegVolumeL);else if(ingredient.kegVolumeL&&u==="cl")amount=amount/100/Number(ingredient.kegVolumeL);else if(ingredient.kegVolumeL&&u==="ml")amount=amount/1000/Number(ingredient.kegVolumeL);else if(u!==stockUnit&&!(u==="unité"&&stockUnit==="unité")&&!(u==="dose"&&stockUnit==="dose")&&!(u==="portion"&&stockUnit==="portion"))return null;const req=getEmployeeStockRequirement(ingredient,amount);if(!req.product||!Number.isFinite(req.quantity))return null;const id=String(req.product.id);needs.set(id,(needs.get(id)||0)+req.quantity);}return needs;}
 
+function getEmployeeMenuSelectionStockNeeds(selection){
+ const needs=new Map();
+ const product=employeeState?.stockProducts?.find(item=>String(item.id)===String(selection?.productId||""));
+ if(!product)return null;
+ if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length){
+  const recipeNeeds=getEmployeeRecipeNeeds(product,1);
+  if(!recipeNeeds)return null;
+  recipeNeeds.forEach((quantity,id)=>needs.set(id,(needs.get(id)||0)+quantity));
+ }else{
+  const requirement=getEmployeeStockRequirement(product,1);
+  if(!requirement.product||!Number.isFinite(requirement.quantity))return null;
+  if(requirement.quantity>0)needs.set(String(requirement.product.id),requirement.quantity);
+ }
+ (Array.isArray(selection.options)?selection.options:[]).forEach(option=>{
+  if(!option.stockProductId)return;
+  const id=String(option.stockProductId),quantity=Number(option.stockQuantity)||1;
+  needs.set(id,(needs.get(id)||0)+quantity);
+ });
+ return needs;
+}
+
 function getEmployeePreviewStockQuantity(productId){const stock=(employeeState?.stockProducts||[]).find(x=>String(x.id)===String(productId));if(!stock)return 0;if(Array.isArray(stock.recipeIngredients)&&stock.recipeIngredients.length){const needs=getEmployeeRecipeNeeds(stock,1);if(!needs)return 0;let possible=Infinity;for(const [sid,per] of needs){const available=getEmployeePreviewStockQuantity(sid);possible=Math.min(possible,per>0?Math.floor((available+1e-9)/per):0);}return Number.isFinite(possible)?Math.max(0,possible):0;}if(stock.stockSourceBottleProductId||stock.wineSourceProductId||stock.stockSourceKegProductId){const req=getEmployeeStockRequirement(stock,1);const available=getEmployeePreviewStockQuantity(req.product.id);return req.quantity>0&&Number.isFinite(req.quantity)?Math.floor((available+1e-9)/req.quantity):0;}let reserved=0;const map=employeeState?.employeePadSessionsByEmployee||{},all=Object.values(map).flatMap(e=>Array.isArray(e?.activeTables)?e.activeTables:[]),current=getCurrentEmployeeSession();if(current&&!all.some(x=>String(x.id)===String(current.id)))all.push(current);all.forEach(s=>(s.items||[]).forEach(line=>{if(line.dispatchStatus==="waiting"||line.stockDeducted===true)return;const lineProduct=(employeeState.stockProducts||[]).find(x=>String(x.id)===String(line.productId));if(lineProduct){const req=getEmployeeStockRequirement(lineProduct,Number(line.quantity)||0);if(String(req.product?.id)===String(productId)&&Number.isFinite(req.quantity))reserved+=req.quantity;}const tracked=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0)),q=Math.max(0,(Number(line.quantity)||0)-tracked);(line.options||[]).forEach(o=>{if(String(o.stockProductId||"")===String(productId))reserved+=(Number(o.stockQuantity)||0)*q;});}));return Math.max(0,Number(((Number(stock.quantity)||0)-reserved).toFixed(6)));}
 function refreshEmployeeStockProductButton(productId){
   const product=employeeState?.stockProducts?.find(item=>String(item.id)===String(productId));
@@ -5374,10 +5401,8 @@ async function dismissEmptyEmployeeTable(sessionId){
     if(!line||typeof line!=="object")return;
     if(line.type==="menu"){
       (Array.isArray(line.menuSelections)?line.menuSelections:[]).forEach(selection=>{
-        addReturn(selection.productId,1);
-        (Array.isArray(selection.options)?selection.options:[]).forEach(option=>
-          addReturn(option.stockProductId,Number(option.stockQuantity)||1)
-        );
+        const needs=getEmployeeMenuSelectionStockNeeds(selection);
+        if(needs)needs.forEach((quantity,productId)=>addReturn(productId,quantity));
       });
       return;
     }
