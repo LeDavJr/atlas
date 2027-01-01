@@ -1191,7 +1191,8 @@ function paymentCreditUsesValid(tx,transactions){
     if(!id||id===String(tx.id||"")||!Number.isSafeInteger(amount)||amount<=0||seen.has(id))return false;
     seen.add(id);
     const matches=transactions.filter(item=>String(item?.id||"")===id);
-    return matches.length===1&&!matches[0].voidedAt&&matches[0].creditRemainingCents!=null;
+    return matches.length===1&&!matches[0].voidedAt&&matches[0].creditRemainingCents!=null&&
+      Number.isSafeInteger(Number(matches[0].amountCents))&&amount<=Number(matches[0].amountCents);
   });
 }
 function refreshTablePaymentSplit(data,dueCents){
@@ -1929,7 +1930,11 @@ async function voidTablePayment(session,transactionId,state){
     alert("L'historique de ce paiement contient une référence de crédit invalide. Annulation bloquée pour protéger la caisse.");
     return;
   }
-  if(data.transactions.some(other=>!other.voidedAt&&(other.creditUses||[]).some(use=>use.transactionId===transactionId))){
+  if(data.transactions.some(other=>{
+    if(other===tx||other.voidedAt)return false;
+    if(other.creditUses!=null&&!Array.isArray(other.creditUses))return true;
+    return Array.isArray(other.creditUses)&&other.creditUses.some(use=>String(use?.transactionId||"")===String(transactionId));
+  })){
     alert("Ce paiement a déjà servi à couvrir des articles. Annule d'abord le paiement qui l'utilise.");
     return;
   }
