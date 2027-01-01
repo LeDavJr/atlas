@@ -6,6 +6,8 @@ on:
       - "supabase/functions/employee-pad-sync/index.ts"
       - "js/atlas-cloud.js"
       - "js/employee.js"
+      - "js/admin-tables.js"
+      - "js/cash-closing.js"
       - "employee.html"
       - "tests/atomic-stock-pad-auth.test.mjs"
       - ".github/workflows/atomic-stock-pad-auth.yml"
