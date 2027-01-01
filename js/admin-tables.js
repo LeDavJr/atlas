@@ -1903,12 +1903,12 @@ function adjustDraft(id,index,delta){
  if(!product){alert("Ce produit n'existe plus dans le stock.");return;}
  const qty=Math.max(0,Number(line.quantity)||0);
  const tracked=Math.min(qty,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
- const changes=new Map();
- const addRequirement=(amount,sign)=>{
+ const changes=new Map(),savedRecipe=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:[];
+ const addRequirement=(amount,sign,recipeOverride=null)=>{
   const main=getAdminStockRequirement(product,amount,p);
   if(!main.product||!Number.isFinite(main.quantity)){alert("Vérifie le stock lié à "+product.name+".");return false;}
   if(main.quantity>0)changes.set(String(main.product.id),(changes.get(String(main.product.id))||0)+sign*main.quantity);
-  const recipeNeeds=getAdminRecipeNeeds(product,amount,p);
+  const recipeNeeds=recipeOverride||getAdminRecipeNeeds(product,amount,p);
   if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){alert("Vérifie la recette et les unités de "+product.name+".");return false;}
   if(recipeNeeds)recipeNeeds.forEach((value,stockId)=>changes.set(String(stockId),(changes.get(String(stockId))||0)+sign*value));
   return true;
@@ -1920,7 +1920,8 @@ function adjustDraft(id,index,delta){
     if(option.stockProductId){const id=String(option.stockProductId);changes.set(id,(changes.get(id)||0)-(Number(option.stockQuantity)||0));}
    });
   }else{
-   if(!addRequirement(1,1))return;
+   const recordedPerUnit=savedRecipe.length?new Map(savedRecipe.map(item=>[String(item.stockProductId),Math.max(0,Number(item.quantity)||0)/Math.max(1,qty)])):null;
+   if(!addRequirement(1,1,recordedPerUnit))return;
    if(tracked>0)(line.options||[]).forEach(option=>{
     if(option.stockProductId){const id=String(option.stockProductId);changes.set(id,(changes.get(id)||0)+(Number(option.stockQuantity)||0));}
    });
@@ -1935,7 +1936,6 @@ function adjustDraft(id,index,delta){
    stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(6));
    stock.updatedAt=new Date().toISOString();
   });
-  const savedRecipe=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:[];
   if(delta>0){
    const recipeNeeds=getAdminRecipeNeeds(product,1,p);
    if(recipeNeeds){
