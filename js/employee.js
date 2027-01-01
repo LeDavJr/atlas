@@ -5146,6 +5146,7 @@ async function dismissEmptyEmployeeTable(sessionId){
     }
     processedOrderIds.add(orderId);
     (order.items||[]).forEach(item=>{
+      if(item.menuParent===true)return;
       if(item.menuChild===true){
         addReturn(item.productId,item.quantity);
       }else{
