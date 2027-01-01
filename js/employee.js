@@ -5128,6 +5128,25 @@ async function dismissEmptyEmployeeTable(sessionId){
     ?"Fermer cette table et annuler toutes ses commandes ? Les articles envoyés et ceux du panier seront remis dans les stocks. Les commandes ne seront plus visibles en préparation."
     :"Fermer cette table ? Aucun couvert ne sera comptabilisé.";
   if(!(await showPadActionConfirmation(promptText)))return;
+  const previousEmployeeState=clone(employeeState);
+  const previousSharedRaw=localStorage.getItem(ATLAS_SHARED_STORAGE_KEY);
+  const previousActiveSessionId=activeSessionId,previousActiveSessionOwnerId=activeSessionOwnerId;
+  const previousActiveSharedTable=activeSharedTable?clone(activeSharedTable):null;
+  const previousSelectedStockArea=selectedStockArea,previousSelectedCategoryId=selectedCategoryId;
+  const previousEditingEmployeeTableField=editingEmployeeTableField;
+  const restoreDismissSnapshot=async()=>{
+    employeeState=previousEmployeeState;
+    activeSessionId=previousActiveSessionId;activeSessionOwnerId=previousActiveSessionOwnerId;
+    activeSharedTable=previousActiveSharedTable;
+    selectedStockArea=previousSelectedStockArea;selectedCategoryId=previousSelectedCategoryId;
+    editingEmployeeTableField=previousEditingEmployeeTableField;
+    try{sessionStorage.setItem(EMPLOYEE_DEMO_KEY,JSON.stringify(previousEmployeeState));}catch(error){}
+    try{if(previousSharedRaw===null)localStorage.removeItem(ATLAS_SHARED_STORAGE_KEY);else localStorage.setItem(ATLAS_SHARED_STORAGE_KEY,previousSharedRaw);}catch(error){}
+    if(window.AtlasCloud?.isReady?.()&&previousSharedRaw!==null){
+      try{window.AtlasCloud.queueSave(JSON.parse(previousSharedRaw));await window.AtlasCloud.flush();}
+      catch(error){console.error("Restauration cloud après annulation de table impossible:",error);}
+    }
+  };
 
   const now=new Date().toISOString();
   const returnedByProduct=new Map();
@@ -5200,14 +5219,18 @@ async function dismissEmptyEmployeeTable(sessionId){
     // Reattach the owner context while the queued cloud mutation is committed.
     activeSessionId=session.id;activeSessionOwnerId=String(session.ownerInviteId||session.employeeSessionKey||"");activeSharedTable=session;
     const saved=saveEmployeeState({flush:true,sharedTableMode:"dismiss"});
-    if(!saved){showToast("La fermeture n'a pas pu être sauvegardée.");return;}
+    if(!saved){await restoreDismissSnapshot();showToast("La fermeture n'a pas pu être sauvegardée. La table et le stock ont été restaurés.");return;}
     const committed=await sharedTableSaveQueue;
-    if(!committed)return;
+    if(!committed){await restoreDismissSnapshot();showToast("Le cloud n'a pas confirmé l'annulation. La table et le stock ont été restaurés.");return;}
     await releasePadTableAccess();
     activeSessionId=null;activeSessionOwnerId=null;activeSharedTable=null;
   }else{
     const saved=saveEmployeeState({flush:true});
-    if(!saved){showToast("La fermeture n'a pas pu être sauvegardée. Vérifie la table avant de recommencer.");return;}
+    if(!saved){await restoreDismissSnapshot();showToast("La fermeture n'a pas pu être sauvegardée. La table et le stock ont été restaurés.");return;}
+    if(window.AtlasCloud?.isReady?.()){
+      let committed=false;try{committed=await window.AtlasCloud.flush();}catch(error){console.error("Annulation de table non confirmée par le cloud:",error);}
+      if(!committed){await restoreDismissSnapshot();showToast("Le cloud n'a pas confirmé l'annulation. La table et le stock ont été restaurés.");return;}
+    }
     await releasePadTableAccess();
   }
   showEmployeeView("home");
