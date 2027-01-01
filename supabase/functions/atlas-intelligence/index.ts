@@ -166,7 +166,14 @@ Deno.serve(async (req: Request) => {
     const { data: userData, error: userError } = await admin.auth.getUser(token);
     if (userError || !userData.user) return json({ ok: false, error: "Session invalide ou expirée." }, 401);
 
-    const body = await req.json();
+    const contentLength = Number(req.headers.get("content-length") || "0");
+    if (contentLength > 65536) return json({ ok: false, error: "Requête trop volumineuse." }, 413);
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 65536) return json({ ok: false, error: "Requête trop volumineuse." }, 413);
+    let body: any;
+    try { body = JSON.parse(rawBody); }
+    catch { return json({ ok: false, error: "Requête JSON invalide." }, 400); }
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ ok: false, error: "Corps de requête invalide." }, 400);
     const restaurantId = String(body?.restaurantId || "");
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)) {
       return json({ ok: false, error: "Restaurant invalide." }, 400);
