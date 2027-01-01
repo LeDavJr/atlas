@@ -55,7 +55,23 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Connexion Atlas requise." }, 401);
     }
 
-    const body = await request.json().catch(() => ({}));
+    const contentLength = Number(request.headers.get("content-length") || "0");
+    if (contentLength > 8192) {
+      return jsonResponse({ error: "Requête trop volumineuse." }, 413);
+    }
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 8192) {
+      return jsonResponse({ error: "Requête trop volumineuse." }, 413);
+    }
+    let body: any;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return jsonResponse({ error: "Requête JSON invalide." }, 400);
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return jsonResponse({ error: "Corps de requête invalide." }, 400);
+    }
     const inviteId = String(body?.inviteId ?? "");
     const restaurantId = String(body?.restaurantId ?? "");
     if (!/^[A-Za-z0-9_-]{20,32}$/.test(inviteId) || !/^[0-9a-f-]{36}$/i.test(restaurantId)) {
@@ -206,7 +222,7 @@ Deno.serve(async (request: Request) => {
   } catch (error) {
     console.error("Erreur send-employee-invite:", error);
     return jsonResponse({
-      error: error instanceof Error ? error.message : "Erreur inattendue pendant l'envoi."
+      error: "Une erreur interne est survenue pendant l'envoi de l'invitation. Réessaie plus tard."
     }, 500);
   }
 });
