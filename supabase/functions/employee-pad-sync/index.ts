@@ -636,6 +636,10 @@ async function mergeOwnedEmployeeTables(
         return remap.has(referencedId) ? { ...use, transactionId: remap.get(referencedId) } : use;
       })
     ];
+    // Keep historical part metadata on transactions, but reset the active split for the merged balance.
+    targetData.partSplitId = "split-merge-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    targetData.partCount = 0;
+    targetData.partTotalCents = 0;
     target.paymentData = targetData;
     target.guests = Math.max(0, Number(target.guests) || 0) + Math.max(0, Number(source.guests) || 0);
     target.notes = [String(target.notes || "").trim(), String(source.notes || "").trim()].filter(Boolean).join("\n");
