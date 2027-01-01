@@ -149,6 +149,14 @@ function ordersFor(s,p,includeClosed=false){
  return [...map.values()].filter(o=>!o.cancelled&&!o.cancelledAt&&!o.voidedAt&&(includeClosed||!o.closed)).sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
 function paymentData(s){if(!s.paymentData||typeof s.paymentData!=="object")s.paymentData={transactions:[],discountCents:0,notes:[]};if(!Array.isArray(s.paymentData.transactions))s.paymentData.transactions=[];if(!Array.isArray(s.paymentData.notes))s.paymentData.notes=[];return s.paymentData;}
+function paymentCreditAvailable(tx){
+ if(!tx||tx.voidedAt)return 0;
+ if(tx.creditRemainingCents!==undefined&&tx.creditRemainingCents!==null)return Math.max(0,Number(tx.creditRemainingCents)||0);
+ // Legacy transactions with item allocations have already been assigned to
+ // sold items; only unallocated legacy payments may become reusable credit.
+ if(Array.isArray(tx.allocations)&&tx.allocations.length)return 0;
+ return Math.max(0,Number(tx.amountCents)||0);
+}
 function adminDialog(s,p,person,index){
  // Utilise exactement les lignes calculées par le moteur de caisse, pour éviter
  // toute divergence entre l'attribution affichée et l'attribution encaissable.
@@ -1039,10 +1047,10 @@ async function recordPayment(id,method,raw){
   if(amount===t.dueCents){
    // Ne consommer que le crédit nécessaire au règlement courant : un excédent
    // antérieur doit rester disponible et ne pas disparaître lors de la clôture.
-   let creditToUse=Math.min(amount,data.transactions.filter(x=>!x.voidedAt).reduce((n,x)=>n+Math.max(0,Number(x.creditRemainingCents??x.amountCents)||0),0));
-   for(const tx of data.transactions.filter(x=>!x.voidedAt&&Number(x.creditRemainingCents??x.amountCents)>0)){
+   let creditToUse=Math.min(amount,data.transactions.filter(x=>!x.voidedAt).reduce((n,x)=>n+paymentCreditAvailable(x),0));
+   for(const tx of data.transactions.filter(x=>!x.voidedAt&&paymentCreditAvailable(x)>0)){
     if(creditToUse<=0)break;
-    const available=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),use=Math.min(creditToUse,available);
+    const available=paymentCreditAvailable(tx),use=Math.min(creditToUse,available);
     if(use<=0)continue;
     tx.creditRemainingCents=Math.max(0,available-use);
     creditUses.push({transactionId:tx.id,amountCents:use});creditToUse-=use;
@@ -1364,7 +1372,7 @@ function paymentCents(value){return Math.round((Number(value)||0)*100);}
 function getTablePaymentData(session){return paymentData(session);}
 function getTablePaymentLines(session,includeClosed=false){return paymentLines(session,current().p,includeClosed);}
 function getTablePaymentTotals(session,includeClosed=false){return totals(session,current().p,includeClosed);}
-function getTablePaymentCredits(data){return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),0);}
+function getTablePaymentCredits(data){return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+paymentCreditAvailable(tx),0);}
 function refreshTablePaymentSplit(data,dueCents){
  const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
  if(!data.partSplitId){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);splitTransactions.forEach(tx=>{if(!tx.partSplitId)tx.partSplitId=data.partSplitId;});}
@@ -1961,9 +1969,9 @@ async function recordTablePayment(session,method,methodLabel,state){
     const selectedDiscountCents=Math.max(0,Math.min(selectedGrossCents,discountAfter-discountBefore));
     const selectedCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
     let remainingCredit=getTablePaymentCredits(data),covered=0;
-    for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
+    for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditAvailable(tx)>0)){
       if(!remainingCredit)break;
-      const availableCredit=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0);
+      const availableCredit=paymentCreditAvailable(tx);
       const use=Math.min(availableCredit,remainingCredit,selectedCents-covered);
       if(use<=0)continue;
       creditUses.push({transactionId:tx.id,amountCents:use});covered+=use;remainingCredit-=use;
@@ -2046,9 +2054,9 @@ async function recordTablePayment(session,method,methodLabel,state){
     }
     if(amountCents===totals.dueCents){
       let remainingCredit=getTablePaymentCredits(data),covered=0;
-      for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
+      for(const previous of data.transactions.filter(tx=>!tx.voidedAt&&paymentCreditAvailable(tx)>0)){
         if(!remainingCredit||covered>=totals.dueCents)break;
-        const availableCredit=Math.max(0,Number(previous.creditRemainingCents??previous.amountCents)||0);
+        const availableCredit=paymentCreditAvailable(previous);
         const use=Math.min(availableCredit,remainingCredit,totals.dueCents-covered);
         if(use<=0)continue;
         creditUses.push({transactionId:previous.id,amountCents:use});covered+=use;remainingCredit-=use;
@@ -2062,7 +2070,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       });
     }
   }
-  creditUses.forEach(use=>{const credit=data.transactions.find(item=>String(item.id)===String(use.transactionId));if(credit)credit.creditRemainingCents=Math.max(0,Number(credit.creditRemainingCents??credit.amountCents)-Number(use.amountCents||0));});
+  creditUses.forEach(use=>{const credit=data.transactions.find(item=>String(item.id)===String(use.transactionId));if(credit)credit.creditRemainingCents=Math.max(0,paymentCreditAvailable(credit)-Number(use.amountCents||0));});
   const now=new Date().toISOString();
   const tx={id:"pay-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),method,methodLabel:amountCents===0?"Déjà encaissé (imputation)":methodLabel,allocationType:state.mode==="items"?"items":(allocations.length?"settlement":""),amountCents,tenderedCents:tenderedCents||amountCents,changeCents,tipCents,allocations,creditUses,partsCount,partsPaid,partCount:partsCount,partSplitId:state.mode==="parts"?data.partSplitId:"",partIndexes:Array.isArray(state.partIndexes)?state.partIndexes:[],partProgress:Array.isArray(state.partProgress)?state.partProgress:[],createdAt:now,employeeName:session.employeeName||"Administration",creditRemainingCents:allocations.length?0:amountCents};
   tablePaymentSaveLocks.add(lockKey);
