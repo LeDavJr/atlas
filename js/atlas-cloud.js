@@ -475,7 +475,7 @@
       global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:error.message||"Erreur de synchronisation"}}));
     }finally{
       sending=false;
-      if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,250);
+      if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushEmployeeSave,250);
       const waiters=employeeSaveWaiters.splice(0);
       waiters.forEach(resolve=>resolve(saved));
     }
