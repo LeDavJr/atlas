@@ -1706,31 +1706,40 @@ async function voidTablePayment(session,transactionId,state){
   if(tablePaymentSaveLocks.has(lockKey))return;
   const data=getTablePaymentData(session),tx=data.transactions.find(item=>item.id===transactionId);
   if(!tx||tx.voidedAt)return;
-  if(data.transactions.some(other=>!other.voidedAt&&(other.creditUses||[]).some(use=>use.transactionId===transactionId))){
+  if(data.transactions.some(other=>!other.voidedAt&&(other.creditUses||[]).some(use=>String(use.transactionId)===String(transactionId)))){
     alert("Ce paiement a déjà servi à couvrir des articles. Annule d'abord le paiement qui l'utilise.");
     return;
   }
   if(!confirm("Annuler ce paiement de "+paymentEuro(tx.amountCents)+" ? L'opération restera visible dans l'historique."))return;
   tablePaymentSaveLocks.add(lockKey);
   const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents;
-  (tx.creditUses||[]).forEach(use=>{
-    const credit=data.transactions.find(item=>item.id===use.transactionId);
-    if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);
-  });
-  tx.voidedAt=new Date().toISOString();tx.voidedBy=session.employeeName||"Administration";
-  if((Array.isArray(tx.partIndexes)&&tx.partIndexes.length||Array.isArray(tx.partProgress)&&tx.partProgress.length)&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&((Array.isArray(other.partIndexes)&&other.partIndexes.length)||(Array.isArray(other.partProgress)&&other.partProgress.length)))){data.partCount=0;data.partTotalCents=0;}
-  persist(session);
-  const cloudSaved=window.AtlasCloud?.isReady()?(await window.AtlasCloud.flush()):false;
-  tablePaymentSaveLocks.delete(lockKey);
-  if(!cloudSaved){
+  const restoredCredits=[];
+  const rollback=()=>{
     tx.voidedAt=null;tx.voidedBy="";
-    (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
+    restoredCredits.forEach(({credit,amountCents})=>{credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-amountCents);});
     data.partCount=oldPartCount;data.partTotalCents=oldPartTotal;
     persist(session);
-    alert("L'annulation n'a pas été confirmée par le cloud. Le paiement reste enregistré.");
-    return;
+  };
+  try{
+    (tx.creditUses||[]).forEach(use=>{
+      const credit=data.transactions.find(item=>String(item.id)===String(use.transactionId));
+      const amountCents=Math.max(0,Number(use.amountCents)||0);
+      if(credit&&amountCents>0){credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+amountCents;restoredCredits.push({credit,amountCents});}
+    });
+    tx.voidedAt=new Date().toISOString();tx.voidedBy=session.employeeName||"Administration";
+    if((Array.isArray(tx.partIndexes)&&tx.partIndexes.length||Array.isArray(tx.partProgress)&&tx.partProgress.length)&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&((Array.isArray(other.partIndexes)&&other.partIndexes.length)||(Array.isArray(other.partProgress)&&other.partProgress.length)))){data.partCount=0;data.partTotalCents=0;}
+    if(!persist(session)){rollback();return;}
+    let cloudSaved=false;
+    try{cloudSaved=Boolean(window.AtlasCloud?.isReady?.()&&await window.AtlasCloud.flush());}catch(error){console.error("Synchronisation de l'annulation du paiement impossible :",error);}
+    if(!cloudSaved){
+      rollback();
+      alert("L'annulation n'a pas été confirmée par le cloud. Le paiement reste enregistré.");
+      return;
+    }
+    renderTablePaymentModal(current().session||session,state);
+  }finally{
+    tablePaymentSaveLocks.delete(lockKey);
   }
-  renderTablePaymentModal(current().session||session,state);
 }
 window.addEventListener("pagehide",()=>{const key=heldAdminTableLockKey;if(key){try{window.AtlasCloud?.releaseRestaurantTableViewLock?.(key);}catch(error){}}clearAdminTableLock();});
 function init(){const root=$("adminTablesRoot");if(!root)return;render();$("adminOpenTableButton")?.addEventListener("click",openAdminTable);$("adminRefreshTablesButton")?.addEventListener("click",render);window.addEventListener("storage",e=>{if(e.key===KEY&&$("tablesSection")?.classList.contains("active"))render();});window.addEventListener("atlascloud:saved",()=>{if($("tablesSection")?.classList.contains("active"))render();});window.addEventListener("atlascloud:state",()=>{if($("tablesSection")?.classList.contains("active"))render();});window.addEventListener("atlasadmin:tables-updated",()=>{if(!adminSuppressTableUpdateRender&&$("tablesSection")?.classList.contains("active"))render();});window.AtlasAdminTables={render,open:id=>{selectedId=String(id);render();}};}
