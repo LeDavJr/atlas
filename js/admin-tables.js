@@ -166,6 +166,7 @@ function mergeAdminTableSessions(source,target,p){
    do{id="pay-merge-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);}while(usedTxIds.has(id));
    usedTxIds.add(id);return id;
  };
+ td.transactions.forEach(t=>{if(!String(t?.id||""))t.id=makeMergedPaymentId();});
  const incomingTx=sd.transactions.map(t=>{
    const z={...t},oldId=String(z.id||"");
    if(!oldId){z.id=makeMergedPaymentId();}
