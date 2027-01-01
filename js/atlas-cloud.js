@@ -791,12 +791,12 @@
     });
     if(error)throw error;
     if(!data||data.ok!==true)throw new Error(data?.error||"La clôture atomique n'a pas été confirmée.");
-    if(data.closed===true&&data.payload){
-      revision=Number(data.revision)||revision+1;
+    if(data.payload){
+      revision=Number(data.revision)||revision;
       lastSyncedPayload=clone(data.payload);
       const next=persistPayload(data.payload);
-      emit(next,{revision,source:"cash-closed"});
-      global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,atomicCashClosure:true}}));
+      emit(next,{revision,source:data.closed===true?"cash-closed":"cash-closure-replay"});
+      if(data.closed===true)global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,atomicCashClosure:true}}));
     }
     return data;
   }
