@@ -13,6 +13,9 @@ assert.ok(adminCancellationStart >= 0 && adminCancellationEnd > adminCancellatio
 const adminCancellationBlock = admin.slice(adminCancellationStart, adminCancellationEnd);
 assert.match(adminCancellationBlock, /let cancellationSubmitting=false/, "Admin cancellation must track an in-flight submission");
 assert.match(adminCancellationBlock, /if\(cancellationSubmitting\)return/, "repeated clicks must not start a second cancellation in the same dialog");
+assert.match(adminCancellationBlock, /const abortCancellation=message=>\{cancellationSubmitting=false;confirmButton\.disabled=false;close\.disabled=false;/, "preflight errors must unlock the cancellation dialog controls");
+const cancellationAfterLock = adminCancellationBlock.slice(adminCancellationBlock.indexOf("cancellationSubmitting=true;"), adminCancellationBlock.indexOf("if(!persist("));
+assert.doesNotMatch(cancellationAfterLock, /alert\("[^"]*"\);return;/, "preflight validation failures must use the unlock path instead of leaving the dialog stuck");
 assert.match(adminCancellationBlock, /cancellationSubmitting=true;confirmButton\.disabled=true;close\.disabled=true/, "confirmation and dismissal controls must be locked before local mutation");
 assert.match(adminCancellationBlock, /Ne relance pas cette annulation/, "failed cloud confirmation must warn against submitting a duplicate cancellation");
 
