@@ -304,7 +304,7 @@ async function persistAndConfirm(s,mutate){
   window.AtlasCloud.queueSave(previousState);
   try{await window.AtlasCloud.flush();}catch(rollbackError){console.error("Rollback cloud de la caisse impossible :",rollbackError);}
  }catch(rollbackError){console.error("Restauration locale de la caisse impossible :",rollbackError);}
- alert("Le cloud n'a pas confirmé cette opération de caisse. L'état précédent a été restauré ; vérifie le paiement avant de recommencer.");
+ alert("Le cloud n'a pas confirmé cette modification. L'état précédent a été restauré ; vérifie la synchronisation avant de recommencer.");
  return false;
 }
 
@@ -595,7 +595,7 @@ function openAdminTableDetails(session){
    }
   }
   fresh.tableName=name;fresh.guests=count;
-  if(persist(fresh)){overlay.remove();render();}
+  if(await persistAndConfirm(fresh)){overlay.remove();render();}else render();
  });
  tableInput.focus();
 }
@@ -633,7 +633,7 @@ function appendAdminEditableTableField(host,session,field,value){
     }
    }
    fresh[field]=field==="guests"?Number(next):next;
-   if(persist(fresh))render();
+   if(await persistAndConfirm(fresh))render();else render();
   });
   input.focus();
   try{input.select();}catch(error){}
@@ -724,7 +724,7 @@ function makeDraftRow(s,line,index,p){
  const plus=document.createElement("button");plus.type="button";plus.className="employee-order-quantity-button";plus.setAttribute("aria-label","Augmenter la quantité");plus.textContent="+";plus.onclick=()=>adjustDraft(s.id,index,1);
  const remove=document.createElement("button");remove.type="button";remove.className="small-button";remove.textContent="Retirer";remove.onclick=()=>removeDraft(s.id,index);
  controls.append(minus,qty,plus,remove);
- const personSelect=document.createElement("select");personSelect.className="atlas-payment-person-select";personSelect.appendChild(new Option("Non attribué",""));tablePeople(s).forEach(person=>personSelect.appendChild(new Option(person.name,person.id)));personSelect.value=line.personId||"";personSelect.disabled=Array.isArray(line.sharePersonIds)&&line.sharePersonIds.length>1;personSelect.setAttribute("aria-label","Attribuer cet article à une personne");personSelect.addEventListener("change",()=>{line.personId=personSelect.value||"";line.sharePersonIds=[];persist(s);render();});const share=document.createElement("button");share.type="button";share.className="small-button";share.textContent=(line.sharePersonIds||[]).length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":"À partager entre…";share.onclick=()=>openAdminSharePicker(s,line,ids=>{line.sharePersonIds=ids;line.personId="";persist(s);render();});
+ const personSelect=document.createElement("select");personSelect.className="atlas-payment-person-select";personSelect.appendChild(new Option("Non attribué",""));tablePeople(s).forEach(person=>personSelect.appendChild(new Option(person.name,person.id)));personSelect.value=line.personId||"";personSelect.disabled=Array.isArray(line.sharePersonIds)&&line.sharePersonIds.length>1;personSelect.setAttribute("aria-label","Attribuer cet article à une personne");personSelect.addEventListener("change",async()=>{line.personId=personSelect.value||"";line.sharePersonIds=[];await persistAndConfirm(s);render();});const share=document.createElement("button");share.type="button";share.className="small-button";share.textContent=(line.sharePersonIds||[]).length>1?"Partagé entre "+line.sharePersonIds.length+" personnes":"À partager entre…";share.onclick=()=>openAdminSharePicker(s,line,async ids=>{line.sharePersonIds=ids;line.personId="";await persistAndConfirm(s);render();});
  row.append(info,personSelect,share,controls);return row;
 }
 
@@ -765,7 +765,7 @@ function makeCatalog(s,p){
  const assignmentChoices=document.createElement("div");assignmentChoices.className="atlas-person-assignment-choices";
  [["","Non attribué"],...tablePeople(s).map((person,index)=>[String(person.id),"P"+(index+1)])].forEach(([id,label])=>{const choice=document.createElement("button");choice.type="button";choice.className="atlas-person-choice"+(String(s.activePersonId||"")===id?" is-active":"");choice.textContent=label;choice.dataset.personId=id;
  if(id){let holdTimer=null,suppressClick=false;choice.addEventListener("pointerdown",event=>{if(event.button!==undefined&&event.button!==0)return;holdTimer=setTimeout(()=>{suppressClick=true;const person=tablePeople(s).find(item=>String(item.id)===id);if(person)adminDialog(s,p,person,tablePeople(s).findIndex(item=>String(item.id)===id));},550);});["pointerup","pointerleave","pointercancel"].forEach(type=>choice.addEventListener(type,()=>{clearTimeout(holdTimer);holdTimer=null;}));choice.addEventListener("click",event=>{if(suppressClick){event.preventDefault();event.stopImmediatePropagation();suppressClick=false;}},true);choice.addEventListener("contextmenu",event=>event.preventDefault());}
- choice.addEventListener("click",()=>{s.activePersonId=id;persist(s);});assignmentChoices.appendChild(choice);});
+ choice.addEventListener("click",async()=>{s.activePersonId=id;await persistAndConfirm(s);render();});assignmentChoices.appendChild(choice);});
  assignmentBar.appendChild(assignmentChoices);wrap.appendChild(assignmentBar);
  const areas=(p.stockAreas||[]).filter(area=>area.catalogVisible!==false),categories=(p.stockCategories||[]).filter(category=>category.catalogVisible!==false),products=p.stockProducts||[];
  let [areaId,categoryId]=catalogSelection;
