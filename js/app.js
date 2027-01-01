@@ -3798,6 +3798,20 @@ function addStockArea() {
   renderStock();
 }
 
+function hasCircularCocktailRecipe(productId,recipeIngredients){
+  const graph=new Map((stockProductsData||[]).map(item=>[String(item.id),Array.isArray(item.recipeIngredients)?item.recipeIngredients.map(entry=>String(entry.productId)):[]]));
+  graph.set(String(productId),(Array.isArray(recipeIngredients)?recipeIngredients:[]).map(entry=>String(entry.productId)));
+  const visiting=new Set(),visited=new Set();
+  const visit=id=>{
+    if(id===String(productId)&&visiting.size>0)return true;
+    if(visiting.has(id))return true;
+    if(visited.has(id))return false;
+    visiting.add(id);
+    for(const child of graph.get(id)||[])if(visit(child))return true;
+    visiting.delete(id);visited.add(id);return false;
+  };
+  return (graph.get(String(productId))||[]).some(id=>visit(id));
+}
 function getStockProductReferences(productIds){
   const ids=new Set((productIds||[]).map(String));
   const references=[];
@@ -4981,6 +4995,7 @@ function renderStockProductEditor(product) {
     if(stockSourceBottleProductId&&(!Number.isFinite(servingVolumeCl)||servingVolumeCl<=0)){alert("Indiquez le volume consommé par dose en cl.");return;}if(stockSourceBottleProductId&&(!Number.isFinite(Number(linkedDoseBottle?.bottleVolumeCl))||Number(linkedDoseBottle.bottleVolumeCl)<=0)){alert("Renseignez d’abord la contenance en cl de la bouteille sélectionnée.");return;}
     const recipeIngredients=isCocktailCategory(category)?readCocktailRecipe(cocktailRecipeEditor||editor):[];
     if(isCocktailCategory(category)&&(!recipeIngredients.length||recipeIngredients.some(x=>!stockProductsData.some(p=>String(p.id)===String(x.productId))||!Number.isFinite(x.quantity)||x.quantity<=0))){alert("Ajoutez au moins un ingrédient avec une quantité valide à la recette du cocktail.");return;}
+    if(isCocktailCategory(category)&&hasCircularCocktailRecipe(product.id,recipeIngredients)){alert("Cette recette crée une dépendance circulaire avec un autre cocktail. Modifiez les ingrédients avant d’enregistrer.");return;}
     const quantityToSave=isKegCategory(category)&&Math.ceil(Math.max(0,Number(product.quantity)||0)-1e-9)===quantity?Number(product.quantity)||0:quantity;
     Object.assign(product,{name,price,purchasePriceHT,quantity:(isLinkedDoseCategory(category)||isCocktailCategory(category)||Boolean(stockSourceBottleProductId))?0:quantityToSave,unit:isKegCategory(category)?"fût":unit,kegVolumeL:isKegCategory(category)?kegVolumeL:null,recipeIngredients:isCocktailCategory(category)?recipeIngredients:[],unit,categoryId,optionGroupIds,bottleVolumeCl:(isWineBottleCategory(category)||isAlcoholBottleCategory(category)||/bouteille/i.test(unit))?bottleVolumeCl:null,servingVolumeCl:(isLinkedDoseCategory(category)||stockSourceBottleProductId)?servingVolumeCl:null,wineSourceProductId:isWineGlassCategory(category)?wineSourceProductId:null,stockSourceBottleProductId:stockSourceBottleProductId||null,stockSourceKegProductId:stockSourceKegProductId||null,appellation:editor.querySelector('[data-stock-field="appellation"]')?.value.trim()||"",grapeVariety:editor.querySelector('[data-stock-field="grapeVariety"]')?.value.trim()||"",vintage:editor.querySelector('[data-stock-field="vintage"]')?.value.trim()||"",categoryOptionGroupIds:[...(category.optionGroupIds||[])],updatedAt:new Date().toISOString()});
     if(isWineStockProduct(product)){product.winePairings=manualWinePairings;product.winePairingsSource="manual";product.winePairingsAnalyzedAt=new Date().toISOString();}
