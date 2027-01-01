@@ -31,6 +31,17 @@ begin
     raise exception 'Invalid PIN rate limit request' using errcode='42501';
   end if;
 
+  -- Opportunistically prune a bounded batch of old buckets. Invalid attempts
+  -- can otherwise create an unbounded number of per-IP rows over time.
+  delete from private.atlas_pin_rate_limits
+  where key_hash in (
+    select key_hash
+    from private.atlas_pin_rate_limits
+    where updated_at < v_now - interval '24 hours'
+    order by updated_at asc
+    limit 100
+  );
+
   insert into private.atlas_pin_rate_limits(key_hash,window_started_at,attempts,updated_at)
   values (p_key_hash,v_now,1,v_now)
   on conflict (key_hash) do update set
