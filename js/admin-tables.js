@@ -140,6 +140,7 @@ function write(p,stockReason="ajustement",employeeName=""){
 }
 
 function mergeAdminTableSessions(source,target,p){
+ if(!source?.id||!target?.id||String(source.id)===String(target.id)){alert("Fusion impossible : les deux tables doivent être différentes et identifiables.");return null;}
  const ownerMap=p.employeePadSessionsByEmployee&&typeof p.employeePadSessionsByEmployee==="object"?p.employeePadSessionsByEmployee:{};
  const targetOwnerEntry=Object.entries(ownerMap).find(([,entry])=>Array.isArray(entry?.activeTables)&&entry.activeTables.some(item=>String(item?.id)===String(target.id)));
  const legacyTargetIndex=Array.isArray(p.employeePadSessions?.activeTables)?p.employeePadSessions.activeTables.findIndex(item=>String(item?.id)===String(target.id)):-1;
@@ -185,10 +186,11 @@ function mergeAdminTableSessions(source,target,p){
  target.guests=Math.max(0,Number(target.guests)||0)+Math.max(0,Number(source.guests)||0);
  target.notes=[String(target.notes||"").trim(),String(source.notes||"").trim()].filter(Boolean).join("\n");
  Object.assign(target,targetIdentity);target.updatedAt=new Date().toISOString();
- const map=p.employeePadSessionsByEmployee||{};
- const sourceOwner=String(source.ownerInviteId||source.employeeSessionKey||"");
- const sourceEntry=map[sourceOwner];
- if(sourceEntry)sourceEntry.activeTables=(sourceEntry.activeTables||[]).filter(t=>String(t.id)!==String(source.id));
+ const map=p.employeePadSessionsByEmployee&&typeof p.employeePadSessionsByEmployee==="object"?p.employeePadSessionsByEmployee:{};
+ Object.values(map).forEach(entry=>{
+   if(Array.isArray(entry?.activeTables))entry.activeTables=entry.activeTables.filter(item=>String(item?.id)!==String(source.id));
+ });
+ if(Array.isArray(p.employeePadSessions?.activeTables))p.employeePadSessions.activeTables=p.employeePadSessions.activeTables.filter(item=>String(item?.id)!==String(source.id));
  if(targetOwnerEntry){
    const [ownerId,entry]=targetOwnerEntry;
    const index=entry.activeTables.findIndex(item=>String(item?.id)===String(target.id));
