@@ -700,15 +700,24 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     return next;
   }
   if (Array.isArray(incoming.stockProducts) && Array.isArray(next.stockProducts)) {
-    const quantities = new Map<string, number>();
+    const incomingProducts = new Map<string, Record<string, any>>();
     for (const product of incoming.stockProducts) {
       if (!isObject(product) || !product.id) continue;
       const quantity = Number(product.quantity);
-      if (Number.isFinite(quantity) && quantity >= 0) quantities.set(String(product.id), quantity);
+      const updatedAt = String(product.updatedAt || "");
+      if (Number.isFinite(quantity) && quantity >= 0 && Number.isFinite(Date.parse(updatedAt))) {
+        incomingProducts.set(String(product.id), product);
+      }
     }
     next.stockProducts = next.stockProducts.map((product: any) => {
-      const quantity = quantities.get(String(product?.id || ""));
-      return quantity === undefined ? product : { ...product, quantity };
+      const incomingProduct = incomingProducts.get(String(product?.id || ""));
+      if (!incomingProduct) return product;
+      const incomingTime = Date.parse(String(incomingProduct.updatedAt || ""));
+      const currentTime = Date.parse(String(product?.updatedAt || ""));
+      // Les instantanés PAD anciens ou non horodatés ne doivent pas écraser
+      // une quantité déjà modifiée dans Admin ou sur un autre appareil.
+      if (Number.isFinite(currentTime) && incomingTime <= currentTime) return product;
+      return { ...product, quantity: Number(incomingProduct.quantity), updatedAt: incomingProduct.updatedAt };
     });
   }
   if (isObject(incoming.floorPlanTableStates)) {
