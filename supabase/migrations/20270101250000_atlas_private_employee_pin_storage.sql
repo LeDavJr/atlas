@@ -23,8 +23,20 @@ cross join lateral jsonb_each_text(
 where h.value ~* '^[a-f0-9]{64}$'
 on conflict (restaurant_id,invite_id) do nothing;
 
-update public.restaurant_app_state
-set payload = payload - 'employeePinHashes',
+update public.restaurant_app_state s
+set payload = jsonb_set(
+      s.payload - 'employeePinHashes',
+      '{employeePinConfigured}',
+      coalesce(s.payload->'employeePinConfigured','{}'::jsonb) ||
+      coalesce((
+        select jsonb_object_agg(h.key,true)
+        from jsonb_each_text(
+          case when jsonb_typeof(s.payload->'employeePinHashes')='object'
+               then s.payload->'employeePinHashes' else '{}'::jsonb end
+        ) h
+      ),'{}'::jsonb),
+      true
+    ),
     revision = revision + 1,
     updated_at = now()
 where payload ? 'employeePinHashes';
@@ -92,7 +104,10 @@ begin
   end if;
   insert into private.atlas_employee_pin_secrets(restaurant_id,invite_id,pin_hash)
   values(p_restaurant_id,p_invite_id,p_pin_hash);
-  update public.restaurant_app_state set revision=v_state.revision+1,updated_at=now()
+  update public.restaurant_app_state
+  set payload=jsonb_set(payload,'{employeePinConfigured}',
+        coalesce(payload->'employeePinConfigured','{}'::jsonb)||jsonb_build_object(p_invite_id,true),true),
+      revision=v_state.revision+1,updated_at=now()
   where restaurant_id=p_restaurant_id;
   return jsonb_build_object('saved',true,'revision',v_state.revision+1);
 end;
@@ -145,8 +160,13 @@ begin
   if not (v_invitations ? p_invite_id) then raise exception 'EMPLOYEE_INVITATION_NOT_FOUND'; end if;
   delete from private.atlas_employee_pin_secrets where restaurant_id=p_restaurant_id and invite_id=p_invite_id;
   update public.restaurant_app_state
-  set payload=jsonb_set(v_state.payload,'{employeeInvitations}',
-      jsonb_set(v_invitations,array[p_invite_id],(v_invitations->p_invite_id)||jsonb_build_object('pinResetAt',p_reset_at),true),true),
+  set payload=jsonb_set(
+        jsonb_set(v_state.payload,'{employeeInvitations}',
+          jsonb_set(v_invitations,array[p_invite_id],(v_invitations->p_invite_id)||jsonb_build_object('pinResetAt',p_reset_at),true),true),
+        '{employeePinConfigured}',
+        coalesce(v_state.payload->'employeePinConfigured','{}'::jsonb)||jsonb_build_object(p_invite_id,false),
+        true
+      ),
       revision=v_state.revision+1,updated_at=now()
   where restaurant_id=p_restaurant_id;
   return v_state.revision+1;
