@@ -1178,10 +1178,20 @@ function paymentCreditRemaining(tx,transactions=[]){
   return Math.max(0,legacyCredit);
 }
 function getTablePaymentCredits(data){
-  return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>{
-    const legacyCredit=Array.isArray(tx.allocations)&&tx.allocations.length?0:Number(tx.amountCents)||0;
-    return sum+Math.max(0,Number(tx.creditRemainingCents??legacyCredit)||0);
-  },0);
+  return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>
+    sum+paymentCreditRemaining(tx,data.transactions),0);
+}
+function paymentCreditUsesValid(tx,transactions){
+  if(!Array.isArray(tx?.creditUses))return false;
+  const seen=new Set();
+  return tx.creditUses.every(use=>{
+    if(!use||typeof use!=="object")return false;
+    const id=String(use.transactionId||""),amount=Number(use.amountCents);
+    if(!id||id===String(tx.id||"")||!Number.isSafeInteger(amount)||amount<=0||seen.has(id))return false;
+    seen.add(id);
+    const matches=transactions.filter(item=>String(item?.id||"")===id);
+    return matches.length===1&&!matches[0].voidedAt&&matches[0].creditRemainingCents!=null;
+  });
 }
 function refreshTablePaymentSplit(data,dueCents){
  const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
@@ -1914,6 +1924,10 @@ async function voidTablePayment(session,transactionId,state){
   if(!window.AtlasCloud?.isReady?.()){alert("Connexion cloud indisponible : le paiement reste inchangé.");return;}
   const data=getTablePaymentData(session),tx=data.transactions.find(item=>item.id===transactionId);
   if(!tx||tx.voidedAt)return;
+  if(!paymentCreditUsesValid(tx,data.transactions)){
+    alert("L'historique de ce paiement contient une référence de crédit invalide. Annulation bloquée pour protéger la caisse.");
+    return;
+  }
   if(data.transactions.some(other=>!other.voidedAt&&(other.creditUses||[]).some(use=>use.transactionId===transactionId))){
     alert("Ce paiement a déjà servi à couvrir des articles. Annule d'abord le paiement qui l'utilise.");
     return;
