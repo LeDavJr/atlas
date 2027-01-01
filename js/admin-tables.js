@@ -149,6 +149,11 @@ function ordersFor(s,p,includeClosed=false){
  return [...map.values()].filter(o=>!o.cancelled&&!o.cancelledAt&&!o.voidedAt&&(includeClosed||!o.closed)).sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
 }
 function paymentData(s){if(!s.paymentData||typeof s.paymentData!=="object")s.paymentData={transactions:[],discountCents:0,notes:[]};if(!Array.isArray(s.paymentData.transactions))s.paymentData.transactions=[];if(!Array.isArray(s.paymentData.notes))s.paymentData.notes=[];return s.paymentData;}
+function paymentRecordedAmountCents(tx){
+ if(!tx||tx.voidedAt)return 0;
+ const amount=Number(tx.amountCents);
+ return Number.isFinite(amount)&&amount>0?Math.floor(amount):0;
+}
 function paymentCreditAvailable(tx){
  if(!tx||tx.voidedAt)return 0;
  const explicit=tx.creditRemainingCents!==undefined&&tx.creditRemainingCents!==null;
@@ -236,7 +241,7 @@ function paymentLines(s,p,includeClosed=false){
  });g.remainingQuantity=Math.max(0,g.quantity-g.paidQuantity);g.grossCents=g.quantity*g.unitCents;g.remainingCents=g.remainingQuantity*g.unitCents;});
  return [...groups.values()];
 }
-function totals(s,p,includeClosed=false){const data=paymentData(s),lines=paymentLines(s,p,includeClosed),subtotal=lines.reduce((n,x)=>n+x.grossCents,0),discount=Math.min(subtotal,Math.max(0,Number(data.discountCents)||0)),paid=data.transactions.filter(t=>!t.voidedAt).reduce((n,t)=>n+(Number(t.amountCents)||0),0),total=Math.max(0,subtotal-discount);return {lines,subtotalCents:subtotal,discountCents:discount,totalCents:total,paidCents:paid,dueCents:Math.max(0,total-paid)};}
+function totals(s,p,includeClosed=false){const data=paymentData(s),lines=paymentLines(s,p,includeClosed),subtotal=lines.reduce((n,x)=>n+x.grossCents,0),rawDiscount=Number(data.discountCents),discount=Math.min(subtotal,Number.isFinite(rawDiscount)&&rawDiscount>0?Math.floor(rawDiscount):0),paid=data.transactions.reduce((n,t)=>n+paymentRecordedAmountCents(t),0),total=Math.max(0,subtotal-discount);return {lines,subtotalCents:subtotal,discountCents:discount,paidCents:paid,dueCents:Math.max(0,total-paid)};}
 function orderRows(s,p){const rows=[];(s.items||[]).forEach((x,i)=>rows.push({kind:"draft",index:i,line:x}));ordersFor(s,p).forEach(o=>(o.items||[]).forEach(x=>rows.push({kind:"sent",order:o,line:x})));return rows;}
 function write(p,stockReason="ajustement",employeeName=""){
  const map=p.employeePadSessionsByEmployee||{};
