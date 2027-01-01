@@ -1917,7 +1917,13 @@ async function voidTablePayment(session,transactionId,state){
     alert("L'annulation n'a pas pu être enregistrée localement. Le paiement reste inchangé.");
     return;
   }
-  const cloudSaved=window.AtlasCloud?.isReady()?(await window.AtlasCloud.flush()):false;
+  let cloudSaved=false;
+  try{
+    cloudSaved=window.AtlasCloud?.isReady()?(await window.AtlasCloud.flush())===true:false;
+  }catch(error){
+    console.error("Confirmation cloud de l’annulation impossible :",error);
+    cloudSaved=false;
+  }
   tablePaymentSaveLocks.delete(lockKey);
   if(!cloudSaved){
     const rollbackSession=current().session||session;
