@@ -105,7 +105,7 @@ const $=id=>document.getElementById(id);
 const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(e){return {};}};
 const money=cents=>(Number(cents||0)/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const cents=value=>Math.round((Number(value)||0)*100);
+const cents=value=>{const amount=Number(value);if(!Number.isFinite(amount))return 0;return Math.max(-Number.MAX_SAFE_INTEGER,Math.min(Number.MAX_SAFE_INTEGER,Math.round(amount*100)));};
 function sessions(p){
  const map=p.employeePadSessionsByEmployee&&typeof p.employeePadSessionsByEmployee==="object"?p.employeePadSessionsByEmployee:{},out=[];
  Object.entries(map).forEach(([ownerId,entry])=>(Array.isArray(entry?.activeTables)?entry.activeTables:[]).forEach(s=>{
