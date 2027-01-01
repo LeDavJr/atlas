@@ -822,10 +822,18 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
         mergedTables.set(id, clone(table));
         continue;
       }
+      const currentTableRevision = Number(currentTable.serverRevision);
+      const incomingTableRevision = Number(table.serverRevision);
+      // Une sauvegarde globale PAD ne doit pas contourner le contrôle de version
+      // appliqué par update-table. L'horodatage client seul n'est pas fiable.
+      if (Number.isFinite(currentTableRevision) && currentTableRevision > 0 &&
+          (!Number.isFinite(incomingTableRevision) || incomingTableRevision !== currentTableRevision)) {
+        continue;
+      }
       const incomingTime = Date.parse(String(table.updatedAt || ""));
       const currentTime = Date.parse(String(currentTable.updatedAt || ""));
-      // Les sauvegardes globales PAD ne doivent ni ressusciter une table clôturée
-      // (les clôtures passent par update-table), ni écraser une table plus récente.
+      // Compatibilité des tables legacy ; les tables versionnées doivent aussi
+      // porter la même révision avant qu'une édition globale puisse être fusionnée.
       if (Number.isFinite(incomingTime) && (!Number.isFinite(currentTime) || incomingTime > currentTime)) {
         mergedTables.set(id, clone(table));
       }
