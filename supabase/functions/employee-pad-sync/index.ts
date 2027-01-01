@@ -601,7 +601,7 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
         const cancellationAt = validTimestamp(raw.cancelledAt);
         const voidedAt = validTimestamp(raw.voidedAt);
         const stockReturnedAt = validTimestamp(raw.stockReturnedAt);
-        const incomingCancelled = raw.cancelled === true || Boolean(cancellationAt) || Boolean(voidedAt) || Boolean(stockReturnedAt);
+        const incomingCancelled = raw.cancelled === true || raw.closed === true || Boolean(cancellationAt) || Boolean(voidedAt) || Boolean(stockReturnedAt);
         output[existingIndex] = {
           ...existingOrder,
           stationStatus,
