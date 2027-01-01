@@ -201,7 +201,7 @@ function mergeAdminTableSessions(source,target,p){
  const remap=new Map();
  const incomingTx=sd.transactions.map(t=>{
    const z={...t};
-   if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);z.id=old+"-merge-"+Math.random().toString(36).slice(2,8);remap.set(old,z.id);}
+   if(z.id&&usedTxIds.has(String(z.id))){const old=String(z.id);let candidate;do{candidate=old+"-merge-"+Math.random().toString(36).slice(2,10);}while(usedTxIds.has(candidate));z.id=candidate;remap.set(old,candidate);}
    if(z.id)usedTxIds.add(String(z.id));
    if(Array.isArray(z.creditUses))z.creditUses=z.creditUses.map(use=>remap.has(String(use.transactionId||""))?{...use,transactionId:remap.get(String(use.transactionId))}:use);
    if(Array.isArray(z.allocations))z.allocations=z.allocations.map(a=>a&&typeof a==="object"&&a.sharePersonId&&personRemap.has(String(a.sharePersonId))?{...a,sharePersonId:personRemap.get(String(a.sharePersonId))}:a);
