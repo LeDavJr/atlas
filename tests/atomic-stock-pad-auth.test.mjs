@@ -452,7 +452,7 @@ assert.doesNotMatch(adminCancelBlock, /\\\\n\\s+const freshOriginalQuantity/, "A
 assert.match(adminCancelBlock, /qty>freshAvailableQuantity/, "a stale second cancellation dialog must not cancel an already-cancelled quantity again");
 assert.match(adminCancelBlock, /if\(!Number\.isInteger\(qty\)\|\|qty<1\|\|qty>freshAvailableQuantity\)/, "Admin cancellation must reject fractional, zero and excessive quantities after re-reading");
 assert.match(adminCancelBlock, /stockDeltas=new Map/, "Admin cancellation stock returns must be accumulated before changing inventory");
-assert.match(adminCancelBlock, /if\(!stock\)\{alert\(/, "Admin cancellation must abort all stock restoration if a linked component is missing");
+assert.match(adminCancelBlock, /if\(!stock\)\{abortCancellation\(/, "Admin cancellation must abort all stock restoration and unlock the dialog if a linked component is missing");
 assert.match(adminCancelBlock, /Number\.isFinite\(amount\)\|\|amount<0/, "Admin cancellation must reject malformed recipe deduction quantities before restoring stock");
 assert.match(adminCancelBlock, /Number\.isFinite\(perUnit\)\|\|perUnit<0/, "Admin cancellation must reject malformed option component quantities before restoring stock");
 assert.match(adminCancelBlock, /if\(!Number\.isFinite\(amount\)\|\|amount<0(?:\|\|[^)]*)?\)/, "Admin cancellation must validate every accumulated stock return before changing inventory");
