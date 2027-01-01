@@ -23,6 +23,11 @@ assert.match(atlasCloud, /if\(cashClosureInFlight\)\{\s*await new Promise/, "oth
 
 assert.match(atlasCloud, /if\(data\.payload\)/, "both winning closures and idempotent replays must apply the authoritative server payload and revision");
 assert.match(cashClosing, /window\.AtlasCloud\.closeCashCycle\(c\.id,record\)/, "cash closure must not save a full stale payload after closing the cycle");
+assert.match(admin, /cashRegister\.paymentArchive/, "Admin table closure must archive payment transactions before completed-table history can be pruned");
+assert.match(edge, /cashRegister\.paymentArchive/, "employee PAD table closure must archive payment transactions server-side");
+assert.match(edge, /paymentArchive\.slice\(-10000\)/, "the independent payment archive must retain a large bounded history beyond the 100-table UI history");
+assert.match(cashClosing, /\(reg\(p\)\.paymentArchive\|\|\[\]\)\.forEach\(t=>add\(t\)\)/, "cash closing totals must read the independent payment archive before the capped table history");
+
 
 
 const adminCancellationStart = admin.indexOf("function openAdminSentItemCancellation(");
