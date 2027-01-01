@@ -461,12 +461,11 @@ assert.match(adminCancelBlock, /!Number\.isFinite\(currentQuantity\)\|\|currentQ
 assert.match(adminCancelBlock, /Number\(stock\.quantity\)\+amount/, "Admin cancellation must apply validated returns without silently coercing invalid stock balances to zero");
 assert.match(adminCancelBlock, /for\(const \[stockId,amount\] of stockDeltas\)[\s\S]*?for\(const \[stockId,amount\] of stockDeltas\)/, "Admin cancellation must validate the complete stock return set before applying any quantity changes");
 assert.match(adminCancelBlock, /freshLine\.cancellationHistory\.push/, "Admin cancellation must retain an item-level audit event");
-assert.match(adminCancelBlock, /if\(freshLine\.menuParent\)[\s\S]*?getAdminStockRequirement\(selectedProduct,qty,p\)/, "restoring a cancelled menu must return the stock requirements of its selected components");
-assert.match(adminCancelBlock, /selectedRecipe=getAdminRecipeNeeds\(selectedProduct,qty,p\)/, "restoring a cancelled menu must return recipe ingredients for selected components");
+assert.match(adminCancelBlock, /if\(freshLine\.menuParent\)[\s\S]*?addStock\(selectedProduct\.id,qty\)/, "menu cancellation must return only the exact selected catalog product deducted when the menu was added");
 assert.match(adminCancelBlock, /selection\.options[\s\S]*?option\.stockQuantity/, "restoring a cancelled menu must include stock-linked selected options");
 assert.match(adminCancelBlock, /if\(!selectedProduct\)[\s\S]*?Annulation interrompue sans modifier les stocks/, "menu cancellation must stop when a selected component is missing");
-assert.match(adminCancelBlock, /if\(!selectedRequirement\?\.product\|\|!Number\.isFinite\(Number\(selectedRequirement\.quantity\)\)\|\|Number\(selectedRequirement\.quantity\)<0\)/, "menu cancellation must reject invalid component stock requirements");
-assert.match(adminCancelBlock, /if\(selectedRecipe\)for\(const \[stockId,amount\] of selectedRecipe\)[\s\S]*?addStock\(stockId,amount\)/, "menu cancellation must aggregate each selected component recipe before applying stock returns");
+assert.doesNotMatch(adminCancelBlock, /getAdminRecipeNeeds\(selectedProduct,qty,p\)/, "menu cancellation must not restore recipe ingredients that menu creation did not deduct");
+assert.doesNotMatch(adminCancelBlock, /getAdminStockRequirement\(selectedProduct,qty,p\)/, "menu cancellation must not restore linked keg or bottle stock that menu creation did not deduct");
 assert.ok(adminCancelBlock.indexOf("if(!selectedProduct)") < adminCancelBlock.indexOf("for(const [stockId,amount] of stockDeltas){const stock="), "all menu component references must be checked before stock balances are changed");
 assert.ok(adminCancelBlock.indexOf("for(const [stockId,amount] of stockDeltas){const stock=") < adminCancelBlock.indexOf("stock.quantity=Number((Number(stock.quantity)+amount).toFixed(3))"), "all stock return balances must be preflighted before any inventory quantity is updated");
 assert.match(admin, /items:orderItems\.map\(\(item,index\)=>\(\{\.\.\.item,lineId:String\(item\.lineId\|\|orderId\+"-line-"\+\(index\+1\)\)\}\)\)/, "Admin tickets must persist stable identifiers for each sent item");
@@ -512,3 +511,19 @@ assert.match(cloud, /managerSessionToken=result\.valid===true\?String\(result\.m
 assert.match(cloud, /function clearManagerAuthorization\(\)\s*\{\s*managerSessionToken="";\s*\}/, "manager authorization must be explicitly clearable");
 assert.doesNotMatch(edge, /\\\\n/, "edge function source must not contain escaped newline text in executable statements");
 console.log("PASS: manager-only stock quantity synchronization is server-authorized and token lifecycle is wired");
+
+const menuCancelScopeStart = admin.indexOf("const menuInstanceId=String(freshLine.menuInstanceId||\"\");");
+const menuCancelScopeEnd = admin.indexOf("for(const selection of menuSelections)", menuCancelScopeStart);
+assert.ok(menuCancelScopeStart >= 0 && menuCancelScopeEnd > menuCancelScopeStart, "menu cancellation must derive its restorable components from dispatched child tickets");
+const menuCancelScope = admin.slice(menuCancelScopeStart, menuCancelScopeEnd);
+assert.match(menuCancelScope, /child\.menuChild===true/, "only dispatched menu child tickets may authorize component stock returns");
+assert.match(menuCancelScope, /\(freshSession\.sentOrders\|\|\[\]\)\.flatMap\(sentOrder=>\(sentOrder\.items\|\|\[\]\)\.filter\(child=>/, "cancellation must inspect every sent ticket, not only the ticket containing the menu parent");
+assert.match(menuCancelScope, /String\(child\.menuInstanceId\|\|""\)===menuInstanceId/, "a dispatched child from another menu instance must never authorize stock restoration");
+assert.match(menuCancelScope, /String\(child\.menuParentLineId\|\|""\)===parentLineId/, "a child must be linked to the exact parent line, not merely the same menu instance");
+assert.match(menuCancelScope, /dispatchedCounts\.set\(key,\(dispatchedCounts\.get\(key\)\|\|0\)\+1\)/, "each dispatched duplicate component must be counted separately");
+assert.match(menuCancelScope, /dispatchedCounts\.set\(key,count-1\)/, "each parent selection may be restored only once per matching dispatched child");
+assert.match(menuCancelScope, /if\(!menuSelections\.length\)\{abortCancellation\(/, "missing dispatch proof must fail closed before any stock change");
+assert.match(menuCancelScope, /String\(child\.menuParentLineId\|\|""\)===parentLineId/, "dispatched components must belong to the exact menu parent line");
+assert.match(menuCancelScope, /const dispatchedCounts=new Map\(\)/, "duplicate menu selections must be counted individually");
+assert.match(menuCancelScope, /if\(!menuSelections\.length\)\{abortCancellation\(/, "cancellation must fail closed when no dispatched component is provable");
+console.log("PASS: Admin menu cancellation restores only components dispatched across all tickets");
