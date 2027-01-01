@@ -1720,6 +1720,8 @@ async function recordTablePayment(session,method,methodLabel,state){
   if(tablePaymentSaveLocks.has(lockKey)){alert("Un encaissement est déjà en cours de validation.");return;}
   if(!window.AtlasCloud?.isReady?.()){alert("Connexion cloud indisponible : aucun paiement n’a été enregistré. Reconnecte-toi puis réessaie.");return;}
   const data=getTablePaymentData(session),totals=getTablePaymentTotals(session);
+  const previousSplitState={partCount:data.partCount,partTotalCents:data.partTotalCents,partSplitId:data.partSplitId};
+  const restoreSplitState=()=>{data.partCount=previousSplitState.partCount;data.partTotalCents=previousSplitState.partTotalCents;data.partSplitId=previousSplitState.partSplitId;};
   let amountCents=0,tenderedCents=0,changeCents=0,tipCents=0,allocations=[],creditUses=[],partsCount=0,partsPaid=0;
   if(state.mode==="items"){
     const selected=state.selected||{};
@@ -1777,12 +1779,12 @@ async function recordTablePayment(session,method,methodLabel,state){
       const entered=String(state.amountValue??"").trim();
       const enteredNumber=entered?Number(entered.replace(/\\s/g,"").replace(",", ".")):partDue;
       const requested=Number.isFinite(enteredNumber)?Math.round(enteredNumber*100):NaN;
-      if(!Number.isInteger(requested)||requested<=0){alert("Indique un montant valide supérieur à 0 €.");return;}
+      if(!Number.isInteger(requested)||requested<=0){restoreSplitState();alert("Indique un montant valide supérieur à 0 €.");return;}
       tenderedCents=requested;
       if(method==="cash"){amountCents=Math.min(requested,partDue);changeCents=Math.max(0,requested-partDue);}
       else if(method==="card"){amountCents=Math.min(requested,partDue);tipCents=Math.max(0,requested-partDue);}
       else if(method==="ancv"||method==="meal_ticket")amountCents=Math.min(requested,partDue);
-      else{if(requested>partDue){alert("Le montant dépasse le reste à payer sur cette/ces part(s).");return;}amountCents=requested;}
+      else{if(requested>partDue){restoreSplitState();alert("Le montant dépasse le reste à payer sur cette/ces part(s).");return;}amountCents=requested;}
       let toAllocate=amountCents;const progress=[];
       indexes.forEach(index=>{const take=Math.min(toAllocate,target(index)-paid(index));if(take>0){progress.push({index,amountCents:take});toAllocate-=take;}});
       state.partProgress=progress;
@@ -1809,6 +1811,7 @@ async function recordTablePayment(session,method,methodLabel,state){
       }
     }
     if(!Number.isInteger(amountCents)||amountCents<=0||amountCents>totals.dueCents){
+      if(state.mode==="parts")restoreSplitState();
       alert(method==="cash"?"Le montant en espèces doit être supérieur à 0 € et la table doit avoir un solde à régler.":"Montant invalide. Le paiement doit être supérieur à 0 € et ne pas dépasser le reste dû.");
       return;
     }
@@ -1838,6 +1841,7 @@ async function recordTablePayment(session,method,methodLabel,state){
   const saved=persist(session);
   if(!saved){
     data.transactions.pop();
+    restoreSplitState();
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
     tablePaymentSaveLocks.delete(lockKey);alert("Le paiement n'a pas pu être sauvegardé.");return;
   }
@@ -1846,6 +1850,7 @@ async function recordTablePayment(session,method,methodLabel,state){
     const rollbackSession=current().session||session;
     const rollbackData=getTablePaymentData(rollbackSession);
     rollbackData.transactions=rollbackData.transactions.filter(item=>item.id!==tx.id);
+    rollbackData.partCount=previousSplitState.partCount;rollbackData.partTotalCents=previousSplitState.partTotalCents;rollbackData.partSplitId=previousSplitState.partSplitId;
     (tx.creditUses||[]).forEach(use=>{const credit=rollbackData.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);});
     tablePaymentSaveLocks.delete(lockKey);
     persist(rollbackSession);
