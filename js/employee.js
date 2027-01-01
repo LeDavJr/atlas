@@ -1946,7 +1946,7 @@ function getPadOrdersForSession(session,sharedOrders=readPadSharedOrders()){
     const matchesLegacy=!order.employeeSessionId&&String(order.tableName||"").toLocaleLowerCase("fr-FR")===tableName;
     if(!matchesSession&&!matchesLegacy)return;
     const previous=merged.get(String(order.id))||{};
-    merged.set(String(order.id),{...previous,...order,items:previous.items||order.items,stationStatus:order.stationStatus||previous.stationStatus||{},stationReceivedAt:order.stationReceivedAt||previous.stationReceivedAt||{},stationCompletedAt:order.stationCompletedAt||previous.stationCompletedAt||{},stationAcknowledgedAt:order.stationAcknowledgedAt||previous.stationAcknowledgedAt||{}});
+    merged.set(String(order.id),{...previous,...order,items:Array.isArray(previous.items)&&previous.items.length?previous.items:(Array.isArray(order.items)?order.items:[]),stationStatus:{...(previous.stationStatus||{}),...(order.stationStatus||{})},stationReceivedAt:{...(previous.stationReceivedAt||{}),...(order.stationReceivedAt||{})},stationCompletedAt:{...(previous.stationCompletedAt||{}),...(order.stationCompletedAt||{})},stationAcknowledgedAt:{...(previous.stationAcknowledgedAt||{}),...(order.stationAcknowledgedAt||{})}});
   });
   return [...merged.values()]
     .sort((a,b)=>new Date(a.serverSentAt||a.createdAt)-new Date(b.serverSentAt||b.createdAt));
