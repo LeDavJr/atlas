@@ -259,20 +259,36 @@ function safeEmployeePayload(row: Record<string, any>, inviteId: string, invitat
   };
 }
 
-const kioskPinAttempts = new Map<string, { count: number; resetAt: number }>();
-const managerPinAttempts = new Map<string, { count: number; resetAt: number }>();
-const employeePinAttempts = new Map<string, { count: number; resetAt: number }>();
 async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function clientIp(request: Request): string {
+  return String(request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown")
+    .split(",")[0].trim().slice(0, 100) || "unknown";
+}
+
+async function consumePinAttempt(admin: ReturnType<typeof createClient>, scope: string) {
+  const keyHash = await sha256Hex(SERVICE_ROLE_KEY + "\n" + scope);
+  const { data, error } = await admin.rpc("atlas_consume_pin_attempt", {
+    p_key_hash: keyHash, p_limit: 8, p_window_seconds: 900
+  });
+  if (error) throw error;
+  const result = isObject(data) ? data : {};
+  return { allowed: result.allowed === true };
+}
+
+async function clearPinAttempts(admin: ReturnType<typeof createClient>, scope: string) {
+  const keyHash = await sha256Hex(SERVICE_ROLE_KEY + "\n" + scope);
+  const { error } = await admin.rpc("atlas_clear_pin_attempts", { p_key_hash: keyHash });
+  if (error) throw error;
+}
+
 async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string) {
-  const now = Date.now();
-  const attempt = kioskPinAttempts.get(ip);
-  if (attempt && attempt.resetAt > now && attempt.count >= 8) return { limited: true, inviteId: null };
-  if (!attempt || attempt.resetAt <= now) kioskPinAttempts.set(ip, { count: 1, resetAt: now + 900000 });
-  else kioskPinAttempts.set(ip, { count: attempt.count + 1, resetAt: attempt.resetAt });
+  const scope = "kiosk:" + String(restaurantId || "all") + ":" + ip;
+  const attempt = await consumePinAttempt(admin, scope);
+  if (!attempt.allowed) return { limited: true, inviteId: null };
   const pinHash = await sha256Hex(pin);
   let match: string | null = null;
   for (let offset = 0; offset < 10000; offset += 500) {
@@ -295,7 +311,7 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
     }
     if (rows.length < 500) break;
   }
-  if (match) { kioskPinAttempts.delete(ip); return { limited: false, inviteId: match }; }
+  if (match) { await clearPinAttempts(admin, scope); return { limited: false, inviteId: match }; }
   return { limited: false, inviteId: null };
 }
 
@@ -1126,24 +1142,22 @@ Deno.serve(async (request: Request) => {
       if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Compte employé invalide." }, 400);
       const pinHash = String(body.pinHash || "");
       if (!/^[a-f0-9]{64}$/i.test(pinHash)) return jsonResponse({ ok: false, error: "Code administrateur invalide." }, 400);
-      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const attemptKey = "manager:" + ip;
-      const now = Date.now();
-      const attempt = managerPinAttempts.get(attemptKey);
-      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
-      if (!attempt || attempt.resetAt <= now) managerPinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
-      else managerPinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const sessionToken = String(body.sessionToken || "");
       if (!await verifyPadSessionToken(SERVICE_ROLE_KEY, sessionToken, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""))) {
         return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
       }
+      const ip = clientIp(request);
+      const attemptScope = "manager:" + String(found.row.restaurant_id || "") + ":" + inviteId + ":" + ip;
+      if (!(await consumePinAttempt(admin, attemptScope)).allowed) {
+        return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      }
       const { data: settingsRow, error: settingsError } = await admin.from("restaurant_settings").select("settings").eq("restaurant_id", found.row.restaurant_id).maybeSingle();
       if (settingsError) throw settingsError;
       const settings = isObject(settingsRow?.settings) ? settingsRow.settings : {};
       const valid = Boolean(settings.managerPinHash && settings.managerPinHash === pinHash);
-      if (valid) managerPinAttempts.delete(attemptKey);
+      if (valid) await clearPinAttempts(admin, attemptScope);
       const managerSessionToken = valid ? await createManagerSessionToken(SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""), String(settings.managerPinHash || "")) : "";
       return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
     }
@@ -1418,17 +1432,15 @@ Deno.serve(async (request: Request) => {
     if (action === "verify-pin") {
       const pin = String(body.pin || "");
       if (!/^\d{4}$/.test(pin)) return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
-      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const attemptKey = "employee:" + inviteId + ":" + ip;
-      const now = Date.now();
-      const attempt = employeePinAttempts.get(attemptKey);
-      if (attempt && attempt.resetAt > now && attempt.count >= 8) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
-      if (!attempt || attempt.resetAt <= now) employeePinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
-      else employeePinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
+      const ip = clientIp(request);
+      const attemptScope = "employee:" + String(row.restaurant_id || "") + ":" + inviteId + ":" + ip;
+      if (!(await consumePinAttempt(admin, attemptScope)).allowed) {
+        return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      }
       const hashes = isObject(row.payload?.employeePinHashes) ? row.payload.employeePinHashes : {};
       const expectedHash = String(hashes[inviteId] || "");
       const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
-      if (valid) employeePinAttempts.delete(attemptKey);
+      if (valid) await clearPinAttempts(admin, attemptScope);
       const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")) : "";
       return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash), ...(sessionToken ? { sessionToken } : {}) });
     }
