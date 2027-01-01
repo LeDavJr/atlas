@@ -185,6 +185,18 @@ function mergeAdminTableSessions(source,target,p){
  const sourceOwner=String(source.ownerInviteId||source.employeeSessionKey||"");
  const sourceEntry=map[sourceOwner];
  if(sourceEntry)sourceEntry.activeTables=(sourceEntry.activeTables||[]).filter(t=>String(t.id)!==String(source.id));
+ let targetStored=false;
+ Object.entries(map).forEach(([ownerId,entry])=>{
+   if(targetStored||!Array.isArray(entry?.activeTables))return;
+   const index=entry.activeTables.findIndex(item=>String(item?.id)===String(target.id));
+   if(index<0)return;
+   entry.activeTables[index]={...target,ownerInviteId:ownerId};
+   targetStored=true;
+ });
+ if(!targetStored&&Array.isArray(p.employeePadSessions?.activeTables)){
+   const index=p.employeePadSessions.activeTables.findIndex(item=>String(item?.id)===String(target.id));
+   if(index>=0)p.employeePadSessions.activeTables[index]={...target};
+ }
  if(p.activeTableLocks&&typeof p.activeTableLocks==="object")Object.keys(p.activeTableLocks).forEach(key=>{const lock=p.activeTableLocks[key];if(lock&&String(lock.sessionId||"")===String(source.id))delete p.activeTableLocks[key];});
  if(source.floorTableId&&p.floorPlanTableStates&&typeof p.floorPlanTableStates==="object")p.floorPlanTableStates[source.floorTableId]=false;
  return target;
