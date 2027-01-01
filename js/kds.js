@@ -330,6 +330,16 @@ async function kdsCompleteTicket(orderId){
       if(order)state.serviceOrders.unshift(order);
     }
     if(!order||order.closed||order.cancelled||order.cancelledAt||order.voidedAt||order.stockReturnedAt)return;
+    // Refuse a stale completion action if the ticket no longer contains a
+    // positive-quantity line assigned to this production station.
+    const hasStationItems=(Array.isArray(order.items)?order.items:[]).some(item=>
+      (Number(item?.quantity)||0)>0&&(
+        Array.isArray(item?.stationIds)&&item.stationIds.length
+          ?item.stationIds.map(String).includes(String(kdsStation))
+          :String(item?.station||"")===String(kdsStation)
+      )
+    );
+    if(!hasStationItems)return;
     const current=order.stationStatus?.[kdsStation]||"none";
     if(current!=="pending"&&current!=="preparing")return;
     const completedAt=new Date().toISOString();
