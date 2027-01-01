@@ -7,7 +7,7 @@ Offre de l'organisation : Free
 
 ## Schéma actuellement déployé
 
-Toutes les tables du schéma `public` ont RLS activé. Les règles isolent les données par restaurant à partir de `restaurant_members`. Les relations sensibles utilisent des clés étrangères composites incluant `restaurant_id` afin d'empêcher les références croisées entre établissements.
+Toutes les tables du schéma `public` ont RLS activé. Les règles isolent les données par restaurant à partir de `restaurant_members`. Les relations sensibles utilisent des clés étrangères composites incluant `restaurant_id` afin d'empêcher les références croisées entre établissements. Six tables internes (stockage OAuth Alexa, comptes de fidélité et verrous de consultation) n'exposent aucune politique RLS ni privilège direct à `anon` ou `authenticated` ; elles sont réservées aux opérations serveur autorisées.
 
 Tables :
 - Identités : `profiles`, `restaurant_members`, `employee_profiles`, `restaurant_invites`
@@ -121,3 +121,7 @@ The Admin analytics module is a separate frontend feature (`js/analytics.js`, `c
 - La fonction de liaison de compte Alexa est versionnée dans `supabase/functions/alexa-alia/index.ts`.
 - Le endpoint du Skill Alexa est versionné dans `supabase/functions/alexa-skill/index.ts` et déployé séparément.
 - Les sources suivies dans GitHub doivent rester la référence avant tout redéploiement. Le Skill Alexa utilise son propre mécanisme de validation des requêtes Alexa ; son endpoint reste déployé avec `verify_jwt=false`.
+
+## Historique des migrations
+
+Le projet `atlas-dev` possède un historique Supabase de 48 migrations appliquées. Les fichiers sources manquants de cet historique ont été restaurés depuis les instructions SQL enregistrées par Supabase. Quelques fichiers SQL historiques du dépôt ne correspondent pas à une entrée de migration portant exactement le même nom/version ; ils peuvent contenir des changements déjà intégrés dans une migration ultérieure. Ne pas rejouer toutes les migrations à l'aveugle sur une base existante : comparer d'abord `supabase_migrations.schema_migrations` et le schéma courant.
