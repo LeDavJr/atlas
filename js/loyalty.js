@@ -93,7 +93,7 @@ function openCustomerModal(){
  modal.querySelector("#loyaltyCustomerForm").addEventListener("submit",async e=>{
   e.preventDefault();const form=e.currentTarget,button=form.querySelector('button[type="submit"]'),err=form.querySelector("[data-form-error]");err.style.display="none";
   const values=Object.fromEntries(new FormData(form).entries());
-  const first=String(values.first_name||"").trim(),last=String(values.last_name||"").trim(),phone=String(values.phone||"").trim(),normalized=normalizePhone(phone),birth=String(values.birth_date||""),email=String(values.email||"").trim().toLowerCase();
+  const first=String(values.first_name||"").trim(),last=String(values.last_name||"").trim(),phone=String(values.phone||"").trim(),normalized=normalizePhone(phone),birth=String(values.birth_date||""),email=String(values.email||"").trim();
   if(!first||!last) {err.textContent="Le prénom et le nom sont obligatoires.";err.style.display="block";return;}
   if(normalized.length<8||normalized.length>16){err.textContent="Numéro de téléphone invalide. Saisis un numéro de 8 à 16 chiffres.";err.style.display="block";return;}
   if(birth&&!/^\d{4}-\d{2}-\d{2}$/.test(birth)){err.textContent="Date de naissance invalide.";err.style.display="block";return;}
