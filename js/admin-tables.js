@@ -1838,7 +1838,8 @@ async function recordTablePayment(session,method,methodLabel,state){
   tablePaymentSaveLocks.add(lockKey);
   data.transactions.push(tx);
   session.paymentUpdatedAt=now;
-  const saved=persist(session);
+  let saved=false;
+  try{saved=persist(session);}catch(error){console.error("Sauvegarde locale du paiement impossible :",error);}
   if(!saved){
     data.transactions.pop();
     restoreSplitState();
@@ -1884,7 +1885,8 @@ async function voidTablePayment(session,transactionId,state){
   });
   tx.voidedAt=new Date().toISOString();tx.voidedBy=session.employeeName||"Administration";
   if((Array.isArray(tx.partIndexes)&&tx.partIndexes.length||Array.isArray(tx.partProgress)&&tx.partProgress.length)&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&((Array.isArray(other.partIndexes)&&other.partIndexes.length)||(Array.isArray(other.partProgress)&&other.partProgress.length)))){data.partCount=0;data.partTotalCents=0;}
-  const locallySaved=persist(session);
+  let locallySaved=false;
+  try{locallySaved=persist(session);}catch(error){console.error("Sauvegarde locale de l’annulation impossible :",error);}
   if(!locallySaved){
     tx.voidedAt=null;tx.voidedBy="";
     (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
