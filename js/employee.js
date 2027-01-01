@@ -4842,8 +4842,21 @@ async function sendEmployeeOrder(sessionId,selection=null){
   }
 
   const menuOrderItems=[];
+  let menuDispatchError="";
   dispatchItems.filter(line=>line.type==="menu").forEach(line=>{
+    const selections=line._dispatchSelections||line.menuSelections||[];
+    selections.forEach(selection=>{
+      const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
+      if(!product){menuDispatchError="Un article sélectionné dans le menu n’existe plus dans le stock. La commande n’a pas été envoyée.";return;}
+      if(Array.isArray(selection.stockDeductions)){
+        for(const deduction of selection.stockDeductions){
+          const stock=employeeState.stockProducts.find(item=>String(item.id)===String(deduction.stockProductId));
+          if(!stock||!Number.isFinite(Number(deduction.quantity))||Number(deduction.quantity)<=0){menuDispatchError="Une déduction de stock du menu est devenue invalide. Vérifie le menu avant l’envoi.";break;}
+        }
+      }
+    });
     if(!line.menuParentSent)menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||session.activePersonId||"",sharePersonIds:Array.isArray(line.sharePersonIds)?line.sharePersonIds.slice():[]});
+    if(menuDispatchError)return;
     (line._dispatchSelections||line.menuSelections||[]).forEach(selection=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
       if(!product)return;
@@ -4852,6 +4865,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
       menuOrderItems.push({productId:product.id,name:product.name,quantity:1,price:0,menuChild:true,menuName:line.name,menuStep:selection.stepName||"",menuStepIndex:Number(selection.stepIndex)||0,menuSupplement:Number(selection.supplement)||0,categoryName:category?.name||"",areaId:area?.id||category?.area||"",areaName:area?.name||"",station:getEmployeeOrderStation(product),stationIds:getEmployeeOrderStations(product),options:clone(selection.options||[]),stockDeductions:clone(selection.stockDeductions||[]),cuisson:selection.cuisson||"",note:["Menu : "+line.name,selection.note||""].filter(Boolean).join(" · ")});
     });
   });
+  if(menuDispatchError){alert(menuDispatchError);return;}
   orderItems.push(...menuOrderItems);
   const now=new Date().toISOString();
   const order={
