@@ -23,6 +23,7 @@
   let lastSyncedPayload={};
   let ready=false;
   let pendingPayload=null;
+  let pendingBasePayload=null;
   let saveTimer=null;
   let sending=false;
   let employeeSaveWaiters=[];
@@ -93,6 +94,39 @@
   }
   function localState(){
     return parseJson(localStorage.getItem(APP_STATE_KEY)||"{}",{});
+  }
+  function pendingStorageKey(){
+    const scope=employeeInviteId?"employee:"+employeeInviteId:(context?.restaurantId?"restaurant:"+context.restaurantId:"");
+    return scope?"atlasCloudPendingV1:"+scope:"";
+  }
+  function persistPendingPayload(payload,basePayload){
+    const key=pendingStorageKey();if(!key)return false;
+    try{
+      const previous=parseJson(localStorage.getItem(key)||"null",null);
+      const base=basePayload!==undefined?basePayload:(previous?.basePayload||lastSyncedPayload||{});
+      localStorage.setItem(key,JSON.stringify({version:1,basePayload:clone(base),payload:clone(payload||{}),savedAt:new Date().toISOString()}));
+      return true;
+    }catch(error){
+      console.warn("Conservation locale de la synchronisation impossible :",error);
+      global.dispatchEvent(new CustomEvent("atlascloud:error",{detail:{message:"La sauvegarde locale de secours a échoué. Garde cette page ouverte jusqu'à confirmation du cloud."}}));
+      return false;
+    }
+  }
+  function restorePendingPayload(remotePayload){
+    const key=pendingStorageKey();if(!key)return false;
+    const envelope=parseJson(localStorage.getItem(key)||"null",null);
+    if(!envelope||envelope.version!==1||!envelope.payload||typeof envelope.payload!=="object")return false;
+    pendingBasePayload=envelope.basePayload&&typeof envelope.basePayload==="object"?clone(envelope.basePayload):clone(remotePayload||{});
+    pendingPayload=employeeInviteId?clone(envelope.payload):mergeConcurrentPayload(pendingBasePayload,envelope.payload,remotePayload||{});
+    if(!employeeInviteId)pendingBasePayload=clone(remotePayload||{});
+    return true;
+  }
+  function clearPendingPayloadIfMatches(payload){
+    const key=pendingStorageKey();if(!key)return;
+    try{
+      const envelope=parseJson(localStorage.getItem(key)||"null",null);
+      if(envelope&&JSON.stringify(envelope.payload)===JSON.stringify(payload||{}))localStorage.removeItem(key);
+    }catch(error){console.warn("Nettoyage de la sauvegarde locale en attente impossible :",error);}
   }
   function clientId(){
     let id=sessionStorage.getItem(CLIENT_KEY)||"";
@@ -378,7 +412,9 @@
     employeeRestaurantId=String(data.restaurantId||"");
     employeeAccessEnabled=data.accessEnabled!==false;
     const payload=persistPayload(data.payload||{});
+    restorePendingPayload(payload);
     ready=true;
+    if(pendingPayload&&!saveTimer)saveTimer=global.setTimeout(flushSave,250);
     if(employeePollTimer)global.clearInterval(employeePollTimer);
     employeePollTimer=global.setInterval(pollEmployeeState,5000);
     return {ready:true,context:null,revision,payload:clone(payload),userId:null,employeePad:true,inviteId:employeeInviteId,restaurantId:String(data.restaurantId||""),accessEnabled:employeeAccessEnabled,hasPin:data.hasPin===true};
@@ -447,6 +483,8 @@
         if(data.saved){
           revision=Number(data.revision)||revision+1;
           const next=persistPayload(data.payload||payload);
+          clearPendingPayloadIfMatches(payload);
+          pendingBasePayload=null;
           emit(next,{revision,source:rebased?"saved-merged":"saved"});
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:rebased}}));
           saved=true;
@@ -508,6 +546,8 @@
         if(data?.saved){
           revision=Number(data.revision)||revision+1;
           lastSyncedPayload=clone(data.payload||payload);
+          clearPendingPayloadIfMatches(payload);
+          pendingBasePayload=null;
           saved=true;
           global.dispatchEvent(new CustomEvent("atlascloud:saved",{detail:{revision,merged:attempt>0}}));
           break;
@@ -517,6 +557,8 @@
           const remotePayload=clone(data.payload||{});
           payload=mergeConcurrentPayload(basePayload,payload,remotePayload);
           basePayload=clone(remotePayload);
+          pendingBasePayload=clone(basePayload);
+          persistPendingPayload(payload,basePayload);
           lastSyncedPayload=clone(remotePayload);
           persistPayload(payload);
           if(attempt===5){
@@ -535,7 +577,7 @@
     }finally{
       // Conserver le snapshot échoué si aucune écriture plus récente n'est en attente.
       // queueSave() remplace pendingPayload par l'état le plus récent pendant l'envoi.
-      if(!saved&&!pendingPayload)pendingPayload=clone(payload);
+      if(!saved&&!pendingPayload){pendingPayload=clone(payload);persistPendingPayload(pendingPayload,pendingBasePayload||basePayload);}
       lastSaveSucceeded=saved;
       sending=false;
       const waiters=saveFlushWaiters.splice(0);
@@ -546,9 +588,11 @@
   }
   function queueSave(payload){
     if(!ready)return false;
+    if(!pendingPayload)pendingBasePayload=clone(lastSyncedPayload||{});
     pendingPayload=clone(payload||{});
+    persistPendingPayload(pendingPayload,pendingBasePayload);
     clearTimeout(saveTimer);
-    saveTimer=setTimeout(flushSave,employeeInviteId?300:300);
+    saveTimer=setTimeout(flushSave,300);
     return true;
   }
   const employeeTableHolderId=()=>String(employeeInviteId||"pad")+":"+tableLockTabId();
@@ -663,8 +707,10 @@
     const hasContext=await resolveContext();
     if(!hasContext)return {ready:false,redirecting:true};
     const payload=await seedOrLoadState();
+    restorePendingPayload(payload);
     const managerPinHash=await loadOrSyncManagerPinHash(localState().managerPinHash||"");
     ready=true;
+    if(pendingPayload&&!saveTimer)saveTimer=setTimeout(flushSave,250);
     subscribeToState();
     return {ready:true,context,revision,payload:clone(payload),userId:user.id,managerPinHash};
   }
