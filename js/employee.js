@@ -3197,7 +3197,14 @@ function adjustEmployeeOrderLine(sessionId,index,delta){
     return;
   }
   if(mainRequirement.quantity>0)addDelta(mainRequirement.product.id,mainRequirement.quantity);
-  const recipeNeeds=getEmployeeRecipeNeeds(product,1);
+  const savedRecipeDeductions=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;
+  if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&(!savedRecipeDeductions||!savedRecipeDeductions.length)){
+    alert("Modification impossible : recette déjà déduite sans historique de consommation. Fais vérifier le stock avant de modifier la quantité.");
+    return;
+  }
+  const recipeNeeds=line.stockDeducted===true&&savedRecipeDeductions&&current>0
+    ?new Map(savedRecipeDeductions.map(item=>[String(item.stockProductId),(Number(item.quantity)||0)/current]))
+    :getEmployeeRecipeNeeds(product,1);
   if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){
     alert("Vérifie les unités et les quantités de la recette de "+product.name+".");
     return;
@@ -4877,6 +4884,8 @@ async function removeEmployeeOrderLine(sessionId,index){
    }else{
     if(line.stockDeducted===true){
       const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
+      if(!source){showToast("Suppression impossible : produit d'origine introuvable. Vérifie le stock.");return;}
+      if(Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length&&(!Array.isArray(line.recipeStockDeductions)||!line.recipeStockDeductions.length)){showToast("Suppression impossible : recette déjà déduite sans historique de consommation. Fais vérifier le stock.");return;}
       const savedStockDeductions=Array.isArray(line.stockDeductions)?line.stockDeductions:null;
       const req=savedStockDeductions?null:getEmployeeStockRequirement(source,Number(line.quantity)||0);
       const stockDeductions=savedStockDeductions||((req?.product&&Number.isFinite(req.quantity)&&req.quantity>0)?[{stockProductId:String(req.product.id),quantity:req.quantity}]:[]);
