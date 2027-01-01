@@ -129,6 +129,15 @@ function mergeSharedRecords(existing,incoming){
     ...clone(item)
   }));
 }
+function mergeSharedAppendOnlyRecords(existing,incoming,limit=5000){
+  const merged=new Map();
+  [...(Array.isArray(existing)?existing:[]),...(Array.isArray(incoming)?incoming:[])].forEach(item=>{
+    if(!item||item.id==null||String(item.id)==="")return;
+    const id=String(item.id);
+    merged.set(id,{...(merged.get(id)||{}),...clone(item)});
+  });
+  return [...merged.values()].slice(-Math.max(1,Number(limit)||5000));
+}
 function writeEmployeeSharedToAtlas(options={}){
   if(!employeeState)return;
   if(employeeState.accessEnabled===false&&!adminTableMode&&!adminPadHomeMode){
@@ -159,7 +168,7 @@ function writeEmployeeSharedToAtlas(options={}){
   shared.stockAreas=mergeSharedRecords(shared.stockAreas,employeeState.stockAreas);
   shared.stockCategories=mergeSharedRecords(shared.stockCategories,employeeState.stockCategories);
   shared.stockProducts=mergeSharedRecords(shared.stockProducts,employeeState.stockProducts);
-  shared.stockMovements=mergeSharedRecords(shared.stockMovements,employeeState.stockMovements||[]);
+  shared.stockMovements=mergeSharedAppendOnlyRecords(shared.stockMovements,employeeState.stockMovements||[]);
   shared.stockMenus=clone(employeeState.stockMenus||[]);
   shared.floorPlans=clone(employeeState.floorPlans||{});
   shared.floorPlanRooms=clone(employeeState.floorPlanRooms||[]);
