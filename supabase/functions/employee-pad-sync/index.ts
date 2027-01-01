@@ -628,7 +628,7 @@ async function mergeOwnedEmployeeTables(
     }));
     targetData.transactions = [...targetTransactions, ...incomingTransactions];
     targetData.discountCents = Math.max(0, Number(targetData.discountCents) || 0) + Math.max(0, Number(sourceData.discountCents) || 0);
-    targetData.notes = [String(targetData.notes || "").trim(), String(sourceData.notes || "").trim()].filter(Boolean).join("\n");
+    targetData.notes = [...(Array.isArray(targetData.notes) ? targetData.notes : []), ...(Array.isArray(sourceData.notes) ? sourceData.notes : [])];
     targetData.creditUses = [
       ...(Array.isArray(targetData.creditUses) ? targetData.creditUses : []),
       ...(Array.isArray(sourceData.creditUses) ? sourceData.creditUses : []).map((use: any) => {
