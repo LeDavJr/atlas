@@ -4924,10 +4924,21 @@ async function sendEmployeeOrder(sessionId,selection=null){
     employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" ")
   };
 
+  const previousStockMovements=Array.isArray(employeeState.stockMovements)?clone(employeeState.stockMovements):[];
+  if(!Array.isArray(employeeState.stockMovements))employeeState.stockMovements=[];
   productsToDeduct.forEach(({product,quantity})=>{
     product.quantity=Number(((Number(product.quantity)||0)-quantity).toFixed(3));
     product.updatedAt=now;
+    employeeState.stockMovements.push({
+      id:"stock-movement-order-"+(crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2,8)),
+      productId:String(product.id),productName:String(product.name||"Article"),
+      quantityChange:Number((-quantity).toFixed(6)),unit:String(product.unit||"unité"),
+      reason:"consommation_commande",createdAt:now,
+      employeeName:[employeeState.employee?.firstName,employeeState.employee?.lastName].filter(Boolean).join(" "),
+      source:"pad",orderId:String(order.id),tableName:String(session.tableName||"Table")
+    });
   });
+  employeeState.stockMovements=employeeState.stockMovements.slice(-5000);
   const previousSentOrders=Array.isArray(session.sentOrders)?clone(session.sentOrders):[];
   if(!Array.isArray(session.sentOrders))session.sentOrders=[];
   session.sentOrders.push(clone(order));
@@ -4936,6 +4947,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
   const saved=saveEmployeeState({serviceOrder:order,flush:true,syncForeignTable:!foreignTable});
   if(!saved){
     productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));product.updatedAt=new Date().toISOString();});
+    employeeState.stockMovements=previousStockMovements;
     session.items=previousDraft;
     session.sentOrders=previousSentOrders;
     return;
@@ -4944,6 +4956,7 @@ async function sendEmployeeOrder(sessionId,selection=null){
     const cloudSaved=await queueSharedEmployeeTableSave("save",session);
     if(!cloudSaved){
       productsToDeduct.forEach(({product,quantity})=>{product.quantity=Number(((Number(product.quantity)||0)+quantity).toFixed(3));product.updatedAt=new Date().toISOString();});
+      employeeState.stockMovements=previousStockMovements;
       session.items=previousDraft;
       session.sentOrders=previousSentOrders;
       try{
