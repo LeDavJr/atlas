@@ -483,6 +483,7 @@ assert.match(employee, /remainingDraft\.forEach\(line=>\{if\(line\.type==="menu"
 assert.match(admin, /if\(!chosen\.size\)\{if\(!selection&&line\.dispatchStatus!=="waiting"\)\{line\.menuInstanceId=String\(line\.menuInstanceId\|\|\("menu-"/, "Admin full menu dispatches must create an instance id before cloning the parent and components");
 assert.match(employee, /if\(!chosen\.size\)\{if\(!selection&&line\.dispatchStatus!=="waiting"\)\{line\.menuInstanceId=String\(line\.menuInstanceId\|\|\("menu-"/, "PAD full menu dispatches must create an instance id before cloning the parent and components");
 assert.match(adminCancelBlock, /stockRestored:restore\.checked/, "Admin cancellation history must record whether stock was restored");
+assert.match(adminCancelBlock, /if\(!restore\.checked&&\["casse","peremption","produit_endommage","perte_disparition","gaspillage"\]\.includes\(why\)\)/, "restored stock must not also be recorded as a stock loss");
 console.log("PASS: Admin item cancellation rechecks remaining quantity and records stock restoration");
 
 assert.match(dismissalSql, /atlas_employee_table_dismissals/, "employee dismissal must have a durable idempotency record");
