@@ -657,6 +657,8 @@ async function mergeEmployeeTablesOnCloud(
     };
     const targetPayments = paymentData(target);
     const sourcePayments = paymentData(source);
+    const targetPaymentRevision = Math.max(0, Math.floor(Number(targetPayments.revision) || 0));
+    const sourcePaymentRevision = Math.max(0, Math.floor(Number(sourcePayments.revision) || 0));
     const usedTxIds = new Set(targetPayments.transactions.map((tx: any) => String(tx?.id || "")).filter(Boolean));
     const txRemap = new Map<string, string>();
     const incomingTx = sourcePayments.transactions.map((tx: any, index: number) => {
@@ -679,6 +681,9 @@ async function mergeEmployeeTablesOnCloud(
     targetPayments.notes = [...targetPayments.notes, ...sourcePayments.notes];
     targetPayments.creditUses = [...targetPayments.creditUses, ...sourcePayments.creditUses.map(remapCredit)];
     targetPayments.discountCents += sourcePayments.discountCents;
+    // A table merge changes the payment snapshot; advance its own revision so
+    // subsequent Admin/PAD syncs cannot mistake the merged history for an old write.
+    targetPayments.revision = Math.max(targetPaymentRevision, sourcePaymentRevision) + 1;
     target.paymentData = targetPayments;
     target.people = targetPeople;
     target.guests = Math.max(0, Number(target.guests) || 0) + Math.max(0, Number(source.guests) || 0);
