@@ -534,9 +534,22 @@ async function openTableWindow(session,p){
    const oldQty=Math.max(1,Number(freshLine.quantity)||1),ratio=qty/oldQty;
    const recordedMain=Array.isArray(freshLine.stockDeductions)?freshLine.stockDeductions:[];
    const recordedRecipe=Array.isArray(freshLine.recipeStockDeductions)?freshLine.recipeStockDeductions:[];
-   // Les lignes enfant de menu stockent déjà toutes leurs déductions
-   // (produit lié, recette et options) dans stockDeductions.
-   if(freshLine.menuChild&&recordedMain.length){
+   if(freshLine.menuParent&&Array.isArray(freshLine.menuSelections)){
+    freshLine.menuSelections.forEach(selection=>{
+     if(Array.isArray(selection.stockDeductions)&&selection.stockDeductions.length){
+      selection.stockDeductions.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
+      return;
+     }
+     const component=(p.stockProducts||[]).find(product=>String(product.id)===String(selection.productId));
+     if(!component){alert("Un composant du menu est introuvable. Annulation interrompue.");return;}
+     const requirement=getAdminStockRequirement(component,qty,p);
+     if(requirement?.product&&Number.isFinite(requirement.quantity)&&requirement.quantity>0)addStock(requirement.product.id,requirement.quantity);
+     const recipeNeeds=getAdminRecipeNeeds(component,qty,p);
+     if(Array.isArray(component.recipeIngredients)&&component.recipeIngredients.length&&!recipeNeeds){alert("La recette du composant "+component.name+" est invalide. Annulation interrompue.");return;}
+     if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)addStock(stockId,amount);
+     (selection.options||[]).forEach(option=>addStock(option.stockProductId,(Number(option.stockQuantity)||0)*qty));
+    });
+   }else if(freshLine.menuChild&&recordedMain.length){
     recordedMain.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
    }else{
     if(recordedMain.length)recordedMain.forEach(entry=>addStock(entry.stockProductId,Number(entry.quantity)*ratio));
