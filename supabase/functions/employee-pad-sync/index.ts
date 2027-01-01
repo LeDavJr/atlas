@@ -269,8 +269,14 @@ function clientIp(request: Request): string {
     .split(",")[0].trim().slice(0, 100) || "unknown";
 }
 
+async function pinRateLimitKey(scope: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SERVICE_ROLE_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(scope));
+  return Array.from(new Uint8Array(signature)).map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 async function consumePinAttempt(admin: ReturnType<typeof createClient>, scope: string) {
-  const keyHash = await sha256Hex(SERVICE_ROLE_KEY + "\n" + scope);
+  const keyHash = await pinRateLimitKey(scope);
   const { data, error } = await admin.rpc("atlas_consume_pin_attempt", {
     p_key_hash: keyHash, p_limit: 8, p_window_seconds: 900
   });
@@ -280,7 +286,7 @@ async function consumePinAttempt(admin: ReturnType<typeof createClient>, scope: 
 }
 
 async function clearPinAttempts(admin: ReturnType<typeof createClient>, scope: string) {
-  const keyHash = await sha256Hex(SERVICE_ROLE_KEY + "\n" + scope);
+  const keyHash = await pinRateLimitKey(scope);
   const { error } = await admin.rpc("atlas_clear_pin_attempts", { p_key_hash: keyHash });
   if (error) throw error;
 }
@@ -1127,7 +1133,7 @@ Deno.serve(async (request: Request) => {
       const restaurantId = String(body?.restaurantId || "");
       if (!/^\d{4}$/.test(pin)) return jsonResponse({ ok: false, error: "Code incorrect." }, 400);
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)) return jsonResponse({ ok: false, error: "Lien PAD invalide." }, 400);
-      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
+      const ip = clientIp(request);
       const result = await authenticateKioskPin(admin, pin, ip, restaurantId);
       if (result.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!result.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
