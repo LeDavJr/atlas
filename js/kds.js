@@ -168,7 +168,7 @@ function kdsRender(){
     empty.innerHTML="<span>✓</span><strong>Aucune commande en attente</strong><small>Les nouveaux tickets apparaîtront automatiquement ici.</small>";
     host.appendChild(empty);
   }else{
-    tickets.slice(0,6).forEach(order=>{
+    tickets.forEach(order=>{
       const card=document.createElement("article");
       card.className="kds-ticket";
       const head=document.createElement("div");
