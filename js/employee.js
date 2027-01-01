@@ -4344,6 +4344,7 @@ async function recordTablePayment(session,method,methodLabel,state){
 async function voidTablePayment(session,transactionId,state){
   const lockKey=String(session?.id||"");
   if(tablePaymentSaveLocks.has(lockKey))return;
+  if(!window.AtlasCloud?.isReady?.()){alert("Connexion cloud indisponible : le paiement reste inchangé.");return;}
   const data=getTablePaymentData(session),tx=data.transactions.find(item=>item.id===transactionId);
   if(!tx||tx.voidedAt)return;
   if(data.transactions.some(other=>!other.voidedAt&&(other.creditUses||[]).some(use=>use.transactionId===transactionId))){
@@ -4352,6 +4353,8 @@ async function voidTablePayment(session,transactionId,state){
   }
   if(!confirm("Annuler ce paiement de "+paymentEuro(tx.amountCents)+" ? L'opération restera visible dans l'historique."))return;
   tablePaymentSaveLocks.add(lockKey);
+  const previousData=clone(data);
+  const previousTransaction=clone(tx);
   const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents;
   (tx.creditUses||[]).forEach(use=>{
     const credit=data.transactions.find(item=>item.id===use.transactionId);
@@ -4359,21 +4362,44 @@ async function voidTablePayment(session,transactionId,state){
   });
   tx.voidedAt=new Date().toISOString();tx.voidedBy=employeeState.employee?.firstName||"Équipe";
   if((Array.isArray(tx.partIndexes)&&tx.partIndexes.length||Array.isArray(tx.partProgress)&&tx.partProgress.length)&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&((Array.isArray(other.partIndexes)&&other.partIndexes.length)||(Array.isArray(other.partProgress)&&other.partProgress.length)))){data.partCount=0;data.partTotalCents=0;}
-  saveEmployeeState({flush:false});
-  let cloudSaved=false;
-  try{
-    cloudSaved=window.AtlasCloud?.isReady()?(isForeignEmployeeSession(session)?await sharedTableSaveQueue:await window.AtlasCloud.flush()):false;
-  }catch(error){console.warn("Annulation de paiement non confirmée :",error);}
-  finally{tablePaymentSaveLocks.delete(lockKey);}
-  if(!cloudSaved){
-    tx.voidedAt=null;tx.voidedBy="";
-    (tx.creditUses||[]).forEach(use=>{const credit=data.transactions.find(item=>item.id===use.transactionId);if(credit)credit.creditRemainingCents=Math.max(0,(Number(credit.creditRemainingCents)||0)-Number(use.amountCents||0));});
-    data.partCount=oldPartCount;data.partTotalCents=oldPartTotal;
-    try{if(isForeignEmployeeSession(session)){saveEmployeeState({flush:false});await queueSharedEmployeeTableSave("save",session);if(window.AtlasCloud?.isReady())await window.AtlasCloud.flush();}else await saveEmployeeStateAndFlush();}
-    catch(error){console.warn("Restauration de l'annulation non confirmée :",error);}
-    alert("L'annulation n'a pas été confirmée par le cloud. Le paiement reste enregistré.");
+  let locallySaved=false;
+  try{locallySaved=saveEmployeeState({flush:false});}catch(error){console.warn("Sauvegarde locale de l'annulation impossible :",error);}
+  if(!locallySaved){
+    Object.keys(data).forEach(key=>delete data[key]);
+    Object.assign(data,previousData);
+    tablePaymentSaveLocks.delete(lockKey);
+    alert("L'annulation n'a pas pu être enregistrée localement. Le paiement reste inchangé.");
     return;
   }
+  let cloudSaved=false;
+  try{
+    if(isForeignEmployeeSession(session)){
+      cloudSaved=await queueSharedEmployeeTableSave("save",getEmployeeSessionById(session.id)||session);
+      if(cloudSaved&&window.AtlasCloud?.isReady())cloudSaved=(await window.AtlasCloud.flush())===true;
+    }else cloudSaved=(await window.AtlasCloud.flush())===true;
+  }catch(error){console.warn("Annulation de paiement non confirmée :",error);}
+  if(!cloudSaved){
+    const rollbackSession=getEmployeeSessionById(session.id)||session;
+    const rollbackData=getTablePaymentData(rollbackSession);
+    const rollbackTx=rollbackData.transactions.find(item=>item.id===transactionId);
+    if(rollbackTx)Object.assign(rollbackTx,previousTransaction);
+    (previousData.transactions||[]).forEach(previous=>{
+      const currentCredit=rollbackData.transactions.find(item=>item.id===previous.id);
+      if(currentCredit&&previous.creditRemainingCents!==undefined)currentCredit.creditRemainingCents=previous.creditRemainingCents;
+    });
+    rollbackData.partCount=oldPartCount;rollbackData.partTotalCents=oldPartTotal;
+    let rollbackSaved=false;
+    try{
+      if(isForeignEmployeeSession(rollbackSession)){
+        rollbackSaved=saveEmployeeState({flush:false})&&(await queueSharedEmployeeTableSave("save",rollbackSession))===true;
+        if(rollbackSaved&&window.AtlasCloud?.isReady())rollbackSaved=(await window.AtlasCloud.flush())===true;
+      }else rollbackSaved=await saveEmployeeStateAndFlush();
+    }catch(error){console.warn("Restauration de l'annulation non confirmée :",error);}
+    tablePaymentSaveLocks.delete(lockKey);
+    alert(rollbackSaved?"L'annulation n'a pas été confirmée par le cloud. Le paiement est restauré ; vérifie la synchronisation.":"L'annulation n'a pas été confirmée et ATLAS n'a pas pu confirmer la restauration locale et cloud. Vérifie l'historique avant toute nouvelle opération.");
+    return;
+  }
+  tablePaymentSaveLocks.delete(lockKey);
   renderTablePaymentModal(getEmployeeSessionById(session.id)||session,state);
 }
 
