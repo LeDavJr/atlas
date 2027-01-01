@@ -448,7 +448,8 @@ async function openTableWindow(session,p){
   freshLine.cancellationHistory.push({id:eventId,quantity:qty,reason:why,comment:String(comment.value||"").trim(),stockRestored:restore.checked,cancelledAt:now,cancelledBy:"Administration",employeeName:freshOrder.employeeName||freshSession.employeeName||"",tableName:freshSession.tableName||freshOrder.tableName||"",unitCostHT:unitCost});
   freshOrder.updatedAt=now;
   if(!Array.isArray(p.stockMovements))p.stockMovements=[];
-  if(["casse","peremption","produit_endommage","perte_disparition","gaspillage"].includes(why)){
+  // A returned item is not a stock loss: keep the loss ledger aligned with the actual inventory change.
+  if(!restore.checked&&["casse","peremption","produit_endommage","perte_disparition","gaspillage"].includes(why)){
    p.stockMovements.push({id:eventId,productId:String(freshLine.productId||""),productName:String(freshLine.name||"Article"),quantityChange:-qty,unit:String(freshLine.unit||"unité"),reason:"perte:"+why,createdAt:now,employeeName:"Administration",amountCents,lossReason:why,lossComment:String(comment.value||"").trim(),declaredProductId:String(freshLine.productId||""),declaredProductName:String(freshLine.name||"Article"),source:"admin-table-cancellation",stockRestored:restore.checked});
   }
   p.serviceOrders=(Array.isArray(p.serviceOrders)?p.serviceOrders:[]).map(item=>String(item?.id)===String(freshOrder.id)?freshOrder:item);
