@@ -431,8 +431,28 @@ async function mutateOwnedEmployeeTable(
         }
       }
     }
+    const currentPaymentData = isObject(currentTable.paymentData) ? currentTable.paymentData : {};
+    const incomingPaymentData = isObject(incomingTable.paymentData) ? incomingTable.paymentData : {};
+    const currentPaymentRevision = Math.max(0, Math.floor(Number(currentPaymentData.revision) || 0));
+    const incomingPaymentRevision = Math.max(0, Math.floor(Number(incomingPaymentData.revision) || 0));
+    const paymentSnapshot = (value: Record<string, any>) => JSON.stringify({
+      transactions: Array.isArray(value.transactions) ? value.transactions : [],
+      discountCents: Math.max(0, Number(value.discountCents) || 0),
+      notes: Array.isArray(value.notes) ? value.notes : [],
+      creditUses: Array.isArray(value.creditUses) ? value.creditUses : []
+    });
+    let acceptedPaymentData = clone(currentPaymentData);
+    if (incomingPaymentRevision === currentPaymentRevision + 1) {
+      acceptedPaymentData = clone(incomingPaymentData);
+    } else if (incomingPaymentRevision > currentPaymentRevision + 1) {
+      return { ok: false, error: "L'historique des paiements a changé sur un autre appareil. Actualise la table avant de continuer.", status: 409 };
+    } else if (incomingPaymentRevision === currentPaymentRevision &&
+      paymentSnapshot(incomingPaymentData) !== paymentSnapshot(currentPaymentData)) {
+      return { ok: false, error: "L'historique des paiements a été modifié simultanément. Actualise la table avant de continuer.", status: 409 };
+    }
     const nextTable = {
       ...clone(incomingTable),
+      paymentData: acceptedPaymentData,
       id: sessionId,
       employeeSessionKey: resolvedOwnerInviteId,
       ownerInviteId: resolvedOwnerInviteId,
