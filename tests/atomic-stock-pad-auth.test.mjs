@@ -450,6 +450,9 @@ assert.match(adminCancelBlock, /const fresh=current\(\)/, "Admin cancellation mu
 assert.match(adminCancelBlock, /freshOriginalQuantity[\s\S]{0,250}freshCancelledQuantity[\s\S]{0,250}freshAvailableQuantity/, "Admin cancellation must recompute remaining cancellable quantity from original and already-cancelled quantities");
 assert.doesNotMatch(adminCancelBlock, /\\\\n\\s+const freshOriginalQuantity/, "Admin cancellation handler must use real source line breaks rather than escaped newline text");
 assert.match(adminCancelBlock, /qty>freshAvailableQuantity/, "a stale second cancellation dialog must not cancel an already-cancelled quantity again");
+assert.match(adminCancelBlock, /const paidQuantity=paymentData\(freshSession\)\.transactions\.filter\(transaction=>!transaction\.voidedAt\)/, "Admin cancellation must inspect active payment allocations before reducing a sent line");
+assert.match(adminCancelBlock, /String\(allocation\.orderId\)===String\(freshOrder\.id\)&&Number\(allocation\.lineIndex\)===freshLineIndex/, "payment allocations must be matched to the exact sent order line");
+assert.match(adminCancelBlock, /if\(paidQuantity>quantityAfterCancellation\)\{abortCancellation\(/, "cancellation must not reduce a line below the quantity already paid");
 assert.match(adminCancelBlock, /if\(!Number\.isInteger\(qty\)\|\|qty<1\|\|qty>freshAvailableQuantity\)/, "Admin cancellation must reject fractional, zero and excessive quantities after re-reading");
 assert.match(adminCancelBlock, /stockDeltas=new Map/, "Admin cancellation stock returns must be accumulated before changing inventory");
 assert.match(adminCancelBlock, /if\(!stock\)\{abortCancellation\(/, "Admin cancellation must abort all stock restoration and unlock the dialog if a linked component is missing");
