@@ -665,7 +665,10 @@ async function mergeEmployeeTablesOnCloud(
       const next = isObject(tx) ? { ...tx } : tx;
       const oldId = String(next?.id || "");
       if (oldId && usedTxIds.has(oldId)) {
-        const newId = oldId + "-merge-" + sourceSessionId.slice(-12) + "-" + index;
+        const baseId = oldId + "-merge-" + sourceSessionId.slice(-12) + "-" + index;
+        let newId = baseId;
+        let suffix = 1;
+        while (usedTxIds.has(newId)) newId = baseId + "-" + suffix++;
         txRemap.set(oldId, newId); next.id = newId;
       }
       if (next?.id) usedTxIds.add(String(next.id));
