@@ -177,8 +177,10 @@ function tablePeople(s){const count=Math.max(1,Math.min(50,Math.floor(Number(s.g
 function paymentLines(s,p,includeClosed=false){
  const groups=new Map(),data=paymentData(s),allocations=data.transactions.filter(t=>!t.voidedAt).flatMap(t=>Array.isArray(t.allocations)?t.allocations:[]),paidByAllocation=new Map();
  allocations.forEach(allocation=>{
+  const quantity=Number(allocation?.quantity);
+  if(!Number.isFinite(quantity)||quantity<=0)return;
   const key=JSON.stringify([String(allocation.orderId),Number(allocation.lineIndex),String(allocation.sharePersonId||""),String(allocation.allocationId||"")]);
-  paidByAllocation.set(key,(paidByAllocation.get(key)||0)+(Number(allocation.quantity)||0));
+  paidByAllocation.set(key,(paidByAllocation.get(key)||0)+Math.floor(quantity));
  });
  ordersFor(s,p,includeClosed).forEach(o=>(o.items||[]).forEach((item,index)=>{
   if(item.menuChild)return;
@@ -189,7 +191,13 @@ function paymentLines(s,p,includeClosed=false){
   assignments.forEach((assignment,ai)=>{const qty=Math.min(Math.max(0,Math.floor(Number(assignment.quantity)||0)),quantity),people=assignment.personIds.map(String).filter(Boolean);if(qty<=0||!people.length)return;people.forEach((personId,pi)=>{const shareUnit=people.length===1?unit:Math.floor(unit/people.length)+(pi<unit%people.length?1:0),allocationId=String(assignment.id||ai),key=[o.id,index,allocationId,personId].join("|"),g=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:shareUnit,baseUnitCents,quantity:qty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:personId};g.sources.push({orderId:String(o.id),lineIndex:index,quantity:qty,unitCents:shareUnit,personId,sharePersonId:personId,allocationId,physicalQuantity:quantity,physicalUnitCents:unit});groups.set(key,g);});});
   const freeQty=Math.max(0,quantity-assignedQty);if(freeQty){const personId=String(item.personId||""),key=[o.id,index,"unassigned",personId].join("|"),g={key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:opts,unitCents:unit,baseUnitCents,quantity:freeQty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:""};g.sources.push({orderId:String(o.id),lineIndex:index,quantity:freeQty,unitCents:unit,personId,sharePersonId:"",allocationId:"",physicalQuantity:quantity,physicalUnitCents:unit});groups.set(key,g);}
  }));
- groups.forEach(g=>{g.sources.forEach(src=>{src.paidQuantity=paidByAllocation.get(JSON.stringify([src.orderId,src.lineIndex,String(src.sharePersonId||""),String(src.allocationId||"")]))||0;g.paidQuantity+=src.paidQuantity;});g.remainingQuantity=Math.max(0,g.quantity-g.paidQuantity);g.grossCents=g.quantity*g.unitCents;g.remainingCents=g.remainingQuantity*g.unitCents;});
+ groups.forEach(g=>{g.paidQuantity=0;g.sources.forEach(src=>{
+  const rawPaid=paidByAllocation.get(JSON.stringify([src.orderId,src.lineIndex,String(src.sharePersonId||""),String(src.allocationId||"")]))||0;
+  // Historical or malformed allocations must never mark more units paid than
+  // exist on this source line; cap each source independently before totals.
+  src.paidQuantity=Math.min(src.quantity,Math.max(0,Math.floor(rawPaid)));
+  g.paidQuantity+=src.paidQuantity;
+ });g.remainingQuantity=Math.max(0,g.quantity-g.paidQuantity);g.grossCents=g.quantity*g.unitCents;g.remainingCents=g.remainingQuantity*g.unitCents;});
  return [...groups.values()];
 }
 function totals(s,p,includeClosed=false){const data=paymentData(s),lines=paymentLines(s,p,includeClosed),subtotal=lines.reduce((n,x)=>n+x.grossCents,0),discount=Math.min(subtotal,Math.max(0,Number(data.discountCents)||0)),paid=data.transactions.filter(t=>!t.voidedAt).reduce((n,t)=>n+(Number(t.amountCents)||0),0),total=Math.max(0,subtotal-discount);return {lines,subtotalCents:subtotal,discountCents:discount,totalCents:total,paidCents:paid,dueCents:Math.max(0,total-paid)};}
