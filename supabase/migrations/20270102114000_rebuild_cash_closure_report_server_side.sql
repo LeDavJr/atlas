@@ -108,18 +108,135 @@ begin
     raise exception 'Counted cash amount is too large' using errcode='22023';
   end if;
 
-  if p_record ? 'fundCents' then
-    if coalesce(p_record->>'fundCents','') !~ '^(0|[1-9][0-9]{0,11})$' then
-      raise exception 'Invalid cash fund amount' using errcode='22023';
-    end if;
-    v_fund_cents:=(p_record->>'fundCents')::bigint;
-  else
-    if coalesce(v_cash#>>'{currentCycle,fundCents}','') ~ '^(0|[1-9][0-9]{0,11})$' then
-      v_fund_cents:=(v_cash#>>'{currentCycle,fundCents}')::bigint;
-    else
-      v_fund_cents:=0;
-    end if;
+  -- The opening fund is authoritative only from the persisted cash cycle.
+  -- Never accept a client-supplied fundCents override at closure time.
+  if coalesce(v_cash#>>'{currentCycle,fundCents}','') !~ '^(0|[1-9][0-9]{0,11})
+  if v_fund_cents>100000000000 then
+    raise exception 'Cash fund amount is too large' using errcode='22023';
   end if;
+
+  if p_record ? 'denominations' and jsonb_typeof(p_record->'denominations') is distinct from 'object' then
+    raise exception 'Invalid cash denominations' using errcode='22023';
+  end if;
+  v_denominations:=case when jsonb_typeof(p_record->'denominations')='object' then p_record->'denominations' else '{}'::jsonb end;
+  for v_denom_key,v_denom_qty in select key,value from jsonb_each_text(v_denominations) loop
+    if v_denom_key not in ('50000','20000','10000','5000','2000','1000','500','200','100','50','20','10','5','2','1')
+       or v_denom_qty !~ '^(0|[1-9][0-9]{0,5})$' then
+      raise exception 'Invalid cash denomination count' using errcode='22023';
+    end if;
+    v_denom_total:=v_denom_total+v_denom_key::bigint*v_denom_qty::bigint;
+  end loop;
+  if v_denominations<>'{}'::jsonb and v_denom_total<>v_cash_counted_cents then
+    raise exception 'Cash denomination total does not match counted cash' using errcode='22023';
+  end if;
+
+  v_reason:=left(coalesce(p_record->>'reason',''),2000);
+  v_mode:=case when v_cash#>>'{settings,closureMode}'='daily' then 'daily' else 'service' end;
+
+  -- The archive is preferred; completed-order snapshots are a fallback for
+  -- older tables closed before the independent archive was introduced.
+  with raw_transactions as (
+    select tx.value as transaction,1 as source_priority,
+      coalesce(tx.value->>'tableName','—') as table_name
+    from jsonb_array_elements(case when jsonb_typeof(v_cash->'paymentArchive')='array'
+      then v_cash->'paymentArchive' else '[]'::jsonb end) tx
+    union all
+    select tx.value,2,coalesce(completed.value->>'tableName','—')
+    from jsonb_each(case when jsonb_typeof(v_payload->'employeePadSessionsByEmployee')='object'
+      then v_payload->'employeePadSessionsByEmployee' else '{}'::jsonb end) owners
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(owners.value->'completedOrders')='array'
+      then owners.value->'completedOrders' else '[]'::jsonb end) completed
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(completed.value#>'{paymentData,transactions}')='array'
+      then completed.value#>'{paymentData,transactions}' else '[]'::jsonb end) tx
+    union all
+    select tx.value,3,coalesce(completed.value->>'tableName','—')
+    from jsonb_array_elements(case when jsonb_typeof(v_payload#>'{employeePadSessions,completedOrders}')='array'
+      then v_payload#>'{employeePadSessions,completedOrders}' else '[]'::jsonb end) completed
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(completed.value#>'{paymentData,transactions}')='array'
+      then completed.value#>'{paymentData,transactions}' else '[]'::jsonb end) tx
+  ), deduplicated as (
+    select distinct on (transaction->>'id') transaction,table_name
+    from raw_transactions
+    where nullif(btrim(transaction->>'id'),'') is not null
+    order by transaction->>'id',source_priority
+  ), parsed_transactions as (
+    select transaction,table_name,
+      case when pg_input_is_valid(transaction->>'createdAt','timestamptz')
+        then (transaction->>'createdAt')::timestamptz else null end as paid_at
+    from deduplicated
+  ), eligible as (
+    select transaction,table_name,transaction->>'id' as id,
+      transaction->>'method' as method,
+      case when coalesce(transaction->>'amountCents','') ~ '^(0|[1-9][0-9]{0,11})$'
+        then (transaction->>'amountCents')::bigint else 0 end as amount_cents,
+      case when coalesce(transaction->>'tipCents','') ~ '^(0|[1-9][0-9]{0,11})$'
+        then (transaction->>'tipCents')::bigint else 0 end as tip_cents,
+      transaction->>'createdAt' as created_at
+    from parsed_transactions
+    where nullif(btrim(transaction->>'voidedAt'),'') is null
+      and paid_at >= v_started_at::timestamptz
+      and paid_at <= v_now
+      and transaction->>'method' in ('card','cash','check','ancv','meal_ticket','meal_card','other','holiday_check','restaurant_check')
+      and coalesce(transaction->>'amountCents','') ~ '^(0|[1-9][0-9]{0,11})$'
+      and (transaction->>'amountCents')::bigint <= 1000000000
+  )
+  select coalesce(sum(amount_cents),0),
+    coalesce(sum(amount_cents) filter (where method='cash'),0),
+    coalesce(sum(tip_cents) filter (where method='card'),0),
+    count(*)::integer,
+    coalesce((select jsonb_object_agg(method,amount_total)
+      from (select method,sum(amount_cents) as amount_total from eligible group by method) method_totals),'{}'::jsonb),
+    coalesce(jsonb_agg(jsonb_build_object(
+      'id',id,'method',method,'amountCents',amount_cents,'tipCents',tip_cents,
+      'createdAt',created_at,'tableName',table_name
+    ) order by created_at,id),'[]'::jsonb)
+  into v_revenue_cents,v_cash_received_cents,v_tips_cents,v_transaction_count,v_payments,v_transactions
+  from eligible;
+
+  v_variance_cents:=v_cash_counted_cents-(v_fund_cents+v_cash_received_cents);
+  v_record:=jsonb_build_object(
+    'id',p_record->>'id',
+    'cycleId',p_cycle_id,
+    'periodLabel',case when v_mode='daily' then 'Journée du ' else 'Service du ' end
+      ||to_char(v_started_at::timestamptz at time zone 'Europe/Paris','DD/MM/YYYY'),
+    'mode',v_mode,
+    'startedAt',v_started_at,
+    'closedAt',v_now,
+    'closedBy','Administration',
+    'closedByUserId',(select auth.uid())::text,
+    'fundCents',v_fund_cents,
+    'revenueCents',v_revenue_cents,
+    'tipsCardCents',v_tips_cents,
+    'payments',v_payments,
+    'cashReceivedCents',v_cash_received_cents,
+    'cashExpectedCents',v_fund_cents+v_cash_received_cents,
+    'cashCountedCents',v_cash_counted_cents,
+    'denominations',v_denominations,
+    'varianceCents',v_variance_cents,
+    'reason',v_reason,
+    'transactionCount',v_transaction_count,
+    'transactions',v_transactions
+  );
+
+  v_closings:=v_closings||jsonb_build_array(v_record);
+  v_cash:=v_cash||jsonb_build_object('currentCycle',null,'closings',v_closings);
+  v_payload:=jsonb_set(v_payload,'{cashRegister}',v_cash,true);
+
+  update public.restaurant_app_state
+  set payload=v_payload,revision=revision+1,updated_at=v_now
+  where restaurant_id=p_restaurant_id;
+
+  return jsonb_build_object('ok',true,'closed',true,'alreadyClosed',false,
+    'record',v_record,'payload',v_payload,'revision',v_state.revision+1);
+end;
+$$;
+
+revoke all on function public.atlas_close_cash_cycle(uuid,text,jsonb) from public,anon;
+grant execute on function public.atlas_close_cash_cycle(uuid,text,jsonb) to authenticated;
+ then
+    raise exception 'Cash cycle fund is missing or invalid' using errcode='22023';
+  end if;
+  v_fund_cents:=(v_cash#>>'{currentCycle,fundCents}')::bigint;
   if v_fund_cents>100000000000 then
     raise exception 'Cash fund amount is too large' using errcode='22023';
   end if;
