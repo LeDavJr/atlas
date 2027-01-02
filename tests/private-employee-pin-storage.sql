@@ -64,6 +64,13 @@ begin
   if has_table_privilege('authenticated','private.atlas_employee_pin_secrets','SELECT') then
     raise exception 'authenticated role can read private employee PIN hashes';
   end if;
+  if has_function_privilege('authenticated','public.atlas_get_employee_pin_hash(uuid,text)','EXECUTE')
+     or has_function_privilege('authenticated','public.atlas_get_employee_pin_hashes(uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.atlas_register_employee_pin(uuid,text,text)','EXECUTE')
+     or has_function_privilege('authenticated','public.atlas_change_employee_pin(uuid,text,text,text)','EXECUTE')
+     or has_function_privilege('authenticated','public.atlas_reset_employee_pin(uuid,text,timestamptz)','EXECUTE') then
+    raise exception 'authenticated role can execute a private employee PIN RPC';
+  end if;
 end;
 $$;
 
