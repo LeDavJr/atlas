@@ -21,8 +21,10 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
 }
 
 function clientIp(request: Request): string {
-  return String(request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown")
-    .split(",")[0].trim().slice(0, 100) || "unknown";
+  // Cloudflare overwrites this header at the edge. Do not trust x-forwarded-for:
+  // browser clients can supply it and evade the shared PIN rate-limit bucket.
+  return String(request.headers.get("cf-connecting-ip") || "unknown")
+    .trim().slice(0, 100) || "unknown";
 }
 
 async function rateLimitKey(scope: string): Promise<string> {
