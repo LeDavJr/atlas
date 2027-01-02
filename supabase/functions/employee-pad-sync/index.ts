@@ -1253,7 +1253,7 @@ async function mergeEmployeeTablesAtomically(
   if (!validOwner(sourceOwnerId) || !validOwner(targetOwnerId) ||
       !/^session-[A-Za-z0-9_-]{4,100}$/.test(sourceSessionId) ||
       !/^session-[A-Za-z0-9_-]{4,100}$/.test(targetSessionId) ||
-      (sourceOwnerId === targetOwnerId && sourceSessionId === targetSessionId)) {
+      sourceSessionId === targetSessionId) {
     return { ok: false, error: "Références de fusion invalides.", status: 400 };
   }
 
