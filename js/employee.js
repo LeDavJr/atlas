@@ -455,7 +455,7 @@ function queueSharedEmployeeTableSave(mode="save",tableSnapshot=activeSharedTabl
           const sameOwner=String(lock.ownerInviteId||"")===ownerId;
           const sameSession=String(lock.sessionId||"")===String(snapshot.id);
           const sameFloor=Boolean(snapshot.floorTableId)&&String(lock.floorTableId||"")===String(snapshot.floorTableId);
-          const sameName=String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(snapshot.tableName||"").trim().toLocaleLowerCase("fr-FR");
+          const sameName=!snapshot.floorTableId&&!lock.floorTableId&&String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(snapshot.tableName||"").trim().toLocaleLowerCase("fr-FR");
           if(sameSession||sameFloor||sameName)delete sharedState.activeTableLocks[key];
         });
       }
