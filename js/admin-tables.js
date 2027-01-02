@@ -9,10 +9,7 @@ document.addEventListener("pointercancel",event=>{const finish=adminProductPress
 let heldAdminTableLockKey="",adminTableLockTimer=null,adminTableLockBusy=false;
 function adminTableLockKey(session){
  const floorTableId=String(session?.floorTableId||"").trim();
- if(floorTableId){
-  if(!/^[A-Za-z0-9_-]{1,160}$/.test(floorTableId))throw new Error("Identifiant de table invalide : verrouillage impossible.");
-  return "floor:"+floorTableId;
- }
+ if(floorTableId)return "floor:"+floorTableId;
  const tableName=String(session?.tableName||session?.name||"").trim();
  if(!tableName)throw new Error("Nom de table manquant : verrouillage impossible.");
  const normalized=tableName.toLocaleLowerCase("fr-FR").normalize("NFD")
@@ -914,7 +911,7 @@ async function closeTable(id){
    if(!lock||typeof lock!=="object")return;
    const sameSession=String(lock.sessionId||"")===String(session.id);
    const sameFloor=Boolean(session.floorTableId)&&String(lock.floorTableId||"")===String(session.floorTableId);
-   const sameName=String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(session.tableName||"").trim().toLocaleLowerCase("fr-FR");
+   const sameName=!session.floorTableId&&!lock.floorTableId&&String(lock.tableName||"").trim().toLocaleLowerCase("fr-FR")===String(session.tableName||"").trim().toLocaleLowerCase("fr-FR");
    if(sameSession||sameFloor||sameName)delete locks[key];
   });
   p.activeTableLocks=locks;entry.updatedAt=new Date().toISOString();
