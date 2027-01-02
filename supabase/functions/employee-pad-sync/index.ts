@@ -422,17 +422,13 @@ function persistedEmployeeTableSubtotalCents(table, sharedOrders) {
   const matches = order => order && typeof order === "object" && order.source === "employee-pad" &&
     (String(order.employeeSessionId || "") === sessionId ||
       (!order.employeeSessionId && normalize(order.tableName) === tableName));
-  for (const order of Array.isArray(table?.sentOrders) ? table.sentOrders : []) {
-    if (!matches(order)) continue;
-    const id = String(order.id || "");
-    if (id) orders.set(id, order);
-  }
+  // Only use the server-persisted serviceOrders collection. The table snapshot
+  // is supplied by the PAD client and must never establish the payable subtotal.
   for (const order of Array.isArray(sharedOrders) ? sharedOrders : []) {
     if (!matches(order)) continue;
     const id = String(order.id || "");
-    if (!id) continue;
-    const previous = orders.get(id) || {};
-    orders.set(id, { ...previous, ...order, items: previous.items || order.items });
+    if (!id || orders.has(id)) continue;
+    orders.set(id, order);
   }
   let subtotalCents = 0;
   for (const order of orders.values()) {
