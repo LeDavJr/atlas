@@ -726,7 +726,7 @@ function normalizeServiceOrderItem(item: any): any {
       reason: String(entry.reason || "").slice(0, 80),
       comment: String(entry.comment || "").slice(0, 500),
       stockRestored: entry.stockRestored === true,
-      cancelledAt: validTimestamp(entry.cancelledAt) || null,
+      cancelledAt: Number.isFinite(Date.parse(String(entry.cancelledAt || ""))) ? String(entry.cancelledAt) : null,
       cancelledBy: String(entry.cancelledBy || "").slice(0, 100),
       employeeName: String(entry.employeeName || "").slice(0, 120),
       tableName: String(entry.tableName || "").slice(0, 80),
