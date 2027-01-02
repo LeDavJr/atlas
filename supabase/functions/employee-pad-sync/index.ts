@@ -891,9 +891,9 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       activeTables: [...mergedTables.values()].slice(0, 100),
       completedOrders: [...mergedCompleted.values()].slice(0, 100),
       dismissedTableIds: [...new Set([
-        ...(Array.isArray(currentSession.dismissedTableIds) ? currentSession.dismissedTableIds : [])
-          .filter((id: any) => typeof id === "string" && id.length <= 100)
-      ])].slice(-200),
+        ...(Array.isArray(currentSession.dismissedTableIds) ? currentSession.dismissedTableIds : []),
+        ...(Array.isArray(incomingSessions.dismissedTableIds) ? incomingSessions.dismissedTableIds : [])
+      ].filter((id: any) => typeof id === "string" && id.length <= 100))].slice(-200),
       preferences: {
         scheduleViewMode: incomingSessions.preferences?.scheduleViewMode === "team" ? "team" : "self",
         view: ["home", "reservations", "schedule", "requests", "plan", "service", "more"].includes(incomingSessions.preferences?.view) ? incomingSessions.preferences.view : "home",
