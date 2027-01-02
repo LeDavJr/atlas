@@ -1056,9 +1056,31 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     }
   }
   if (isObject(incoming.floorPlanTableStates)) {
-    const states = isObject(next.floorPlanTableStates) ? { ...next.floorPlanTableStates } : {};
+    // Un PAD ne peut modifier que l'état d'une table réellement configurée
+    // dans le plan publié par Admin. Ne pas accepter de clés arbitraires :
+    // elles polluent l'état partagé et peuvent faire croire à une table ouverte.
+    const configuredRoomIds = new Set(
+      (Array.isArray(next.floorPlanRooms) ? next.floorPlanRooms : [])
+        .filter((room: any) => isObject(room) && typeof room.id === "string")
+        .map((room: any) => room.id)
+    );
+    const configuredTableIds = new Set<string>();
+    const floorPlans = isObject(next.floorPlans) ? next.floorPlans : {};
+    for (const [roomId, items] of Object.entries(floorPlans)) {
+      if (!configuredRoomIds.has(roomId) || !Array.isArray(items)) continue;
+      for (const item of items) {
+        if (isObject(item) && item.type === "table" &&
+            typeof item.id === "string" && item.id.length > 0 && item.id.length <= 160) {
+          configuredTableIds.add(item.id);
+        }
+      }
+    }
+    const states: Record<string, boolean> = {};
+    for (const [tableId, isOpen] of Object.entries(isObject(next.floorPlanTableStates) ? next.floorPlanTableStates : {})) {
+      if (configuredTableIds.has(tableId) && typeof isOpen === "boolean") states[tableId] = isOpen;
+    }
     for (const [tableId, isOpen] of Object.entries(incoming.floorPlanTableStates)) {
-      if (tableId.length <= 160 && typeof isOpen === "boolean") states[tableId] = isOpen;
+      if (configuredTableIds.has(tableId) && typeof isOpen === "boolean") states[tableId] = isOpen;
     }
     next.floorPlanTableStates = states;
   }

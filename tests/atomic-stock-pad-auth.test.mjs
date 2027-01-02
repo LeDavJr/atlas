@@ -86,6 +86,16 @@ assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "su
 assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
 
+const floorPlanStateStart = edge.indexOf("if (isObject(incoming.floorPlanTableStates))");
+const floorPlanStateEnd = edge.indexOf("\n  if (Array.isArray(incoming.reservations)", floorPlanStateStart);
+assert.ok(floorPlanStateStart >= 0 && floorPlanStateEnd > floorPlanStateStart, "employee floor-plan state merge must exist");
+const floorPlanStateBlock = edge.slice(floorPlanStateStart, floorPlanStateEnd);
+assert.match(floorPlanStateBlock, /configuredRoomIds/, "floor-plan state writes must be scoped to rooms published by Admin");
+assert.match(floorPlanStateBlock, /item\.type === "table"/, "only configured table objects may receive occupancy state");
+assert.match(floorPlanStateBlock, /configuredTableIds\.has\(tableId\)/, "unknown or deleted table IDs must be rejected instead of persisted");
+assert.match(floorPlanStateBlock, /const states: Record<string, boolean> = \{\}/, "the merged floor-plan state must be rebuilt from validated configured IDs, removing stale keys");
+console.log("PASS: employee floor-plan state only accepts configured table IDs");
+
 const paymentGuardStart = tableMutationBlock.indexOf("const currentPaymentData =");
 const paymentGuardEnd = tableMutationBlock.indexOf("const nextTable =", paymentGuardStart);
 assert.ok(paymentGuardStart >= 0 && paymentGuardEnd > paymentGuardStart, "employee table mutation must validate payment history before accepting the snapshot");
