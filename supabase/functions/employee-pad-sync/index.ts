@@ -587,6 +587,9 @@ async function mergeOwnedEmployeeTables(
     const source = locate(sourceOwnerId, sourceSessionId);
     const target = locate(targetOwnerId, targetSessionId);
     if (!source || !target) return { ok: false, error: "Une des tables n'est plus ouverte. Recharge les tables puis réessaie.", status: 404 };
+    // Two tables may belong to the same employee session; mutate one shared
+    // owner object so removing the source cannot overwrite the merged target.
+    if (sourceOwnerId === targetOwnerId) target.owner = source.owner;
     const sourceRevision = Number(source.table.serverRevision);
     const targetRevision = Number(target.table.serverRevision);
     if ((Number.isFinite(sourceRevision) && sourceRevision > 0 && !Number.isInteger(sourceRevision)) ||
