@@ -265,8 +265,9 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 function clientIp(request: Request): string {
-  return String(request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown")
-    .split(",")[0].trim().slice(0, 100) || "unknown";
+  // Only trust the address injected by Cloudflare. X-Forwarded-For can be
+  // supplied by the caller on deployments where the edge proxy does not strip it.
+  return String(request.headers.get("cf-connecting-ip") || "unknown").trim().slice(0, 100) || "unknown";
 }
 
 async function pinRateLimitKey(scope: string): Promise<string> {
