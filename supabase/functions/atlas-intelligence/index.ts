@@ -167,9 +167,13 @@ Deno.serve(async (req: Request) => {
     if (userError || !userData.user) return json({ ok: false, error: "Session invalide ou expirée." }, 401);
 
     const contentLength = Number(req.headers.get("content-length") || "0");
-    if (contentLength > 65536) return json({ ok: false, error: "Requête trop volumineuse." }, 413);
+    // Les actions d’analyse de bons de livraison et de captures de stock transmettent
+    // des fichiers encodés en base64 (jusqu’à 18 Mo cumulés). La limite globale
+    // doit donc couvrir ces actions tout en restant bornée avant le parsing JSON.
+    const maxRequestBytes = 20_000_000;
+    if (contentLength > maxRequestBytes) return json({ ok: false, error: "Requête trop volumineuse (20 Mo maximum)." }, 413);
     const rawBody = await req.text();
-    if (new TextEncoder().encode(rawBody).byteLength > 65536) return json({ ok: false, error: "Requête trop volumineuse." }, 413);
+    if (new TextEncoder().encode(rawBody).byteLength > maxRequestBytes) return json({ ok: false, error: "Requête trop volumineuse (20 Mo maximum)." }, 413);
     let body: any;
     try { body = JSON.parse(rawBody); }
     catch { return json({ ok: false, error: "Requête JSON invalide." }, 400); }
