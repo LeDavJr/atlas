@@ -20,6 +20,8 @@ on:
       - "js/app.js"
       - "supabase/functions/employee-pad-sync/index.ts"
       - "js/atlas-cloud.js"
+      - "js/admin-tables.js"
+      - "tests/admin-payment-credit-allocation.test.mjs"
       - ".github/workflows/atomic-employee-order.yml"
   push:
     branches: ["fix/atomic-order-stock-transaction"]
@@ -67,6 +69,8 @@ jobs:
           SQL
       - name: Test signed PAD endpoint and client integration contract
         run: node tests/atomic-stock-pad-auth.test.mjs
+      - name: Test Admin payment credit allocation
+        run: node tests/admin-payment-credit-allocation.test.mjs
       - name: Apply stock ledger prerequisite
         env:
           PGPASSWORD: postgres
