@@ -3602,6 +3602,26 @@ function getTablePaymentCredits(data){
    return sum+(Number.isFinite(raw)&&raw>0?Math.floor(raw):0);
   },0);
 }
+function restoreTablePaymentCredits(data,uses){
+ const totals=new Map(),restored=[];
+ (Array.isArray(uses)?uses:[]).forEach(use=>{
+  const id=String(use?.transactionId||""),amount=Number(use?.amountCents);
+  if(!id||!Number.isFinite(amount)||amount<=0)return;
+  totals.set(id,(totals.get(id)||0)+Math.floor(amount));
+ });
+ totals.forEach((requested,id)=>{
+  const credit=data.transactions.find(item=>String(item.id)===id);
+  if(!credit||credit.voidedAt)return;
+  const original=paymentRecordedAmountCents(credit);
+  const raw=Number(credit.creditRemainingCents??credit.amountCents);
+  const current=Number.isFinite(raw)&&raw>0?Math.floor(raw):0;
+  const amountCents=Math.min(requested,Math.max(0,original-current));
+  if(amountCents<=0)return;
+  credit.creditRemainingCents=current+amountCents;
+  restored.push({credit,amountCents});
+ });
+ return restored;
+}
 function refreshTablePaymentSplit(data,dueCents){
   const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
   if(!data.partSplitId){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);splitTransactions.forEach(tx=>{if(!tx.partSplitId)tx.partSplitId=data.partSplitId;});}
@@ -4355,12 +4375,9 @@ async function voidTablePayment(session,transactionId,state){
   const paymentSharedSnapshot=localStorage.getItem(ATLAS_SHARED_STORAGE_KEY);
   const paymentEmployeeSnapshot=sessionStorage.getItem(EMPLOYEE_DEMO_KEY);
   const oldPartCount=data.partCount,oldPartTotal=data.partTotalCents;
-  (tx.creditUses||[]).forEach(use=>{
-    const credit=data.transactions.find(item=>item.id===use.transactionId);
-    if(credit)credit.creditRemainingCents=(Number(credit.creditRemainingCents)||0)+Number(use.amountCents||0);
-  });
+  restoreTablePaymentCredits(data,tx.creditUses);
   tx.voidedAt=new Date().toISOString();tx.voidedBy=employeeState.employee?.firstName||"Équipe";
-  if((Array.isArray(tx.partIndexes)&&tx.partIndexes.length||Array.isArray(tx.partProgress)&&tx.partProgress.length)&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&((Array.isArray(other.partIndexes)&&other.partIndexes.length)||(Array.isArray(other.partProgress)&&other.partProgress.length)))){data.partCount=0;data.partTotalCents=0;}
+  if((Array.isArray(tx.partIndexes)&&tx.partIndexes.length||Array.isArray(tx.partProgress)&&tx.partProgress.length)&&!data.transactions.some(other=>other!==tx&&!other.voidedAt&&String(other.partSplitId||"")===String(tx.partSplitId||"")&&((Array.isArray(other.partIndexes)&&other.partIndexes.length)||(Array.isArray(other.partProgress)&&other.partProgress.length)))){data.partCount=0;data.partTotalCents=0;}
   saveEmployeeState({flush:false});
   let cloudSaved=false;
   try{cloudSaved=window.AtlasCloud?.isReady()?(isForeignEmployeeSession(session)?await sharedTableSaveQueue:await window.AtlasCloud.flush()):false;}catch(error){console.error("Annulation de paiement PAD non confirmée :",error);}
