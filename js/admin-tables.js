@@ -9,7 +9,10 @@ document.addEventListener("pointercancel",event=>{const finish=adminProductPress
 let heldAdminTableLockKey="",adminTableLockTimer=null,adminTableLockBusy=false;
 function adminTableLockKey(session){
  const floorTableId=String(session?.floorTableId||"").trim();
- if(floorTableId)return "floor:"+floorTableId;
+ if(floorTableId){
+  if(!/^[A-Za-z0-9_-]{1,160}$/.test(floorTableId))throw new Error("Identifiant de table invalide : verrouillage impossible.");
+  return "floor:"+floorTableId;
+ }
  const tableName=String(session?.tableName||session?.name||"").trim();
  if(!tableName)throw new Error("Nom de table manquant : verrouillage impossible.");
  const normalized=tableName.toLocaleLowerCase("fr-FR").normalize("NFD")
