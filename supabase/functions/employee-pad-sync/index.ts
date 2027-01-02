@@ -698,6 +698,62 @@ async function mergeOwnedEmployeeTables(
   return { ok: false, error: "Les tables ont été modifiées simultanément. Recharge-les puis réessaie.", status: 409 };
 }
 
+function normalizeServiceOrderItem(item: any): any {
+  const options = (values: unknown) => Array.isArray(values) ? values.slice(0, 30).filter((option: any) => isObject(option)).map((option: any) => ({
+    id: String(option.id || "").slice(0, 100),
+    groupId: String(option.groupId || "").slice(0, 100),
+    groupName: String(option.groupName || "").slice(0, 100),
+    name: String(option.name || "").slice(0, 120),
+    price: Math.max(0, Number(option.price) || 0),
+    stockProductId: option.stockProductId ? String(option.stockProductId).slice(0, 100) : null,
+    stockQuantity: Math.max(0, Number(option.stockQuantity) || 0)
+  })) : [];
+  const deductions = (values: unknown) => Array.isArray(values) ? values.slice(0, 100).filter((entry: any) => isObject(entry) && String(entry.stockProductId || "")).map((entry: any) => ({
+    stockProductId: String(entry.stockProductId).slice(0, 100),
+    quantity: Math.max(0, Number(entry.quantity) || 0)
+  })) : [];
+  return {
+    productId: String(item.productId || "").slice(0, 100),
+    name: String(item.name || "").slice(0, 120),
+    cuisson: String(item.cuisson || "").slice(0, 40),
+    options: options(item.options),
+    quantity: Math.max(0, Number(item.quantity) || 0),
+    unit: String(item.unit || "unité").slice(0, 30),
+    price: Math.max(0, Number(item.price) || 0),
+    categoryName: String(item.categoryName || "").slice(0, 100),
+    areaId: String(item.areaId || "").slice(0, 100),
+    areaName: String(item.areaName || "").slice(0, 100),
+    station: String(item.station || "none").slice(0, 100),
+    stationIds: Array.isArray(item.stationIds) ? [...new Set(item.stationIds.map((id: any) => String(id || "").slice(0, 100)).filter(Boolean))].slice(0, 30) : [],
+    note: String(item.note || "").slice(0, 500),
+    menuChild: item.menuChild === true,
+    menuParent: item.menuParent === true,
+    menuName: String(item.menuName || "").slice(0, 120),
+    menuStep: String(item.menuStep || "").slice(0, 120),
+    menuStepIndex: Math.max(0, Math.min(1000, Math.floor(Number(item.menuStepIndex) || 0))),
+    menuSupplement: Math.max(0, Number(item.menuSupplement) || 0),
+    menuId: String(item.menuId || "").slice(0, 100),
+    menuBasePrice: Math.max(0, Number(item.menuBasePrice) || 0),
+    menuSupplementTotal: Math.max(0, Number(item.menuSupplementTotal) || 0),
+    optionStockDeductedQuantity: Math.max(0, Number(item.optionStockDeductedQuantity) || 0),
+    personId: String(item.personId || "").slice(0, 100),
+    sharePersonIds: Array.isArray(item.sharePersonIds) ? [...new Set(item.sharePersonIds.map((id: any) => String(id || "").slice(0, 100)).filter(Boolean))].slice(0, 50) : [],
+    stockDeductions: deductions(item.stockDeductions),
+    recipeStockDeductions: deductions(item.recipeStockDeductions),
+    menuSelections: Array.isArray(item.menuSelections) ? item.menuSelections.slice(0, 100).filter((selection: any) => isObject(selection)).map((selection: any) => ({
+      productId: String(selection.productId || "").slice(0, 100),
+      name: String(selection.name || "").slice(0, 120),
+      stepName: String(selection.stepName || "").slice(0, 120),
+      stepIndex: Math.max(0, Math.min(1000, Math.floor(Number(selection.stepIndex) || 0))),
+      supplement: Math.max(0, Number(selection.supplement) || 0),
+      cuisson: String(selection.cuisson || "").slice(0, 40),
+      note: String(selection.note || "").slice(0, 500),
+      options: options(selection.options),
+      stockDeductions: deductions(selection.stockDeductions)
+    })) : []
+  };
+}
+
 function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   const current = Array.isArray(existing) ? existing : [];
   const output = current.slice();
@@ -774,7 +830,7 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
           stationReceivedAt,
           stationCompletedAt,
           stationAcknowledgedAt,
-          ...(incomingIsNewer && incomingItems ? { items: incomingItems } : {}),
+          ...(incomingIsNewer && incomingItems ? { items: incomingItems.map(normalizeServiceOrderItem) } : {}),
           ...(incomingCancelled ? {
             closed: true,
             cancelled: true,
@@ -825,64 +881,7 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
       createdAt: String(raw.createdAt || new Date().toISOString()),
       serverSentAt: String(raw.serverSentAt || new Date().toISOString()),
       employeeSessionId: String(raw.employeeSessionId || "").slice(0, 100),
-      items: items.map((item: any) => ({
-        productId: String(item.productId || "").slice(0, 100),
-        name: String(item.name || "").slice(0, 120),
-        cuisson: String(item.cuisson || "").slice(0, 40),
-        options: Array.isArray(item.options) ? item.options.slice(0, 30).filter((option: any) => isObject(option)).map((option: any) => ({
-          id: String(option.id || "").slice(0, 100),
-          groupId: String(option.groupId || "").slice(0, 100),
-          groupName: String(option.groupName || "").slice(0, 100),
-          name: String(option.name || "").slice(0, 120),
-          price: Math.max(0, Number(option.price) || 0),
-          stockProductId: option.stockProductId ? String(option.stockProductId).slice(0, 100) : null,
-          stockQuantity: Math.max(0, Number(option.stockQuantity) || 0)
-        })) : [],
-        quantity: Math.max(0, Number(item.quantity) || 0),
-        unit: String(item.unit || "unité").slice(0, 30),
-        price: Math.max(0, Number(item.price) || 0),
-        categoryName: String(item.categoryName || "").slice(0, 100),
-        areaId: String(item.areaId || "").slice(0, 100),
-        areaName: String(item.areaName || "").slice(0, 100),
-        station: String(item.station || "none").slice(0, 100),
-        stationIds: Array.isArray(item.stationIds) ? [...new Set(item.stationIds.map((id: any) => String(id || "").slice(0, 100)).filter(Boolean))].slice(0, 30) : [],
-        // Preserve the operational fields used by KDS, menu display, checkout
-        // attribution and stock restoration. Never pass arbitrary item objects.
-        note: String(item.note || "").slice(0, 500),
-        menuChild: item.menuChild === true,
-        menuParent: item.menuParent === true,
-        menuName: String(item.menuName || "").slice(0, 120),
-        menuStep: String(item.menuStep || "").slice(0, 120),
-        menuStepIndex: Math.max(0, Math.min(1000, Math.floor(Number(item.menuStepIndex) || 0))),
-        menuSupplement: Math.max(0, Number(item.menuSupplement) || 0),
-        menuId: String(item.menuId || "").slice(0, 100),
-        menuBasePrice: Math.max(0, Number(item.menuBasePrice) || 0),
-        menuSupplementTotal: Math.max(0, Number(item.menuSupplementTotal) || 0),
-        optionStockDeductedQuantity: Math.max(0, Number(item.optionStockDeductedQuantity) || 0),
-        personId: String(item.personId || "").slice(0, 100),
-        sharePersonIds: Array.isArray(item.sharePersonIds) ? [...new Set(item.sharePersonIds.map((id: any) => String(id || "").slice(0, 100)).filter(Boolean))].slice(0, 50) : [],
-        stockDeductions: Array.isArray(item.stockDeductions) ? item.stockDeductions.slice(0, 100).filter((entry: any) => isObject(entry) && String(entry.stockProductId || "")).map((entry: any) => ({ stockProductId: String(entry.stockProductId).slice(0, 100), quantity: Math.max(0, Number(entry.quantity) || 0) })) : [],
-        recipeStockDeductions: Array.isArray(item.recipeStockDeductions) ? item.recipeStockDeductions.slice(0, 100).filter((entry: any) => isObject(entry) && String(entry.stockProductId || "")).map((entry: any) => ({ stockProductId: String(entry.stockProductId).slice(0, 100), quantity: Math.max(0, Number(entry.quantity) || 0) })) : [],
-        menuSelections: Array.isArray(item.menuSelections) ? item.menuSelections.slice(0, 100).filter((selection: any) => isObject(selection)).map((selection: any) => ({
-          productId: String(selection.productId || "").slice(0, 100),
-          name: String(selection.name || "").slice(0, 120),
-          stepName: String(selection.stepName || "").slice(0, 120),
-          stepIndex: Math.max(0, Math.min(1000, Math.floor(Number(selection.stepIndex) || 0))),
-          supplement: Math.max(0, Number(selection.supplement) || 0),
-          cuisson: String(selection.cuisson || "").slice(0, 40),
-          note: String(selection.note || "").slice(0, 500),
-          options: Array.isArray(selection.options) ? selection.options.slice(0, 30).filter((option: any) => isObject(option)).map((option: any) => ({
-            id: String(option.id || "").slice(0, 100),
-            groupId: String(option.groupId || "").slice(0, 100),
-            groupName: String(option.groupName || "").slice(0, 100),
-            name: String(option.name || "").slice(0, 120),
-            price: Math.max(0, Number(option.price) || 0),
-            stockProductId: option.stockProductId ? String(option.stockProductId).slice(0, 100) : null,
-            stockQuantity: Math.max(0, Number(option.stockQuantity) || 0)
-          })) : [],
-          stockDeductions: Array.isArray(selection.stockDeductions) ? selection.stockDeductions.slice(0, 100).filter((entry: any) => isObject(entry) && String(entry.stockProductId || "")).map((entry: any) => ({ stockProductId: String(entry.stockProductId).slice(0, 100), quantity: Math.max(0, Number(entry.quantity) || 0) })) : []
-        })) : []
-      })),
+      items: items.map(normalizeServiceOrderItem),
       stationStatus,
       stationReceivedAt,
       stationCompletedAt,
