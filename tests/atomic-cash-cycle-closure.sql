@@ -5,11 +5,11 @@ select set_config('request.jwt.claim.role','authenticated',true);
 
 insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
 values ('90000000-0000-0000-0000-000000000009',
-'{"cashRegister":{"settings":{"closureMode":"service"},"currentCycle":{"id":"cycle-atomic-1","status":"open","startedAt":"2027-01-01T10:00:00Z","fundCents":15000},"closings":[]},"employeePadSessionsByEmployee":{"owner_123456":{"activeTables":[]}},"employeePadSessions":{"activeTables":[]}}'::jsonb,7,now());
+'{"cashRegister":{"settings":{"closureMode":"service"},"currentCycle":{"id":"cycle-atomic-1","status":"open","startedAt":"2027-01-01T10:00:00Z","fundCents":15000},"paymentArchive":[{"id":"tx-cash-1","method":"cash","amountCents":2500,"tipCents":0,"createdAt":"2027-01-01T11:00:00Z","tableName":"1"},{"id":"tx-card-1","method":"card","amountCents":5000,"tipCents":500,"createdAt":"2027-01-01T12:00:00Z","tableName":"2"},{"id":"tx-old","method":"cash","amountCents":9000,"createdAt":"2027-01-01T09:00:00Z"},{"id":"tx-void","method":"cash","amountCents":8000,"createdAt":"2027-01-01T13:00:00Z","voidedAt":"2027-01-01T13:01:00Z"}],"closings":[]},"employeePadSessionsByEmployee":{"owner_123456":{"activeTables":[],"completedOrders":[]}},"employeePadSessions":{"activeTables":[],"completedOrders":[]}}'::jsonb,7,now());
 
 select public.atlas_close_cash_cycle(
  '90000000-0000-0000-0000-000000000009','cycle-atomic-1',
- '{"id":"cash-record-1","cycleId":"cycle-atomic-1","closedAt":"2027-01-01T22:00:00Z","cashCountedCents":15000,"varianceCents":0}'::jsonb
+ '{"id":"cash-record-1","cycleId":"cycle-atomic-1","closedAt":"1999-01-01T00:00:00Z","fundCents":15000,"denominations":{"2000":1,"500":1},"reason":"Comptage test","revenueCents":999999,"cashReceivedCents":999999,"tipsCardCents":999999,"cashCountedCents":999999,"varianceCents":999999,"payments":{"cash":999999},"transactions":[{"id":"forged"}]}'::jsonb
 );
 
 do $$
@@ -19,6 +19,13 @@ begin
  if rev<>8 then raise exception 'atomic closure did not increment revision exactly once'; end if;
  if p#>'{cashRegister,currentCycle}' is distinct from 'null'::jsonb then raise exception 'cash cycle was not closed'; end if;
  if jsonb_array_length(p#>'{cashRegister,closings}')<>1 then raise exception 'cash closure record was not appended exactly once'; end if;
+ if (p#>>'{cashRegister,closings,0,revenueCents}')::bigint<>7500 then raise exception 'server did not derive revenue from eligible archived transactions'; end if;
+ if (p#>>'{cashRegister,closings,0,cashReceivedCents}')::bigint<>2500 then raise exception 'server did not derive cash receipts from archived transactions'; end if;
+ if (p#>>'{cashRegister,closings,0,tipsCardCents}')::bigint<>500 then raise exception 'server did not derive card tips from archived transactions'; end if;
+ if (p#>>'{cashRegister,closings,0,cashCountedCents}')::bigint<>2500 then raise exception 'server trusted client cash total instead of denomination counts'; end if;
+ if (p#>>'{cashRegister,closings,0,varianceCents}')::bigint<>-15000 then raise exception 'server did not recompute the cash variance'; end if;
+ if (p#>>'{cashRegister,closings,0,transactionCount}')::integer<>2 then raise exception 'voided or pre-cycle transactions were included'; end if;
+ if p#>>'{cashRegister,closings,0,transactions,0,id}'<>'tx-cash-1' then raise exception 'server report did not store authoritative transaction details'; end if;
  result:=public.atlas_close_cash_cycle(
   '90000000-0000-0000-0000-000000000009','cycle-atomic-1',
   '{"id":"cash-record-retry","cycleId":"cycle-atomic-1","closedAt":"2027-01-01T22:01:00Z"}'::jsonb
