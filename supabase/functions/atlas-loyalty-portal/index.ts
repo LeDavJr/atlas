@@ -172,13 +172,14 @@ Deno.serve(async (req: Request) => {
       const { data: customer, error: customerError } = await db.from("atlas_loyalty_customers")
         .select("id,first_name,last_name,phone,email,birth_date,qr_token_hash").eq("id", account.customer_id).is("deleted_at", null).single();
       if (customerError) throw customerError;
-      const [{ data: ledger, error: ledgerError }, { data: rewards, error: rewardsError }, { data: settings }] = await Promise.all([
+      const [{ data: ledger, error: ledgerError }, { data: rewards, error: rewardsError }, { data: settings, error: settingsError }] = await Promise.all([
         db.from("atlas_loyalty_ledger").select("id,entry_type,points,amount_cents,description,created_at").eq("brand_id", brandId).eq("customer_id", customer.id).order("created_at", { ascending: false }).limit(100),
         db.from("atlas_loyalty_rewards").select("id,reward_points,reward_cents,status,issued_at,redeemed_at").eq("brand_id", brandId).eq("customer_id", customer.id).order("issued_at", { ascending: false }).limit(50),
         db.from("atlas_loyalty_settings").select("points_per_euro,reward_tiers,birthday_enabled,birthday_discount_percent").eq("restaurant_id", restaurant.id).maybeSingle()
       ]);
       if (ledgerError) throw ledgerError;
       if (rewardsError) throw rewardsError;
+      if (settingsError) throw settingsError;
       let points = 0;
       const pageSize = 1000;
       for (let from = 0; ; from += pageSize) {
