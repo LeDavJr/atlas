@@ -9,6 +9,7 @@ const admin = readFileSync("js/admin-tables.js", "utf8");
 const cashClosing = readFileSync("js/cash-closing.js", "utf8");
 const atlasCloud = readFileSync("js/atlas-cloud.js", "utf8");
 const adminSecurity = readFileSync("supabase/functions/admin-security/index.ts", "utf8");
+const employeeInvite = readFileSync("supabase/functions/send-employee-invite/index.ts", "utf8");
 const privateManagerPinMigration = readFileSync("supabase/migrations/20270101230000_atlas_private_manager_pin_storage.sql", "utf8");
 const app = readFileSync("js/app.js", "utf8");
 const cashClosureSql = readFileSync("supabase/migrations/20270101100000_atlas_atomic_cash_cycle_closure.sql", "utf8");
@@ -658,5 +659,15 @@ assert.match(stateReadMigration, /create policy "restaurant_app_state_admin_read
 assert.match(stateReadMigration, /private\.has_restaurant_role\([\s\S]*array\['owner','manager'\]::text\[\]/i, "only active owner/manager memberships may read the global Admin payload");
 assert.doesNotMatch(stateReadMigration, /using\s*\(\s*true\s*\)/i, "global Admin payload must never be readable by every authenticated user");
 console.log("PASS: global restaurant payload reads are restricted to owner/manager Admin memberships");
+
+const inviteAuthStart = employeeInvite.indexOf('.from("restaurant_members")');
+const inviteAuthEnd = employeeInvite.indexOf('const { data: state', inviteAuthStart);
+assert.ok(inviteAuthStart >= 0 && inviteAuthEnd > inviteAuthStart, "employee invitation must verify restaurant membership before reading invitation state");
+const inviteAuthBlock = employeeInvite.slice(inviteAuthStart, inviteAuthEnd);
+assert.match(inviteAuthBlock, /\.eq\("status", "active"\)/, "inactive restaurant members must not send employee invitations");
+assert.match(inviteAuthBlock, /role === "owner" \|\| role === "manager"/, "only owners and managers may send employee invitations");
+assert.match(adminSecurity, /if \(action === "set-pin" && !roles\.includes\("owner"\)\)/, "only the restaurant owner may change the Admin PIN");
+assert.match(adminSecurity, /\.eq\("status", "active"\)/, "inactive members must not access Admin PIN security operations");
+console.log("PASS: employee invitations and Admin PIN changes enforce active server-side roles");
 
 
