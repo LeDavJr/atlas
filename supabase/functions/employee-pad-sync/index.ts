@@ -519,7 +519,7 @@ async function mutateOwnedEmployeeTable(
       for (const otherTable of otherSession.activeTables) {
         if (!isObject(otherTable)) continue;
         if (otherOwnerId === resolvedOwnerInviteId && String(otherTable.id || "") === sessionId) continue;
-        const sameName = normalizeEmployeeTableName(otherTable.tableName) === normalizeEmployeeTableName(incomingTable.tableName);
+        const sameName = !incomingTable.floorTableId && !otherTable.floorTableId && normalizeEmployeeTableName(otherTable.tableName) === normalizeEmployeeTableName(incomingTable.tableName);
         const sameFloorTable = Boolean(incomingTable.floorTableId) && String(otherTable.floorTableId || "") === String(incomingTable.floorTableId);
         if (sameName || sameFloorTable) {
           const otherEmployee = isObject(otherSession.employee) ? otherSession.employee : {};
@@ -748,8 +748,8 @@ async function mutateOwnedEmployeeTable(
         for (const [otherKey, lock] of Object.entries(locks)) {
           if (!isObject(lock) || (lock.ownerInviteId === resolvedOwnerInviteId && lock.sessionId === sessionId)) continue;
           const sameTable = nextTable.floorTableId
-            ? String(lock.floorTableId || "") === String(nextTable.floorTableId) || normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName)
-            : normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName);
+            ? String(lock.floorTableId || "") === String(nextTable.floorTableId)
+            : !lock.floorTableId && normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName);
           if (sameTable) return { ok: false, error: "Ce numéro de table est déjà utilisé par une autre table ouverte.", status: 409 };
         }
         for (const [key, lock] of Object.entries(locks)) {
