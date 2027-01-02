@@ -4983,51 +4983,75 @@ async function removeEmployeeOrderLine(sessionId,index){
   if(employeeOrderRemovalLocks.has(lockKey))return;
   employeeOrderRemovalLocks.add(lockKey);
   const previousStockProducts=clone(employeeState.stockProducts),previousItems=clone(session.items);
-  const line=session.items[index];
-   if(line.type==="menu"){
-     const deductions=new Map();let restoreError="";
-     const addDeduction=(stockId,amount)=>{
-       const qty=Number(amount);if(!Number.isFinite(qty)||qty<0){restoreError="Historique de consommation du menu invalide. Annulation interrompue.";return;}
-       if(qty===0)return;
-       const id=String(stockId||"");if(!id){restoreError="Historique de consommation du menu incomplet. Annulation interrompue.";return;}
-       deductions.set(id,(deductions.get(id)||0)+qty);
-     };
-     (Array.isArray(line.menuSelections)?line.menuSelections:[]).forEach(selection=>{
-       if(Array.isArray(selection.stockDeductions)){selection.stockDeductions.forEach(entry=>addDeduction(entry.stockProductId,entry.quantity));return;}
-       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
-       if(!product){restoreError="Un composant du menu est introuvable. Le stock n'a pas été modifié.";return;}
-       const requirement=getEmployeeStockRequirement(product,1);
-       if(!requirement?.product||!Number.isFinite(requirement.quantity)){restoreError="Le lien de stock de "+product.name+" est invalide. Le stock n'a pas été modifié.";return;}
-       if(requirement.quantity>0)addDeduction(requirement.product.id,requirement.quantity);
-       const recipeNeeds=getEmployeeRecipeNeeds(product,1);
-       if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){restoreError="La recette de "+product.name+" est invalide. Le stock n'a pas été modifié.";return;}
-       if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)addDeduction(stockId,amount);
-       (Array.isArray(selection.options)?selection.options:[]).forEach(option=>addDeduction(option.stockProductId,Number(option.stockQuantity)||0));
-     });
-     if(restoreError){employeeOrderRemovalLocks.delete(lockKey);showToast(restoreError);return;}
-     for(const [stockId,amount] of deductions){const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);if(!stock){employeeOrderRemovalLocks.delete(lockKey);showToast("Un composant de stock lié au menu est introuvable. Annulation interrompue.");return;}stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(6));stock.updatedAt=new Date().toISOString();}
-   }else{
-    if(line.stockDeducted===true){
+  try{
+    const line=session.items[index],deductions=new Map();let restoreError="";
+    const addDeduction=(stockId,amount)=>{
+      const qty=Number(amount);
+      if(!Number.isFinite(qty)||qty<0){restoreError="Historique de consommation invalide. Annulation interrompue.";return;}
+      if(qty===0)return;
+      const id=String(stockId||"");
+      if(!id){restoreError="Historique de consommation incomplet. Annulation interrompue.";return;}
+      deductions.set(id,(deductions.get(id)||0)+qty);
+    };
+    if(line.type==="menu"){
+      (Array.isArray(line.menuSelections)?line.menuSelections:[]).forEach(selection=>{
+        if(Array.isArray(selection.stockDeductions)){
+          selection.stockDeductions.forEach(entry=>addDeduction(entry.stockProductId,entry.quantity));
+          return;
+        }
+        const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
+        if(!product){restoreError="Un composant du menu est introuvable. Le stock n'a pas été modifié.";return;}
+        const requirement=getEmployeeStockRequirement(product,1);
+        if(!requirement?.product||!Number.isFinite(requirement.quantity)){restoreError="Le lien de stock de "+product.name+" est invalide. Le stock n'a pas été modifié.";return;}
+        if(requirement.quantity>0)addDeduction(requirement.product.id,requirement.quantity);
+        const recipeNeeds=getEmployeeRecipeNeeds(product,1);
+        if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){restoreError="La recette de "+product.name+" est invalide. Le stock n'a pas été modifié.";return;}
+        if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)addDeduction(stockId,amount);
+        (Array.isArray(selection.options)?selection.options:[]).forEach(option=>addDeduction(option.stockProductId,Number(option.stockQuantity)||0));
+      });
+    }else if(line.stockDeducted===true){
       const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
-      if(!source){employeeOrderRemovalLocks.delete(lockKey);showToast("Suppression impossible : produit d'origine introuvable. Vérifie le stock.");return;}
-      if(Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length&&(!Array.isArray(line.recipeStockDeductions)||!line.recipeStockDeductions.length)){employeeOrderRemovalLocks.delete(lockKey);showToast("Suppression impossible : recette déjà déduite sans historique de consommation. Fais vérifier le stock.");return;}
-      const savedStockDeductions=Array.isArray(line.stockDeductions)?line.stockDeductions:null;
-      const req=savedStockDeductions?null:getEmployeeStockRequirement(source,Number(line.quantity)||0);
-      const stockDeductions=savedStockDeductions||((req?.product&&Number.isFinite(req.quantity)&&req.quantity>0)?[{stockProductId:String(req.product.id),quantity:req.quantity}]:[]);
-      stockDeductions.forEach(deduction=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(deduction.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(deduction.quantity)||0)).toFixed(6));});
-      const savedRecipeDeductions=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;const recipeNeeds=savedRecipeDeductions?new Map(savedRecipeDeductions.map(x=>[String(x.stockProductId),Number(x.quantity)||0])):getEmployeeRecipeNeeds(source,Number(line.quantity)||0);if(recipeNeeds)for(const [sid,amount] of recipeNeeds){const ingredient=employeeState.stockProducts.find(item=>String(item.id)===sid);if(ingredient)ingredient.quantity=Number(((Number(ingredient.quantity)||0)+amount).toFixed(6));}
-    }
-    const trackedOptionQuantity=Math.min(Number(line.quantity)||0,Math.max(0,Number(line.optionStockDeductedQuantity)||0));
-    (line.options||[]).forEach(option=>{
-      if(option.stockProductId&&trackedOptionQuantity>0){
-        const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));
-        if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||0)*trackedOptionQuantity).toFixed(6));
+      if(!source)restoreError="Suppression impossible : produit d'origine introuvable. Vérifie le stock.";
+      else{
+        if(Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length&&(!Array.isArray(line.recipeStockDeductions)||!line.recipeStockDeductions.length)){
+          restoreError="Suppression impossible : recette déjà déduite sans historique de consommation. Fais vérifier le stock.";
+        }else{
+          const savedStockDeductions=Array.isArray(line.stockDeductions)?line.stockDeductions:null;
+          const requirement=savedStockDeductions?null:getEmployeeStockRequirement(source,Number(line.quantity)||0);
+          if(savedStockDeductions)savedStockDeductions.forEach(entry=>addDeduction(entry.stockProductId,entry.quantity));
+          else if(requirement?.product&&Number.isFinite(requirement.quantity)&&requirement.quantity>0)addDeduction(requirement.product.id,requirement.quantity);
+          else if(!requirement?.product||!Number.isFinite(requirement.quantity))restoreError="Le lien de stock de "+source.name+" est invalide. Suppression interrompue.";
+          const savedRecipeDeductions=Array.isArray(line.recipeStockDeductions)?line.recipeStockDeductions:null;
+          const recipeNeeds=savedRecipeDeductions?new Map(savedRecipeDeductions.map(entry=>[String(entry.stockProductId),Number(entry.quantity)])):getEmployeeRecipeNeeds(source,Number(line.quantity)||0);
+          if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)addDeduction(stockId,amount);
+          else if(Array.isArray(source.recipeIngredients)&&source.recipeIngredients.length)restoreError="La recette de "+source.name+" est invalide. Suppression interrompue.";
+        }
       }
-    });
+    }
+    const trackedOptionQuantity=Math.min(Math.max(0,Number(line.quantity)||0),Math.max(0,Number(line.optionStockDeductedQuantity)||0));
+    if(line.type!=="menu"&&trackedOptionQuantity>0){
+      (Array.isArray(line.options)?line.options:[]).forEach(option=>{
+        if(Number(option.stockQuantity)>0)addDeduction(option.stockProductId,Number(option.stockQuantity)*trackedOptionQuantity);
+      });
+    }
+    if(restoreError){showToast(restoreError);return;}
+    for(const stockId of deductions.keys()){
+      if(!employeeState.stockProducts.some(item=>String(item.id)===stockId)){
+        showToast("Un composant de stock lié à cet article est introuvable. Suppression interrompue.");
+        return;
+      }
+    }
+    const now=new Date().toISOString();
+    for(const [stockId,amount] of deductions){
+      const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);
+      stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(6));
+      stock.updatedAt=now;
+    }
+    session.items.splice(index,1);
+    if(await confirmEmployeeOrderRemovalSave(session,previousStockProducts,previousItems))showEmployeeView("service");
+  }finally{
+    employeeOrderRemovalLocks.delete(lockKey);
   }
-  session.items.splice(index,1);
-  if(await confirmEmployeeOrderRemovalSave(session,previousStockProducts,previousItems))showEmployeeView("service");
-  employeeOrderRemovalLocks.delete(lockKey);
 }
 function getEmployeeOrderStations(product){
   const categoryId=String(product?.categoryId||"");
