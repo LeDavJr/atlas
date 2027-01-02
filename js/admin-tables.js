@@ -94,11 +94,13 @@ function ordersFor(s,p,includeClosed=false){
 }
 function paymentData(s){if(!s.paymentData||typeof s.paymentData!=="object")s.paymentData={transactions:[],discountCents:0,notes:[]};if(!Array.isArray(s.paymentData.transactions))s.paymentData.transactions=[];if(!Array.isArray(s.paymentData.notes))s.paymentData.notes=[];return s.paymentData;}
 function applyCreditUses(transactions,targetCents){
- let remainingToAllocate=Math.max(0,Math.floor(Number(targetCents)||0));
+ const rawTarget=Number(targetCents);
+ let remainingToAllocate=Number.isSafeInteger(rawTarget)&&rawTarget>0?rawTarget:0;
  const creditUses=[];
  for(const tx of (Array.isArray(transactions)?transactions:[])){
   if(!tx||tx.voidedAt||remainingToAllocate<=0)continue;
-  const available=Math.max(0,Math.floor(Number(tx.creditRemainingCents??tx.amountCents)||0));
+  const rawAvailable=Number(tx.creditRemainingCents??tx.amountCents);
+  const available=Number.isSafeInteger(rawAvailable)&&rawAvailable>0?rawAvailable:0;
   if(available<=0)continue;
   const use=Math.min(available,remainingToAllocate);
   tx.creditRemainingCents=available-use;
