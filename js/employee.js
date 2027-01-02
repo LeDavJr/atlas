@@ -129,6 +129,19 @@ function mergeSharedRecords(existing,incoming){
     ...clone(item)
   }));
 }
+function mergeSharedStockProducts(existing,incoming){
+  const previous=new Map((Array.isArray(existing)?existing:[]).filter(item=>item&&item.id).map(item=>[String(item.id),item]));
+  return (Array.isArray(incoming)?incoming:[]).map(item=>{
+    const remote=previous.get(String(item?.id||""));
+    if(!remote)return clone(item);
+    const localAt=Date.parse(item?.updatedAt||"");
+    const remoteAt=Date.parse(remote?.updatedAt||"");
+    // Un instantané PAD plus ancien ne doit pas écraser une quantité déjà
+    // modifiée dans le stockage partagé/cloud.
+    if(Number.isFinite(remoteAt)&&(!Number.isFinite(localAt)||remoteAt>localAt))return clone(remote);
+    return {...clone(remote),...clone(item)};
+  });
+}
 function writeEmployeeSharedToAtlas(options={}){
   if(!employeeState)return;
   if(employeeState.accessEnabled===false&&!adminTableMode&&!adminPadHomeMode){
@@ -158,7 +171,7 @@ function writeEmployeeSharedToAtlas(options={}){
   try{shared=JSON.parse(localStorage.getItem(ATLAS_SHARED_STORAGE_KEY)||"{}")||{};}catch(error){shared={};}
   shared.stockAreas=mergeSharedRecords(shared.stockAreas,employeeState.stockAreas);
   shared.stockCategories=mergeSharedRecords(shared.stockCategories,employeeState.stockCategories);
-  shared.stockProducts=mergeSharedRecords(shared.stockProducts,employeeState.stockProducts);
+  shared.stockProducts=mergeSharedStockProducts(shared.stockProducts,employeeState.stockProducts);
   shared.stockMovements=mergeSharedRecords(shared.stockMovements,employeeState.stockMovements||[]);
   shared.stockMenus=clone(employeeState.stockMenus||[]);
   shared.floorPlans=clone(employeeState.floorPlans||{});
