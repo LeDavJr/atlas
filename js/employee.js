@@ -3361,9 +3361,12 @@ async function removeEmployeeMenuLine(sessionId,lineIndex){
   try{
     const deductions=new Map();let restoreError="";
     const addDeduction=(stockId,amount)=>{
-      const id=String(stockId||""),qty=Number(amount);
-      if(!id||!Number.isFinite(qty)||qty<0){restoreError="Historique de consommation du menu invalide. Annulation interrompue.";return;}
-      if(qty>0)deductions.set(id,(deductions.get(id)||0)+qty);
+      const qty=Number(amount);
+      if(!Number.isFinite(qty)||qty<0){restoreError="Historique de consommation du menu invalide. Annulation interrompue.";return;}
+      if(qty===0)return;
+      const id=String(stockId||"");
+      if(!id){restoreError="Historique de consommation du menu incomplet. Annulation interrompue.";return;}
+      deductions.set(id,(deductions.get(id)||0)+qty);
     };
     (Array.isArray(line.menuSelections)?line.menuSelections:[]).forEach(selection=>{
       if(Array.isArray(selection.stockDeductions)){
