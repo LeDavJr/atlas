@@ -321,7 +321,7 @@ async function getEmployeePinHash(admin: ReturnType<typeof createClient>, restau
   return typeof data === "string" ? data : "";
 }
 
-async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string) {
+async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string, allowDisabled = false) {
   const scope = "kiosk:" + String(restaurantId || "all") + ":" + ip;
   const attempt = await consumePinAttempt(admin, scope);
   if (!attempt.allowed) return { limited: true, inviteId: null };
@@ -339,7 +339,7 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
       const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
       for (const [id, savedHash] of Object.entries(hashes)) {
         const invitation = invitations[id];
-        if (constantTimeEqual(String(savedHash || ""), pinHash) && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee) && invitation.accessEnabled !== false) {
+        if (constantTimeEqual(String(savedHash || ""), pinHash) && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee) && (allowDisabled || invitation.accessEnabled !== false)) {
           if (match) return { limited: false, inviteId: null };
           match = id;
         }
@@ -1561,7 +1561,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Restaurant invalide pour le pointage." }, 400);
       }
       const ip = clientIp(request);
-      const auth = await authenticateKioskPin(admin, pin, ip, restaurantId);
+      const auth = await authenticateKioskPin(admin, pin, ip, restaurantId, true);
       if (auth.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!auth.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
       const found = await findInviteState(admin, auth.inviteId);
