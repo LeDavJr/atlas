@@ -28,15 +28,14 @@ update public.restaurant_app_state s
 set payload = jsonb_set(
       s.payload - 'employeePinHashes',
       '{employeePinConfigured}',
-      (case when jsonb_typeof(s.payload->'employeePinConfigured') = 'object'
-        then s.payload->'employeePinConfigured' else '{}'::jsonb end)
-      || coalesce((
+      coalesce((
         select jsonb_object_agg(h.key, true)
         from jsonb_each_text(
           case when jsonb_typeof(s.payload->'employeePinHashes') = 'object'
             then s.payload->'employeePinHashes' else '{}'::jsonb end
         ) h
-        where coalesce(s.payload->'employeeInvitations', '{}'::jsonb) ? h.key
+        where h.value ~* '^[a-f0-9]{64}$'
+          and coalesce(s.payload->'employeeInvitations', '{}'::jsonb) ? h.key
       ), '{}'::jsonb),
       true
     ),
