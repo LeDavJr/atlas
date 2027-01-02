@@ -4,6 +4,7 @@ on:
     paths:
       - "supabase/migrations/**"
       - "tests/atomic-employee-order.sql"
+      - "tests/restaurant-app-state-read.sql"
       - "tests/atomic-stock-pad-auth.test.mjs"
       - "tests/persistent-pin-rate-limits.sql"
       - "tests/private-manager-pin-storage.sql"
