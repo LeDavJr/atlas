@@ -9,7 +9,7 @@ values ('90000000-0000-0000-0000-000000000009',
 
 select public.atlas_close_cash_cycle(
  '90000000-0000-0000-0000-000000000009','cycle-atomic-1',
- '{"id":"cash-record-1","cycleId":"cycle-atomic-1","closedAt":"1999-01-01T00:00:00Z","fundCents":15000,"cashCountedCents":27000,"revenueCents":999999,"tipsCardCents":999999,"cashReceivedCents":999999,"cashExpectedCents":999999,"varianceCents":999999,"payments":{"cash":999999},"transactionCount":999,"transactions":[{"id":"forged"}]}'::jsonb
+ '{"id":"cash-record-1","cycleId":"cycle-atomic-1","closedAt":"1999-01-01T00:00:00Z","fundCents":999999,"cashCountedCents":27000,"revenueCents":999999,"tipsCardCents":999999,"cashReceivedCents":999999,"cashExpectedCents":999999,"varianceCents":999999,"payments":{"cash":999999},"transactionCount":999,"transactions":[{"id":"forged"}]}'::jsonb
 );
 
 do $$
@@ -20,6 +20,7 @@ begin
  if p#>'{cashRegister,currentCycle}' is distinct from 'null'::jsonb then raise exception 'cash cycle was not closed'; end if;
  if jsonb_array_length(p#>'{cashRegister,closings}')<>1 then raise exception 'cash closure record was not appended exactly once'; end if;
  if (p#>>'{cashRegister,closings,0,revenueCents}')::bigint<>20000 then raise exception 'server did not derive revenue from persisted transactions'; end if;
+ if (p#>>'{cashRegister,closings,0,fundCents}')::bigint<>15000 then raise exception 'server trusted client-supplied cash fund instead of persisted cycle fund'; end if;
  if (p#>>'{cashRegister,closings,0,cashReceivedCents}')::bigint<>12000 then raise exception 'server did not derive cash receipts from persisted transactions'; end if;
  if (p#>>'{cashRegister,closings,0,tipsCardCents}')::bigint<>1000 then raise exception 'server did not derive card tips from persisted transactions'; end if;
  if (p#>>'{cashRegister,closings,0,cashExpectedCents}')::bigint<>27000 then raise exception 'server did not derive expected cash'; end if;
