@@ -1647,7 +1647,7 @@ Deno.serve(async (request: Request) => {
         if (previousHash !== pinHash.toLowerCase()) return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
       }
       if (registration?.saved) row.revision = Number(registration.revision) || (Number(row.revision) || 0) + 1;
-      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""));
+      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""));
       return jsonResponse({ ok: true, saved: true, revision: Number(row.revision) || 0, sessionToken });
     }
 
