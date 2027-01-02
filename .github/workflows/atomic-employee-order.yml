@@ -196,10 +196,27 @@ jobs:
           create function public.atlas_analytics_sync_cash_snapshot(p_restaurant_id uuid)
           returns integer language sql set search_path=''
           as $fn$ select 0 $fn$;
+          create function public.atlas_analytics_get_cash_report(p_restaurant_id uuid,p_period_start timestamptz,p_period_end timestamptz)
+          returns jsonb language sql set search_path=''
+          as $fn$ select '{}'::jsonb $fn$;
+          create table public.restaurant_analytics_audit (
+            restaurant_id uuid not null,
+            user_id uuid,
+            event_type text not null,
+            report_id text not null,
+            period_start timestamptz,
+            period_end timestamptz
+          );
+          create or replace function private.atlas_try_bigint(p_value text)
+          returns bigint language sql immutable set search_path=''
+          as $fn$ select case when pg_input_is_valid(p_value,'bigint') then p_value::bigint else null end $fn$;
+          create or replace function private.atlas_try_timestamptz(p_value text)
+          returns timestamptz language sql immutable set search_path=''
+          as $fn$ select case when pg_input_is_valid(p_value,'timestamptz') then p_value::timestamptz else null end $fn$;
           create function private.has_analytics_permission(p_restaurant_id uuid,p_permission text)
           returns boolean language sql stable security definer set search_path=''
           as $fn$
-            select p_permission='analytics.cash'
+            select p_permission in ('analytics.cash','analytics.access')
               and p_restaurant_id='93000000-0000-0000-0000-000000000009'::uuid
               and coalesce(current_setting('request.jwt.claim.test_cash',true),'false')='true';
           $fn$;
@@ -212,6 +229,14 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/analytics-payment-snapshot-access.sql
+      - name: Apply Analytics employee payment report correction
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270102123000_fix_analytics_employee_payment_report.sql
+      - name: Test Analytics employee payment report totals
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/analytics-employee-payment-report.sql
       - name: Apply persistent PIN rate limit migration
         env:
           PGPASSWORD: postgres
