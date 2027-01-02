@@ -10,7 +10,12 @@ assert.match(token, /export async function createPadSessionToken\(/, "server mus
 assert.match(token, /export async function verifyPadSessionToken\(/, "server must verify signed PAD sessions");
 assert.match(token, /crypto\.subtle\.sign\("HMAC"/, "session token must use an HMAC signature");
 assert.match(token, /crypto\.subtle\.verify\(/, "session token signature must be verified");
-assert.match(token, /now \+ 12 \* 60 \* 60 \* 1000/, "session tokens must expire");
+assert.match(token, /now \+ 12 \* 60 \* 60 \* 1000/, "employee session tokens must expire after twelve hours");
+assert.match(token, /now \+ 30 \* 60 \* 1000/, "manager session tokens must expire after thirty minutes");
+assert.match(token, /payload\?\.scope === "manager"/, "manager sessions must be cryptographically scope-separated from employee sessions");
+assert.match(token, /payload\?\.managerPinHash === managerPinHash\.toLowerCase\(\)/, "changing the stored manager PIN must invalidate existing manager sessions");
+assert.match(token, /payload\?\.pinResetAt === String\(pinResetAt \|\| ""\)/, "employee and manager sessions must be bound to the current PIN reset generation");
+assert.match(token, /token\.length > 2048/, "oversized session tokens must be rejected before decoding");
 assert.match(edge, /request\.headers\.get\("cf-connecting-ip"\)/, "PIN rate limits must use the proxy-attested client IP");
 assert.doesNotMatch(edge, /request\.headers\.get\("x-forwarded-for"\)/, "caller-controlled X-Forwarded-For must not be trusted for PIN rate limits");
 assert.match(edge, /const scope = "kiosk:" \+ String\(restaurantId \|\| "all"\) \+ ":" \+ ip/, "shared kiosk PIN attempts must be scoped by restaurant and client IP");
