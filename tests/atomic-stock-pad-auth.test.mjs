@@ -718,6 +718,7 @@ const cashClosureSqlGuard = readFileSync("supabase/migrations/20270102113000_aut
 assert.match(cashClosureSqlGuard, /jsonb_array_elements\(case when jsonb_typeof\(v_cash->'paymentArchive'\)='array'/, "cash report must derive archived transactions from server state");
 assert.match(cashClosureSqlGuard, /employeePadSessionsByEmployee/, "legacy completed-table payments must be included in the server-derived report");
 assert.match(cashClosureSqlGuard, /select distinct on \(id\)/, "archived and legacy payment snapshots must be deduplicated by transaction ID");
+assert.match(cashClosureSqlGuard, /end between v_started_at and v_closed_at/, "future-dated transactions must not be included in a cash closure");
 assert.match(cashClosureSqlGuard, /'revenueCents',v_revenue_cents/, "client-provided revenue totals must be replaced with server-derived totals");
 assert.match(cashClosureSqlGuard, /'varianceCents',v_counted_cents-\(v_fund_cents\+v_cash_cents\)/, "cash variance must be calculated from validated denomination counts and server cash receipts");
 assert.match(cashClosureSqlGuard, /'transactions',v_transactions/, "the stored report must contain only server-derived transaction details");
