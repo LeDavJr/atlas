@@ -339,7 +339,7 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
       const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
       for (const [id, savedHash] of Object.entries(hashes)) {
         const invitation = invitations[id];
-        if (constantTimeEqual(String(savedHash || ""), pinHash) && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee)) {
+        if (constantTimeEqual(String(savedHash || ""), pinHash) && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee) && invitation.accessEnabled !== false) {
           if (match) return { limited: false, inviteId: null };
           match = id;
         }
@@ -1631,6 +1631,9 @@ Deno.serve(async (request: Request) => {
           employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) }
         }
       });
+    }
+    if (action !== "load" && invitation.accessEnabled === false) {
+      return jsonResponse({ ok: false, error: "Accès PAD désactivé. Demande au responsable de réactiver ton accès." }, 403);
     }
     if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized) {
       return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
