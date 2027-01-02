@@ -708,7 +708,7 @@ console.log("PASS: employee PAD reservation and request snapshots are validated 
 
 // Floor-plan table IDs are the stable lock identity; labels can repeat in different rooms.
 assert.match(employee, /function employeeTableLockKey\(table\)[\s\S]*?return "floor:"\+floorTableId/, "PAD locks must use stable floor table IDs when available");
-assert.match(adminTables, /function adminTableLockKey\(session\)[\s\S]*?return "floor:"\+floorTableId/, "Admin and PAD must derive the same floor-ID lock key");
+assert.match(admin, /function adminTableLockKey\(session\)[\s\S]*?return "floor:"\+floorTableId/, "Admin and PAD must derive the same floor-ID lock key");
 assert.match(employee, /const sameName=!snapshot\.floorTableId&&!lock\.floorTableId/, "PAD cleanup must not release another room's same-named table lock");
-assert.match(adminTables, /const sameName=!session\.floorTableId&&!lock\.floorTableId/, "Admin cleanup must not release another room's same-named table lock");
+assert.match(admin, /const sameName=!session\.floorTableId&&!lock\.floorTableId/, "Admin cleanup must not release another room's same-named table lock");
 console.log("PASS: table locks are keyed by stable floor-plan IDs and duplicate room labels remain isolated");
