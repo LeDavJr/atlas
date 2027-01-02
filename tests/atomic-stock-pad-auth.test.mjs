@@ -690,3 +690,32 @@ assert.match(adminSecurity, /\.eq\("status", "active"\)/, "inactive members must
 console.log("PASS: employee invitations and Admin PIN changes enforce active server-side roles");
 
 
+
+const sharedRecordValidatorStart = edge.indexOf('function validateSharedRecordArray(');
+const sharedRecordValidatorEnd = edge.indexOf('function mergeEmployeePayload(', sharedRecordValidatorStart);
+assert.ok(sharedRecordValidatorStart >= 0 && sharedRecordValidatorEnd > sharedRecordValidatorStart, "PAD reservation/request snapshots must pass through a dedicated validator");
+const sharedRecordValidator = edge.slice(sharedRecordValidatorStart, sharedRecordValidatorEnd);
+assert.match(sharedRecordValidator, /new Set\(\["confirmed", "unassigned", "arrived", "cancelled", "no_show", "no-show"\]\)/, "reservation status values must be explicitly restricted");
+assert.match(sharedRecordValidator, /new Set\(\["pending", "later", "accepted", "accepted-unassigned", "rejected"\]\)/, "request status values must be explicitly restricted");
+assert.match(sharedRecordValidator, /!Number\.isFinite\(Date\.parse\(date\)\)/, "invalid reservation and request dates must be rejected");
+assert.match(sharedRecordValidator, /!Number\.isInteger\(guests\).*guests < 1.*guests > 50/, "reservation and request covers must be bounded positive integers");
+assert.match(sharedRecordValidator, /ids\.has\(id\)/, "duplicate IDs in a snapshot must be rejected instead of ambiguously overwriting records");
+assert.match(sharedRecordValidator, /record\.history\.length > 200/, "unbounded request/reservation histories must be rejected");
+assert.match(edge, /if \(reservations\) next\.reservations = reservations/, "invalid reservation snapshots must not replace the authoritative records");
+assert.match(edge, /if \(requests\) next\.requests = requests/, "invalid request snapshots must not replace the authoritative records");
+console.log("PASS: employee PAD reservation and request snapshots are validated atomically before replacing shared records");
+
+const employeeFloorLockStart = employee.indexOf("function employeeTableLockKey(");
+const employeeFloorLockEnd = employee.indexOf("let padTableLockTimer", employeeFloorLockStart);
+assert.ok(employeeFloorLockStart >= 0 && employeeFloorLockEnd > employeeFloorLockStart, "PAD table lock identity helper must exist");
+const employeeFloorLock = employee.slice(employeeFloorLockStart, employeeFloorLockEnd);
+assert.match(employeeFloorLock, /return "floor:"\+floorTableId/, "PAD locks must use stable floor-plan table IDs when available");
+assert.match(employeeFloorLock, /return "name:"\+normalized/, "legacy PAD sessions without a floor-plan ID must retain the normalized-name fallback");
+const adminFloorLockStart = admin.indexOf("function adminTableLockKey(");
+const adminFloorLockEnd = admin.indexOf("async function refreshAdminTableLock", adminFloorLockStart);
+assert.ok(adminFloorLockStart >= 0 && adminFloorLockEnd > adminFloorLockStart, "Admin table lock identity helper must exist");
+const adminFloorLock = admin.slice(adminFloorLockStart, adminFloorLockEnd);
+assert.match(adminFloorLock, /return "floor:"\+floorTableId/, "Admin and PAD must lock the same stable floor-plan table identity");
+assert.match(adminFloorLock, /return "name:"\+normalized/, "Admin must preserve legacy name-only table lock compatibility");
+assert.match(employee, /claimEmployeeTable\?\.\(key,session\.id,session\.tableName,session\.floorTableId\|\|""\)/, "PAD must pass its stable floor-plan identity with the lock claim");
+console.log("PASS: Admin and PAD table locks use stable floor-plan IDs, preventing duplicate table names across rooms from colliding");

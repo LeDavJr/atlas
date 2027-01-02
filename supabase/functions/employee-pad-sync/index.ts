@@ -978,6 +978,40 @@ function mergeEmployeeTableSnapshots(
   return { activeTables: activeTables.slice(0, 100), completedOrders: [...completed.values()].slice(0, 100) };
 }
 
+type SharedRecordKind = "reservation" | "request";
+
+function validateSharedRecordArray(value: unknown, kind: SharedRecordKind): any[] | null {
+  if (!Array.isArray(value) || value.length > 5000) return null;
+  const ids = new Set<string>();
+  const allowedStatuses = kind === "reservation"
+    ? new Set(["confirmed", "unassigned", "arrived", "cancelled", "no_show", "no-show"])
+    : new Set(["pending", "later", "accepted", "accepted-unassigned", "rejected"]);
+
+  for (const record of value) {
+    if (!isObject(record)) return null;
+    const id = String(record.id || "");
+    const name = String(record.name || "").trim();
+    const date = String(record.date || "").trim();
+    const guests = Number(record.guests);
+    if (!/^[A-Za-z0-9_-]{1,160}$/.test(id) || ids.has(id)) return null;
+    if (!name || name.length > 120 || !date || date.length > 60 || !Number.isFinite(Date.parse(date))) return null;
+    if (!Number.isInteger(guests) || guests < 1 || guests > 50) return null;
+    if (record.status != null && !allowedStatuses.has(String(record.status))) return null;
+    for (const [field, max] of [["phone", 40], ["email", 160], ["table", 80], ["notes", 1000], ["source", 80], ["requestId", 160], ["reservationId", 160], ["resolvedAt", 60], ["createdAt", 60], ["arrivedAt", 60]] as const) {
+      if (record[field] != null && (typeof record[field] !== "string" || record[field].length > max)) return null;
+    }
+    if (record.history != null) {
+      if (!Array.isArray(record.history) || record.history.length > 200) return null;
+      for (const event of record.history) {
+        if (!isObject(event) || typeof event.action !== "string" || event.action.length > 500 ||
+            (event.date != null && (typeof event.date !== "string" || event.date.length > 60 || !Number.isFinite(Date.parse(event.date))))) return null;
+      }
+    }
+    ids.add(id);
+  }
+  return clone(value);
+}
+
 function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Record<string, any>, inviteId: string, invitation: Record<string, any>, managerAuthorized = false): Record<string, any> {
   const next = clone(currentPayload);
   if (invitation.accessEnabled === false) {
@@ -1084,11 +1118,15 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     }
     next.floorPlanTableStates = states;
   }
-  if (Array.isArray(incoming.reservations) && incoming.reservations.length <= 5000) {
-    next.reservations = clone(incoming.reservations);
+  if (Array.isArray(incoming.reservations)) {
+    const reservations = validateSharedRecordArray(incoming.reservations, "reservation");
+    // Reject the whole snapshot on malformed data. Partial filtering could
+    // silently delete legitimate records because PAD sends a complete list.
+    if (reservations) next.reservations = reservations;
   }
-  if (Array.isArray(incoming.requests) && incoming.requests.length <= 5000) {
-    next.requests = clone(incoming.requests);
+  if (Array.isArray(incoming.requests)) {
+    const requests = validateSharedRecordArray(incoming.requests, "request");
+    if (requests) next.requests = requests;
   }
   // Une remise à zéro du service incrémente serviceResetAt. Les PAD qui n'ont pas encore reçu ce marqueur peuvent encore envoyer un ancien instantané : on ignore alors leurs commandes et sessions pour éviter toute résurrection.
   const sameServiceGeneration = String(incoming.serviceResetAt || "") === String(currentPayload.serviceResetAt || "");
