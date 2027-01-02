@@ -1575,8 +1575,15 @@ Deno.serve(async (request: Request) => {
       if (direction === "arrival" && entries.length >= 20000) {
         return jsonResponse({ ok: false, error: "Historique de pointage trop volumineux. Contacte le responsable pour archiver les anciennes périodes." }, 409);
       }
-      const activeIndex = entries.findIndex((entry: any) => String(entry?.employeeId) === auth.inviteId && !entry?.endedAt);
+      const activeIndexes = entries.reduce((indexes: number[], entry: any, index: number) => {
+        if (isObject(entry) && String(entry.employeeId || "") === auth.inviteId && !entry.endedAt) indexes.push(index);
+        return indexes;
+      }, []);
+      const activeIndex = activeIndexes[0] ?? -1;
       const employeeName = [invitation.employee?.firstName, invitation.employee?.lastName].filter(Boolean).join(" ") || "Employé";
+      if (activeIndexes.length > 1) {
+        return jsonResponse({ ok: false, error: "Plusieurs arrivées sont déjà ouvertes pour " + employeeName + ". Demande au responsable de corriger l'historique." }, 409);
+      }
       if (direction === "arrival" && activeIndex >= 0) {
         return jsonResponse({ ok: false, error: employeeName + " est déjà en service." }, 409);
       }
