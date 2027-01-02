@@ -110,7 +110,10 @@ begin
 
   -- The opening fund is authoritative only from the persisted cash cycle.
   -- Never accept a client-supplied fundCents override at closure time.
-  if coalesce(v_cash#>>'{currentCycle,fundCents}','') !~ '^(0|[1-9][0-9]{0,11})
+  if coalesce(v_cash#>>'{currentCycle,fundCents}','') !~ '^(0|[1-9][0-9]{0,11})$' then
+    raise exception 'Cash cycle fund is missing or invalid' using errcode='22023';
+  end if;
+  v_fund_cents:=(v_cash#>>'{currentCycle,fundCents}')::bigint;
   if v_fund_cents>100000000000 then
     raise exception 'Cash fund amount is too large' using errcode='22023';
   end if;
