@@ -92,6 +92,21 @@ assert.ok(mergeClientStart >= 0 && mergeClientEnd > mergeClientStart, "PAD table
 const mergeClientBlock = cloud.slice(mergeClientStart, mergeClientEnd);
 assert.match(mergeClientBlock, /result\.saved!==true\|\|!result\.payload/, "PAD must reject merge responses that do not confirm a persisted server result");
 assert.match(mergeClientBlock, /source:"atomic-table-merge"/, "successful table merges must emit the authoritative server payload to local listeners");
+const mergeServerStart = edge.indexOf("async function mergeEmployeeTablesAtomically(");
+const mergeServerEnd = edge.indexOf("Deno.serve(async (request: Request) => {", mergeServerStart);
+assert.ok(mergeServerStart >= 0 && mergeServerEnd > mergeServerStart, "atomic table merge must be implemented in the trusted Edge Function");
+const mergeServerBlock = edge.slice(mergeServerStart, mergeServerEnd);
+assert.match(edge, /action !== "merge-table"/, "merge-table must be explicitly allowed by the PAD action router");
+assert.match(edge, /if \(action === "merge-table"\)[\s\S]*?mergeEmployeeTablesAtomically\(/, "merge-table must invoke the server-side atomic merge handler");
+assert.match(mergeServerBlock, /sourceSession\.activeTables\.filter/, "the source table must be removed from its original owner's active session");
+assert.match(mergeServerBlock, /items: \[\.\.\.clone\(targetItems\), \.\.\.clone\(sourceItems\)\]/, "unsent items from both tables must be preserved");
+assert.match(mergeServerBlock, /transactions: \[\.\.\.clone\(targetTransactions\), \.\.\.clone\(sourceTransactions\)\]/, "both tables' payment transactions must be preserved");
+assert.match(mergeServerBlock, /employeeSessionId: targetSessionId/, "persisted service orders must be reassigned to the surviving table session");
+assert.match(mergeServerBlock, /closedIds\.add\(sourceSessionId\)/, "the merged source session must receive a tombstone to prevent stale PAD snapshots from reopening it");
+assert.match(mergeServerBlock, /\.eq\("revision", currentRevision\)[\s\S]*?\.maybeSingle\(\)/, "table merging must commit with an atomic restaurant revision compare-and-swap");
+assert.match(mergeServerBlock, /transactionIds\.has\(id\)/, "duplicate payment IDs must abort rather than silently drop financial history");
+assert.match(mergeServerBlock, /orderById\.get\(id\)/, "conflicting duplicate order IDs must be detected during the merge");
+console.log("PASS: table merge is server-side, revision-atomic, and preserves orders, items, and payment history");
 assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
 
