@@ -11,6 +11,12 @@ assert.match(token, /export async function verifyPadSessionToken\(/, "server mus
 assert.match(token, /crypto\.subtle\.sign\("HMAC"/, "session token must use an HMAC signature");
 assert.match(token, /crypto\.subtle\.verify\(/, "session token signature must be verified");
 assert.match(token, /now \+ 12 \* 60 \* 60 \* 1000/, "session tokens must expire");
+assert.match(edge, /const scope = "kiosk:" \+ String\(restaurantId \|\| "all"\) \+ ":" \+ ip/, "shared kiosk PIN attempts must be scoped by restaurant and client IP");
+assert.match(edge, /consumePinAttempt\(admin, scope\)/, "shared kiosk PIN authentication must use the persistent rate limiter");
+assert.match(edge, /p_limit: 8, p_window_seconds: 900/, "PIN rate limiting must allow at most eight attempts per fifteen-minute window");
+assert.match(edge, /if \(match\) return \{ limited: false, inviteId: null \}/, "ambiguous duplicate PIN matches must fail closed instead of selecting an employee");
+assert.match(edge, /if \(match\) \{ await clearPinAttempts\(admin, scope\); return \{ limited: false, inviteId: match \}; \}/, "successful kiosk authentication must clear its attempt bucket");
+assert.match(edge, /if \(action === "authenticate-pin"\)[\s\S]*?authenticateKioskPin\(admin, pin, ip, restaurantId\)/, "kiosk authentication must validate through the server-side PIN matcher");
 assert.match(edge, /createPadSessionToken\(SERVICE_ROLE_KEY, result\.inviteId, restaurantId, String\(authenticated\.invitation\.pinResetAt/, "PIN authentication must issue a signed session bound to the current PIN reset generation");
 assert.match(edge, /verifyPadSessionToken\(SERVICE_ROLE_KEY, sessionToken/, "protected actions must verify signed sessions");
 assert.match(edge, /action === "load" && !sessionAuthorized/, "unauthenticated load must be restricted");
