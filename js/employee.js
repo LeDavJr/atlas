@@ -4985,15 +4985,27 @@ async function removeEmployeeOrderLine(sessionId,index){
   const previousStockProducts=clone(employeeState.stockProducts),previousItems=clone(session.items);
   const line=session.items[index];
    if(line.type==="menu"){
-     (line.menuSelections||[]).forEach(selection=>{
-       if(Array.isArray(selection.stockDeductions)){
-         selection.stockDeductions.forEach(deduction=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(deduction.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(deduction.quantity)||0)).toFixed(6));});
-       }else{
-         const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
-         if(product)product.quantity=Number(((Number(product.quantity)||0)+1).toFixed(6));
-         (selection.options||[]).forEach(option=>{const stock=employeeState.stockProducts.find(item=>String(item.id)===String(option.stockProductId));if(stock)stock.quantity=Number(((Number(stock.quantity)||0)+(Number(option.stockQuantity)||1)).toFixed(6));});
-       }
+     const deductions=new Map();let restoreError="";
+     const addDeduction=(stockId,amount)=>{
+       const qty=Number(amount);if(!Number.isFinite(qty)||qty<0){restoreError="Historique de consommation du menu invalide. Annulation interrompue.";return;}
+       if(qty===0)return;
+       const id=String(stockId||"");if(!id){restoreError="Historique de consommation du menu incomplet. Annulation interrompue.";return;}
+       deductions.set(id,(deductions.get(id)||0)+qty);
+     };
+     (Array.isArray(line.menuSelections)?line.menuSelections:[]).forEach(selection=>{
+       if(Array.isArray(selection.stockDeductions)){selection.stockDeductions.forEach(entry=>addDeduction(entry.stockProductId,entry.quantity));return;}
+       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
+       if(!product){restoreError="Un composant du menu est introuvable. Le stock n'a pas été modifié.";return;}
+       const requirement=getEmployeeStockRequirement(product,1);
+       if(!requirement?.product||!Number.isFinite(requirement.quantity)){restoreError="Le lien de stock de "+product.name+" est invalide. Le stock n'a pas été modifié.";return;}
+       if(requirement.quantity>0)addDeduction(requirement.product.id,requirement.quantity);
+       const recipeNeeds=getEmployeeRecipeNeeds(product,1);
+       if(Array.isArray(product.recipeIngredients)&&product.recipeIngredients.length&&!recipeNeeds){restoreError="La recette de "+product.name+" est invalide. Le stock n'a pas été modifié.";return;}
+       if(recipeNeeds)for(const [stockId,amount] of recipeNeeds)addDeduction(stockId,amount);
+       (Array.isArray(selection.options)?selection.options:[]).forEach(option=>addDeduction(option.stockProductId,Number(option.stockQuantity)||0));
      });
+     if(restoreError){employeeOrderRemovalLocks.delete(lockKey);showToast(restoreError);return;}
+     for(const [stockId,amount] of deductions){const stock=employeeState.stockProducts.find(item=>String(item.id)===stockId);if(!stock){employeeOrderRemovalLocks.delete(lockKey);showToast("Un composant de stock lié au menu est introuvable. Annulation interrompue.");return;}stock.quantity=Number(((Number(stock.quantity)||0)+amount).toFixed(6));stock.updatedAt=new Date().toISOString();}
    }else{
     if(line.stockDeducted===true){
       const source=employeeState.stockProducts.find(item=>String(item.id)===String(line.productId));
