@@ -41,7 +41,7 @@ end $$;
 
 insert into public.restaurant_app_state(restaurant_id,payload,revision,updated_at)
 values ('91000000-0000-0000-0000-000000000009',
-'{"cashRegister":{"currentCycle":{"id":"cycle-open-table"},"closings":[]},"employeePadSessionsByEmployee":{"owner_123456":{"activeTables":[{"id":"table-still-open"}]}}}'::jsonb,3,now());
+'{"cashRegister":{"currentCycle":{"id":"cycle-open-table","status":"open","startedAt":"2027-01-01T10:00:00Z","fundCents":15000},"closings":[]},"employeePadSessionsByEmployee":{"owner_123456":{"activeTables":[{"id":"table-still-open"}]}}}'::jsonb,3,now());
 
 do $$
 declare failed boolean:=false; rev bigint;
