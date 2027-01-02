@@ -3596,11 +3596,16 @@ function getTablePaymentTotals(session){
   const totalCents=Math.max(0,subtotalCents-discountCents);
   return {lines,subtotalCents,discountCents,totalCents,paidCents,dueCents:Math.max(0,totalCents-paidCents)};
 }
+function paymentCreditAvailablePad(tx){
+ if(!tx||tx.voidedAt)return 0;
+ const explicit=tx.creditRemainingCents!==undefined&&tx.creditRemainingCents!==null;
+ const raw=Number(explicit?tx.creditRemainingCents:tx.amountCents);
+ if(!Number.isFinite(raw)||raw<=0)return 0;
+ if(!explicit&&Array.isArray(tx.allocations)&&tx.allocations.length)return 0;
+ return Math.floor(raw);
+}
 function getTablePaymentCredits(data){
-  return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>{
-   const raw=Number(tx.creditRemainingCents??tx.amountCents);
-   return sum+(Number.isFinite(raw)&&raw>0?Math.floor(raw):0);
-  },0);
+ return data.transactions.reduce((sum,tx)=>sum+paymentCreditAvailablePad(tx),0);
 }
 function restoreTablePaymentCredits(data,uses){
  const totals=new Map(),restored=[];
@@ -4194,11 +4199,12 @@ async function recordTablePayment(session,method,methodLabel,state){
     const selectedDiscountCents=Math.max(0,Math.min(selectedGrossCents,discountAfter-discountBefore));
     const selectedCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
     let remainingCredit=getTablePaymentCredits(data),covered=0;
-    for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
+    for(const tx of data.transactions){
       if(!remainingCredit)break;
-      const use=Math.min(remainingCredit,selectedCents-covered);
-      if(use<=0)break;
-      tx.creditRemainingCents=Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)-use);
+      const availableCredit=paymentCreditAvailablePad(tx);
+      const use=Math.min(availableCredit,remainingCredit,Math.max(0,selectedCents-covered));
+      if(use<=0)continue;
+      tx.creditRemainingCents=availableCredit-use;
       creditUses.push({transactionId:tx.id,amountCents:use});covered+=use;remainingCredit-=use;
     }
     chosen.forEach(line=>{
