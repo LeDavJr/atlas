@@ -56,6 +56,17 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   });
 }
 
+function constantTimeEqual(left: string, right: string): boolean {
+  const a = new TextEncoder().encode(left);
+  const b = new TextEncoder().encode(right);
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index++) {
+    difference |= (a[index] || 0) ^ (b[index] || 0);
+  }
+  return difference === 0;
+}
+
 function isObject(value: unknown): value is Record<string, any> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
@@ -265,8 +276,9 @@ async function sha256Hex(value: string): Promise<string> {
 }
 
 function clientIp(request: Request): string {
-  return String(request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown")
-    .split(",")[0].trim().slice(0, 100) || "unknown";
+  // Only trust the address injected by Cloudflare. X-Forwarded-For can be
+  // supplied by the caller on deployments where the edge proxy does not strip it.
+  return String(request.headers.get("cf-connecting-ip") || "unknown").trim().slice(0, 100) || "unknown";
 }
 
 async function pinRateLimitKey(scope: string): Promise<string> {
@@ -309,7 +321,7 @@ async function getEmployeePinHash(admin: ReturnType<typeof createClient>, restau
   return typeof data === "string" ? data : "";
 }
 
-async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string) {
+async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin: string, ip: string, restaurantId?: string, allowDisabled = false) {
   const scope = "kiosk:" + String(restaurantId || "all") + ":" + ip;
   const attempt = await consumePinAttempt(admin, scope);
   if (!attempt.allowed) return { limited: true, inviteId: null };
@@ -327,7 +339,7 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
       const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
       for (const [id, savedHash] of Object.entries(hashes)) {
         const invitation = invitations[id];
-        if (savedHash === pinHash && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee)) {
+        if (constantTimeEqual(String(savedHash || ""), pinHash) && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee) && (allowDisabled || invitation.accessEnabled !== false)) {
           if (match) return { limited: false, inviteId: null };
           match = id;
         }
@@ -413,6 +425,46 @@ async function mutateEmployeeTableLock(
     expiresAt: String(result.expiresAt || "")
   };
 }
+function persistedEmployeeTableSubtotalCents(table, sharedOrders) {
+  const normalize = value => String(value || "").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "").replace(/\\s+/g, " ");
+  const sessionId = String(table?.id || "");
+  const tableName = normalize(table?.tableName);
+  const orders = new Map();
+  const matches = order => order && typeof order === "object" && order.source === "employee-pad" &&
+    (String(order.employeeSessionId || "") === sessionId ||
+      (!order.employeeSessionId && normalize(order.tableName) === tableName));
+  // Only use the server-persisted serviceOrders collection. The table snapshot
+  // is supplied by the PAD client and must never establish the payable subtotal.
+  for (const order of Array.isArray(sharedOrders) ? sharedOrders : []) {
+    if (!matches(order)) continue;
+    const id = String(order.id || "");
+    if (!id || orders.has(id)) continue;
+    orders.set(id, order);
+  }
+  let subtotalCents = 0;
+  for (const order of orders.values()) {
+    if (order.closed || order.cancelled || order.cancelledAt || order.voidedAt) continue;
+    for (const item of Array.isArray(order.items) ? order.items : []) {
+      if (!item || typeof item !== "object" || item.menuChild) continue;
+      const rawQuantity = Number(item.quantity);
+      const rawPrice = Number(item.price);
+      if (!Number.isFinite(rawQuantity) || rawQuantity < 0 || !Number.isFinite(rawPrice) || rawPrice < 0) return -1;
+      const optionPrice = (Array.isArray(item.options) ? item.options : []).reduce((sum, option) => {
+        const price = Number(option?.price);
+        return sum + (Number.isFinite(price) && price >= 0 ? price : NaN);
+      }, 0);
+      if (!Number.isFinite(optionPrice)) return -1;
+      const quantity = Math.floor(rawQuantity);
+      const unitCents = Math.round((rawPrice + optionPrice) * 100);
+      const lineCents = quantity * unitCents;
+      if (!Number.isSafeInteger(lineCents) || !Number.isSafeInteger(subtotalCents + lineCents)) return -1;
+      subtotalCents += lineCents;
+    }
+  }
+  return subtotalCents;
+}
+
 async function mutateOwnedEmployeeTable(
   admin: ReturnType<typeof createClient>,
   actorInviteId: string,
@@ -478,7 +530,7 @@ async function mutateOwnedEmployeeTable(
       for (const otherTable of otherSession.activeTables) {
         if (!isObject(otherTable)) continue;
         if (otherOwnerId === resolvedOwnerInviteId && String(otherTable.id || "") === sessionId) continue;
-        const sameName = normalizeEmployeeTableName(otherTable.tableName) === normalizeEmployeeTableName(incomingTable.tableName);
+        const sameName = !incomingTable.floorTableId && !otherTable.floorTableId && normalizeEmployeeTableName(otherTable.tableName) === normalizeEmployeeTableName(incomingTable.tableName);
         const sameFloorTable = Boolean(incomingTable.floorTableId) && String(otherTable.floorTableId || "") === String(incomingTable.floorTableId);
         if (sameName || sameFloorTable) {
           const otherEmployee = isObject(otherSession.employee) ? otherSession.employee : {};
@@ -664,6 +716,18 @@ async function mutateOwnedEmployeeTable(
         incomingDiscountCents !== currentDiscountCents) {
       return { ok: false, error: "Une remise ne peut plus être modifiée après un encaissement actif.", status: 409 };
     }
+    if (incomingByPaymentId.size > 0) {
+      const tableSubtotalCents = persistedEmployeeTableSubtotalCents(currentTable, payload.serviceOrders);
+      if (!Number.isSafeInteger(tableSubtotalCents) || tableSubtotalCents < 0 || incomingDiscountCents > tableSubtotalCents) {
+        return { ok: false, error: "Impossible de vérifier le total de la table avant cet encaissement.", status: 409 };
+      }
+      const totalPaidCents = mergedTransactions
+        .filter((transaction: any) => !transaction.voidedAt)
+        .reduce((sum: number, transaction: any) => sum + Number(transaction.amountCents || 0), 0);
+      if (!Number.isSafeInteger(totalPaidCents) || totalPaidCents > tableSubtotalCents - incomingDiscountCents) {
+        return { ok: false, error: "Le cumul des paiements dépasse le total réel de la table.", status: 409 };
+      }
+    }
     mergedNotes.push(...newNotes);
     const paymentData = {
       ...clone(currentPaymentData),
@@ -695,8 +759,8 @@ async function mutateOwnedEmployeeTable(
         for (const [otherKey, lock] of Object.entries(locks)) {
           if (!isObject(lock) || (lock.ownerInviteId === resolvedOwnerInviteId && lock.sessionId === sessionId)) continue;
           const sameTable = nextTable.floorTableId
-            ? String(lock.floorTableId || "") === String(nextTable.floorTableId) || normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName)
-            : normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName);
+            ? String(lock.floorTableId || "") === String(nextTable.floorTableId)
+            : !lock.floorTableId && normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(nextTable.tableName);
           if (sameTable) return { ok: false, error: "Ce numéro de table est déjà utilisé par une autre table ouverte.", status: 409 };
         }
         for (const [key, lock] of Object.entries(locks)) {
@@ -1188,6 +1252,210 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
 
   return next;
 }
+async function mergeEmployeeTablesAtomically(
+  admin: ReturnType<typeof createClient>,
+  actorInviteId: string,
+  sourceOwnerId: string,
+  sourceSessionId: string,
+  targetOwnerId: string,
+  targetSessionId: string
+) {
+  const validOwner = (value: string) => value === "atlas-manager" || /^[A-Za-z0-9_-]{6,80}$/.test(value);
+  if (!validOwner(sourceOwnerId) || !validOwner(targetOwnerId) ||
+      !/^session-[A-Za-z0-9_-]{4,100}$/.test(sourceSessionId) ||
+      !/^session-[A-Za-z0-9_-]{4,100}$/.test(targetSessionId) ||
+      sourceSessionId === targetSessionId) {
+    return { ok: false, error: "Références de fusion invalides.", status: 400 };
+  }
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const found = await findInviteState(admin, actorInviteId);
+    if (!found) return { ok: false, error: "Compte employé introuvable.", status: 404 };
+    if (found.invitation.accessEnabled === false) return { ok: false, error: "Accès PAD désactivé.", status: 403 };
+    const row = found.row as Record<string, any>;
+    const payload = isObject(row.payload) ? clone(row.payload) : {};
+    const sessionMap = isObject(payload.employeePadSessionsByEmployee)
+      ? { ...payload.employeePadSessionsByEmployee }
+      : {};
+    const mergeReceipts = isObject(payload.employeeTableMergeReceipts) ? payload.employeeTableMergeReceipts : {};
+    const priorReceipt = mergeReceipts[sourceSessionId];
+    if (isObject(priorReceipt)) {
+      const sameMerge = String(priorReceipt.sourceOwnerId || "") === sourceOwnerId &&
+        String(priorReceipt.sourceSessionId || "") === sourceSessionId &&
+        String(priorReceipt.targetOwnerId || "") === targetOwnerId &&
+        String(priorReceipt.targetSessionId || "") === targetSessionId;
+      if (sameMerge) {
+        return { ok: true, saved: true, revision: Number(row.revision) || 0, replayed: true };
+      }
+      return { ok: false, error: "Cette table a déjà été fusionnée dans une autre session.", status: 409 };
+    }
+    const sourceSession = isObject(sessionMap[sourceOwnerId]) ? clone(sessionMap[sourceOwnerId]) : null;
+    const targetSession = isObject(sessionMap[targetOwnerId])
+      ? (sourceOwnerId === targetOwnerId ? sourceSession : clone(sessionMap[targetOwnerId]))
+      : null;
+    if (!sourceSession || !Array.isArray(sourceSession.activeTables) ||
+        !targetSession || !Array.isArray(targetSession.activeTables)) {
+      return { ok: false, error: "Une des tables n'est plus ouverte.", status: 404 };
+    }
+    const sourceMatches = sourceSession.activeTables.filter((table: any) => isObject(table) && String(table.id || "") === sourceSessionId);
+    const targetMatches = targetSession.activeTables.filter((table: any) => isObject(table) && String(table.id || "") === targetSessionId);
+    if (sourceMatches.length !== 1 || targetMatches.length !== 1) {
+      return { ok: false, error: "Une des tables n'est plus ouverte ou son identité est ambiguë.", status: 409 };
+    }
+    const sourceTable = sourceMatches[0];
+    const targetTable = targetMatches[0];
+    const sourceTransactions = Array.isArray(sourceTable.paymentData?.transactions) ? sourceTable.paymentData.transactions.filter(isObject) : [];
+    const targetTransactions = Array.isArray(targetTable.paymentData?.transactions) ? targetTable.paymentData.transactions.filter(isObject) : [];
+    const transactionIds = new Set<string>();
+    for (const transaction of [...targetTransactions, ...sourceTransactions]) {
+      const id = String(transaction.id || "");
+      if (!/^pay-[A-Za-z0-9_-]{6,100}$/.test(id) || transactionIds.has(id)) {
+        return { ok: false, error: "La fusion est interrompue : identifiant de paiement invalide ou dupliqué.", status: 409 };
+      }
+      transactionIds.add(id);
+    }
+    const targetNotes = Array.isArray(targetTable.paymentData?.notes) ? targetTable.paymentData.notes : [];
+    const sourceNotes = Array.isArray(sourceTable.paymentData?.notes) ? sourceTable.paymentData.notes : [];
+    const mergedNotes = targetNotes.map(clone);
+    for (const note of sourceNotes) {
+      if (!mergedNotes.some((existing: any) => JSON.stringify(existing) === JSON.stringify(note))) mergedNotes.push(clone(note));
+    }
+    if (mergedNotes.length > 300) return { ok: false, error: "Trop de notes pour fusionner ces tables sans perdre l'historique.", status: 409 };
+    const targetDiscount = Number(targetTable.paymentData?.discountCents || 0);
+    const sourceDiscount = Number(sourceTable.paymentData?.discountCents || 0);
+    if (!Number.isSafeInteger(targetDiscount) || targetDiscount < 0 ||
+        !Number.isSafeInteger(sourceDiscount) || sourceDiscount < 0 ||
+        !Number.isSafeInteger(targetDiscount + sourceDiscount) || targetDiscount + sourceDiscount > 1000000000) {
+      return { ok: false, error: "Les remises cumulées sont invalides.", status: 409 };
+    }
+    const targetOrders = Array.isArray(targetTable.sentOrders) ? targetTable.sentOrders : [];
+    const sourceOrders = Array.isArray(sourceTable.sentOrders) ? sourceTable.sentOrders : [];
+    const orderById = new Map<string, any>();
+    for (const order of [...targetOrders, ...sourceOrders]) {
+      if (!isObject(order)) return { ok: false, error: "Une commande de table est invalide.", status: 409 };
+      const id = String(order.id || "");
+      if (!id || id.length > 160) return { ok: false, error: "Une commande sans identifiant ne peut pas être fusionnée.", status: 409 };
+      const previous = orderById.get(id);
+      if (previous && JSON.stringify(previous) !== JSON.stringify(order)) {
+        return { ok: false, error: "Deux commandes portent le même identifiant avec des contenus différents.", status: 409 };
+      }
+      if (!previous) orderById.set(id, clone(order));
+    }
+    const targetItems = Array.isArray(targetTable.items) ? targetTable.items : [];
+    const sourceItems = Array.isArray(sourceTable.items) ? sourceTable.items : [];
+    const mergedGuests = Math.max(1, Number(targetTable.guests) || 1) + Math.max(1, Number(sourceTable.guests) || 1);
+    if (targetItems.length + sourceItems.length > 300 || orderById.size > 200 || mergedGuests > 50) {
+      return { ok: false, error: "La fusion dépasserait la capacité d'une table. Réduis le contenu avant de réessayer.", status: 409 };
+    }
+    const targetName = String(targetTable.tableName || "Table").slice(0, 80);
+    const mergedTable = {
+      ...clone(targetTable),
+      tableRevision: Math.max(0, Number(targetTable.tableRevision) || 0) + 1,
+      guests: mergedGuests,
+      items: [...clone(targetItems), ...clone(sourceItems)],
+      sentOrders: Array.from(orderById.values()).map((order: any) =>
+        String(order.employeeSessionId || "") === sourceSessionId
+          ? { ...order, employeeSessionId: targetSessionId, tableName: targetName }
+          : order
+      ),
+      revenue: (Number.isFinite(Number(targetTable.revenue)) ? Number(targetTable.revenue) : 0) +
+        (Number.isFinite(Number(sourceTable.revenue)) ? Number(sourceTable.revenue) : 0),
+      paymentData: {
+        ...(isObject(targetTable.paymentData) ? clone(targetTable.paymentData) : {}),
+        discountCents: targetDiscount + sourceDiscount,
+        notes: mergedNotes,
+        transactions: [...clone(targetTransactions), ...clone(sourceTransactions)]
+      },
+      updatedAt: new Date().toISOString()
+    };
+
+    const nextTargetTables = targetSession.activeTables
+      .filter((table: any) => sourceOwnerId !== targetOwnerId || String(table?.id || "") !== sourceSessionId)
+      .map((table: any) => String(table?.id || "") === targetSessionId ? mergedTable : table);
+    targetSession.activeTables = nextTargetTables;
+    targetSession.updatedAt = new Date().toISOString();
+    sourceSession.activeTables = sourceSession.activeTables.filter((table: any) => String(table?.id || "") !== sourceSessionId);
+    sourceSession.updatedAt = new Date().toISOString();
+    sessionMap[targetOwnerId] = targetSession;
+    if (sourceOwnerId !== targetOwnerId) sessionMap[sourceOwnerId] = sourceSession;
+
+    if (Array.isArray(payload.serviceOrders)) {
+      payload.serviceOrders = payload.serviceOrders.map((order: any) =>
+        isObject(order) && String(order.employeeSessionId || "") === sourceSessionId
+          ? { ...order, employeeSessionId: targetSessionId, tableName: targetName, updatedAt: new Date().toISOString() }
+          : order
+      );
+    }
+    const nextMergeReceipts = { ...mergeReceipts };
+    if (Object.keys(nextMergeReceipts).length >= 5000) {
+      return { ok: false, error: "Historique des fusions saturé. Contacte le responsable avant de réessayer.", status: 409 };
+    }
+    nextMergeReceipts[sourceSessionId] = {
+      sourceOwnerId,
+      sourceSessionId,
+      targetOwnerId,
+      targetSessionId,
+      mergedAt: new Date().toISOString()
+    };
+    payload.employeeTableMergeReceipts = nextMergeReceipts;
+    payload.employeePadSessionsByEmployee = sessionMap;
+    const allSessions = Object.values(sessionMap).filter((entry: any) => isObject(entry));
+    payload.employeePadSessions = {
+      employee: allSessions.length === 1 ? allSessions[0].employee : null,
+      activeTables: allSessions.flatMap((entry: any) => Array.isArray(entry.activeTables) ? entry.activeTables : []),
+      completedOrders: allSessions.flatMap((entry: any) => Array.isArray(entry.completedOrders) ? entry.completedOrders : []),
+      updatedAt: new Date().toISOString()
+    };
+
+    const closedIds = new Set((Array.isArray(payload.employeeClosedTableSessions) ? payload.employeeClosedTableSessions : [])
+      .map((id: unknown) => String(id || "")).filter(Boolean));
+    closedIds.add(sourceSessionId);
+    payload.employeeClosedTableSessions = Array.from(closedIds);
+
+    const locks = isObject(payload.activeTableLocks) ? { ...payload.activeTableLocks } : {};
+    for (const [key, lock] of Object.entries(locks)) {
+      if (isObject(lock) &&
+          ((String(lock.ownerInviteId || "") === sourceOwnerId && String(lock.sessionId || "") === sourceSessionId) ||
+           (String(lock.ownerInviteId || "") === targetOwnerId && String(lock.sessionId || "") === targetSessionId))) {
+        delete locks[key];
+      }
+    }
+    const targetKey = mergedTable.floorTableId
+      ? "floor:" + String(mergedTable.floorTableId)
+      : "name:" + normalizeEmployeeTableName(targetName);
+    const conflictingLock = Object.values(locks).find((lock: any) => {
+      if (!isObject(lock)) return false;
+      return mergedTable.floorTableId
+        ? String(lock.floorTableId || "") === String(mergedTable.floorTableId)
+        : !lock.floorTableId && normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(targetName);
+    });
+    if (conflictingLock) return { ok: false, error: "La table cible est verrouillée par une autre session. Recharge le plan puis réessaie.", status: 409 };
+    locks[targetKey] = {
+      ownerInviteId: targetOwnerId,
+      ownerName: String(targetTable.employeeName || "Équipe").slice(0, 120),
+      sessionId: targetSessionId,
+      tableName: targetName,
+      floorTableId: String(mergedTable.floorTableId || "").slice(0, 160),
+      updatedAt: new Date().toISOString()
+    };
+    payload.activeTableLocks = locks;
+    if (sourceTable.floorTableId && sourceTable.floorTableId !== targetTable.floorTableId && isObject(payload.floorPlanTableStates)) {
+      payload.floorPlanTableStates = { ...payload.floorPlanTableStates, [String(sourceTable.floorTableId)]: false };
+    }
+
+    const currentRevision = Number(row.revision) || 0;
+    const { data: updated, error } = await admin.from("restaurant_app_state")
+      .update({ payload, revision: currentRevision + 1, updated_at: new Date().toISOString() })
+      .eq("restaurant_id", row.restaurant_id)
+      .eq("revision", currentRevision)
+      .select("revision")
+      .maybeSingle();
+    if (error) throw error;
+    if (updated) return { ok: true, saved: true, revision: currentRevision + 1 };
+  }
+  return { ok: false, error: "Les tables ont été modifiées simultanément. Recharge le PAD puis réessaie.", status: 409 };
+}
+
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("origin") ?? "";
   if (origin && origin !== APP_ORIGIN) return jsonResponse({ ok: false, error: "Origine non autorisée." }, 403);
@@ -1238,7 +1506,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
       const managerPinHash = await getManagerPinHash(admin, String(found.row.restaurant_id || ""));
-      const valid = Boolean(managerPinHash && managerPinHash === pinHash.toLowerCase());
+      const valid = Boolean(managerPinHash && constantTimeEqual(managerPinHash, pinHash.toLowerCase()));
       if (valid) await clearPinAttempts(admin, attemptScope);
       const managerSessionToken = valid ? await createManagerSessionToken(SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""), managerPinHash) : "";
       return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
@@ -1271,7 +1539,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
       const managerPinHash = await getManagerPinHash(admin, String(found.row.restaurant_id || ""));
-      if (!managerPinHash || managerPinHash !== adminPinHash.toLowerCase()) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
+      if (!managerPinHash || !constantTimeEqual(managerPinHash, adminPinHash.toLowerCase())) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
       await clearPinAttempts(admin, resetAttemptScope);
       const timestamp = new Date().toISOString();
       const { data: newRevision, error: resetError } = await admin.rpc("atlas_reset_employee_pin", {
@@ -1293,7 +1561,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Restaurant invalide pour le pointage." }, 400);
       }
       const ip = clientIp(request);
-      const auth = await authenticateKioskPin(admin, pin, ip, restaurantId);
+      const auth = await authenticateKioskPin(admin, pin, ip, restaurantId, true);
       if (auth.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!auth.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
       const found = await findInviteState(admin, auth.inviteId);
@@ -1302,8 +1570,20 @@ Deno.serve(async (request: Request) => {
       const invitation = found.invitation as Record<string, any>;
       const payload = isObject(row.payload) ? clone(row.payload) : {};
       const entries = Array.isArray(payload.employeeTimeEntries) ? payload.employeeTimeEntries : [];
-      const activeIndex = entries.findIndex((entry: any) => String(entry?.employeeId) === auth.inviteId && !entry?.endedAt);
+      // Keep the shared restaurant payload bounded while preserving existing history.
+      // Departures must remain possible at the cap; only new arrivals are refused.
+      if (direction === "arrival" && entries.length >= 20000) {
+        return jsonResponse({ ok: false, error: "Historique de pointage trop volumineux. Contacte le responsable pour archiver les anciennes périodes." }, 409);
+      }
+      const activeIndexes = entries.reduce((indexes: number[], entry: any, index: number) => {
+        if (isObject(entry) && String(entry.employeeId || "") === auth.inviteId && !entry.endedAt) indexes.push(index);
+        return indexes;
+      }, []);
+      const activeIndex = activeIndexes[0] ?? -1;
       const employeeName = [invitation.employee?.firstName, invitation.employee?.lastName].filter(Boolean).join(" ") || "Employé";
+      if (activeIndexes.length > 1) {
+        return jsonResponse({ ok: false, error: "Plusieurs arrivées sont déjà ouvertes pour " + employeeName + ". Demande au responsable de corriger l'historique." }, 409);
+      }
       if (direction === "arrival" && activeIndex >= 0) {
         return jsonResponse({ ok: false, error: employeeName + " est déjà en service." }, 409);
       }
@@ -1342,7 +1622,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
     }
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "close-table" && action !== "commit-order") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "close-table" && action !== "dismiss-table" && action !== "commit-order" && action !== "merge-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
@@ -1363,6 +1643,9 @@ Deno.serve(async (request: Request) => {
           employeeInvitations: { [inviteId]: safeInvitation(invitation, inviteId) }
         }
       });
+    }
+    if (action !== "load" && invitation.accessEnabled === false) {
+      return jsonResponse({ ok: false, error: "Accès PAD désactivé. Demande au responsable de réactiver ton accès." }, 403);
     }
     if (action !== "load" && action !== "verify-pin" && action !== "register-pin" && !sessionAuthorized) {
       return jsonResponse({ ok: false, error: "Session PAD expirée. Saisis à nouveau ton PIN." }, 401);
@@ -1471,6 +1754,22 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, result: data, revision: Number((latest.row as Record<string, any>).revision) || 0,
         payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
     }
+    if (action === "merge-table") {
+      const sourceOwnerId = String(body.sourceOwnerId || "");
+      const sourceSessionId = String(body.sourceSessionId || "");
+      const targetOwnerId = String(body.targetOwnerId || "");
+      const targetSessionId = String(body.targetSessionId || "");
+      const result = await mergeEmployeeTablesAtomically(
+        admin, inviteId, sourceOwnerId, sourceSessionId, targetOwnerId, targetSessionId
+      );
+      if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
+      const latest = await findInviteState(admin, inviteId);
+      if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
+      return jsonResponse({
+        ...result,
+        payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>)
+      });
+    }
     if (action === "close-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
       const sessionId = String(body.sessionId || "");
@@ -1535,7 +1834,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
       const expectedHash = await getEmployeePinHash(admin, String(row.restaurant_id || ""), inviteId);
-      const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
+      const valid = Boolean(expectedHash) && constantTimeEqual(expectedHash, await sha256Hex(pin));
       if (valid) await clearPinAttempts(admin, attemptScope);
       const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")) : "";
       return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash), ...(sessionToken ? { sessionToken } : {}) });
@@ -1550,8 +1849,8 @@ Deno.serve(async (request: Request) => {
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const hashes = await getEmployeePinHashes(admin, String(found.row.restaurant_id || ""));
-      const currentValid = currentPinHash ? String(hashes[inviteId] || "") === currentPinHash : null;
-      const newAvailable = newPinHash ? !Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && String(otherHash) === newPinHash) : null;
+      const currentValid = currentPinHash ? constantTimeEqual(String(hashes[inviteId] || ""), currentPinHash) : null;
+      const newAvailable = newPinHash ? !Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && constantTimeEqual(String(otherHash), newPinHash)) : null;
       return jsonResponse({ ok: true, currentValid, newAvailable });
     }
     if (action === "change-pin") {
@@ -1576,7 +1875,21 @@ Deno.serve(async (request: Request) => {
         throw rpcError;
       }
       const revision = Number(Array.isArray(result) ? result[0]?.new_revision : result?.new_revision) || Number(found.row.revision) + 1;
-      return jsonResponse({ ok: true, saved: true, revision });
+      const refreshed = await findInviteState(admin, inviteId);
+      if (!refreshed || String(refreshed.row.restaurant_id || "") !== String(found.row.restaurant_id || "")) {
+        return jsonResponse({ ok: false, error: "Impossible de renouveler la session après le changement de PIN." }, 500);
+      }
+      const refreshedPinHash = await getEmployeePinHash(admin, String(refreshed.row.restaurant_id || ""), inviteId);
+      if (!constantTimeEqual(refreshedPinHash, newPinHash.toLowerCase())) {
+        return jsonResponse({ ok: false, error: "Le PIN a été modifié simultanément. Reconnecte-toi avec le code actuel." }, 409);
+      }
+      const sessionToken = await createPadSessionToken(
+        SERVICE_ROLE_KEY,
+        inviteId,
+        String(refreshed.row.restaurant_id || ""),
+        String(refreshed.invitation.pinResetAt || "")
+      );
+      return jsonResponse({ ok: true, saved: true, revision, sessionToken });
     }
     if (action === "register-pin") {
       const pinHash = String(body.pinHash || "");
@@ -1591,10 +1904,10 @@ Deno.serve(async (request: Request) => {
       if (registration?.exists) {
         const previousHash = await getEmployeePinHash(admin, String(row.restaurant_id || ""), inviteId);
         if (!sessionAuthorized) return jsonResponse({ ok: false, error: "Un code existe déjà. Vérifie ton PIN pour ouvrir le PAD." }, 401);
-        if (previousHash !== pinHash.toLowerCase()) return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
+        if (!constantTimeEqual(previousHash, pinHash.toLowerCase())) return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
       }
       if (registration?.saved) row.revision = Number(registration.revision) || (Number(row.revision) || 0) + 1;
-      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""));
+      const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""));
       return jsonResponse({ ok: true, saved: true, revision: Number(row.revision) || 0, sessionToken });
     }
 

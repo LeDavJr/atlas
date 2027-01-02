@@ -672,9 +672,13 @@
       sourceOwnerId:String(sourceOwnerId||""),sourceSessionId:String(sourceSessionId||""),
       targetOwnerId:String(targetOwnerId||""),targetSessionId:String(targetSessionId||"")
     });
+    if(result.saved!==true||!result.payload||typeof result.payload!=="object"){
+      throw new Error(result.error||"La fusion des tables n’a pas été confirmée par le serveur.");
+    }
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
-    if(result.payload)persistPayload(result.payload);
-    return {saved:result.saved===true,payload:result.payload||null};
+    const payload=persistPayload(result.payload);
+    emit(payload,{revision,source:"atomic-table-merge"});
+    return {saved:true,payload:clone(payload)};
   }
   async function registerEmployeePinHash(pinHash){
     if(!employeeInviteId)throw new Error("Cette opération est réservée au PAD employé.");
@@ -689,7 +693,11 @@
       employeeAccessEnabled=loaded.accessEnabled!==false;
       emit(persistPayload(loaded.payload||{}),{revision,source:"authenticated"});
     }
-    if(result.saved)revision=Number(result.revision)||revision;
+    if(result.saved){
+      revision=Number(result.revision)||revision;
+      if(!result.sessionToken)throw new Error("Le serveur n'a pas renouvelé la session après le changement de PIN.");
+      employeeSessionToken=String(result.sessionToken);
+    }
     return result;
   }
   async function verifyEmployeePin(pin){

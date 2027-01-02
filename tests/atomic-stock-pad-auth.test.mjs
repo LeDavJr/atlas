@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 
 const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
 const auth = readFileSync("supabase/functions/_shared/pad-session-auth.ts", "utf8");
@@ -49,7 +50,9 @@ assert.match(adminCancellationBlock, /Ne relance pas cette annulation/, "failed 
 
 
 assert.match(cashClosing, /Math\.abs\(varianceCents\)>=thresholdCents/, "cash closure must warn when the counted variance reaches the configured alert threshold");
-assert.match(cashClosing, /varianceCents,reason,transactionCount/, "cash closure must persist the same variance that was shown in its threshold warning");
+assert.doesNotMatch(cashClosing, /cashFundOverride/, "cash closure must not accept a client-side opening fund override");
+assert.ok(cashClosing.includes("const record={id:uid(),cycleId:c.id,cashCountedCents:counted"), "cash closure must send only counted cash and identity; SQL derives the financial report");
+assert.doesNotMatch(cashClosing, /varianceCents,reason,transactionCount/, "client-derived financial totals must not be sent as authoritative closure data");
 const atomicOrderSql = readFileSync("supabase/migrations/20261231140000_atlas_atomic_employee_order.sql", "utf8");
 const dismissalSql = readFileSync("supabase/migrations/20261231170000_atlas_server_verified_dismissal_returns.sql", "utf8");
 const cloudFlushStart = cloud.indexOf("async function flushSave()");
@@ -83,6 +86,44 @@ assert.ok(tableMutationStart >= 0 && tableMutationEnd > tableMutationStart, "emp
 const tableMutationBlock = edge.slice(tableMutationStart, tableMutationEnd);
 assert.match(tableMutationBlock, /incomingTableRevision !== currentTableRevision/, "server must reject stale full-table snapshots instead of overwriting concurrent edits after a row-level CAS retry");
 assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "successful table writes must advance a server-issued per-table revision");
+const mergeClientStart = cloud.indexOf("async function mergeEmployeeTables(");
+const mergeClientEnd = cloud.indexOf("async function registerEmployeePinHash(", mergeClientStart);
+assert.ok(mergeClientStart >= 0 && mergeClientEnd > mergeClientStart, "PAD table merge client must exist");
+const mergeClientBlock = cloud.slice(mergeClientStart, mergeClientEnd);
+assert.match(mergeClientBlock, /result\.saved!==true\|\|!result\.payload/, "PAD must reject merge responses that do not confirm a persisted server result");
+assert.match(mergeClientBlock, /source:"atomic-table-merge"/, "successful table merges must emit the authoritative server payload to local listeners");
+const mergeServerStart = edge.indexOf("async function mergeEmployeeTablesAtomically(");
+const mergeServerEnd = edge.indexOf("Deno.serve(async (request: Request) => {", mergeServerStart);
+assert.ok(mergeServerStart >= 0 && mergeServerEnd > mergeServerStart, "atomic table merge must be implemented in the trusted Edge Function");
+const mergeServerBlock = edge.slice(mergeServerStart, mergeServerEnd);
+assert.match(edge, /action !== "merge-table"/, "merge-table must be explicitly allowed by the PAD action router");
+assert.match(edge, /if \(action === "merge-table"\)[\s\S]*?mergeEmployeeTablesAtomically\(/, "merge-table must invoke the server-side atomic merge handler");
+assert.match(mergeServerBlock, /sourceSession\.activeTables\.filter/, "the source table must be removed from its original owner's active session");
+assert.match(mergeServerBlock, /items: \[\.\.\.clone\(targetItems\), \.\.\.clone\(sourceItems\)\]/, "unsent items from both tables must be preserved");
+assert.match(mergeServerBlock, /mergedGuests > 50/, "table merge must reject cover totals beyond the supported capacity instead of silently truncating them");
+assert.match(mergeServerBlock, /sentOrders: Array\.from\(orderById\.values\(\)\)\.map/, "merged ticket snapshots must be rebuilt from the de-duplicated order set");
+assert.match(mergeServerBlock, /employeeSessionId \|\| ""\) === sourceSessionId[\s\S]*?employeeSessionId: targetSessionId/, "source table ticket snapshots must be reassigned to the surviving session");
+assert.match(mergeServerBlock, /transactions: \[\.\.\.clone\(targetTransactions\), \.\.\.clone\(sourceTransactions\)\]/, "both tables' payment transactions must be preserved");
+assert.match(mergeServerBlock, /employeeSessionId: targetSessionId/, "persisted service orders must be reassigned to the surviving table session");
+assert.match(mergeServerBlock, /closedIds\.add\(sourceSessionId\)/, "the merged source session must receive a tombstone to prevent stale PAD snapshots from reopening it");
+assert.match(mergeServerBlock, /employeeTableMergeReceipts/, "successful merges must persist a receipt so a retry can be recognized");
+assert.match(mergeServerBlock, /priorReceipt\)/, "merge retries must check the prior server-side receipt before looking for the removed source table");
+assert.match(mergeServerBlock, /if \(sameMerge\)/, "an exact merge replay must return the original success even if the surviving table has since been closed");
+assert.match(mergeServerBlock, /replayed: true/, "a successful merge replay must be explicitly identified as idempotent");
+assert.match(mergeServerBlock, /Object\.keys\(nextMergeReceipts\)\.length >= 5000/, "merge receipt history must have a bounded fail-closed capacity");
+assert.match(mergeServerBlock, /\.eq\("revision", currentRevision\)[\s\S]*?\.maybeSingle\(\)/, "table merging must commit with an atomic restaurant revision compare-and-swap");
+assert.match(mergeServerBlock, /transactionIds\.has\(id\)/, "duplicate payment IDs must abort rather than silently drop financial history");
+assert.match(mergeServerBlock, /orderById\.get\(id\)/, "conflicting duplicate order IDs must be detected during the merge");
+assert.match(mergeServerBlock, /sourceSessionId === targetSessionId/, "the server must reject ambiguous merges that reuse one session identity");
+assert.match(mergeServerBlock, /mergedNotes\.length > 300/, "merge must reject note history overflow instead of truncating it");
+assert.match(mergeServerBlock, /targetDiscount \+ sourceDiscount > 1000000000/, "merge must validate combined discounts before persisting");
+assert.match(mergeServerBlock, /if \(conflictingLock\) return/, "merge must reject a surviving table identity locked by a third session");
+assert.match(mergeServerBlock, /locks\[targetKey\] =/, "merge must restore one authoritative lock for the surviving table");
+assert.match(mergeServerBlock, /payload\.floorPlanTableStates = \{ \.\.\.payload\.floorPlanTableStates, \[String\(sourceTable\.floorTableId\)\]: false \}/, "merge must mark the source floor-plan table as no longer occupied");
+assert.match(mergeServerBlock, /sourceOwnerId !== targetOwnerId \|\| String\(table\?\.id \|\| ""\) !== sourceSessionId/, "same-owner merges must not accidentally remove the target table while removing the source");
+assert.match(mergeServerBlock, /Number\.isSafeInteger\(targetDiscount \+ sourceDiscount\)/, "combined discounts must be safe integers");
+console.log("PASS: merge validates ownership, limits, locks, discounts, and floor-plan state");
+console.log("PASS: table merge is server-side, revision-atomic, and preserves orders, items, and payment history");
 assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
 
@@ -162,6 +203,8 @@ console.log("PASS: generic employee PAD saves preserve table revisions and close
 
 assert.match(cloud, /const action=mode==="close"\?"close-table":"update-table"/, "shared employee table closure must use its dedicated server action");
 assert.match(edge, /action !== "close-table"/, "employee PAD edge function must explicitly allow the dedicated close action");
+assert.match(edge, /action !== "dismiss-table"/, "employee PAD edge function must allow the dedicated table dismissal action called by the client");
+assert.match(cloud, /invokeEmployeeSync\("dismiss-table"/, "PAD client must use the dedicated table dismissal action");
 assert.match(edge, /payload\.employeeClosedTableSessions = Array\.from\(closedSessions\)/, "closed table tombstones must outlive the capped completed-order history");
 assert.match(edge, /employeeDismissedTableSessions[\s\S]{0,300}employeeClosedTableSessions/, "generic PAD snapshot merges must reject both closed and dismissed table sessions");
 const closeRouteStart = edge.indexOf('if (action === "close-table")');
@@ -177,6 +220,9 @@ const orderBlockEnd = edge.indexOf('if (action === "update-table")', orderAction
 assert.ok(orderBlockEnd > orderAction, "atomic order action block must be present");
 const orderBlock = edge.slice(orderAction, orderBlockEnd);
 assert.match(orderBlock, /invitation\.accessEnabled === false/, "disabled employee access must be rejected");
+assert.match(edge, /isObject\(invitation\.employee\) && \(allowDisabled \|\| invitation\.accessEnabled !== false\)/, "disabled employees must not authenticate through the shared kiosk PIN except for timeclock operations");
+assert.match(edge, /const auth = await authenticateKioskPin\(admin, pin, ip, restaurantId, true\)/, "disabled employees must still be able to clock in through the timeclock");
+assert.match(edge, /action !== "load" && invitation\.accessEnabled === false/, "disabled employee access must be rejected before all protected PAD actions, not only order submission");
 assert.match(orderBlock, /p_restaurant_id: row\.restaurant_id/, "restaurant ID must be server-derived");
 assert.match(orderBlock, /p_actor_invite_id: inviteId/, "actor identity must be derived from signed session");
 assert.match(orderBlock, /p_order: body\.order/, "order must be sent to the atomic transaction RPC");
@@ -613,7 +659,8 @@ assert.match(managerPinResetBlock, /admin\.auth\.getUser\(accessToken\)/, "emplo
 assert.match(managerPinResetBlock, /restaurant_members/, "employee PIN reset must verify active restaurant membership server-side");
 assert.match(edge, /crypto\.subtle\.importKey\("raw"[\s\S]*?HMAC/, "PIN attempt identifiers must be keyed with a server-secret HMAC rather than store raw IP addresses");
 assert.doesNotMatch(edge, /kioskPinAttempts|managerPinAttempts|employeePinAttempts/, "Edge-instance memory must not be used as the PIN lockout source of truth");
-assert.match(edge, /cf-connecting-ip.*x-forwarded-for/, "PIN attempt keys should prefer the platform-provided client IP header");
+assert.match(edge, /request\.headers\.get\("cf-connecting-ip"\)/, "PIN attempt keys must use the platform-attested client IP header");
+assert.doesNotMatch(edge, /request\.headers\.get\("x-forwarded-for"\)/, "caller-controlled forwarded IP headers must never influence PIN lockout buckets");
 console.log("PASS: kiosk, employee and manager PIN lockouts use persistent atomic database counters");
 
 const privateManagerPinStorage = privateManagerPinMigration;
@@ -668,8 +715,18 @@ assert.ok(pointageStart >= 0 && pointageEnd > pointageStart, "timeclock action m
 const pointageBlock = edge.slice(pointageStart, pointageEnd);
 assert.match(pointageBlock, /const restaurantId = String\(body\?\.restaurantId \|\| ""\)/, "timeclock must require the restaurant selected by Admin");
 assert.match(pointageBlock, /clientIp\(request\)/, "timeclock must use the trusted client IP extraction helper");
-assert.match(pointageBlock, /authenticateKioskPin\(admin, pin, ip, restaurantId\)/, "timeclock PIN lookup must be scoped to the requested restaurant");
+assert.match(pointageBlock, /authenticateKioskPin\(admin, pin, ip, restaurantId, true\)/, "timeclock PIN lookup must be scoped to the requested restaurant and permit clock-in for disabled accounts");
 assert.doesNotMatch(pointageBlock, /authenticateKioskPin\(admin, pin, ip\)/, "timeclock must not search PINs across all restaurants");
+assert.match(pointageBlock, /entries\.reduce\(\(indexes: number\[\], entry: any, index: number\)/, "timeclock must collect all active shifts for the authenticated employee");
+assert.match(pointageBlock, /direction === "arrival" && activeIndex >= 0/, "duplicate arrivals must be rejected");
+assert.match(pointageBlock, /direction === "departure" && activeIndex < 0/, "departures without an active arrival must be rejected");
+assert.match(pointageBlock, /activeIndexes\.length > 1/, "duplicate active attendance entries must be rejected instead of silently closing only one");
+assert.match(pointageBlock, /activeIndexes\[0\] \?\? -1/, "departure must use the unique active attendance entry only after duplicate detection");
+assert.match(pointageBlock, /direction === "arrival" && entries\.length >= 20000/, "new timeclock entries must be bounded to prevent unbounded restaurant payload growth");
+assert.match(pointageBlock, /only new arrivals are refused/, "the history cap must not prevent employees from clocking out");
+assert.match(pointageBlock, /\.eq\("restaurant_id", row\.restaurant_id\)[\s\S]*?\.eq\("revision", currentRevision\)[\s\S]*?\.maybeSingle\(\)/, "timeclock writes must use compare-and-swap on the restaurant revision");
+assert.match(pointageBlock, /if \(!updated\) return jsonResponse\(\{ ok: false, error: "Les données ont changé simultanément\. Réessaie\." \}, 409\)/, "concurrent timeclock updates must fail with a retry response instead of overwriting newer state");
+assert.match(pointageBlock, /accessEnabled: direction === "arrival"/, "clock-in and clock-out must consistently update employee PAD access");
 console.log("PASS: timeclock PIN authentication is scoped to the requested restaurant and trusted IP source");
 
 const stateReadMigration = readFileSync("supabase/migrations/20270102101500_restrict_restaurant_app_state_reads.sql", "utf8");
@@ -719,3 +776,60 @@ assert.match(adminFloorLock, /return "floor:"\+floorTableId/, "Admin and PAD mus
 assert.match(adminFloorLock, /return "name:"\+normalized/, "Admin must preserve legacy name-only table lock compatibility");
 assert.match(employee, /claimEmployeeTable\?\.\(key,session\.id,session\.tableName,session\.floorTableId\|\|""\)/, "PAD must pass its stable floor-plan identity with the lock claim");
 console.log("PASS: Admin and PAD table locks use stable floor-plan IDs, preventing duplicate table names across rooms from colliding");
+
+
+// Duplicate labels in separate rooms must not collide in table locks or active sessions.
+assert.match(employee, /const sameName=!snapshot\.floorTableId&&!lock\.floorTableId/, "PAD cleanup must not release another room's same-named table lock");
+assert.match(admin, /const sameName=!session\.floorTableId&&!lock\.floorTableId/, "Admin cleanup must not release another room's same-named table lock");
+assert.match(edge, /const sameName = !incomingTable\.floorTableId && !otherTable\.floorTableId/, "Server table ownership checks must allow same-named tables with distinct stable room identities");
+assert.match(edge, /const sameTable = nextTable\.floorTableId[\s\S]*?!lock\.floorTableId && normalizeEmployeeTableName\(lock\.tableName\)/, "Server lock updates must compare stable IDs instead of colliding on labels across rooms");
+assert.match(employee, /function chooseConfiguredEmployeeTable\(tableName\)[\s\S]*?matches\.length<=1/, "duplicate configured table labels must require explicit room selection");
+assert.match(employee, /function employeeSessionMatchesConfiguredTable\(session,configuredTable,tableName\)/, "active table matching must use stable floor-plan identity");
+assert.equal((employee.match(/item\.floorTableId&&(?:fresh|session)\.floorTableId/g)||[]).length, 3, "All PAD rename flows must merge by stable floor-table identity, not display name across rooms");
+assert.match(employee, /const existing=\(sharedActiveTables\|\|\[\]\)\.find\(table=>employeeSessionMatchesConfiguredTable\(table,configured,tableName\)\)/, "manual table opening must not select a same-named table in another room");
+assert.match(employee, /if\(existingSession&&!isCurrentOwner\)[\s\S]*?updateEmployeeTable\(String\(ownerId\),mergedSession,"save"\)/, "reservation arrivals must update the selected remote owner's existing table instead of creating a duplicate session");
+assert.match(employee, /const existingShared=getAllEmployeeActiveTables\(\)\.find\(item=>employeeSessionMatchesConfiguredTable\(item,table,table\.name\)\)/, "floor-plan reopening must use the same room-aware identity rule");
+console.log("PASS: duplicate table labels require room selection and stable room-aware session matching");
+
+assert.ok(employee.includes("if(!/^[A-Za-z0-9_-]{1,160}$/.test(floorTableId))"), "PAD must reject malformed stable floor-plan table IDs before locking");
+assert.ok(admin.includes("if(!/^[A-Za-z0-9_-]{1,160}$/.test(floorTableId))"), "Admin must reject malformed stable floor-plan table IDs before locking");
+
+// Exercise the pure server-side payment subtotal guard against duplicate order copies,
+// cancelled orders, menu-child rows and invalid monetary inputs.
+const subtotalStart = edge.indexOf("function persistedEmployeeTableSubtotalCents(");
+assert.ok(subtotalStart >= 0, "Server must derive the payable table subtotal from persisted orders");
+const subtotalOpen = edge.indexOf("{", subtotalStart);
+let subtotalDepth = 0, subtotalEnd = -1;
+for (let index = subtotalOpen; index < edge.length; index++) {
+  if (edge[index] === "{") subtotalDepth++;
+  else if (edge[index] === "}" && --subtotalDepth === 0) { subtotalEnd = index + 1; break; }
+}
+assert.ok(subtotalEnd > subtotalOpen, "Server subtotal helper must be a complete function");
+const subtotal = vm.runInNewContext("(" + edge.slice(subtotalStart, subtotalEnd) + ")");
+const subtotalTable = {
+  id: "session-test-123",
+  tableName: "1",
+  // A PAD-supplied snapshot may contain forged order prices; it is not authoritative.
+  sentOrders: [{
+    id: "order-test-1", source: "employee-pad", employeeSessionId: "session-test-123",
+    items: [{ quantity: 99, price: 99 }]
+  }]
+};
+const subtotalShared = [
+  { id: "order-test-1", source: "employee-pad", employeeSessionId: "session-test-123", items: [
+    { quantity: 2, price: 10, options: [{ price: 1 }] },
+    { quantity: 3, price: 5, menuChild: true }
+  ] },
+  { id: "order-test-1", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 99, price: 99 }] },
+  { id: "order-cancelled", source: "employee-pad", employeeSessionId: "session-test-123", cancelled: true, items: [{ quantity: 1, price: 500 }] },
+  { id: "order-other-table", source: "employee-pad", employeeSessionId: "session-other", tableName: "1", items: [{ quantity: 1, price: 500 }] }
+];
+assert.equal(subtotal(subtotalTable, subtotalShared), 2200, "Server subtotal must deduplicate orders and ignore cancelled, unrelated and menu-child lines");
+assert.equal(subtotal({ id: "session-test-123", tableName: "1", sentOrders: [{ id: "forged", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 1, price: 999 }] }] }, []), 0, "Client-only order snapshots must never establish a payable subtotal");
+assert.equal(subtotal({ id: "session-test-123", tableName: "1" }, [{ id: "bad", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 1, price: -1 }] }]), -1, "Invalid prices in server-persisted orders must fail closed");
+assert.match(edge, /if \(incomingByPaymentId\.size > 0\)[\s\S]*?totalPaidCents > tableSubtotalCents - incomingDiscountCents/, "PAD server must reject new payments that exceed the persisted table balance");
+assert.doesNotMatch(cashClosing, /cashFundOverride/, "Cash closure UI must not allow a client-side opening fund override");
+
+console.log("PASS: PAD payments cannot exceed the server-derived persisted table total");
+
+

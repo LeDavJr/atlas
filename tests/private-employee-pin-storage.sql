@@ -33,6 +33,10 @@ begin
   if public.atlas_get_employee_pin_hash('95000000-0000-0000-0000-000000000009','invite_old_001') <> repeat('c',64) then
     raise exception 'employee PIN change was not stored';
   end if;
+  if coalesce((select payload->'employeeInvitations'->'invite_old_001'->>'pinResetAt'
+      from public.restaurant_app_state where restaurant_id='95000000-0000-0000-0000-000000000009'),'') = '' then
+    raise exception 'employee PIN change did not rotate the session generation';
+  end if;
 
   v_revision := public.atlas_reset_employee_pin('95000000-0000-0000-0000-000000000009','invite_old_001','2027-01-02T10:00:00Z'::timestamptz);
   if public.atlas_get_employee_pin_hash('95000000-0000-0000-0000-000000000009','invite_old_001') <> '' then
@@ -59,6 +63,13 @@ begin
   if v_payload->'employeePinConfigured' ? 'orphan_pin_001' then raise exception 'orphan PIN must not produce a configured flag'; end if;
   if has_table_privilege('authenticated','private.atlas_employee_pin_secrets','SELECT') then
     raise exception 'authenticated role can read private employee PIN hashes';
+  end if;
+  if has_function_privilege('authenticated','public.atlas_get_employee_pin_hash(uuid,text)','EXECUTE')
+     or has_function_privilege('authenticated','public.atlas_get_employee_pin_hashes(uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.atlas_register_employee_pin(uuid,text,text)','EXECUTE')
+     or has_function_privilege('authenticated','public.atlas_change_employee_pin(uuid,text,text,text)','EXECUTE')
+     or has_function_privilege('authenticated','public.atlas_reset_employee_pin(uuid,text,timestamptz)','EXECUTE') then
+    raise exception 'authenticated role can execute a private employee PIN RPC';
   end if;
 end;
 $$;

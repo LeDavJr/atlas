@@ -1,9 +1,12 @@
 name: Atomic employee order transaction tests
+
+# Includes the server-derived cash closure migration and malformed-payment fixtures.
 on:
   pull_request:
     paths:
       - "supabase/migrations/**"
       - "tests/atomic-employee-order.sql"
+      - "tests/atomic-cash-cycle-closure.sql"
       - "tests/restaurant-app-state-read.sql"
       - "tests/atomic-stock-pad-auth.test.mjs"
       - "tests/persistent-pin-rate-limits.sql"
@@ -12,11 +15,14 @@ on:
       - "tests/private-employee-pin-storage-fixture.sql"
       - "tests/private-employee-pin-storage.sql"
       - "supabase/migrations/20270101250000_atlas_private_employee_pin_storage.sql"
+      - "supabase/migrations/20270102140000_invalidate_employee_pad_sessions_on_pin_change.sql"
       - "supabase/migrations/20270101240000_enforce_manager_no_analytics.sql"
       - "supabase/functions/admin-security/index.ts"
       - "js/app.js"
       - "supabase/functions/employee-pad-sync/index.ts"
       - "js/atlas-cloud.js"
+      - "js/admin-tables.js"
+      - "tests/admin-payment-credit-allocation.test.mjs"
       - ".github/workflows/atomic-employee-order.yml"
   push:
     branches: ["fix/atomic-order-stock-transaction"]
@@ -64,6 +70,8 @@ jobs:
           SQL
       - name: Test signed PAD endpoint and client integration contract
         run: node tests/atomic-stock-pad-auth.test.mjs
+      - name: Test Admin payment credit allocation
+        run: node tests/admin-payment-credit-allocation.test.mjs
       - name: Apply stock ledger prerequisite
         env:
           PGPASSWORD: postgres
@@ -159,10 +167,77 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101100000_atlas_atomic_cash_cycle_closure.sql
+      - name: Apply server-derived cash closure report migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270102114000_rebuild_cash_closure_report_server_side.sql
       - name: Test atomic cash closure and idempotent replay
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/atomic-cash-cycle-closure.sql
+      - name: Create Analytics payment snapshot security fixture
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 <<'SQL'
+          create table public.restaurant_analytics_payments (
+            restaurant_id uuid not null,
+            transaction_id text not null,
+            closing_id text not null,
+            paid_at timestamptz not null,
+            table_name text,
+            payment_method text not null,
+            amount_cents bigint not null,
+            tip_cents bigint not null default 0,
+            raw_transaction jsonb not null default '{}'::jsonb,
+            imported_at timestamptz not null default now(),
+            primary key (restaurant_id, transaction_id)
+          );
+          alter table public.restaurant_analytics_payments enable row level security;
+          create function public.atlas_analytics_sync_cash_snapshot(p_restaurant_id uuid)
+          returns integer language sql set search_path=''
+          as $fn$ select 0 $fn$;
+          create function public.atlas_analytics_get_cash_report(p_restaurant_id uuid,p_period_start timestamptz,p_period_end timestamptz)
+          returns jsonb language sql set search_path=''
+          as $fn$ select '{}'::jsonb $fn$;
+          create table public.restaurant_analytics_audit (
+            restaurant_id uuid not null,
+            user_id uuid,
+            event_type text not null,
+            report_id text not null,
+            period_start timestamptz,
+            period_end timestamptz
+          );
+          create or replace function private.atlas_try_bigint(p_value text)
+          returns bigint language sql immutable set search_path=''
+          as $fn$ select case when pg_input_is_valid(p_value,'bigint') then p_value::bigint else null end $fn$;
+          create or replace function private.atlas_try_timestamptz(p_value text)
+          returns timestamptz language sql immutable set search_path=''
+          as $fn$ select case when pg_input_is_valid(p_value,'timestamptz') then p_value::timestamptz else null end $fn$;
+          create function private.has_analytics_permission(p_restaurant_id uuid,p_permission text)
+          returns boolean language sql stable security definer set search_path=''
+          as $fn$
+            select p_permission in ('analytics.cash','analytics.access')
+              and p_restaurant_id='93000000-0000-0000-0000-000000000009'::uuid
+              and coalesce(current_setting('request.jwt.claim.test_cash',true),'false')='true';
+          $fn$;
+          SQL
+      - name: Apply Analytics payment snapshot access migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270102120000_lock_analytics_payment_snapshot_access.sql
+      - name: Test Analytics payment snapshot access boundaries
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/analytics-payment-snapshot-access.sql
+      - name: Apply Analytics employee payment report correction
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270102123000_fix_analytics_employee_payment_report.sql
+      - name: Test Analytics employee payment report totals
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/analytics-employee-payment-report.sql
       - name: Apply persistent PIN rate limit migration
         env:
           PGPASSWORD: postgres
@@ -211,6 +286,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101250000_atlas_private_employee_pin_storage.sql
+      - name: Apply employee PIN session invalidation migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270102140000_invalidate_employee_pad_sessions_on_pin_change.sql
       - name: Test private employee PIN storage and lifecycle
         env:
           PGPASSWORD: postgres

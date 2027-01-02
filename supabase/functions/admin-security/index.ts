@@ -13,6 +13,17 @@ const corsHeaders = {
   "Vary": "Origin"
 };
 
+function constantTimeEqual(left: string, right: string): boolean {
+  const a = new TextEncoder().encode(left);
+  const b = new TextEncoder().encode(right);
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index++) {
+    difference |= (a[index] || 0) ^ (b[index] || 0);
+  }
+  return difference === 0;
+}
+
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -20,9 +31,43 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   });
 }
 
+async function readJsonBodyLimited(request: Request, maxBytes: number): Promise<{ body: any; tooLarge: boolean }> {
+  if (!request.body) return { body: {}, tooLarge: false };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { body: {}, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { body: JSON.parse(new TextDecoder().decode(bytes)), tooLarge: false };
+  } catch {
+    return { body: {}, tooLarge: false };
+  }
+}
+
 function clientIp(request: Request): string {
-  return String(request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown")
-    .split(",")[0].trim().slice(0, 100) || "unknown";
+  // Cloudflare overwrites this header at the edge. Do not trust client-supplied
+  // forwarding headers: browser clients can spoof them and evade the shared PIN bucket.
+  return String(request.headers.get("cf-connecting-ip") || "unknown")
+    .trim().slice(0, 100) || "unknown";
 }
 
 async function rateLimitKey(scope: string): Promise<string> {
@@ -43,7 +88,11 @@ Deno.serve(async (request: Request) => {
     const token = authorization.replace(/^Bearer\s+/i, "").trim();
     if (!token) return jsonResponse({ ok: false, error: "Connexion Atlas requise." }, 401);
 
-    const body = await request.json().catch(() => ({}));
+    const contentLength = Number(request.headers.get("content-length") || "0");
+    if (contentLength > 16384) return jsonResponse({ ok: false, error: "Requête trop volumineuse." }, 413);
+    const parsedRequest = await readJsonBodyLimited(request, 16384);
+    if (parsedRequest.tooLarge) return jsonResponse({ ok: false, error: "Requête trop volumineuse." }, 413);
+    const body = parsedRequest.body;
     const action = String(body?.action || "");
     const restaurantId = String(body?.restaurantId || "");
     const pinHash = String(body?.pinHash || "");
@@ -98,7 +147,7 @@ Deno.serve(async (request: Request) => {
     if (limitError) throw limitError;
     if (!limitData?.allowed) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes.", limited: true }, 429);
 
-    const valid = Boolean(currentHash) && currentHash === pinHash.toLowerCase();
+    const valid = Boolean(currentHash) && constantTimeEqual(currentHash, pinHash.toLowerCase());
     if (valid) {
       const { error: clearError } = await admin.rpc("atlas_clear_pin_attempts", { p_key_hash: keyHash });
       if (clearError) throw clearError;
