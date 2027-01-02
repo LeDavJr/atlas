@@ -187,6 +187,7 @@ begin
       and transaction->>'method' in ('card','cash','check','ancv','meal_ticket','meal_card','other','holiday_check','restaurant_check')
       and coalesce(transaction->>'amountCents','') ~ '^(0|[1-9][0-9]{0,11})$'
       and (transaction->>'amountCents')::bigint <= 1000000000
+      and (transaction->>'amountCents')::bigint > 0
   )
   select coalesce(sum(amount_cents),0),
     coalesce(sum(amount_cents) filter (where method='cash'),0),
