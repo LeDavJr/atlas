@@ -42,6 +42,17 @@ begin
 end;
 $$;
 
+-- An inactive owner membership must not grant access.
+select set_config('request.jwt.claim.sub','93000000-0000-0000-0000-000000000005',true);
+do $
+begin
+  if (select count(*) from public.restaurant_app_state
+      where restaurant_id='93000000-0000-0000-0000-000000000009'::uuid) <> 0 then
+    raise exception 'inactive owner membership must not read restaurant Admin state';
+  end if;
+end;
+$;
+
 -- A user with no membership must not read the row either.
 select set_config('request.jwt.claim.sub','93000000-0000-0000-0000-000000000004',true);
 do $$
