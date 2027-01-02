@@ -1241,6 +1241,181 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
 
   return next;
 }
+async function mergeEmployeeTablesAtomically(
+  admin: ReturnType<typeof createClient>,
+  actorInviteId: string,
+  sourceOwnerId: string,
+  sourceSessionId: string,
+  targetOwnerId: string,
+  targetSessionId: string
+) {
+  const validOwner = (value: string) => value === "atlas-manager" || /^[A-Za-z0-9_-]{6,80}$/.test(value);
+  if (!validOwner(sourceOwnerId) || !validOwner(targetOwnerId) ||
+      !/^session-[A-Za-z0-9_-]{4,100}$/.test(sourceSessionId) ||
+      !/^session-[A-Za-z0-9_-]{4,100}$/.test(targetSessionId) ||
+      (sourceOwnerId === targetOwnerId && sourceSessionId === targetSessionId)) {
+    return { ok: false, error: "Références de fusion invalides.", status: 400 };
+  }
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const found = await findInviteState(admin, actorInviteId);
+    if (!found) return { ok: false, error: "Compte employé introuvable.", status: 404 };
+    if (found.invitation.accessEnabled === false) return { ok: false, error: "Accès PAD désactivé.", status: 403 };
+    const row = found.row as Record<string, any>;
+    const payload = isObject(row.payload) ? clone(row.payload) : {};
+    const sessionMap = isObject(payload.employeePadSessionsByEmployee)
+      ? { ...payload.employeePadSessionsByEmployee }
+      : {};
+    const sourceSession = isObject(sessionMap[sourceOwnerId]) ? clone(sessionMap[sourceOwnerId]) : null;
+    const targetSession = isObject(sessionMap[targetOwnerId])
+      ? (sourceOwnerId === targetOwnerId ? sourceSession : clone(sessionMap[targetOwnerId]))
+      : null;
+    if (!sourceSession || !Array.isArray(sourceSession.activeTables) ||
+        !targetSession || !Array.isArray(targetSession.activeTables)) {
+      return { ok: false, error: "Une des tables n'est plus ouverte.", status: 404 };
+    }
+    const sourceMatches = sourceSession.activeTables.filter((table: any) => isObject(table) && String(table.id || "") === sourceSessionId);
+    const targetMatches = targetSession.activeTables.filter((table: any) => isObject(table) && String(table.id || "") === targetSessionId);
+    if (sourceMatches.length !== 1 || targetMatches.length !== 1) {
+      return { ok: false, error: "Une des tables n'est plus ouverte ou son identité est ambiguë.", status: 409 };
+    }
+    const sourceTable = sourceMatches[0];
+    const targetTable = targetMatches[0];
+    const sourceTransactions = Array.isArray(sourceTable.paymentData?.transactions) ? sourceTable.paymentData.transactions.filter(isObject) : [];
+    const targetTransactions = Array.isArray(targetTable.paymentData?.transactions) ? targetTable.paymentData.transactions.filter(isObject) : [];
+    const transactionIds = new Set<string>();
+    for (const transaction of [...targetTransactions, ...sourceTransactions]) {
+      const id = String(transaction.id || "");
+      if (!/^pay-[A-Za-z0-9_-]{6,100}$/.test(id) || transactionIds.has(id)) {
+        return { ok: false, error: "La fusion est interrompue : identifiant de paiement invalide ou dupliqué.", status: 409 };
+      }
+      transactionIds.add(id);
+    }
+    const targetNotes = Array.isArray(targetTable.paymentData?.notes) ? targetTable.paymentData.notes : [];
+    const sourceNotes = Array.isArray(sourceTable.paymentData?.notes) ? sourceTable.paymentData.notes : [];
+    const mergedNotes = targetNotes.map(clone);
+    for (const note of sourceNotes) {
+      if (!mergedNotes.some((existing: any) => JSON.stringify(existing) === JSON.stringify(note))) mergedNotes.push(clone(note));
+    }
+    if (mergedNotes.length > 300) return { ok: false, error: "Trop de notes pour fusionner ces tables sans perdre l'historique.", status: 409 };
+    const targetDiscount = Number(targetTable.paymentData?.discountCents || 0);
+    const sourceDiscount = Number(sourceTable.paymentData?.discountCents || 0);
+    if (!Number.isSafeInteger(targetDiscount) || targetDiscount < 0 ||
+        !Number.isSafeInteger(sourceDiscount) || sourceDiscount < 0 ||
+        !Number.isSafeInteger(targetDiscount + sourceDiscount) || targetDiscount + sourceDiscount > 1000000000) {
+      return { ok: false, error: "Les remises cumulées sont invalides.", status: 409 };
+    }
+    const targetOrders = Array.isArray(targetTable.sentOrders) ? targetTable.sentOrders : [];
+    const sourceOrders = Array.isArray(sourceTable.sentOrders) ? sourceTable.sentOrders : [];
+    const orderById = new Map<string, any>();
+    for (const order of [...targetOrders, ...sourceOrders]) {
+      if (!isObject(order)) return { ok: false, error: "Une commande de table est invalide.", status: 409 };
+      const id = String(order.id || "");
+      if (!id || id.length > 160) return { ok: false, error: "Une commande sans identifiant ne peut pas être fusionnée.", status: 409 };
+      const previous = orderById.get(id);
+      if (previous && JSON.stringify(previous) !== JSON.stringify(order)) {
+        return { ok: false, error: "Deux commandes portent le même identifiant avec des contenus différents.", status: 409 };
+      }
+      if (!previous) orderById.set(id, clone(order));
+    }
+    const targetItems = Array.isArray(targetTable.items) ? targetTable.items : [];
+    const sourceItems = Array.isArray(sourceTable.items) ? sourceTable.items : [];
+    if (targetItems.length + sourceItems.length > 300 || orderById.size > 200) {
+      return { ok: false, error: "La fusion dépasserait la capacité d'une table. Réduis le contenu avant de réessayer.", status: 409 };
+    }
+    const targetName = String(targetTable.tableName || "Table").slice(0, 80);
+    const mergedTable = {
+      ...clone(targetTable),
+      tableRevision: Math.max(0, Number(targetTable.tableRevision) || 0) + 1,
+      guests: Math.min(50, Math.max(1, Number(targetTable.guests) || 1) + Math.max(1, Number(sourceTable.guests) || 1)),
+      items: [...clone(targetItems), ...clone(sourceItems)],
+      sentOrders: Array.from(orderById.values()),
+      revenue: (Number.isFinite(Number(targetTable.revenue)) ? Number(targetTable.revenue) : 0) +
+        (Number.isFinite(Number(sourceTable.revenue)) ? Number(sourceTable.revenue) : 0),
+      paymentData: {
+        ...(isObject(targetTable.paymentData) ? clone(targetTable.paymentData) : {}),
+        discountCents: targetDiscount + sourceDiscount,
+        notes: mergedNotes,
+        transactions: [...clone(targetTransactions), ...clone(sourceTransactions)]
+      },
+      updatedAt: new Date().toISOString()
+    };
+
+    const nextTargetTables = targetSession.activeTables
+      .filter((table: any) => String(table?.id || "") !== sourceSessionId)
+      .map((table: any) => String(table?.id || "") === targetSessionId ? mergedTable : table);
+    targetSession.activeTables = nextTargetTables;
+    targetSession.updatedAt = new Date().toISOString();
+    sourceSession.activeTables = sourceSession.activeTables.filter((table: any) => String(table?.id || "") !== sourceSessionId);
+    sourceSession.updatedAt = new Date().toISOString();
+    sessionMap[targetOwnerId] = targetSession;
+    if (sourceOwnerId !== targetOwnerId) sessionMap[sourceOwnerId] = sourceSession;
+
+    if (Array.isArray(payload.serviceOrders)) {
+      payload.serviceOrders = payload.serviceOrders.map((order: any) =>
+        isObject(order) && String(order.employeeSessionId || "") === sourceSessionId
+          ? { ...order, employeeSessionId: targetSessionId, tableName: targetName, updatedAt: new Date().toISOString() }
+          : order
+      );
+    }
+    payload.employeePadSessionsByEmployee = sessionMap;
+    const allSessions = Object.values(sessionMap).filter((entry: any) => isObject(entry));
+    payload.employeePadSessions = {
+      employee: allSessions.length === 1 ? allSessions[0].employee : null,
+      activeTables: allSessions.flatMap((entry: any) => Array.isArray(entry.activeTables) ? entry.activeTables : []),
+      completedOrders: allSessions.flatMap((entry: any) => Array.isArray(entry.completedOrders) ? entry.completedOrders : []),
+      updatedAt: new Date().toISOString()
+    };
+
+    const closedIds = new Set((Array.isArray(payload.employeeClosedTableSessions) ? payload.employeeClosedTableSessions : [])
+      .map((id: unknown) => String(id || "")).filter(Boolean));
+    closedIds.add(sourceSessionId);
+    payload.employeeClosedTableSessions = Array.from(closedIds);
+
+    const locks = isObject(payload.activeTableLocks) ? { ...payload.activeTableLocks } : {};
+    for (const [key, lock] of Object.entries(locks)) {
+      if (isObject(lock) &&
+          ((String(lock.ownerInviteId || "") === sourceOwnerId && String(lock.sessionId || "") === sourceSessionId) ||
+           (String(lock.ownerInviteId || "") === targetOwnerId && String(lock.sessionId || "") === targetSessionId))) {
+        delete locks[key];
+      }
+    }
+    const targetKey = mergedTable.floorTableId
+      ? "floor:" + String(mergedTable.floorTableId)
+      : "name:" + normalizeEmployeeTableName(targetName);
+    const conflictingLock = Object.values(locks).find((lock: any) => {
+      if (!isObject(lock)) return false;
+      return mergedTable.floorTableId
+        ? String(lock.floorTableId || "") === String(mergedTable.floorTableId)
+        : !lock.floorTableId && normalizeEmployeeTableName(lock.tableName) === normalizeEmployeeTableName(targetName);
+    });
+    if (conflictingLock) return { ok: false, error: "La table cible est verrouillée par une autre session. Recharge le plan puis réessaie.", status: 409 };
+    locks[targetKey] = {
+      ownerInviteId: targetOwnerId,
+      ownerName: String(targetTable.employeeName || "Équipe").slice(0, 120),
+      sessionId: targetSessionId,
+      tableName: targetName,
+      floorTableId: String(mergedTable.floorTableId || "").slice(0, 160),
+      updatedAt: new Date().toISOString()
+    };
+    payload.activeTableLocks = locks;
+    if (sourceTable.floorTableId && sourceTable.floorTableId !== targetTable.floorTableId && isObject(payload.floorPlanTableStates)) {
+      payload.floorPlanTableStates = { ...payload.floorPlanTableStates, [String(sourceTable.floorTableId)]: false };
+    }
+
+    const currentRevision = Number(row.revision) || 0;
+    const { data: updated, error } = await admin.from("restaurant_app_state")
+      .update({ payload, revision: currentRevision + 1, updated_at: new Date().toISOString() })
+      .eq("restaurant_id", row.restaurant_id)
+      .eq("revision", currentRevision)
+      .select("revision")
+      .maybeSingle();
+    if (error) throw error;
+    if (updated) return { ok: true, saved: true, revision: currentRevision + 1 };
+  }
+  return { ok: false, error: "Les tables ont été modifiées simultanément. Recharge le PAD puis réessaie.", status: 409 };
+}
+
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("origin") ?? "";
   if (origin && origin !== APP_ORIGIN) return jsonResponse({ ok: false, error: "Origine non autorisée." }, 403);
