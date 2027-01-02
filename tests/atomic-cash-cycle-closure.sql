@@ -23,6 +23,7 @@ begin
  if (p#>>'{cashRegister,closings,0,fundCents}')::bigint<>15000 then raise exception 'server trusted client-supplied cash fund instead of persisted cycle fund'; end if;
  if (p#>>'{cashRegister,closings,0,cashReceivedCents}')::bigint<>12000 then raise exception 'server did not derive cash receipts from persisted transactions'; end if;
  if (p#>>'{cashRegister,closings,0,tipsCardCents}')::bigint<>2000 then raise exception 'server did not derive card tips from persisted transactions'; end if;
+ if (p#>>'{cashRegister,closings,0,transactions,2,tipCents}')::bigint<>1000 then raise exception 'server did not cap an oversized card tip to its payment amount'; end if;
  if (p#>>'{cashRegister,closings,0,cashExpectedCents}')::bigint<>27000 then raise exception 'server did not derive expected cash'; end if;
  if (p#>>'{cashRegister,closings,0,varianceCents}')::bigint<>0 then raise exception 'server did not derive the cash variance'; end if;
  if (p#>>'{cashRegister,closings,0,transactionCount}')::integer<>3 then raise exception 'server did not deduplicate archive and legacy transactions or exclude voided payments'; end if;
