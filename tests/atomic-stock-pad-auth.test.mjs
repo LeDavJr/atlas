@@ -90,7 +90,7 @@ const tableLockRouteStart = edge.indexOf('if (action === "claim-table" || action
 const tableLockRouteEnd = edge.indexOf('if (action === "load")', tableLockRouteStart);
 assert.ok(tableLockRouteStart >= 0 && tableLockRouteEnd > tableLockRouteStart, "employee table lock route must exist");
 const tableLockRoute = edge.slice(tableLockRouteStart, tableLockRouteEnd);
-assert.match(tableLockRoute, /holderId\\.startsWith\\(inviteId \\+ ":"\\)/, "PAD table lock holder IDs must be bound to the authenticated invitation");
+assert.match(tableLockRoute, /holderId\.startsWith\(inviteId \+ ":"\)/, "PAD table lock holder IDs must be bound to the authenticated invitation");
 assert.match(tableLockRoute, /holderSuffix/, "PAD table lock holder suffix must be validated independently");
 assert.match(tableLockRoute, /A-Za-z0-9:_-.*100/, "PAD table lock tab identifiers must have a bounded safe format");
 console.log("PASS: PAD table lock holder IDs cannot impersonate another employee");
