@@ -21,8 +21,8 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
 }
 
 function clientIp(request: Request): string {
-  // Cloudflare overwrites this header at the edge. Do not trust x-forwarded-for:
-  // browser clients can supply it and evade the shared PIN rate-limit bucket.
+  // Cloudflare overwrites this header at the edge. Do not trust client-supplied
+  // forwarding headers: browser clients can spoof them and evade the shared PIN bucket.
   return String(request.headers.get("cf-connecting-ip") || "unknown")
     .trim().slice(0, 100) || "unknown";
 }
