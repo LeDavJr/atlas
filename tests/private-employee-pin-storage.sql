@@ -6,6 +6,10 @@ declare v_hash text; v_hashes jsonb; v_result jsonb; v_revision bigint;
 begin
   v_hash := public.atlas_get_employee_pin_hash('95000000-0000-0000-0000-000000000009','invite_old_001');
   if v_hash <> repeat('a',64) then raise exception 'legacy employee PIN hash was not migrated'; end if;
+  if (select payload->'employeePinConfigured'->>'invite_old_001' from public.restaurant_app_state
+      where restaurant_id='95000000-0000-0000-0000-000000000009') <> 'true' then
+    raise exception 'valid migrated PIN status flag missing';
+  end if;
   if public.atlas_get_employee_pin_hash('95000000-0000-0000-0000-000000000009','orphan_pin_001') <> '' then
     raise exception 'orphan employee PIN hash without invitation must not be migrated';
   end if;
@@ -49,7 +53,7 @@ begin
   where restaurant_id='95000000-0000-0000-0000-000000000009';
   if v_payload ? 'employeePinHashes' then raise exception 'legacy employee PIN hashes remain in public payload'; end if;
   if v_payload->>'preservedField' <> 'keep-me' then raise exception 'unrelated app state was not preserved'; end if;
-  if v_payload->'employeePinConfigured'->>'invite_old_001' <> 'true' then raise exception 'valid migrated PIN status flag missing'; end if;
+  if v_payload->'employeePinConfigured'->>'invite_old_001' <> 'false' then raise exception 'PIN reset did not preserve the cleared configured flag'; end if;
   if v_payload->'employeePinConfigured' ? 'invite_bad_001' then raise exception 'malformed PIN hash must not produce a configured flag'; end if;
   if v_payload->'employeePinConfigured' ? 'stale_invite_001' then raise exception 'stale PIN flags without a valid migrated hash must be removed'; end if;
   if v_payload->'employeePinConfigured' ? 'orphan_pin_001' then raise exception 'orphan PIN must not produce a configured flag'; end if;
