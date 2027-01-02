@@ -752,15 +752,17 @@ const subtotal = vm.runInNewContext("(" + edge.slice(subtotalStart, subtotalEnd)
 const subtotalTable = {
   id: "session-test-123",
   tableName: "1",
+  // A PAD-supplied snapshot may contain forged order prices; it is not authoritative.
   sentOrders: [{
     id: "order-test-1", source: "employee-pad", employeeSessionId: "session-test-123",
-    items: [
-      { quantity: 2, price: 10, options: [{ price: 1 }] },
-      { quantity: 3, price: 5, menuChild: true }
-    ]
+    items: [{ quantity: 99, price: 99 }]
   }]
 };
 const subtotalShared = [
+  { id: "order-test-1", source: "employee-pad", employeeSessionId: "session-test-123", items: [
+    { quantity: 2, price: 10, options: [{ price: 1 }] },
+    { quantity: 3, price: 5, menuChild: true }
+  ] },
   { id: "order-test-1", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 99, price: 99 }] },
   { id: "order-cancelled", source: "employee-pad", employeeSessionId: "session-test-123", cancelled: true, items: [{ quantity: 1, price: 500 }] },
   { id: "order-other-table", source: "employee-pad", employeeSessionId: "session-other", tableName: "1", items: [{ quantity: 1, price: 500 }] }
