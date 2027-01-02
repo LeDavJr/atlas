@@ -715,7 +715,7 @@ console.log("PASS: table locks are keyed by stable floor-plan IDs and duplicate 
 
 
 const cashClosureSqlGuard = readFileSync("supabase/migrations/20270102113000_authoritative_cash_closure_report.sql", "utf8");
-assert.match(cashClosureSqlGuard, /jsonb_array_elements\(v_cash->'paymentArchive'\)/, "cash report must derive archived transactions from server state");
+assert.match(cashClosureSqlGuard, /jsonb_array_elements\(case when jsonb_typeof\(v_cash->'paymentArchive'\)='array'/, "cash report must derive archived transactions from server state");
 assert.match(cashClosureSqlGuard, /employeePadSessionsByEmployee/, "legacy completed-table payments must be included in the server-derived report");
 assert.match(cashClosureSqlGuard, /select distinct on \(id\)/, "archived and legacy payment snapshots must be deduplicated by transaction ID");
 assert.match(cashClosureSqlGuard, /'revenueCents',v_revenue_cents/, "client-provided revenue totals must be replaced with server-derived totals");
