@@ -220,6 +220,8 @@ const orderBlockEnd = edge.indexOf('if (action === "update-table")', orderAction
 assert.ok(orderBlockEnd > orderAction, "atomic order action block must be present");
 const orderBlock = edge.slice(orderAction, orderBlockEnd);
 assert.match(orderBlock, /invitation\.accessEnabled === false/, "disabled employee access must be rejected");
+assert.match(edge, /isObject\(invitation\.employee\) && invitation\.accessEnabled !== false/, "disabled employees must not authenticate through the shared kiosk PIN");
+assert.match(edge, /action !== "load" && invitation\.accessEnabled === false/, "disabled employee access must be rejected before all protected PAD actions, not only order submission");
 assert.match(orderBlock, /p_restaurant_id: row\.restaurant_id/, "restaurant ID must be server-derived");
 assert.match(orderBlock, /p_actor_invite_id: inviteId/, "actor identity must be derived from signed session");
 assert.match(orderBlock, /p_order: body\.order/, "order must be sent to the atomic transaction RPC");
