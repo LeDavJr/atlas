@@ -723,3 +723,9 @@ assert.match(cashClosureSqlGuard, /'revenueCents',v_revenue_cents/, "client-prov
 assert.match(cashClosureSqlGuard, /'varianceCents',v_counted_cents-\(v_fund_cents\+v_cash_cents\)/, "cash variance must be calculated from validated denomination counts and server cash receipts");
 assert.match(cashClosureSqlGuard, /'transactions',v_transactions/, "the stored report must contain only server-derived transaction details");
 console.log("PASS: cash closure report financial totals are derived and recomputed inside the database transaction");
+
+
+assert.match(employee, /function chooseConfiguredEmployeeTable\(tableName\)[\s\S]*?matches\.length<=1/, "duplicate configured table labels must require explicit room selection");
+assert.match(employee, /function employeeSessionMatchesConfiguredTable\(session,configuredTable,tableName\)/, "active table matching must use stable floor-plan identity");
+assert.match(employee, /const existing=\(sharedActiveTables\|\|\[\]\)\.find\(table=>employeeSessionMatchesConfiguredTable\(table,configured,tableName\)\)/, "manual table opening must not select a same-named table in another room");
+console.log("PASS: duplicate table labels require room selection and active sessions match by floor-plan identity");
