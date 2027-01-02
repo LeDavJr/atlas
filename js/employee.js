@@ -4167,8 +4167,11 @@ async function recordTablePayment(session,method,methodLabel,state){
     const selected=state.selected||{};
     const chosen=totals.lines.filter(line=>(Number(selected[line.key])||0)>0);
     if(!chosen.length){alert("Sélectionne au moins un article.");return;}
-    const selectedGrossCents=chosen.reduce((sum,line)=>sum+(Number(selected[line.key])||0)*line.unitCents,0);
-    const selectedDiscountCents=totals.subtotalCents>0?Math.round(totals.discountCents*selectedGrossCents/totals.subtotalCents):0;
+    const selectedGrossCents=chosen.reduce((sum,line)=>sum+Math.min(Math.max(0,Math.floor(Number(selected[line.key])||0)),Math.max(0,line.quantity-line.paidQuantity))*line.unitCents,0);
+    const previouslyPaidGrossCents=totals.lines.reduce((sum,line)=>sum+(Number(line.paidQuantity)||0)*line.unitCents,0);
+    const discountBefore=totals.subtotalCents>0?Math.round(totals.discountCents*previouslyPaidGrossCents/totals.subtotalCents):0;
+    const discountAfter=totals.subtotalCents>0?Math.round(totals.discountCents*Math.min(totals.subtotalCents,previouslyPaidGrossCents+selectedGrossCents)/totals.subtotalCents):0;
+    const selectedDiscountCents=Math.max(0,Math.min(selectedGrossCents,discountAfter-discountBefore));
     const selectedCents=Math.max(0,selectedGrossCents-selectedDiscountCents);
     let remainingCredit=getTablePaymentCredits(data),covered=0;
     for(const tx of data.transactions.filter(tx=>!tx.voidedAt&&Number(tx.creditRemainingCents??tx.amountCents)>0)){
