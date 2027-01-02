@@ -1342,7 +1342,7 @@ async function mergeEmployeeTablesAtomically(
     };
 
     const nextTargetTables = targetSession.activeTables
-      .filter((table: any) => String(table?.id || "") !== sourceSessionId)
+      .filter((table: any) => sourceOwnerId !== targetOwnerId || String(table?.id || "") !== sourceSessionId)
       .map((table: any) => String(table?.id || "") === targetSessionId ? mergedTable : table);
     targetSession.activeTables = nextTargetTables;
     targetSession.updatedAt = new Date().toISOString();
