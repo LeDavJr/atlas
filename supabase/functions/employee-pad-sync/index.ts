@@ -413,6 +413,50 @@ async function mutateEmployeeTableLock(
     expiresAt: String(result.expiresAt || "")
   };
 }
+function persistedEmployeeTableSubtotalCents(table, sharedOrders) {
+  const normalize = value => String(value || "").trim().toLocaleLowerCase("fr-FR").normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "").replace(/\\s+/g, " ");
+  const sessionId = String(table?.id || "");
+  const tableName = normalize(table?.tableName);
+  const orders = new Map();
+  const matches = order => order && typeof order === "object" && order.source === "employee-pad" &&
+    (String(order.employeeSessionId || "") === sessionId ||
+      (!order.employeeSessionId && normalize(order.tableName) === tableName));
+  for (const order of Array.isArray(table?.sentOrders) ? table.sentOrders : []) {
+    if (!matches(order)) continue;
+    const id = String(order.id || "");
+    if (id) orders.set(id, order);
+  }
+  for (const order of Array.isArray(sharedOrders) ? sharedOrders : []) {
+    if (!matches(order)) continue;
+    const id = String(order.id || "");
+    if (!id) continue;
+    const previous = orders.get(id) || {};
+    orders.set(id, { ...previous, ...order, items: previous.items || order.items });
+  }
+  let subtotalCents = 0;
+  for (const order of orders.values()) {
+    if (order.closed || order.cancelled || order.cancelledAt || order.voidedAt) continue;
+    for (const item of Array.isArray(order.items) ? order.items : []) {
+      if (!item || typeof item !== "object" || item.menuChild) continue;
+      const rawQuantity = Number(item.quantity);
+      const rawPrice = Number(item.price);
+      if (!Number.isFinite(rawQuantity) || rawQuantity < 0 || !Number.isFinite(rawPrice) || rawPrice < 0) return -1;
+      const optionPrice = (Array.isArray(item.options) ? item.options : []).reduce((sum, option) => {
+        const price = Number(option?.price);
+        return sum + (Number.isFinite(price) && price >= 0 ? price : NaN);
+      }, 0);
+      if (!Number.isFinite(optionPrice)) return -1;
+      const quantity = Math.floor(rawQuantity);
+      const unitCents = Math.round((rawPrice + optionPrice) * 100);
+      const lineCents = quantity * unitCents;
+      if (!Number.isSafeInteger(lineCents) || !Number.isSafeInteger(subtotalCents + lineCents)) return -1;
+      subtotalCents += lineCents;
+    }
+  }
+  return subtotalCents;
+}
+
 async function mutateOwnedEmployeeTable(
   admin: ReturnType<typeof createClient>,
   actorInviteId: string,
@@ -663,6 +707,18 @@ async function mutateOwnedEmployeeTable(
     if (currentTransactions.some((transaction: any) => !transaction.voidedAt) &&
         incomingDiscountCents !== currentDiscountCents) {
       return { ok: false, error: "Une remise ne peut plus être modifiée après un encaissement actif.", status: 409 };
+    }
+    if (incomingByPaymentId.size > 0) {
+      const tableSubtotalCents = persistedEmployeeTableSubtotalCents(currentTable, payload.serviceOrders);
+      if (!Number.isSafeInteger(tableSubtotalCents) || tableSubtotalCents < 0 || incomingDiscountCents > tableSubtotalCents) {
+        return { ok: false, error: "Impossible de vérifier le total de la table avant cet encaissement.", status: 409 };
+      }
+      const totalPaidCents = mergedTransactions
+        .filter((transaction: any) => !transaction.voidedAt)
+        .reduce((sum: number, transaction: any) => sum + Number(transaction.amountCents || 0), 0);
+      if (!Number.isSafeInteger(totalPaidCents) || totalPaidCents > tableSubtotalCents - incomingDiscountCents) {
+        return { ok: false, error: "Le cumul des paiements dépasse le total réel de la table.", status: 409 };
+      }
     }
     mergedNotes.push(...newNotes);
     const paymentData = {
