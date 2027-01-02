@@ -754,6 +754,16 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
 
         const incomingUpdatedAt = validTimestamp(raw.updatedAt);
         const existingUpdatedAt = validTimestamp(existingOrder.updatedAt);
+        // Les annulations partielles et modifications de lignes sont écrites
+        // dans la copie PAD du ticket. Ne reprendre ces lignes que depuis un
+        // snapshot strictement plus récent : un ancien PAD ne peut ainsi pas
+        // rétablir une quantité annulée, tandis que les statuts KDS restent
+        // fusionnés séparément et monotoniques.
+        const incomingIsNewer = Boolean(incomingUpdatedAt) &&
+          (!existingUpdatedAt || Date.parse(incomingUpdatedAt) > Date.parse(existingUpdatedAt));
+        const incomingItems = Array.isArray(raw.items)
+          ? raw.items.slice(0, 100).filter((item: any) => isObject(item))
+          : null;
         const cancellationAt = validTimestamp(raw.cancelledAt);
         const voidedAt = validTimestamp(raw.voidedAt);
         const stockReturnedAt = validTimestamp(raw.stockReturnedAt);
@@ -764,6 +774,7 @@ function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
           stationReceivedAt,
           stationCompletedAt,
           stationAcknowledgedAt,
+          ...(incomingIsNewer && incomingItems ? { items: incomingItems } : {}),
           ...(incomingCancelled ? {
             closed: true,
             cancelled: true,
