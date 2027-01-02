@@ -27,6 +27,10 @@ assert.match(edge, /action !== "load" && action !== "verify-pin" && action !== "
 assert.match(edge, /if \(!await verifyPadSessionToken\(SERVICE_ROLE_KEY, sessionToken, inviteId/, "manager PIN verification must require a PAD session");
 assert.match(edge, /valid \? await createPadSessionToken\(SERVICE_ROLE_KEY, inviteId/, "employee PIN verification must issue a session");
 assert.match(edge, /const sessionToken = await createPadSessionToken\(SERVICE_ROLE_KEY, inviteId/, "first PIN registration must issue a session");
+const pinRegistrationStart = edge.indexOf('if (action === "register-pin")');
+const pinRegistrationEnd = edge.indexOf("\n    if (!isObject(body.payload))", pinRegistrationStart);
+assert.ok(pinRegistrationStart >= 0 && pinRegistrationEnd > pinRegistrationStart, "employee PIN registration route must exist");
+assert.match(edge.slice(pinRegistrationStart, pinRegistrationEnd), /createPadSessionToken\(SERVICE_ROLE_KEY, inviteId, String\(row\.restaurant_id \|\| ""\), String\(invitation\.pinResetAt \|\| ""\)\)/, "new PIN registration after a manager reset must bind its session to the current PIN reset generation");
 
 assert.match(cloud, /body:\{action,inviteId:employeeInviteId,sessionToken:employeeSessionToken,\.\.\.extra\}/, "every PAD request must carry its session token");
 assert.match(cloud, /employeeSessionToken=String\(data\.sessionToken\)/, "shared kiosk PIN authentication must store the signed token");
