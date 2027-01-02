@@ -121,8 +121,36 @@ Deno.serve(async (req: Request) => {
   if (!SUPABASE_URL) return json({ error: "Configuration Supabase indisponible." }, 503);
 
   try {
-    const rawBody = await req.text();
-    if (!rawBody || rawBody.length > 256_000) return json({ error: "Requête vide ou trop volumineuse." }, 400);
+    const declaredLength = Number(req.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 256_000) {
+      return json({ error: "Requête vide ou trop volumineuse." }, 413);
+    }
+    if (!req.body) return json({ error: "Requête vide ou trop volumineuse." }, 400);
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > 256_000) {
+          await reader.cancel();
+          return json({ error: "Requête vide ou trop volumineuse." }, 413);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    if (totalBytes === 0) return json({ error: "Requête vide ou trop volumineuse." }, 400);
+    const bodyBytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bodyBytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const rawBody = new TextDecoder("utf-8", { fatal: true }).decode(bodyBytes);
     await verifyAlexaSignature(rawBody, req.headers);
     await timestampVerifier.verify(rawBody);
 
