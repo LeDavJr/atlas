@@ -15,6 +15,7 @@ on:
       - "tests/private-employee-pin-storage-fixture.sql"
       - "tests/private-employee-pin-storage.sql"
       - "supabase/migrations/20270101250000_atlas_private_employee_pin_storage.sql"
+      - "supabase/migrations/20270102140000_invalidate_employee_pad_sessions_on_pin_change.sql"
       - "supabase/migrations/20270101240000_enforce_manager_no_analytics.sql"
       - "supabase/functions/admin-security/index.ts"
       - "js/app.js"
@@ -285,6 +286,10 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101250000_atlas_private_employee_pin_storage.sql
+      - name: Apply employee PIN session invalidation migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270102140000_invalidate_employee_pad_sessions_on_pin_change.sql
       - name: Test private employee PIN storage and lifecycle
         env:
           PGPASSWORD: postgres
