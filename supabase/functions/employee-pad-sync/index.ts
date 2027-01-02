@@ -56,6 +56,17 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   });
 }
 
+function constantTimeEqual(left: string, right: string): boolean {
+  const a = new TextEncoder().encode(left);
+  const b = new TextEncoder().encode(right);
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index++) {
+    difference |= (a[index] || 0) ^ (b[index] || 0);
+  }
+  return difference === 0;
+}
+
 function isObject(value: unknown): value is Record<string, any> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
@@ -328,7 +339,7 @@ async function authenticateKioskPin(admin: ReturnType<typeof createClient>, pin:
       const invitations = isObject(payload.employeeInvitations) ? payload.employeeInvitations : {};
       for (const [id, savedHash] of Object.entries(hashes)) {
         const invitation = invitations[id];
-        if (savedHash === pinHash && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee)) {
+        if (constantTimeEqual(String(savedHash || ""), pinHash) && isObject(invitation) && invitation.type === "atlas-employee-demo" && invitation.version === 1 && invitation.inviteId === id && isObject(invitation.employee)) {
           if (match) return { limited: false, inviteId: null };
           match = id;
         }
@@ -1495,7 +1506,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
       const managerPinHash = await getManagerPinHash(admin, String(found.row.restaurant_id || ""));
-      const valid = Boolean(managerPinHash && managerPinHash === pinHash.toLowerCase());
+      const valid = Boolean(managerPinHash && constantTimeEqual(managerPinHash, pinHash.toLowerCase()));
       if (valid) await clearPinAttempts(admin, attemptScope);
       const managerSessionToken = valid ? await createManagerSessionToken(SERVICE_ROLE_KEY, inviteId, String(found.row.restaurant_id || ""), String(found.invitation.pinResetAt || ""), managerPinHash) : "";
       return jsonResponse({ ok: true, valid, ...(managerSessionToken ? { managerSessionToken } : {}) });
@@ -1528,7 +1539,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
       const managerPinHash = await getManagerPinHash(admin, String(found.row.restaurant_id || ""));
-      if (!managerPinHash || managerPinHash !== adminPinHash.toLowerCase()) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
+      if (!managerPinHash || !constantTimeEqual(managerPinHash, adminPinHash.toLowerCase())) return jsonResponse({ ok: false, error: "Code administrateur incorrect." }, 401);
       await clearPinAttempts(admin, resetAttemptScope);
       const timestamp = new Date().toISOString();
       const { data: newRevision, error: resetError } = await admin.rpc("atlas_reset_employee_pin", {
@@ -1808,7 +1819,7 @@ Deno.serve(async (request: Request) => {
         return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       }
       const expectedHash = await getEmployeePinHash(admin, String(row.restaurant_id || ""), inviteId);
-      const valid = Boolean(expectedHash) && expectedHash === await sha256Hex(pin);
+      const valid = Boolean(expectedHash) && constantTimeEqual(expectedHash, await sha256Hex(pin));
       if (valid) await clearPinAttempts(admin, attemptScope);
       const sessionToken = valid ? await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || "")) : "";
       return jsonResponse({ ok: true, valid, configured: Boolean(expectedHash), ...(sessionToken ? { sessionToken } : {}) });
@@ -1823,8 +1834,8 @@ Deno.serve(async (request: Request) => {
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const hashes = await getEmployeePinHashes(admin, String(found.row.restaurant_id || ""));
-      const currentValid = currentPinHash ? String(hashes[inviteId] || "") === currentPinHash : null;
-      const newAvailable = newPinHash ? !Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && String(otherHash) === newPinHash) : null;
+      const currentValid = currentPinHash ? constantTimeEqual(String(hashes[inviteId] || ""), currentPinHash) : null;
+      const newAvailable = newPinHash ? !Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && constantTimeEqual(String(otherHash), newPinHash)) : null;
       return jsonResponse({ ok: true, currentValid, newAvailable });
     }
     if (action === "change-pin") {
@@ -1864,7 +1875,7 @@ Deno.serve(async (request: Request) => {
       if (registration?.exists) {
         const previousHash = await getEmployeePinHash(admin, String(row.restaurant_id || ""), inviteId);
         if (!sessionAuthorized) return jsonResponse({ ok: false, error: "Un code existe déjà. Vérifie ton PIN pour ouvrir le PAD." }, 401);
-        if (previousHash !== pinHash.toLowerCase()) return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
+        if (!constantTimeEqual(previousHash, pinHash.toLowerCase())) return jsonResponse({ ok: false, error: "Un code personnel est déjà enregistré. Contacte le responsable pour le réinitialiser." }, 409);
       }
       if (registration?.saved) row.revision = Number(registration.revision) || (Number(row.revision) || 0) + 1;
       const sessionToken = await createPadSessionToken(SERVICE_ROLE_KEY, inviteId, String(row.restaurant_id || ""), String(invitation.pinResetAt || ""));
