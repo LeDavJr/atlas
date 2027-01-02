@@ -2853,6 +2853,28 @@ async function markEmployeeReservationArrived(id){
   }
   if(configuredTable)employeeState.floorPlanTableStates[configuredTable.id]=true;
   const ownerName=[owner.firstName,owner.lastName].filter(Boolean).join(" ").trim();
+  if(existingSession&&!isCurrentOwner){
+    const existingOwnerId=String(existingSession.ownerInviteId||existingSession.employeeSessionKey||"");
+    if(existingOwnerId!==String(ownerId)){
+      showToast("Cette table appartient à un autre employé. Choisis une autre table ou sélectionne son propriétaire.");
+      return;
+    }
+    const mergedSession={...clone(existingSession),
+      guests:(Number(existingSession.guests)||0)+(Number(reservation.guests)||0),
+      reservationIds:[...(existingSession.reservationIds||[]),reservation.id],
+      reservationNames:[...(existingSession.reservationNames||[]),reservation.name]
+    };
+    try{
+      const result=await window.AtlasCloud.updateEmployeeTable(String(ownerId),mergedSession,"save");
+      if(!result?.saved)throw new Error("Impossible de fusionner la réservation dans la table existante.");
+      syncEmployeeSharedFromAtlas(false);
+      activeSessionOwnerId=String(ownerId);activeSharedTable=clone(mergedSession);activeSessionId=String(mergedSession.id);
+    }catch(error){showToast(error?.message||"Impossible de mettre à jour la table de cet employé.");return;}
+    employeeState.reservations.splice(index,1);
+    saveEmployeeState({flush:true,syncForeignTable:false});
+    showEmployeeView("service");showToast("Réservation ajoutée à la table "+tableName+".");
+    return;
+  }
   if(isCurrentOwner){
     if(existingSession){existingSession.guests=(Number(existingSession.guests)||0)+(Number(reservation.guests)||0);existingSession.reservationIds=[...(existingSession.reservationIds||[]),reservation.id];existingSession.reservationNames=[...(existingSession.reservationNames||[]),reservation.name];}
     else employeeState.activeTables.unshift({id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),floorTableId:configuredTable?.id||"",items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name});
