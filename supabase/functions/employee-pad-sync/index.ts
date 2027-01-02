@@ -537,7 +537,9 @@ async function mutateOwnedEmployeeTable(
     const currentRevision = Number(row.revision) || 0;
     // Révision cloud persistée sur la table pour rejeter les snapshots périmés.
     nextTable.serverRevision = currentRevision + 1;
-    ownerSession.activeTables[index] = nextTable;
+    // close/dismiss already removed the table above. Re-inserting nextTable
+    // here would silently reopen it (and could overwrite the next table at index).
+    if (mode === "save") ownerSession.activeTables[index] = nextTable;
     payload.employeePadSessionsByEmployee[resolvedOwnerInviteId] = ownerSession;
     payload.employeePadSessions.activeTables = Object.values(payload.employeePadSessionsByEmployee).flatMap((entry: any) =>
       isObject(entry) && Array.isArray(entry.activeTables) ? entry.activeTables : []
