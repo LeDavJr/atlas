@@ -221,7 +221,7 @@ assert.ok(orderBlockEnd > orderAction, "atomic order action block must be presen
 const orderBlock = edge.slice(orderAction, orderBlockEnd);
 assert.match(orderBlock, /invitation\.accessEnabled === false/, "disabled employee access must be rejected");
 assert.match(edge, /isObject\(invitation\.employee\) && \(allowDisabled \|\| invitation\.accessEnabled !== false\)/, "disabled employees must not authenticate through the shared kiosk PIN except for timeclock operations");
-assert.match(pointageBlock, /authenticateKioskPin\(admin, pin, ip, restaurantId, true\)/, "disabled employees must still be able to clock in through the timeclock");
+assert.match(edge, /const auth = await authenticateKioskPin\(admin, pin, ip, restaurantId, true\)/, "disabled employees must still be able to clock in through the timeclock");
 assert.match(edge, /action !== "load" && invitation\.accessEnabled === false/, "disabled employee access must be rejected before all protected PAD actions, not only order submission");
 assert.match(orderBlock, /p_restaurant_id: row\.restaurant_id/, "restaurant ID must be server-derived");
 assert.match(orderBlock, /p_actor_invite_id: inviteId/, "actor identity must be derived from signed session");
