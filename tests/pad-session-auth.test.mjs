@@ -57,6 +57,8 @@ assert.match(edge, /constantTimeEqual\(managerPinHash, pinHash\.toLowerCase\(\)\
   "PAD manager PIN hashes must be compared without an early-exit string comparison");
 assert.match(edge, /createPadSessionToken\([\s\S]*?refreshed\.invitation\.pinResetAt/,
   "employee PIN changes must issue a new session bound to the rotated PIN generation");
+assert.match(edge, /constantTimeEqual\(refreshedPinHash, newPinHash\.toLowerCase\(\)\)/,
+  "a concurrent PIN reset or change must prevent issuance of a session for a stale PIN update");
 assert.match(cloud, /employeeSessionToken=String\(result\.sessionToken\)/,
   "the current PAD must keep the renewed session after changing its PIN");
 const pinStorageMigration = readFileSync(new URL("../supabase/migrations/20270102140000_invalidate_employee_pad_sessions_on_pin_change.sql", import.meta.url), "utf8");
