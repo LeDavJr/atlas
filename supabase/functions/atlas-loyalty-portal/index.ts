@@ -184,6 +184,7 @@ Deno.serve(async (req: Request) => {
       for (let from = 0; ; from += pageSize) {
         const { data: pointRows, error: pointsError } = await db.from("atlas_loyalty_ledger")
           .select("points").eq("brand_id", brandId).eq("customer_id", customer.id)
+          .order("id", { ascending: true })
           .range(from, from + pageSize - 1);
         if (pointsError) throw pointsError;
         for (const row of pointRows || []) points += Number(row.points || 0);
