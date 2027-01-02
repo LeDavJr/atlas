@@ -556,6 +556,114 @@ async function mutateOwnedEmployeeTable(
   return { ok: false, error: "La table a été modifiée en même temps sur un autre PAD. Recharge-la puis réessaie.", status: 409 };
 }
 
+async function mergeOwnedEmployeeTables(
+  admin: ReturnType<typeof createClient>,
+  actorInviteId: string,
+  sourceOwnerId: string,
+  sourceSessionId: string,
+  targetOwnerId: string,
+  targetSessionId: string
+) {
+  if (![sourceOwnerId, targetOwnerId].every(id => id === "atlas-manager" || /^[A-Za-z0-9_-]{6,80}$/.test(id)) ||
+      !/^session-[A-Za-z0-9_-]{4,100}$/.test(sourceSessionId) ||
+      !/^session-[A-Za-z0-9_-]{4,100}$/.test(targetSessionId) ||
+      (sourceOwnerId === targetOwnerId && sourceSessionId === targetSessionId)) {
+    return { ok: false, error: "Références de fusion invalides.", status: 400 };
+  }
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const found = await findInviteState(admin, actorInviteId);
+    if (!found) return { ok: false, error: "Compte employé introuvable.", status: 404 };
+    if (found.invitation.accessEnabled === false) return { ok: false, error: "Accès PAD désactivé.", status: 403 };
+    const row = found.row as Record<string, any>;
+    const payload = isObject(row.payload) ? clone(row.payload) : {};
+    const sessions = isObject(payload.employeePadSessionsByEmployee) ? { ...payload.employeePadSessionsByEmployee } : {};
+    const locate = (ownerId: string, sessionId: string) => {
+      const owner = isObject(sessions[ownerId]) ? clone(sessions[ownerId]) : null;
+      const index = owner && Array.isArray(owner.activeTables)
+        ? owner.activeTables.findIndex((table: any) => isObject(table) && String(table.id || "") === sessionId)
+        : -1;
+      return owner && index >= 0 ? { owner, index, table: owner.activeTables[index] } : null;
+    };
+    const source = locate(sourceOwnerId, sourceSessionId);
+    const target = locate(targetOwnerId, targetSessionId);
+    if (!source || !target) return { ok: false, error: "Une des tables n'est plus ouverte. Recharge les tables puis réessaie.", status: 404 };
+    const sourceRevision = Number(source.table.serverRevision);
+    const targetRevision = Number(target.table.serverRevision);
+    if ((Number.isFinite(sourceRevision) && sourceRevision > 0 && !Number.isInteger(sourceRevision)) ||
+        (Number.isFinite(targetRevision) && targetRevision > 0 && !Number.isInteger(targetRevision))) {
+      return { ok: false, error: "Version de table invalide. Recharge les tables puis réessaie.", status: 409 };
+    }
+    const sourcePayment = isObject(source.table.paymentData) ? source.table.paymentData : {};
+    const targetPayment = isObject(target.table.paymentData) ? target.table.paymentData : {};
+    const mergeById = (left: unknown, right: unknown, limit: number) => {
+      const result: any[] = [];
+      const seen = new Set<string>();
+      for (const item of [...(Array.isArray(left) ? left : []), ...(Array.isArray(right) ? right : [])]) {
+        if (!isObject(item)) continue;
+        const id = String(item.id || "");
+        const key = id || JSON.stringify(item);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push(clone(item));
+      }
+      return result.slice(-limit);
+    };
+    const mergedTable = {
+      ...clone(target.table),
+      items: [...(Array.isArray(target.table.items) ? target.table.items : []), ...(Array.isArray(source.table.items) ? source.table.items : [])].slice(0, 300),
+      sentOrders: mergeById(target.table.sentOrders, source.table.sentOrders, 200),
+      paymentData: {
+        ...clone(targetPayment),
+        transactions: mergeById(targetPayment.transactions, sourcePayment.transactions, 300),
+        notes: mergeById(targetPayment.notes, sourcePayment.notes, 300),
+        discountCents: Math.max(0, Number(targetPayment.discountCents) || 0) + Math.max(0, Number(sourcePayment.discountCents) || 0)
+      },
+      updatedAt: new Date().toISOString()
+    };
+    target.owner.activeTables = target.owner.activeTables.slice();
+    target.owner.activeTables[target.index] = mergedTable;
+    target.owner.updatedAt = new Date().toISOString();
+    source.owner.activeTables = source.owner.activeTables.filter((_: any, index: number) => index !== source.index);
+    source.owner.dismissedTableIds = [...new Set([
+      ...(Array.isArray(source.owner.dismissedTableIds) ? source.owner.dismissedTableIds : []),
+      sourceSessionId
+    ].filter((id: any) => typeof id === "string" && id.length <= 100))].slice(-200);
+    source.owner.updatedAt = new Date().toISOString();
+    sessions[targetOwnerId] = target.owner;
+    sessions[sourceOwnerId] = source.owner;
+    payload.employeePadSessionsByEmployee = sessions;
+    const entries = Object.values(sessions).filter((entry: any) => isObject(entry));
+    payload.employeePadSessions = {
+      employee: entries.length === 1 ? entries[0].employee : null,
+      activeTables: entries.flatMap((entry: any) => Array.isArray(entry.activeTables) ? entry.activeTables : []),
+      completedOrders: entries.flatMap((entry: any) => Array.isArray(entry.completedOrders) ? entry.completedOrders : []),
+      updatedAt: new Date().toISOString()
+    };
+    const locks = isObject(payload.activeTableLocks) ? { ...payload.activeTableLocks } : {};
+    for (const [key, lock] of Object.entries(locks)) {
+      if (isObject(lock) && lock.ownerInviteId === sourceOwnerId && lock.sessionId === sourceSessionId) delete locks[key];
+    }
+    payload.activeTableLocks = locks;
+    const currentRevision = Number(row.revision) || 0;
+    mergedTable.serverRevision = currentRevision + 1;
+    target.owner.activeTables[target.index] = mergedTable;
+    sessions[targetOwnerId] = target.owner;
+    payload.employeePadSessionsByEmployee = sessions;
+    payload.employeePadSessions.activeTables = Object.values(sessions).flatMap((entry: any) =>
+      isObject(entry) && Array.isArray(entry.activeTables) ? entry.activeTables : []
+    );
+    const { data: updated, error } = await admin.from("restaurant_app_state")
+      .update({ payload, revision: currentRevision + 1, updated_at: new Date().toISOString() })
+      .eq("restaurant_id", row.restaurant_id)
+      .eq("revision", currentRevision)
+      .select("revision")
+      .maybeSingle();
+    if (error) throw error;
+    if (updated) return { ok: true, saved: true, revision: currentRevision + 1 };
+  }
+  return { ok: false, error: "Les tables ont été modifiées simultanément. Recharge-les puis réessaie.", status: 409 };
+}
+
 function mergeServiceOrders(existing: unknown, incoming: unknown): any[] {
   const current = Array.isArray(existing) ? existing : [];
   const output = current.slice();
@@ -1060,12 +1168,26 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
     }
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "merge-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
     const row = found.row as Record<string, any>;
     const invitation = found.invitation as Record<string, any>;
+    if (action === "merge-table") {
+      const result = await mergeOwnedEmployeeTables(
+        admin,
+        inviteId,
+        String(body.sourceOwnerId || ""),
+        String(body.sourceSessionId || ""),
+        String(body.targetOwnerId || ""),
+        String(body.targetSessionId || "")
+      );
+      if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
+      const latest = await findInviteState(admin, inviteId);
+      if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
+      return jsonResponse({ ...result, payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
+    }
     if (action === "update-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
       const sessionId = String(body.sessionId || "");
