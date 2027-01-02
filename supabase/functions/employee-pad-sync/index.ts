@@ -647,6 +647,9 @@ async function mergeOwnedEmployeeTables(
       if (isObject(lock) && lock.ownerInviteId === sourceOwnerId && lock.sessionId === sourceSessionId) delete locks[key];
     }
     payload.activeTableLocks = locks;
+    if (source.table.floorTableId && isObject(payload.floorPlanTableStates)) {
+      payload.floorPlanTableStates = { ...payload.floorPlanTableStates, [String(source.table.floorTableId)]: false };
+    }
     const currentRevision = Number(row.revision) || 0;
     mergedTable.serverRevision = currentRevision + 1;
     target.owner.activeTables[target.index] = mergedTable;
