@@ -13,6 +13,17 @@ const corsHeaders = {
   "Vary": "Origin"
 };
 
+function constantTimeEqual(left: string, right: string): boolean {
+  const a = new TextEncoder().encode(left);
+  const b = new TextEncoder().encode(right);
+  let difference = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index++) {
+    difference |= (a[index] || 0) ^ (b[index] || 0);
+  }
+  return difference === 0;
+}
+
 function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -136,7 +147,7 @@ Deno.serve(async (request: Request) => {
     if (limitError) throw limitError;
     if (!limitData?.allowed) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes.", limited: true }, 429);
 
-    const valid = Boolean(currentHash) && currentHash === pinHash.toLowerCase();
+    const valid = Boolean(currentHash) && constantTimeEqual(currentHash, pinHash.toLowerCase());
     if (valid) {
       const { error: clearError } = await admin.rpc("atlas_clear_pin_attempts", { p_key_hash: keyHash });
       if (clearError) throw clearError;
