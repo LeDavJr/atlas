@@ -1320,16 +1320,21 @@ async function mergeEmployeeTablesAtomically(
     }
     const targetItems = Array.isArray(targetTable.items) ? targetTable.items : [];
     const sourceItems = Array.isArray(sourceTable.items) ? sourceTable.items : [];
-    if (targetItems.length + sourceItems.length > 300 || orderById.size > 200) {
+    const mergedGuests = Math.max(1, Number(targetTable.guests) || 1) + Math.max(1, Number(sourceTable.guests) || 1);
+    if (targetItems.length + sourceItems.length > 300 || orderById.size > 200 || mergedGuests > 50) {
       return { ok: false, error: "La fusion dépasserait la capacité d'une table. Réduis le contenu avant de réessayer.", status: 409 };
     }
     const targetName = String(targetTable.tableName || "Table").slice(0, 80);
     const mergedTable = {
       ...clone(targetTable),
       tableRevision: Math.max(0, Number(targetTable.tableRevision) || 0) + 1,
-      guests: Math.min(50, Math.max(1, Number(targetTable.guests) || 1) + Math.max(1, Number(sourceTable.guests) || 1)),
+      guests: mergedGuests,
       items: [...clone(targetItems), ...clone(sourceItems)],
-      sentOrders: Array.from(orderById.values()),
+      sentOrders: Array.from(orderById.values()).map((order: any) =>
+        String(order.employeeSessionId || "") === sourceSessionId
+          ? { ...order, employeeSessionId: targetSessionId, tableName: targetName }
+          : order
+      ),
       revenue: (Number.isFinite(Number(targetTable.revenue)) ? Number(targetTable.revenue) : 0) +
         (Number.isFinite(Number(sourceTable.revenue)) ? Number(sourceTable.revenue) : 0),
       paymentData: {
