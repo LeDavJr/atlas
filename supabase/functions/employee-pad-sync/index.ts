@@ -1266,6 +1266,21 @@ async function mergeEmployeeTablesAtomically(
     const sessionMap = isObject(payload.employeePadSessionsByEmployee)
       ? { ...payload.employeePadSessionsByEmployee }
       : {};
+    const mergeReceipts = isObject(payload.employeeTableMergeReceipts) ? payload.employeeTableMergeReceipts : {};
+    const priorReceipt = mergeReceipts[sourceSessionId];
+    if (isObject(priorReceipt)) {
+      const targetReplaySession = isObject(sessionMap[targetOwnerId]) ? sessionMap[targetOwnerId] : null;
+      const targetReplayExists = targetReplaySession && Array.isArray(targetReplaySession.activeTables) &&
+        targetReplaySession.activeTables.some((table: any) => isObject(table) && String(table.id || "") === targetSessionId);
+      const sameMerge = String(priorReceipt.sourceOwnerId || "") === sourceOwnerId &&
+        String(priorReceipt.sourceSessionId || "") === sourceSessionId &&
+        String(priorReceipt.targetOwnerId || "") === targetOwnerId &&
+        String(priorReceipt.targetSessionId || "") === targetSessionId;
+      if (sameMerge && targetReplayExists) {
+        return { ok: true, saved: true, revision: Number(row.revision) || 0, replayed: true };
+      }
+      return { ok: false, error: "Cette table a déjà été fusionnée dans une autre session.", status: 409 };
+    }
     const sourceSession = isObject(sessionMap[sourceOwnerId]) ? clone(sessionMap[sourceOwnerId]) : null;
     const targetSession = isObject(sessionMap[targetOwnerId])
       ? (sourceOwnerId === targetOwnerId ? sourceSession : clone(sessionMap[targetOwnerId]))
@@ -1363,6 +1378,18 @@ async function mergeEmployeeTablesAtomically(
           : order
       );
     }
+    const nextMergeReceipts = { ...mergeReceipts };
+    if (Object.keys(nextMergeReceipts).length >= 5000) {
+      return { ok: false, error: "Historique des fusions saturé. Contacte le responsable avant de réessayer.", status: 409 };
+    }
+    nextMergeReceipts[sourceSessionId] = {
+      sourceOwnerId,
+      sourceSessionId,
+      targetOwnerId,
+      targetSessionId,
+      mergedAt: new Date().toISOString()
+    };
+    payload.employeeTableMergeReceipts = nextMergeReceipts;
     payload.employeePadSessionsByEmployee = sessionMap;
     const allSessions = Object.values(sessionMap).filter((entry: any) => isObject(entry));
     payload.employeePadSessions = {
