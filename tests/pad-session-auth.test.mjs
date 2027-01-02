@@ -40,6 +40,12 @@ assert.match(cloud, /if\(data\.authenticated===false&&employeeSessionToken\)\{[\
 assert.doesNotMatch(cloud, /sessionStorage\.setItem\(EMPLOYEE_ACCESS_KEY,fromUrl\)/, "invitation IDs must not be stored as authenticated sessions");
 assert.doesNotMatch(cloud, /sessionStorage\.setItem\(EMPLOYEE_ACCESS_KEY,legacyId\)/, "legacy invitation IDs must not be stored as authenticated sessions");
 
+const adminSecurity = readFileSync(new URL("../supabase/functions/admin-security/index.ts", import.meta.url), "utf8");
+assert.match(adminSecurity, /cf-connecting-ip/,
+  "admin PIN rate limiting must use the Cloudflare client IP header");
+assert.doesNotMatch(adminSecurity, /x-forwarded-for/,
+  "admin PIN rate limiting must not trust a spoofable forwarded-for header");
+
 assert.match(employee, /atlascloud:auth-expired/, "expired sessions must return the interface to the PIN gate");
 
 console.log("PASS: PAD session-auth static security checks");
