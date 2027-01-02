@@ -1228,8 +1228,12 @@ Deno.serve(async (request: Request) => {
       if (!/^\d{4}$/.test(pin) || (direction !== "arrival" && direction !== "departure")) {
         return jsonResponse({ ok: false, error: "Code ou opération invalide." }, 400);
       }
-      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
-      const auth = await authenticateKioskPin(admin, pin, ip);
+      const restaurantId = String(body?.restaurantId || "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(restaurantId)) {
+        return jsonResponse({ ok: false, error: "Restaurant invalide pour le pointage." }, 400);
+      }
+      const ip = clientIp(request);
+      const auth = await authenticateKioskPin(admin, pin, ip, restaurantId);
       if (auth.limited) return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
       if (!auth.inviteId) return jsonResponse({ ok: false, error: "Code incorrect ou non configuré." }, 401);
       const found = await findInviteState(admin, auth.inviteId);
