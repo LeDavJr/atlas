@@ -2799,6 +2799,40 @@ function choosePadReservationOwner(reservation){
     panel.append(select,actions);overlay.appendChild(panel);overlay.addEventListener("click",event=>{if(event.target===overlay)finish(null);});document.body.appendChild(overlay);select.focus();
   });
 }
+function chooseConfiguredEmployeeTable(tableName){
+  const normalized=String(tableName||"").trim().toLocaleLowerCase("fr-FR");
+  const matches=getConfiguredEmployeeTables().filter(table=>String(table.name||"").trim().toLocaleLowerCase("fr-FR")===normalized);
+  if(matches.length<=1)return Promise.resolve(matches[0]||null);
+  return new Promise(resolve=>{
+    document.querySelector(".configured-table-room-overlay")?.remove();
+    const overlay=makeNode("div","pad-action-confirm-overlay configured-table-room-overlay");
+    const panel=makeNode("section","pad-action-confirm-dialog configured-table-room-dialog");
+    panel.setAttribute("role","dialog");panel.setAttribute("aria-modal","true");
+    panel.append(makeNode("p","kicker","PLUSIEURS SALLES"),makeNode("h2","","Choisir la salle"),
+      makeNode("p","muted","Le numéro "+tableName+" existe dans plusieurs salles. Sélectionne la bonne salle pour ouvrir la bonne table."));
+    const select=document.createElement("select");select.className="reservation-owner-select";
+    select.add(new Option("Sélectionner une salle",""));
+    matches.forEach(table=>select.add(new Option((table.roomName||"Salle")+" · Table "+table.name,table.id)));
+    const actions=makeNode("div","pad-action-confirm-buttons");
+    const finish=value=>{overlay.remove();resolve(value);};
+    actions.append(
+      makeButton("Annuler",()=>finish(false),"small-button"),
+      makeButton("Continuer",()=>{if(!select.value){showToast("Choisis une salle.");return;}finish(matches.find(table=>String(table.id)===String(select.value))||false);},"button button-primary")
+    );
+    panel.append(select,actions);overlay.appendChild(panel);
+    overlay.addEventListener("click",event=>{if(event.target===overlay)finish(false);});
+    document.body.appendChild(overlay);select.focus();
+  });
+}
+function employeeSessionMatchesConfiguredTable(session,configuredTable,tableName){
+  const expected=String(tableName||configuredTable?.name||"").trim().toLocaleLowerCase("fr-FR");
+  if(String(session?.tableName||"").trim().toLocaleLowerCase("fr-FR")!==expected)return false;
+  if(!configuredTable)return true;
+  const floorTableId=String(session?.floorTableId||"");
+  if(floorTableId)return floorTableId===String(configuredTable.id);
+  if(session?.roomId)return String(session.roomId)===String(configuredTable.roomId);
+  return getConfiguredEmployeeTables().filter(table=>String(table.name||"").trim().toLocaleLowerCase("fr-FR")===expected).length===1;
+}
 async function markEmployeeReservationArrived(id){
   const index=employeeState.reservations.findIndex(item=>item.id===id);if(index<0)return;
   const reservation=employeeState.reservations[index];
@@ -2806,17 +2840,25 @@ async function markEmployeeReservationArrived(id){
   const owner=(employeeState.teamEmployees||[]).find(item=>String(item.id)===String(ownerId));if(!owner)return;
   let tableName=String(reservation.table||"").trim();
   if(!tableName){tableName=await showPadTableNumberDialog(reservation.name);if(tableName===null)return;if(!tableName){showToast("Saisis un numéro de table.");return;}}
-  const normalized=tableName.toLocaleLowerCase("fr-FR");
+  let configuredTable=await chooseConfiguredEmployeeTable(tableName);if(configuredTable===false)return;
   const isCurrentOwner=String(ownerId)===getEmployeeSessionStorageKey();
-  let existingSession=isCurrentOwner?employeeState.activeTables.find(item=>String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized):sharedActiveTables.find(item=>String(item.tableName||"").toLocaleLowerCase("fr-FR")===normalized);
-  if(existingSession){const choice=await showReservationTableChoice(reservation,tableName);if(!choice)return;if(choice.mode!=="merge"){const alternative=await showPadTableNumberDialog(reservation.name);if(alternative===null)return;if(!alternative)return;tableName=alternative.trim();}}
-  const configuredTable=getConfiguredEmployeeTables().find(item=>item.name.toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
+  const findExisting=()=>{const sessions=isCurrentOwner?employeeState.activeTables:sharedActiveTables;return sessions.find(item=>employeeSessionMatchesConfiguredTable(item,configuredTable,tableName));};
+  let existingSession=findExisting();
+  if(existingSession){
+    const choice=await showReservationTableChoice(reservation,tableName);if(!choice)return;
+    if(choice.mode!=="merge"){
+      const alternative=await showPadTableNumberDialog(reservation.name);if(alternative===null)return;if(!alternative)return;
+      tableName=alternative.trim();configuredTable=await chooseConfiguredEmployeeTable(tableName);if(configuredTable===false)return;
+      existingSession=findExisting();
+      if(existingSession){showToast("Cette table est déjà ouverte. Choisis une autre table.");return;}
+    }
+  }
   if(configuredTable)employeeState.floorPlanTableStates[configuredTable.id]=true;
   const ownerName=[owner.firstName,owner.lastName].filter(Boolean).join(" ").trim();
   if(isCurrentOwner){
     if(existingSession){existingSession.guests=(Number(existingSession.guests)||0)+(Number(reservation.guests)||0);existingSession.reservationIds=[...(existingSession.reservationIds||[]),reservation.id];existingSession.reservationNames=[...(existingSession.reservationNames||[]),reservation.name];}
     else employeeState.activeTables.unshift({id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),floorTableId:configuredTable?.id||"",items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name});
-    activeSessionOwnerId=String(ownerId);activeSharedTable=null;activeSessionId=employeeState.activeTables[0].id;
+    activeSessionOwnerId=String(ownerId);activeSharedTable=null;activeSessionId=existingSession?.id||employeeState.activeTables[0]?.id||null;
     saveEmployeeState({flush:true});
   }else{
     const session={id:"session-arrival-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7),tableName,guests:Math.max(1,Number(reservation.guests)||1),openedAt:new Date().toISOString(),employeeName:ownerName,employeeSessionKey:String(ownerId),ownerInviteId:String(ownerId),floorTableId:configuredTable?.id||"",items:[],arrivedReservation:true,reservationId:reservation.id,reservationName:reservation.name};
@@ -3053,7 +3095,8 @@ async function openEmployeeTable(event){
     const reserved=padReservationForCurrentService(tableName);let reservedMode="open";
     if(reserved){reservedMode=await confirmPadReservedTable(reserved,tableName);if(reservedMode==="cancel")return;if(reservedMode==="reservation"){reserved.status="arrived";reserved.arrivedAt=new Date().toISOString();}}
     const finalGuests=reservedMode==="reservation"?Math.max(1,Number(reserved?.guests)||1):guests;
-    const existing=(sharedActiveTables||[]).find(table=>String(table.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
+    const configured=await chooseConfiguredEmployeeTable(tableName);if(configured===false)return;
+    const existing=(sharedActiveTables||[]).find(table=>employeeSessionMatchesConfiguredTable(table,configured,tableName));
     if(existing){
       const confirmed=await showPadActionConfirmation("La table "+tableName+" est déjà ouverte par "+(existing.employeeName||"un autre employé")+". Veux-tu l'ouvrir ?");
       if(!confirmed)return;
@@ -3061,7 +3104,6 @@ async function openEmployeeTable(event){
       activeSharedTable=clone(existing);selectedStockArea=null;selectedCategoryId=null;
       showEmployeeView("service");return;
     }
-    const configured=getConfiguredEmployeeTables().find(table=>String(table.name||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
     const session={
       id:"session-"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),
       tableName,guests:finalGuests,openedAt:new Date().toISOString(),
