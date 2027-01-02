@@ -127,6 +127,8 @@ jobs:
             ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000001',array['owner']),
             ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000002',array['manager']),
             ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000003',array['server']);
+          insert into public.restaurant_members(restaurant_id,user_id,roles,status) values
+            ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000005',array['owner'],'inactive');
           insert into public.restaurant_user_permissions(restaurant_id,user_id,permissions) values
             ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000002',array['analytics.access','analytics.cash']),
             ('93000000-0000-0000-0000-000000000009','93000000-0000-0000-0000-000000000003',array['analytics.access']);
