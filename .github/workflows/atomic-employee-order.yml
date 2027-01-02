@@ -54,10 +54,12 @@ jobs:
             revision bigint not null default 0,
             updated_at timestamptz not null default now()
           );
+          alter table public.restaurant_app_state enable row level security;
           create role anon nologin;
           create role authenticated nologin;
           create role service_role nologin bypassrls;
           grant all on public.restaurant_app_state to service_role;
+          grant select, insert, update on public.restaurant_app_state to authenticated;
           SQL
       - name: Test signed PAD endpoint and client integration contract
         run: node tests/atomic-stock-pad-auth.test.mjs
@@ -142,6 +144,14 @@ jobs:
             );
           $fn$;
           SQL
+      - name: Apply restricted restaurant state read policy
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270102101500_restrict_restaurant_app_state_reads.sql
+      - name: Test restaurant state read isolation by role
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d atlas_test -v ON_ERROR_STOP=1 -f tests/restaurant-app-state-read.sql
       - name: Apply atomic cash closure migration
         env:
           PGPASSWORD: postgres
