@@ -28,7 +28,7 @@ begin
  if p#>>'{cashRegister,closings,0,transactions,0,id}'<>'tx-cash-1' then raise exception 'server report did not store authoritative transaction details'; end if;
  result:=public.atlas_close_cash_cycle(
   '90000000-0000-0000-0000-000000000009','cycle-atomic-1',
-  '{"id":"cash-record-retry","cycleId":"cycle-atomic-1","closedAt":"2027-01-01T22:01:00Z"}'::jsonb
+  '{"id":"cash-record-retry","cycleId":"cycle-atomic-1","fundCents":15000,"denominations":{"2000":1}}'::jsonb
  );
  if coalesce((result->>'alreadyClosed')::boolean,false) is not true then raise exception 'replayed closure was not reported as already closed'; end if;
  if result#>>'{record,id}'<>'cash-record-1' then raise exception 'replay did not return the original closure record'; end if;
@@ -46,7 +46,7 @@ begin
  begin
   perform public.atlas_close_cash_cycle(
    '91000000-0000-0000-0000-000000000009','cycle-open-table',
-   '{"id":"cash-record-open","cycleId":"cycle-open-table","closedAt":"2027-01-01T22:00:00Z"}'::jsonb
+   '{"id":"cash-record-open","cycleId":"cycle-open-table","fundCents":15000,"denominations":{"2000":1}}'::jsonb
   );
  exception when check_violation then failed:=true;
  end;
@@ -67,7 +67,7 @@ begin
  begin
   perform public.atlas_close_cash_cycle(
    '92000000-0000-0000-0000-000000000009','cycle-no-role',
-   '{"id":"cash-record-no-role","cycleId":"cycle-no-role","closedAt":"2027-01-01T22:00:00Z"}'::jsonb
+   '{"id":"cash-record-no-role","cycleId":"cycle-no-role","fundCents":15000,"denominations":{"2000":1}}'::jsonb
   );
  exception when insufficient_privilege then failed:=true;
  end;
