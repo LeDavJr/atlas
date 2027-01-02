@@ -33,6 +33,10 @@ begin
   if public.atlas_get_employee_pin_hash('95000000-0000-0000-0000-000000000009','invite_old_001') <> repeat('c',64) then
     raise exception 'employee PIN change was not stored';
   end if;
+  if coalesce((select payload->'employeeInvitations'->'invite_old_001'->>'pinResetAt'
+      from public.restaurant_app_state where restaurant_id='95000000-0000-0000-0000-000000000009'),'') = '' then
+    raise exception 'employee PIN change did not rotate the session generation';
+  end if;
 
   v_revision := public.atlas_reset_employee_pin('95000000-0000-0000-0000-000000000009','invite_old_001','2027-01-02T10:00:00Z'::timestamptz);
   if public.atlas_get_employee_pin_hash('95000000-0000-0000-0000-000000000009','invite_old_001') <> '' then
