@@ -717,7 +717,7 @@ assert.match(pointageBlock, /const restaurantId = String\(body\?\.restaurantId \
 assert.match(pointageBlock, /clientIp\(request\)/, "timeclock must use the trusted client IP extraction helper");
 assert.match(pointageBlock, /authenticateKioskPin\(admin, pin, ip, restaurantId, true\)/, "timeclock PIN lookup must be scoped to the requested restaurant and permit clock-in for disabled accounts");
 assert.doesNotMatch(pointageBlock, /authenticateKioskPin\(admin, pin, ip\)/, "timeclock must not search PINs across all restaurants");
-assert.match(pointageBlock, /entries\.findIndex\(\(entry: any\) => String\(entry\?\.employeeId\) === auth\.inviteId && !entry\?\.endedAt\)/, "timeclock must detect an existing active shift for the authenticated employee");
+assert.match(pointageBlock, /entries\.reduce\(\(indexes: number\[\], entry: any, index: number\)/, "timeclock must collect all active shifts for the authenticated employee");
 assert.match(pointageBlock, /direction === "arrival" && activeIndex >= 0/, "duplicate arrivals must be rejected");
 assert.match(pointageBlock, /direction === "departure" && activeIndex < 0/, "departures without an active arrival must be rejected");
 assert.match(pointageBlock, /activeIndexes\.length > 1/, "duplicate active attendance entries must be rejected instead of silently closing only one");
