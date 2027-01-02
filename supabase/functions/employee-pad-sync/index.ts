@@ -1317,11 +1317,21 @@ Deno.serve(async (request: Request) => {
       if ((currentPinHash && !/^[a-f0-9]{64}$/i.test(currentPinHash)) || (newPinHash && !/^[a-f0-9]{64}$/i.test(newPinHash))) {
         return jsonResponse({ ok: false, error: "Code personnel invalide." }, 400);
       }
+      const ip = String(request.headers.get("x-forwarded-for") || request.headers.get("cf-connecting-ip") || "unknown").split(",")[0].trim().slice(0, 100);
+      const attemptKey = "employee:" + inviteId + ":" + ip;
+      const now = Date.now();
+      const attempt = employeePinAttempts.get(attemptKey);
+      if (attempt && attempt.resetAt > now && attempt.count >= 8) {
+        return jsonResponse({ ok: false, error: "Trop de tentatives. Réessaie dans 15 minutes." }, 429);
+      }
+      if (!attempt || attempt.resetAt <= now) employeePinAttempts.set(attemptKey, { count: 1, resetAt: now + 900000 });
+      else employeePinAttempts.set(attemptKey, { count: attempt.count + 1, resetAt: attempt.resetAt });
       const found = await findInviteState(admin, inviteId);
       if (!found) return jsonResponse({ ok: false, error: "Compte employé introuvable." }, 404);
       const hashes = isObject(found.row.payload?.employeePinHashes) ? found.row.payload.employeePinHashes : {};
       const currentValid = currentPinHash ? String(hashes[inviteId] || "") === currentPinHash : null;
       const newAvailable = newPinHash ? !Object.entries(hashes).some(([otherId, otherHash]) => otherId !== inviteId && String(otherHash) === newPinHash) : null;
+      if (currentValid === true) employeePinAttempts.delete(attemptKey);
       return jsonResponse({ ok: true, currentValid, newAvailable });
     }
     if (action === "change-pin") {
