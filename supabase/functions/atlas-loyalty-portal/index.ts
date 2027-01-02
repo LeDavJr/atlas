@@ -172,16 +172,23 @@ Deno.serve(async (req: Request) => {
       const { data: customer, error: customerError } = await db.from("atlas_loyalty_customers")
         .select("id,first_name,last_name,phone,email,birth_date,qr_token_hash").eq("id", account.customer_id).is("deleted_at", null).single();
       if (customerError) throw customerError;
-      const [{ data: ledger, error: ledgerError }, { data: rewards, error: rewardsError }, { data: settings }, { data: pointRows, error: pointsError }] = await Promise.all([
+      const [{ data: ledger, error: ledgerError }, { data: rewards, error: rewardsError }, { data: settings }] = await Promise.all([
         db.from("atlas_loyalty_ledger").select("id,entry_type,points,amount_cents,description,created_at").eq("brand_id", brandId).eq("customer_id", customer.id).order("created_at", { ascending: false }).limit(100),
         db.from("atlas_loyalty_rewards").select("id,reward_points,reward_cents,status,issued_at,redeemed_at").eq("brand_id", brandId).eq("customer_id", customer.id).order("issued_at", { ascending: false }).limit(50),
-        db.from("atlas_loyalty_settings").select("points_per_euro,reward_tiers,birthday_enabled,birthday_discount_percent").eq("restaurant_id", restaurant.id).maybeSingle(),
-        db.from("atlas_loyalty_ledger").select("points").eq("brand_id", brandId).eq("customer_id", customer.id).range(0, 4999)
+        db.from("atlas_loyalty_settings").select("points_per_euro,reward_tiers,birthday_enabled,birthday_discount_percent").eq("restaurant_id", restaurant.id).maybeSingle()
       ]);
       if (ledgerError) throw ledgerError;
       if (rewardsError) throw rewardsError;
-      if (pointsError) throw pointsError;
-      const points = (pointRows || []).reduce((sum: number, row: any) => sum + Number(row.points || 0), 0);
+      let points = 0;
+      const pageSize = 1000;
+      for (let from = 0; ; from += pageSize) {
+        const { data: pointRows, error: pointsError } = await db.from("atlas_loyalty_ledger")
+          .select("points").eq("brand_id", brandId).eq("customer_id", customer.id)
+          .range(from, from + pageSize - 1);
+        if (pointsError) throw pointsError;
+        for (const row of pointRows || []) points += Number(row.points || 0);
+        if (!pointRows || pointRows.length < pageSize) break;
+      }
       const qrToken = makeQrToken();
       const { error: qrError } = await db.from("atlas_loyalty_customers").update({
         qr_token_hash: await sha256(qrToken), updated_at: new Date().toISOString()
