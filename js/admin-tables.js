@@ -640,16 +640,21 @@ async function openTableWindow(session,p){
    const parentId=String(freshLine.menuParentId);
    const updateChildOrder=childOrder=>{
     if(!childOrder)return;
-    (Array.isArray(childOrder.items)?childOrder.items:[]).forEach(childLine=>{
+    (Array.isArray(childOrder.items)?childOrder.items:[]).forEach((childLine,childIndex)=>{
      if(childLine?.menuChild!==true||String(childLine.menuParentId||"")!==parentId)return;
      const childAvailable=Math.max(0,Number(childLine.quantity)||0);
      const childCancelled=Math.min(childAvailable,qty);
      if(childCancelled<=0)return;
      childLine.originalQuantity=Math.max(Number(childLine.originalQuantity)||0,childAvailable);
+     const childRemainingRatio=(childAvailable-childCancelled)/childAvailable;
      childLine.quantity=Number((childAvailable-childCancelled).toFixed(6));
+     // Les déductions des composants suivent la quantité encore active.
+     // Le stock est restitué (ou non) par le parent ; garder les quantités
+     // initiales ferait restituer une seconde fois les composants à la clôture.
+     if(Array.isArray(childLine.stockDeductions))childLine.stockDeductions=childLine.stockDeductions.map(entry=>({...entry,quantity:Number(((Number(entry.quantity)||0)*childRemainingRatio).toFixed(6))}));
      childLine.cancelledQuantity=(Number(childLine.cancelledQuantity)||0)+childCancelled;
      childLine.cancellationHistory=Array.isArray(childLine.cancellationHistory)?childLine.cancellationHistory:[];
-     childLine.cancellationHistory.push({id:eventId+"-child-"+String(childLine.id||childLine.productId||"item"),quantity:childCancelled,reason:why,comment:String(comment.value||"").trim(),stockRestored:false,cancelledAt:now,cancelledBy:"Administration",menuParentId:parentId});
+     childLine.cancellationHistory.push({id:eventId+"-child-"+String(childOrder.id||"order")+"-"+childIndex,quantity:childCancelled,reason:why,comment:String(comment.value||"").trim(),stockRestored:false,cancelledAt:now,cancelledBy:"Administration",menuParentId:parentId});
      childOrder.updatedAt=now;
     });
    };
