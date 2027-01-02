@@ -704,3 +704,18 @@ assert.match(sharedRecordValidator, /record\.history\.length > 200/, "unbounded 
 assert.match(edge, /if \(reservations\) next\.reservations = reservations/, "invalid reservation snapshots must not replace the authoritative records");
 assert.match(edge, /if \(requests\) next\.requests = requests/, "invalid request snapshots must not replace the authoritative records");
 console.log("PASS: employee PAD reservation and request snapshots are validated atomically before replacing shared records");
+
+const employeeFloorLockStart = employee.indexOf("function employeeTableLockKey(");
+const employeeFloorLockEnd = employee.indexOf("let padTableLockTimer", employeeFloorLockStart);
+assert.ok(employeeFloorLockStart >= 0 && employeeFloorLockEnd > employeeFloorLockStart, "PAD table lock identity helper must exist");
+const employeeFloorLock = employee.slice(employeeFloorLockStart, employeeFloorLockEnd);
+assert.match(employeeFloorLock, /return "floor:"\+floorTableId/, "PAD locks must use stable floor-plan table IDs when available");
+assert.match(employeeFloorLock, /return "name:"\+normalized/, "legacy PAD sessions without a floor-plan ID must retain the normalized-name fallback");
+const adminFloorLockStart = admin.indexOf("function adminTableLockKey(");
+const adminFloorLockEnd = admin.indexOf("async function refreshAdminTableLock", adminFloorLockStart);
+assert.ok(adminFloorLockStart >= 0 && adminFloorLockEnd > adminFloorLockStart, "Admin table lock identity helper must exist");
+const adminFloorLock = admin.slice(adminFloorLockStart, adminFloorLockEnd);
+assert.match(adminFloorLock, /return "floor:"\+floorTableId/, "Admin and PAD must lock the same stable floor-plan table identity");
+assert.match(adminFloorLock, /return "name:"\+normalized/, "Admin must preserve legacy name-only table lock compatibility");
+assert.match(employee, /claimEmployeeTable\?\.\(key,session\.id,session\.tableName,session\.floorTableId\|\|""\)/, "PAD must pass its stable floor-plan identity with the lock claim");
+console.log("PASS: Admin and PAD table locks use stable floor-plan IDs, preventing duplicate table names across rooms from colliding");
