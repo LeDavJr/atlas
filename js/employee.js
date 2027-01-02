@@ -4465,7 +4465,7 @@ function openEmployeeTableDetails(session){
   const fresh=getEmployeeSessionById(session.id);if(!fresh){overlay.remove();showToast("Cette table n'est plus disponible.");return;}
   const sourceOwnerId=isForeignEmployeeSession(fresh)?String(activeSessionOwnerId||""):getEmployeeSessionStorageKey();
   if(String(fresh.tableName||"")!==nextName){
-   const duplicate=getAllEmployeeActiveTables().find(item=>!(String(item.ownerInviteId||"")===sourceOwnerId&&String(item.id)===String(fresh.id))&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===nextName.toLocaleLowerCase("fr-FR"));
+   const duplicate=getAllEmployeeActiveTables().find(item=>!(String(item.ownerInviteId||"")===sourceOwnerId&&String(item.id)===String(fresh.id))&&((item.floorTableId&&fresh.floorTableId&&String(item.floorTableId)===String(fresh.floorTableId))||(!item.floorTableId&&!fresh.floorTableId&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===nextName.toLocaleLowerCase("fr-FR"))));
    if(duplicate){
     const confirmed=await showPadActionConfirmation("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés resteront dans l'historique et ne seront pas recomptés.");
     if(!confirmed)return;
@@ -4522,7 +4522,7 @@ async function saveEmployeeTableField(event){
     const sourceOwnerId=isForeignEmployeeSession(session)?String(activeSessionOwnerId||""):getEmployeeSessionStorageKey();
     const duplicate=getAllEmployeeActiveTables().find(item=>
       !(String(item.ownerInviteId||"")===sourceOwnerId&&String(item.id)===String(sessionId))&&
-      String(item.tableName||"").toLocaleLowerCase("fr-FR")===value.toLocaleLowerCase("fr-FR")
+      ((item.floorTableId&&session.floorTableId&&String(item.floorTableId)===String(session.floorTableId))||(!item.floorTableId&&!session.floorTableId&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===value.toLocaleLowerCase("fr-FR")))
     );
     if(duplicate){
       const confirmed=await showPadActionConfirmation("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés resteront dans l'historique et ne seront pas recomptés.");
@@ -5144,7 +5144,7 @@ async function editEmployeeTable(sessionId){
   if(tableNameAnswer===null)return;
   const tableName=tableNameAnswer.trim();
   if(!tableName){showToast("Le numéro de table ne peut pas être vide.");return;}
-  const duplicate=(sharedActiveTables||[]).find(item=>String(item.id)!==String(sessionId)&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"));
+  const duplicate=(sharedActiveTables||[]).find(item=>String(item.id)!==String(sessionId)&&((item.floorTableId&&session.floorTableId&&String(item.floorTableId)===String(session.floorTableId))||(!item.floorTableId&&!session.floorTableId&&String(item.tableName||"").toLocaleLowerCase("fr-FR")===tableName.toLocaleLowerCase("fr-FR"))));
   if(duplicate){
     const confirm=await showPadActionConfirmation("Fusionner cette table dans "+duplicate.tableName+" ? Les paiements déjà encaissés resteront dans l'historique et ne seront pas recomptés.");
     if(!confirm)return;
