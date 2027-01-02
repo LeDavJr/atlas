@@ -1860,7 +1860,17 @@ Deno.serve(async (request: Request) => {
         throw rpcError;
       }
       const revision = Number(Array.isArray(result) ? result[0]?.new_revision : result?.new_revision) || Number(found.row.revision) + 1;
-      return jsonResponse({ ok: true, saved: true, revision });
+      const refreshed = await findInviteState(admin, inviteId);
+      if (!refreshed || String(refreshed.row.restaurant_id || "") !== String(found.row.restaurant_id || "")) {
+        return jsonResponse({ ok: false, error: "Impossible de renouveler la session après le changement de PIN." }, 500);
+      }
+      const sessionToken = await createPadSessionToken(
+        SERVICE_ROLE_KEY,
+        inviteId,
+        String(refreshed.row.restaurant_id || ""),
+        String(refreshed.invitation.pinResetAt || "")
+      );
+      return jsonResponse({ ok: true, saved: true, revision, sessionToken });
     }
     if (action === "register-pin") {
       const pinHash = String(body.pinHash || "");
