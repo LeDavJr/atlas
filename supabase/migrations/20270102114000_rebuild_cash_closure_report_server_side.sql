@@ -114,7 +114,13 @@ begin
     end if;
     v_fund_cents:=(p_record->>'fundCents')::bigint;
   else
-    if coalesce(v_cash#>>'{currentCycle,fundCents}','') ~ '^(0|[1-9][0-9]{0,11})
+    if coalesce(v_cash#>>'{currentCycle,fundCents}','') ~ '^(0|[1-9][0-9]{0,11})$' then
+      v_fund_cents:=(v_cash#>>'{currentCycle,fundCents}')::bigint;
+    else
+      v_fund_cents:=0;
+    end if;
+  end if;
+  if v_fund_cents>100000000000 then
     raise exception 'Cash fund amount is too large' using errcode='22023';
   end if;
 
@@ -165,7 +171,10 @@ begin
   ), eligible as (
     select transaction,table_name,transaction->>'id' as id,
       transaction->>'method' as method,
-      case when coalesce(transaction->>'amountCents','') ~ '^(0|[1-9][0-9]{0,11})
+      case when coalesce(transaction->>'amountCents','') ~ '^(0|[1-9][0-9]{0,11})$'
+        then (transaction->>'amountCents')::bigint else 0 end as amount_cents,
+      case when coalesce(transaction->>'tipCents','') ~ '^(0|[1-9][0-9]{0,11})$'
+        then (transaction->>'tipCents')::bigint else 0 end as tip_cents,
       transaction->>'createdAt' as created_at
     from deduplicated
     where nullif(btrim(transaction->>'voidedAt'),'') is null
