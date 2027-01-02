@@ -5246,7 +5246,7 @@ async function sendEmployeeOrderInternal(sessionId,selection=null){
         }
       }
     });
-    if(!line.menuParentSent)menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||session.activePersonId||"",sharePersonIds:Array.isArray(line.sharePersonIds)?line.sharePersonIds.slice():[]});
+    if(!line.menuParentSent)menuOrderItems.push({productId:String(line.productId||""),name:String(line.name||"Menu"),quantity:Number(line.quantity)||1,price:Number(line.price)||0,menuParent:true,menuId:String(line.menuId||""),menuBasePrice:Number(line.menuBasePrice)||0,menuSupplementTotal:Number(line.menuSupplementTotal)||0,menuSelections:clone(line._dispatchSelections||line.menuSelections||[]),station:"none",options:[],note:"",personId:line.personId||session.activePersonId||"",sharePersonIds:Array.isArray(line.sharePersonIds)?line.sharePersonIds.slice():[]});
     if(menuDispatchError)return;
     (line._dispatchSelections||line.menuSelections||[]).forEach(selection=>{
       const product=employeeState.stockProducts.find(item=>String(item.id)===String(selection.productId));
