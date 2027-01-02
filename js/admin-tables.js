@@ -8,6 +8,8 @@ document.addEventListener("pointerup",event=>{const finish=adminProductPressFini
 document.addEventListener("pointercancel",event=>{const finish=adminProductPressFinishers.get(event.pointerId);if(finish)finish(event,true);},true);
 let heldAdminTableLockKey="",adminTableLockTimer=null,adminTableLockBusy=false;
 function adminTableLockKey(session){
+ const floorTableId=String(session?.floorTableId||session?.id||"").trim();
+ if(floorTableId)return "floor:"+floorTableId;
  const tableName=String(session?.tableName||session?.name||"").trim();
  if(!tableName)throw new Error("Nom de table manquant : verrouillage impossible.");
  const normalized=tableName.toLocaleLowerCase("fr-FR").normalize("NFD")
