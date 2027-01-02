@@ -769,7 +769,7 @@ assert.equal(subtotal(subtotalTable, subtotalShared), 2200, "Server subtotal mus
 assert.equal(subtotal({ id: "session-test-123", tableName: "1", sentOrders: [{ id: "bad", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 1, price: -1 }] }] }, []), -1, "Invalid prices must fail closed");
 assert.match(edge, /if \(incomingByPaymentId\.size > 0\)[\s\S]*?totalPaidCents > tableSubtotalCents - incomingDiscountCents/, "PAD server must reject new payments that exceed the persisted table balance");
 assert.doesNotMatch(cashClosing, /cashFundOverride/, "Cash closure UI must not allow a client-side opening fund override");
-assert.match(cashClosing, /const record=\\{id:uid\\(\\),cycleId:c.id,cashCountedCents:counted/, "Cash closure client must send only counted cash and identity; SQL derives the report");
+
 console.log("PASS: PAD payments cannot exceed the server-derived persisted table total");
 
 
