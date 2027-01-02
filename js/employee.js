@@ -2438,8 +2438,7 @@ function confirmPadReservedTable(reservation,tableName){
  });
 }
 async function openConfiguredEmployeeTable(table){
-  const existingShared=getAllEmployeeActiveTables().find(item=>item.floorTableId===table.id||
-    (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
+  const existingShared=getAllEmployeeActiveTables().find(item=>employeeSessionMatchesConfiguredTable(item,table,table.name));
   if(existingShared&&String(existingShared.ownerInviteId)!==getEmployeeSessionStorageKey()){
     if(!await claimPadTableAccess(existingShared))return;
     activeSessionOwnerId=String(existingShared.ownerInviteId||"");
@@ -2447,8 +2446,7 @@ async function openConfiguredEmployeeTable(table){
     selectedStockArea=null;selectedCategoryId=null;showEmployeeView("service");return;
   }
   const reserved=padReservationForCurrentService(table.name);let reservedMode="open";if(reserved){reservedMode=await confirmPadReservedTable(reserved,table.name);if(reservedMode==="cancel")return;if(reservedMode==="reservation"){reserved.status="arrived";reserved.arrivedAt=new Date().toISOString();}}
-  let session=employeeState.activeTables.find(item=>item.floorTableId===table.id||
-    (item.tableName===table.name&&(!item.roomId||item.roomId===table.roomId)));
+  let session=employeeState.activeTables.find(item=>employeeSessionMatchesConfiguredTable(item,table,table.name));
   const isNew=!session;
   if(!session){
     session={
@@ -3024,8 +3022,7 @@ function renderPlan(host){
     if(item.type==="table"){
       const table={id:item.id||room.id+"-"+item.name,name:String(item.name||"Table"),
         seats:Math.max(1,Number(item.seats)||2),roomId:room.id,roomName:room.name};
-      const session=getAllEmployeeActiveTables().find(active=>active.floorTableId===table.id||
-        (!active.floorTableId&&active.tableName===table.name&&(!active.roomId||active.roomId===room.id)));
+      const session=getAllEmployeeActiveTables().find(active=>employeeSessionMatchesConfiguredTable(active,table,table.name));
       const occupied=Boolean(session||employeeState.floorPlanTableStates[table.id]);
       const tableIndex=tableDescriptors.push(table)-1;
       const shapeClass="floor-table-shape"+(occupied?" floor-table-open":"");
