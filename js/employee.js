@@ -2240,6 +2240,8 @@ function getConfiguredEmployeeTables(){
 }
 
 function employeeTableLockKey(table){
+  const floorTableId=String(table?.floorTableId||table?.id||"").trim();
+  if(floorTableId)return "floor:"+floorTableId;
   const tableName=String(table?.tableName||table?.name||"").trim();
   if(!tableName)throw new Error("Nom de table manquant : verrouillage impossible.");
   const normalized=tableName.toLocaleLowerCase("fr-FR").normalize("NFD")
