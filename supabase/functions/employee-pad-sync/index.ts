@@ -1466,7 +1466,8 @@ Deno.serve(async (request: Request) => {
       const tableName = String(body.tableName || "").trim().slice(0, 80);
       const floorTableId = String(body.floorTableId || "").slice(0, 160);
       const holderId = String(body.holderId || "").slice(0, 180);
-      if (!/^(floor|name):[A-Za-z0-9 _.-]{1,160}$/.test(tableKey) || !/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId) || !tableName || !/^[A-Za-z0-9:_-]{8,180}$/.test(holderId)) {
+      const holderSuffix = holderId.startsWith(inviteId + ":") ? holderId.slice(inviteId.length + 1) : "";
+      if (!/^(floor|name):[A-Za-z0-9 _.-]{1,160}$/.test(tableKey) || !/^session-[A-Za-z0-9_-]{4,100}$/.test(sessionId) || !tableName || !/^[A-Za-z0-9:_-]{1,100}$/.test(holderSuffix)) {
         return jsonResponse({ ok: false, error: "Informations de table invalides." }, 400);
       }
       const result = await mutateEmployeeTableLock(admin, inviteId, tableKey, sessionId, tableName, floorTableId, holderId, action === "release-table");
