@@ -652,3 +652,11 @@ assert.match(pointageBlock, /authenticateKioskPin\(admin, pin, ip, restaurantId\
 assert.doesNotMatch(pointageBlock, /authenticateKioskPin\(admin, pin, ip\)/, "timeclock must not search PINs across all restaurants");
 console.log("PASS: timeclock PIN authentication is scoped to the requested restaurant and trusted IP source");
 
+const stateReadMigration = readFileSync("supabase/migrations/20270102101500_restrict_restaurant_app_state_reads.sql", "utf8");
+assert.match(stateReadMigration, /drop policy if exists "restaurant_app_state_member_read"/i, "legacy broad global-state read policy must be removed");
+assert.match(stateReadMigration, /create policy "restaurant_app_state_admin_read"/i, "global-state read policy must be recreated explicitly");
+assert.match(stateReadMigration, /private\.has_restaurant_role\([\s\S]*array\['owner','manager'\]::text\[\]/i, "only active owner/manager memberships may read the global Admin payload");
+assert.doesNotMatch(stateReadMigration, /using\s*\(\s*true\s*\)/i, "global Admin payload must never be readable by every authenticated user");
+console.log("PASS: global restaurant payload reads are restricted to owner/manager Admin memberships");
+
+
