@@ -86,6 +86,12 @@ assert.ok(tableMutationStart >= 0 && tableMutationEnd > tableMutationStart, "emp
 const tableMutationBlock = edge.slice(tableMutationStart, tableMutationEnd);
 assert.match(tableMutationBlock, /incomingTableRevision !== currentTableRevision/, "server must reject stale full-table snapshots instead of overwriting concurrent edits after a row-level CAS retry");
 assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "successful table writes must advance a server-issued per-table revision");
+const mergeClientStart = cloud.indexOf("async function mergeEmployeeTables(");
+const mergeClientEnd = cloud.indexOf("async function registerEmployeePinHash(", mergeClientStart);
+assert.ok(mergeClientStart >= 0 && mergeClientEnd > mergeClientStart, "PAD table merge client must exist");
+const mergeClientBlock = cloud.slice(mergeClientStart, mergeClientEnd);
+assert.match(mergeClientBlock, /result\.saved!==true\|\|!result\.payload/, "PAD must reject merge responses that do not confirm a persisted server result");
+assert.match(mergeClientBlock, /source:"atomic-table-merge"/, "successful table merges must emit the authoritative server payload to local listeners");
 assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
 
