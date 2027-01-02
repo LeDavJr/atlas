@@ -633,6 +633,27 @@ async function openTableWindow(session,p){
   freshLine.cancelledQuantity=(Number(freshLine.cancelledQuantity)||0)+qty;
   freshLine.cancellationHistory=Array.isArray(freshLine.cancellationHistory)?freshLine.cancellationHistory:[];
   freshLine.cancellationHistory.push({id:eventId,quantity:qty,reason:why,comment:String(comment.value||"").trim(),stockRestored:restore.checked,cancelledAt:now,cancelledBy:"Administration",employeeName:freshOrder.employeeName||freshSession.employeeName||"",tableName:freshSession.tableName||freshOrder.tableName||"",unitCostHT:unitCost});
+  // Une annulation de menu doit aussi retirer les composants déjà envoyés
+  // dans les tickets cuisine/bar. Le stock reste restauré uniquement par le
+  // parent ci-dessus : les lignes enfants sont des lignes de production.
+  if(freshLine.menuParent===true&&freshLine.menuParentId){
+   const parentId=String(freshLine.menuParentId);
+   (Array.isArray(p.serviceOrders)?p.serviceOrders:[]).forEach(childOrder=>{
+    if(!childOrder||String(childOrder.id)===String(freshOrder.id))return;
+    (Array.isArray(childOrder.items)?childOrder.items:[]).forEach(childLine=>{
+     if(childLine?.menuChild!==true||String(childLine.menuParentId||"")!==parentId)return;
+     const childAvailable=Math.max(0,Number(childLine.quantity)||0);
+     const childCancelled=Math.min(childAvailable,qty);
+     if(childCancelled<=0)return;
+     childLine.originalQuantity=Math.max(Number(childLine.originalQuantity)||0,childAvailable);
+     childLine.quantity=Number((childAvailable-childCancelled).toFixed(6));
+     childLine.cancelledQuantity=(Number(childLine.cancelledQuantity)||0)+childCancelled;
+     childLine.cancellationHistory=Array.isArray(childLine.cancellationHistory)?childLine.cancellationHistory:[];
+     childLine.cancellationHistory.push({id:eventId+"-child-"+String(childLine.id||childLine.productId||"item"),quantity:childCancelled,reason:why,comment:String(comment.value||"").trim(),stockRestored:false,cancelledAt:now,cancelledBy:"Administration",menuParentId:parentId});
+     childOrder.updatedAt=now;
+    });
+   });
+  }
   freshOrder.updatedAt=now;
   if(!Array.isArray(p.stockMovements))p.stockMovements=[];
   if(["casse","peremption","produit_endommage","perte_disparition","gaspillage"].includes(why)){
