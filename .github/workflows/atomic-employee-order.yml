@@ -1,4 +1,6 @@
 name: Atomic employee order transaction tests
+
+# Includes the server-derived cash closure migration and malformed-payment fixtures.
 on:
   pull_request:
     paths:
