@@ -562,9 +562,11 @@ async function mergeOwnedEmployeeTables(
   sourceOwnerId: string,
   sourceSessionId: string,
   targetOwnerId: string,
-  targetSessionId: string
+  targetSessionId: string,
+  holderId: string
 ) {
-  if (![sourceOwnerId, targetOwnerId].every(id => id === "atlas-manager" || /^[A-Za-z0-9_-]{6,80}$/.test(id)) ||
+  if (!/^[A-Za-z0-9:_-]{8,180}$/.test(holderId) ||
+      ![sourceOwnerId, targetOwnerId].every(id => id === "atlas-manager" || /^[A-Za-z0-9_-]{6,80}$/.test(id)) ||
       !/^session-[A-Za-z0-9_-]{4,100}$/.test(sourceSessionId) ||
       !/^session-[A-Za-z0-9_-]{4,100}$/.test(targetSessionId) ||
       (sourceOwnerId === targetOwnerId && sourceSessionId === targetSessionId)) {
@@ -665,7 +667,20 @@ async function mergeOwnedEmployeeTables(
       .select("revision")
       .maybeSingle();
     if (error) throw error;
-    if (updated) return { ok: true, saved: true, revision: currentRevision + 1 };
+    if (updated) {
+      const tableName = String(source.table.tableName || "").trim().toLocaleLowerCase("fr-FR")
+        .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
+        .replace(/[^a-z0-9 _.-]/g, " ").replace(/\\s+/g, " ").trim();
+      if (tableName) {
+        const { error: releaseError } = await admin.rpc("release_restaurant_table_view_lock_service", {
+          p_restaurant_id: row.restaurant_id,
+          p_table_key: "name:" + tableName,
+          p_holder_id: holderId
+        });
+        if (releaseError) console.warn("Libération du verrou de table fusionnée impossible:", releaseError);
+      }
+      return { ok: true, saved: true, revision: currentRevision + 1 };
+    }
   }
   return { ok: false, error: "Les tables ont été modifiées simultanément. Recharge-les puis réessaie.", status: 409 };
 }
@@ -1187,7 +1202,8 @@ Deno.serve(async (request: Request) => {
         String(body.sourceOwnerId || ""),
         String(body.sourceSessionId || ""),
         String(body.targetOwnerId || ""),
-        String(body.targetSessionId || "")
+        String(body.targetSessionId || ""),
+        String(body.holderId || "")
       );
       if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
       const latest = await findInviteState(admin, inviteId);
