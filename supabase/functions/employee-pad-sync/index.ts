@@ -972,9 +972,9 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
       // de tombstone pour empêcher la table active cloud de rester ouverte.
       ...(Array.isArray(incomingSessions.completedOrders) ? incomingSessions.completedOrders : [])
     ].filter((order: any) => isObject(order) && order.id).map((order: any) => String(order.id)).concat(
-      ...(Array.isArray(currentSession.dismissedTableIds) ? currentSession.dismissedTableIds : [])
-        .filter((id: any) => typeof id === "string" && id.length <= 100)
-    ));
+      Array.isArray(currentSession.dismissedTableIds) ? currentSession.dismissedTableIds : [],
+      Array.isArray(incomingSessions.dismissedTableIds) ? incomingSessions.dismissedTableIds : []
+    ).filter((id: any) => typeof id === "string" && id.length <= 100));
     const mergedTables = new Map<string, Record<string, any>>();
     for (const table of currentTables) {
       if (isObject(table) && table.id) mergedTables.set(String(table.id), table);
