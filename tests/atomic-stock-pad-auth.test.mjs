@@ -712,3 +712,13 @@ assert.match(admin, /function adminTableLockKey\(session\)[\s\S]*?return "floor:
 assert.match(employee, /const sameName=!snapshot\.floorTableId&&!lock\.floorTableId/, "PAD cleanup must not release another room's same-named table lock");
 assert.match(admin, /const sameName=!session\.floorTableId&&!lock\.floorTableId/, "Admin cleanup must not release another room's same-named table lock");
 console.log("PASS: table locks are keyed by stable floor-plan IDs and duplicate room labels remain isolated");
+
+
+const cashClosureSqlGuard = readFileSync("supabase/migrations/20270102113000_authoritative_cash_closure_report.sql", "utf8");
+assert.match(cashClosureSqlGuard, /jsonb_array_elements\(v_cash->'paymentArchive'\)/, "cash report must derive archived transactions from server state");
+assert.match(cashClosureSqlGuard, /employeePadSessionsByEmployee/, "legacy completed-table payments must be included in the server-derived report");
+assert.match(cashClosureSqlGuard, /select distinct on \(id\)/, "archived and legacy payment snapshots must be deduplicated by transaction ID");
+assert.match(cashClosureSqlGuard, /'revenueCents',v_revenue_cents/, "client-provided revenue totals must be replaced with server-derived totals");
+assert.match(cashClosureSqlGuard, /'varianceCents',v_counted_cents-\(v_fund_cents\+v_cash_cents\)/, "cash variance must be calculated from validated denomination counts and server cash receipts");
+assert.match(cashClosureSqlGuard, /'transactions',v_transactions/, "the stored report must contain only server-derived transaction details");
+console.log("PASS: cash closure report financial totals are derived and recomputed inside the database transaction");
