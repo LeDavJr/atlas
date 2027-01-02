@@ -65,7 +65,7 @@ async function loadCustomers(){
  const {data,error}=await client.from("atlas_loyalty_customers").select("id,first_name,last_name,phone,phone_normalized,birth_date,email,created_at,consent_loyalty").eq("brand_id",brandId).is("deleted_at",null).order("created_at",{ascending:false}).limit(500);
  if(error)throw error;customers=data||[];
  const ids=customers.map(c=>c.id);let totals={};
- if(ids.length){const {data:ledger,error:ledgerError}=await client.from("atlas_loyalty_ledger").select("customer_id,points").in("customer_id",ids);if(ledgerError)throw ledgerError;(ledger||[]).forEach(e=>totals[e.customer_id]=(totals[e.customer_id]||0)+Number(e.points||0));}
+ if(ids.length){const pageSize=1000;for(let from=0;;from+=pageSize){const {data:ledger,error:ledgerError}=await client.from("atlas_loyalty_ledger").select("id,customer_id,points").in("customer_id",ids).order("id",{ascending:true}).range(from,from+pageSize-1);if(ledgerError)throw ledgerError;for(const entry of ledger||[])totals[entry.customer_id]=(totals[entry.customer_id]||0)+Number(entry.points||0);if(!ledger||ledger.length<pageSize)break;}}
  customers.forEach(c=>c.points=totals[c.id]||0);renderCustomers();
 }
 function renderCustomers(){
