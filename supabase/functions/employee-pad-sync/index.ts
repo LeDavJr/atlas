@@ -977,7 +977,9 @@ function mergeEmployeePayload(currentPayload: Record<string, any>, incoming: Rec
     ).filter((id: any) => typeof id === "string" && id.length <= 100));
     const mergedTables = new Map<string, Record<string, any>>();
     for (const table of currentTables) {
-      if (isObject(table) && table.id) mergedTables.set(String(table.id), table);
+      if (isObject(table) && table.id && !closedTableIds.has(String(table.id))) {
+        mergedTables.set(String(table.id), table);
+      }
     }
     for (const table of incomingTables) {
       if (!isObject(table) || !table.id) continue;
