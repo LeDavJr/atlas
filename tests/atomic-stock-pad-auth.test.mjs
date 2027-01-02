@@ -768,7 +768,8 @@ const subtotalShared = [
   { id: "order-other-table", source: "employee-pad", employeeSessionId: "session-other", tableName: "1", items: [{ quantity: 1, price: 500 }] }
 ];
 assert.equal(subtotal(subtotalTable, subtotalShared), 2200, "Server subtotal must deduplicate orders and ignore cancelled, unrelated and menu-child lines");
-assert.equal(subtotal({ id: "session-test-123", tableName: "1", sentOrders: [{ id: "bad", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 1, price: -1 }] }] }, []), -1, "Invalid prices must fail closed");
+assert.equal(subtotal({ id: "session-test-123", tableName: "1", sentOrders: [{ id: "forged", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 1, price: 999 }] }] }, []), 0, "Client-only order snapshots must never establish a payable subtotal");
+assert.equal(subtotal({ id: "session-test-123", tableName: "1" }, [{ id: "bad", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 1, price: -1 }] }]), -1, "Invalid prices in server-persisted orders must fail closed");
 assert.match(edge, /if \(incomingByPaymentId\.size > 0\)[\s\S]*?totalPaidCents > tableSubtotalCents - incomingDiscountCents/, "PAD server must reject new payments that exceed the persisted table balance");
 assert.doesNotMatch(cashClosing, /cashFundOverride/, "Cash closure UI must not allow a client-side opening fund override");
 
