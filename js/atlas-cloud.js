@@ -659,7 +659,8 @@
     await flushEmployeeSave();
     const result=await invokeEmployeeSync("merge-table",{
       sourceOwnerId:String(sourceOwnerId||""),sourceSessionId:String(sourceSessionId||""),
-      targetOwnerId:String(targetOwnerId||""),targetSessionId:String(targetSessionId||"")
+      targetOwnerId:String(targetOwnerId||""),targetSessionId:String(targetSessionId||""),
+      holderId:employeeTableHolderId()
     });
     if(Number.isFinite(Number(result.revision)))revision=Number(result.revision);
     if(result.payload)persistPayload(result.payload);
