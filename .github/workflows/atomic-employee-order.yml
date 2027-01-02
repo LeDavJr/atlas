@@ -6,6 +6,7 @@ on:
       - "tests/atomic-employee-order.sql"
       - "tests/restaurant-app-state-read.sql"
       - "tests/atomic-stock-pad-auth.test.mjs"
+      - "tests/atomic-cash-cycle-closure.sql"
       - "tests/persistent-pin-rate-limits.sql"
       - "tests/private-manager-pin-storage.sql"
       - "tests/manager-analytics-exclusion.sql"
