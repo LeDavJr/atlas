@@ -1570,7 +1570,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ ok: true, employeeName, direction, timestamp, revision: currentRevision + 1 });
     }
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId)) return jsonResponse({ ok: false, error: "Lien d'invitation invalide." }, 400);
-    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "close-table" && action !== "dismiss-table" && action !== "commit-order") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
+    if (action !== "load" && action !== "save" && action !== "register-pin" && action !== "change-pin" && action !== "validate-pin-change" && action !== "verify-pin" && action !== "claim-table" && action !== "release-table" && action !== "update-table" && action !== "close-table" && action !== "dismiss-table" && action !== "commit-order" && action !== "merge-table") return jsonResponse({ ok: false, error: "Action PAD inconnue." }, 400);
     const found = await findInviteState(admin, inviteId);
     if (!found) return jsonResponse({ ok: true, revoked: true });
 
@@ -1698,6 +1698,22 @@ Deno.serve(async (request: Request) => {
       if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
       return jsonResponse({ ok: true, result: data, revision: Number((latest.row as Record<string, any>).revision) || 0,
         payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>) });
+    }
+    if (action === "merge-table") {
+      const sourceOwnerId = String(body.sourceOwnerId || "");
+      const sourceSessionId = String(body.sourceSessionId || "");
+      const targetOwnerId = String(body.targetOwnerId || "");
+      const targetSessionId = String(body.targetSessionId || "");
+      const result = await mergeEmployeeTablesAtomically(
+        admin, inviteId, sourceOwnerId, sourceSessionId, targetOwnerId, targetSessionId
+      );
+      if (!result.ok) return jsonResponse(result, Number(result.status) || 400);
+      const latest = await findInviteState(admin, inviteId);
+      if (!latest) return jsonResponse({ ok: false, error: "Cette invitation a été désactivée." }, 404);
+      return jsonResponse({
+        ...result,
+        payload: safeEmployeePayload(latest.row as Record<string, any>, inviteId, latest.invitation as Record<string, any>)
+      });
     }
     if (action === "close-table") {
       const ownerInviteId = String(body.ownerInviteId || "");
