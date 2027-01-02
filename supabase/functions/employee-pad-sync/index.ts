@@ -669,8 +669,8 @@ async function mergeOwnedEmployeeTables(
     if (error) throw error;
     if (updated) {
       const tableName = String(source.table.tableName || "").trim().toLocaleLowerCase("fr-FR")
-        .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
-        .replace(/[^a-z0-9 _.-]/g, " ").replace(/\\s+/g, " ").trim();
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9 _.-]/g, " ").replace(/\s+/g, " ").trim();
       if (tableName) {
         const { error: releaseError } = await admin.rpc("release_restaurant_table_view_lock_service", {
           p_restaurant_id: row.restaurant_id,
