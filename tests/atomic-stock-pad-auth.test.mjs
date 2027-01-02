@@ -616,7 +616,8 @@ assert.match(managerPinResetBlock, /admin\.auth\.getUser\(accessToken\)/, "emplo
 assert.match(managerPinResetBlock, /restaurant_members/, "employee PIN reset must verify active restaurant membership server-side");
 assert.match(edge, /crypto\.subtle\.importKey\("raw"[\s\S]*?HMAC/, "PIN attempt identifiers must be keyed with a server-secret HMAC rather than store raw IP addresses");
 assert.doesNotMatch(edge, /kioskPinAttempts|managerPinAttempts|employeePinAttempts/, "Edge-instance memory must not be used as the PIN lockout source of truth");
-assert.match(edge, /cf-connecting-ip.*x-forwarded-for/, "PIN attempt keys should prefer the platform-provided client IP header");
+assert.match(edge, /request\.headers\.get\("cf-connecting-ip"\)/, "PIN attempt keys must use the platform-attested client IP header");
+assert.doesNotMatch(edge, /request\.headers\.get\("x-forwarded-for"\)/, "caller-controlled forwarded IP headers must never influence PIN lockout buckets");
 console.log("PASS: kiosk, employee and manager PIN lockouts use persistent atomic database counters");
 
 const privateManagerPinStorage = privateManagerPinMigration;
