@@ -106,6 +106,11 @@ assert.match(mergeServerBlock, /employeeSessionId \|\| ""\) === sourceSessionId[
 assert.match(mergeServerBlock, /transactions: \[\.\.\.clone\(targetTransactions\), \.\.\.clone\(sourceTransactions\)\]/, "both tables' payment transactions must be preserved");
 assert.match(mergeServerBlock, /employeeSessionId: targetSessionId/, "persisted service orders must be reassigned to the surviving table session");
 assert.match(mergeServerBlock, /closedIds\.add\(sourceSessionId\)/, "the merged source session must receive a tombstone to prevent stale PAD snapshots from reopening it");
+assert.match(mergeServerBlock, /employeeTableMergeReceipts/, "successful merges must persist a receipt so a retry can be recognized");
+assert.match(mergeServerBlock, /priorReceipt\)/, "merge retries must check the prior server-side receipt before looking for the removed source table");
+assert.match(mergeServerBlock, /sameMerge && targetReplayExists/, "an exact replay must return success only when the surviving target table still exists");
+assert.match(mergeServerBlock, /replayed: true/, "a successful merge replay must be explicitly identified as idempotent");
+assert.match(mergeServerBlock, /Object\.keys\(nextMergeReceipts\)\.length >= 5000/, "merge receipt history must have a bounded fail-closed capacity");
 assert.match(mergeServerBlock, /\.eq\("revision", currentRevision\)[\s\S]*?\.maybeSingle\(\)/, "table merging must commit with an atomic restaurant revision compare-and-swap");
 assert.match(mergeServerBlock, /transactionIds\.has\(id\)/, "duplicate payment IDs must abort rather than silently drop financial history");
 assert.match(mergeServerBlock, /orderById\.get\(id\)/, "conflicting duplicate order IDs must be detected during the merge");
