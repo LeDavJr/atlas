@@ -728,5 +728,6 @@ console.log("PASS: cash closure report financial totals are derived and recomput
 assert.match(employee, /function chooseConfiguredEmployeeTable\(tableName\)[\s\S]*?matches\.length<=1/, "duplicate configured table labels must require explicit room selection");
 assert.match(employee, /function employeeSessionMatchesConfiguredTable\(session,configuredTable,tableName\)/, "active table matching must use stable floor-plan identity");
 assert.match(employee, /const existing=\(sharedActiveTables\|\|\[\]\)\.find\(table=>employeeSessionMatchesConfiguredTable\(table,configured,tableName\)\)/, "manual table opening must not select a same-named table in another room");
+assert.match(employee, /if\(existingSession&&!isCurrentOwner\)[\s\S]*?updateEmployeeTable\(String\(ownerId\),mergedSession,"save"\)/, "reservation arrivals must update the selected remote owner’s existing table instead of creating a duplicate session");
 assert.match(employee, /const existingShared=getAllEmployeeActiveTables\(\)\.find\(item=>employeeSessionMatchesConfiguredTable\(item,table,table\.name\)\)/, "floor-plan reopening must use the same room-aware identity rule");
 console.log("PASS: duplicate table labels require room selection and active sessions match by floor-plan identity");
