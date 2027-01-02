@@ -45,6 +45,10 @@ assert.match(adminSecurity, /cf-connecting-ip/,
   "admin PIN rate limiting must use the Cloudflare client IP header");
 assert.doesNotMatch(adminSecurity, /x-forwarded-for/,
   "admin PIN rate limiting must not trust a spoofable forwarded-for header");
+assert.match(adminSecurity, /readJsonBodyLimited\(request, 16384\)/,
+  "admin PIN endpoint must cap the parsed request body");
+assert.match(adminSecurity, /contentLength > 16384/,
+  "admin PIN endpoint must reject oversized declared request bodies");
 
 assert.match(employee, /atlascloud:auth-expired/, "expired sessions must return the interface to the PIN gate");
 
