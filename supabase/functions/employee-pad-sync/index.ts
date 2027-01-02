@@ -718,6 +718,20 @@ function normalizeServiceOrderItem(item: any): any {
     cuisson: String(item.cuisson || "").slice(0, 40),
     options: options(item.options),
     quantity: Math.max(0, Number(item.quantity) || 0),
+    originalQuantity: Math.max(0, Number(item.originalQuantity) || Number(item.quantity) || 0),
+    cancelledQuantity: Math.max(0, Number(item.cancelledQuantity) || 0),
+    cancellationHistory: Array.isArray(item.cancellationHistory) ? item.cancellationHistory.slice(-100).filter((entry: any) => isObject(entry)).map((entry: any) => ({
+      id: String(entry.id || "").slice(0, 120),
+      quantity: Math.max(0, Number(entry.quantity) || 0),
+      reason: String(entry.reason || "").slice(0, 80),
+      comment: String(entry.comment || "").slice(0, 500),
+      stockRestored: entry.stockRestored === true,
+      cancelledAt: validTimestamp(entry.cancelledAt) || null,
+      cancelledBy: String(entry.cancelledBy || "").slice(0, 100),
+      employeeName: String(entry.employeeName || "").slice(0, 120),
+      tableName: String(entry.tableName || "").slice(0, 80),
+      unitCostHT: Math.max(0, Number(entry.unitCostHT) || 0)
+    })) : [],
     unit: String(item.unit || "unité").slice(0, 30),
     price: Math.max(0, Number(item.price) || 0),
     categoryName: String(item.categoryName || "").slice(0, 100),
@@ -728,6 +742,7 @@ function normalizeServiceOrderItem(item: any): any {
     note: String(item.note || "").slice(0, 500),
     menuChild: item.menuChild === true,
     menuParent: item.menuParent === true,
+    menuParentId: String(item.menuParentId || "").slice(0, 120),
     menuName: String(item.menuName || "").slice(0, 120),
     menuStep: String(item.menuStep || "").slice(0, 120),
     menuStepIndex: Math.max(0, Math.min(1000, Math.floor(Number(item.menuStepIndex) || 0))),
@@ -738,6 +753,11 @@ function normalizeServiceOrderItem(item: any): any {
     optionStockDeductedQuantity: Math.max(0, Number(item.optionStockDeductedQuantity) || 0),
     personId: String(item.personId || "").slice(0, 100),
     sharePersonIds: Array.isArray(item.sharePersonIds) ? [...new Set(item.sharePersonIds.map((id: any) => String(id || "").slice(0, 100)).filter(Boolean))].slice(0, 50) : [],
+    shareAllocations: Array.isArray(item.shareAllocations) ? item.shareAllocations.slice(0, 100).filter((allocation: any) => isObject(allocation)).map((allocation: any) => ({
+      id: String(allocation.id || "").slice(0, 120),
+      quantity: Math.max(0, Number(allocation.quantity) || 0),
+      personIds: Array.isArray(allocation.personIds) ? [...new Set(allocation.personIds.map((id: any) => String(id || "").slice(0, 100)).filter(Boolean))].slice(0, 50) : []
+    })) : [],
     stockDeductions: deductions(item.stockDeductions),
     recipeStockDeductions: deductions(item.recipeStockDeductions),
     menuSelections: Array.isArray(item.menuSelections) ? item.menuSelections.slice(0, 100).filter((selection: any) => isObject(selection)).map((selection: any) => ({
