@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 
 const edge = readFileSync("supabase/functions/employee-pad-sync/index.ts", "utf8");
 const auth = readFileSync("supabase/functions/_shared/pad-session-auth.ts", "utf8");
@@ -733,4 +734,38 @@ console.log("PASS: duplicate table labels require room selection and stable room
 
 assert.ok(employee.includes("if(!/^[A-Za-z0-9_-]{1,160}$/.test(floorTableId))"), "PAD must reject malformed stable floor-plan table IDs before locking");
 assert.ok(admin.includes("if(!/^[A-Za-z0-9_-]{1,160}$/.test(floorTableId))"), "Admin must reject malformed stable floor-plan table IDs before locking");
+
+// Exercise the pure server-side payment subtotal guard against duplicate order copies,
+// cancelled orders, menu-child rows and invalid monetary inputs.
+const subtotalStart = edge.indexOf("function persistedEmployeeTableSubtotalCents(");
+assert.ok(subtotalStart >= 0, "Server must derive the payable table subtotal from persisted orders");
+const subtotalOpen = edge.indexOf("{", subtotalStart);
+let subtotalDepth = 0, subtotalEnd = -1;
+for (let index = subtotalOpen; index < edge.length; index++) {
+  if (edge[index] === "{") subtotalDepth++;
+  else if (edge[index] === "}" && --subtotalDepth === 0) { subtotalEnd = index + 1; break; }
+}
+assert.ok(subtotalEnd > subtotalOpen, "Server subtotal helper must be a complete function");
+const subtotal = vm.runInNewContext("(" + edge.slice(subtotalStart, subtotalEnd) + ")");
+const subtotalTable = {
+  id: "session-test-123",
+  tableName: "1",
+  sentOrders: [{
+    id: "order-test-1", source: "employee-pad", employeeSessionId: "session-test-123",
+    items: [
+      { quantity: 2, price: 10, options: [{ price: 1 }] },
+      { quantity: 3, price: 5, menuChild: true }
+    ]
+  }]
+};
+const subtotalShared = [
+  { id: "order-test-1", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 99, price: 99 }] },
+  { id: "order-cancelled", source: "employee-pad", employeeSessionId: "session-test-123", cancelled: true, items: [{ quantity: 1, price: 500 }] },
+  { id: "order-other-table", source: "employee-pad", employeeSessionId: "session-other", tableName: "1", items: [{ quantity: 1, price: 500 }] }
+];
+assert.equal(subtotal(subtotalTable, subtotalShared), 2200, "Server subtotal must deduplicate orders and ignore cancelled, unrelated and menu-child lines");
+assert.equal(subtotal({ id: "session-test-123", tableName: "1", sentOrders: [{ id: "bad", source: "employee-pad", employeeSessionId: "session-test-123", items: [{ quantity: 1, price: -1 }] }] }, []), -1, "Invalid prices must fail closed");
+assert.match(edge, /if \(incomingByPaymentId\.size > 0\)[\s\S]*?totalPaidCents > tableSubtotalCents - incomingDiscountCents/, "PAD server must reject new payments that exceed the persisted table balance");
+console.log("PASS: PAD payments cannot exceed the server-derived persisted table total");
+
 
