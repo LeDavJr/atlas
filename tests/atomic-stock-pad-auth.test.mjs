@@ -731,6 +731,6 @@ assert.match(employee, /if\(existingSession&&!isCurrentOwner\)[\s\S]*?updateEmpl
 assert.match(employee, /const existingShared=getAllEmployeeActiveTables\(\)\.find\(item=>employeeSessionMatchesConfiguredTable\(item,table,table\.name\)\)/, "floor-plan reopening must use the same room-aware identity rule");
 console.log("PASS: duplicate table labels require room selection and stable room-aware session matching");
 
-assert.match(employee, /if\(!\/[\^\]A-Za-z0-9_-\]\{1,160\}\$\//, "PAD must reject malformed stable floor-plan table IDs before locking");
-assert.match(admin, /if\(!\/[\^\]A-Za-z0-9_-\]\{1,160\}\$\//, "Admin must reject malformed stable floor-plan table IDs before locking");
+assert.ok(employee.includes("if(!/^[A-Za-z0-9_-]{1,160}$/.test(floorTableId))"), "PAD must reject malformed stable floor-plan table IDs before locking");
+assert.ok(admin.includes("if(!/^[A-Za-z0-9_-]{1,160}$/.test(floorTableId))"), "Admin must reject malformed stable floor-plan table IDs before locking");
 
