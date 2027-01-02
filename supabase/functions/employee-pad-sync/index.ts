@@ -1864,6 +1864,10 @@ Deno.serve(async (request: Request) => {
       if (!refreshed || String(refreshed.row.restaurant_id || "") !== String(found.row.restaurant_id || "")) {
         return jsonResponse({ ok: false, error: "Impossible de renouveler la session après le changement de PIN." }, 500);
       }
+      const refreshedPinHash = await getEmployeePinHash(admin, String(refreshed.row.restaurant_id || ""), inviteId);
+      if (!constantTimeEqual(refreshedPinHash, newPinHash.toLowerCase())) {
+        return jsonResponse({ ok: false, error: "Le PIN a été modifié simultanément. Reconnecte-toi avec le code actuel." }, 409);
+      }
       const sessionToken = await createPadSessionToken(
         SERVICE_ROLE_KEY,
         inviteId,
