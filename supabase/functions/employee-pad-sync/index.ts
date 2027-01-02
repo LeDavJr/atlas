@@ -600,7 +600,7 @@ async function mergeOwnedEmployeeTables(
     }
     const sourcePayment = isObject(source.table.paymentData) ? source.table.paymentData : {};
     const targetPayment = isObject(target.table.paymentData) ? target.table.paymentData : {};
-    const mergeById = (left: unknown, right: unknown, limit: number) => {
+    const mergeById = (left: unknown, right: unknown) => {
       const result: any[] = [];
       const seen = new Set<string>();
       for (const item of [...(Array.isArray(left) ? left : []), ...(Array.isArray(right) ? right : [])]) {
@@ -611,16 +611,29 @@ async function mergeOwnedEmployeeTables(
         seen.add(key);
         result.push(clone(item));
       }
-      return result.slice(-limit);
+      return result;
     };
+    const mergedItems = [
+      ...(Array.isArray(target.table.items) ? target.table.items : []),
+      ...(Array.isArray(source.table.items) ? source.table.items : [])
+    ];
+    const mergedSentOrders = mergeById(target.table.sentOrders, source.table.sentOrders);
+    const mergedTransactions = mergeById(targetPayment.transactions, sourcePayment.transactions);
+    const mergedNotes = mergeById(targetPayment.notes, sourcePayment.notes);
+    // Never silently discard orders or payment history just to fit legacy caps.
+    // Ask the user to close/clean up the tables first when a merge is too large.
+    if (mergedItems.length > 300 || mergedSentOrders.length > 200 ||
+        mergedTransactions.length > 300 || mergedNotes.length > 300) {
+      return { ok: false, error: "La fusion dépasserait la capacité d'historique de la table. Clôture ou archive une partie de l'historique avant de réessayer.", status: 409 };
+    }
     const mergedTable = {
       ...clone(target.table),
-      items: [...(Array.isArray(target.table.items) ? target.table.items : []), ...(Array.isArray(source.table.items) ? source.table.items : [])].slice(0, 300),
-      sentOrders: mergeById(target.table.sentOrders, source.table.sentOrders, 200),
+      items: mergedItems,
+      sentOrders: mergedSentOrders,
       paymentData: {
         ...clone(targetPayment),
-        transactions: mergeById(targetPayment.transactions, sourcePayment.transactions, 300),
-        notes: mergeById(targetPayment.notes, sourcePayment.notes, 300),
+        transactions: mergedTransactions,
+        notes: mergedNotes,
         discountCents: Math.max(0, Number(targetPayment.discountCents) || 0) + Math.max(0, Number(sourcePayment.discountCents) || 0)
       },
       updatedAt: new Date().toISOString()
