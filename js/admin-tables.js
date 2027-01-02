@@ -638,7 +638,7 @@ async function openTableWindow(session,p){
   // parent ci-dessus : les lignes enfants sont des lignes de production.
   if(freshLine.menuParent===true&&freshLine.menuParentId){
    const parentId=String(freshLine.menuParentId);
-   (Array.isArray(p.serviceOrders)?p.serviceOrders:[]).forEach(childOrder=>{
+   const updateChildOrder=childOrder=>{
     if(!childOrder||String(childOrder.id)===String(freshOrder.id))return;
     (Array.isArray(childOrder.items)?childOrder.items:[]).forEach(childLine=>{
      if(childLine?.menuChild!==true||String(childLine.menuParentId||"")!==parentId)return;
@@ -651,6 +651,14 @@ async function openTableWindow(session,p){
      childLine.cancellationHistory=Array.isArray(childLine.cancellationHistory)?childLine.cancellationHistory:[];
      childLine.cancellationHistory.push({id:eventId+"-child-"+String(childLine.id||childLine.productId||"item"),quantity:childCancelled,reason:why,comment:String(comment.value||"").trim(),stockRestored:false,cancelledAt:now,cancelledBy:"Administration",menuParentId:parentId});
      childOrder.updatedAt=now;
+    });
+   };
+   (Array.isArray(p.serviceOrders)?p.serviceOrders:[]).forEach(updateChildOrder);
+   const padEntries=p.employeePadSessionsByEmployee&&typeof p.employeePadSessionsByEmployee==="object"
+    ?Object.values(p.employeePadSessionsByEmployee):[];
+   padEntries.forEach(entry=>{
+    [...(Array.isArray(entry?.activeTables)?entry.activeTables:[]),...(Array.isArray(entry?.completedOrders)?entry.completedOrders:[])].forEach(table=>{
+     (Array.isArray(table?.sentOrders)?table.sentOrders:[]).forEach(updateChildOrder);
     });
    });
   }
