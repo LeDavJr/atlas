@@ -20,6 +20,38 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   });
 }
 
+async function readJsonBodyLimited(request: Request, maxBytes: number): Promise<{ body: any; tooLarge: boolean }> {
+  if (!request.body) return { body: {}, tooLarge: false };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { body: {}, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { body: JSON.parse(new TextDecoder().decode(bytes)), tooLarge: false };
+  } catch {
+    return { body: {}, tooLarge: false };
+  }
+}
+
 function clientIp(request: Request): string {
   // Cloudflare overwrites this header at the edge. Do not trust client-supplied
   // forwarding headers: browser clients can spoof them and evade the shared PIN bucket.
@@ -45,7 +77,11 @@ Deno.serve(async (request: Request) => {
     const token = authorization.replace(/^Bearer\s+/i, "").trim();
     if (!token) return jsonResponse({ ok: false, error: "Connexion Atlas requise." }, 401);
 
-    const body = await request.json().catch(() => ({}));
+    const contentLength = Number(request.headers.get("content-length") || "0");
+    if (contentLength > 16384) return jsonResponse({ ok: false, error: "Requête trop volumineuse." }, 413);
+    const parsedRequest = await readJsonBodyLimited(request, 16384);
+    if (parsedRequest.tooLarge) return jsonResponse({ ok: false, error: "Requête trop volumineuse." }, 413);
+    const body = parsedRequest.body;
     const action = String(body?.action || "");
     const restaurantId = String(body?.restaurantId || "");
     const pinHash = String(body?.pinHash || "");
