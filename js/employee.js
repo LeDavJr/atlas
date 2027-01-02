@@ -3476,6 +3476,31 @@ function paymentEuro(cents){
  const amount=Number(cents);
  return ((Number.isFinite(amount)?amount:0)/100).toLocaleString("fr-FR",{style:"currency",currency:"EUR"});
 }
+function paymentRecordedAmountCents(tx){
+ if(!tx||tx.voidedAt)return 0;
+ const amount=Number(tx.amountCents);
+ return Number.isFinite(amount)&&amount>0?Math.floor(amount):0;
+}
+function paymentPartPaidCents(transactions,index,targetCents){
+ const target=Math.max(0,Math.floor(Number(targetCents)||0));
+ if(!target)return 0;
+ let total=0;
+ (Array.isArray(transactions)?transactions:[]).forEach(tx=>{
+  if(!tx||tx.voidedAt||total>=target)return;
+  const progress=Array.isArray(tx.partProgress)?tx.partProgress.filter(item=>Number(item?.index)===index):[];
+  let paid=0;
+  if(progress.length){
+   paid=progress.reduce((sum,item)=>{
+    const amount=Number(item?.amountCents);
+    return sum+(Number.isFinite(amount)&&amount>0?Math.floor(amount):0);
+   },0);
+  }else if(Array.isArray(tx.partIndexes)&&tx.partIndexes.some(value=>Number(value)===index)){
+   paid=target;
+  }
+  total+=Math.min(target,paid);
+ });
+ return Math.min(target,total);
+}
 function getTablePaymentData(session){
   if(!session.paymentData||typeof session.paymentData!=="object")session.paymentData={transactions:[],discountCents:0,notes:[]};
   if(!Array.isArray(session.paymentData.transactions))session.paymentData.transactions=[];
@@ -3538,30 +3563,51 @@ function getTablePaymentLines(session){
   let assignments=Array.isArray(item.shareAllocations)?item.shareAllocations.filter(x=>x&&Number(x.quantity)>0&&Array.isArray(x.personIds)&&x.personIds.length):[];
   if(!assignments.length&&Array.isArray(item.sharePersonIds)&&item.sharePersonIds.length>1)assignments=[{id:"legacy-share",quantity,personIds:item.sharePersonIds.map(String)}];
   const assignedQty=Math.min(quantity,assignments.reduce((n,x)=>n+Math.max(0,Math.floor(Number(x.quantity)||0)),0));
-  assignments.forEach((assignment,ai)=>{const qty=Math.min(Math.max(0,Math.floor(Number(assignment.quantity)||0)),quantity),people=assignment.personIds.map(String).filter(Boolean);if(qty<=0||!people.length)return;people.forEach((personId,pi)=>{const shareUnitCents=people.length===1?unitCents:Math.floor(unitCents/people.length)+(pi<unitCents%people.length?1:0),allocationId=String(assignment.id||ai),key=[order.id,index,allocationId,personId].join("|"),group=groups.get(key)||{key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents:shareUnitCents,baseUnitCents,quantity:qty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:personId};group.sources.push({orderId:String(order.id),lineIndex:index,quantity:qty,unitCents:shareUnitCents,personId,sharePersonId:personId,allocationId,physicalQuantity:quantity,physicalUnitCents:unitCents});groups.set(key,group);});});
+  let assignedSoFar=0;const seenAllocationIds=new Set();
+  assignments.forEach((assignment,ai)=>{
+   const allocationId=String(assignment.id||ai);
+   if(seenAllocationIds.has(allocationId))return;
+   seenAllocationIds.add(allocationId);
+   const requested=Math.max(0,Math.floor(Number(assignment.quantity)||0));
+   const qty=Math.min(requested,Math.max(0,quantity-assignedSoFar));
+   const people=[...new Set(assignment.personIds.map(String).filter(Boolean))];
+   if(qty<=0||!people.length)return;
+   assignedSoFar+=qty;
+   people.forEach((personId,pi)=>{
+    const shareUnitCents=people.length===1?unitCents:Math.floor(unitCents/people.length)+(pi<unitCents%people.length?1:0),key=[order.id,index,allocationId,personId].join("|"),group={key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents:shareUnitCents,baseUnitCents,quantity:qty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:personId};
+    group.sources.push({orderId:String(order.id),lineIndex:index,quantity:qty,unitCents:shareUnitCents,personId,sharePersonId:personId,allocationId,physicalQuantity:quantity,physicalUnitCents:unitCents});groups.set(key,group);
+   });
+  });
   const freeQty=Math.max(0,quantity-assignedQty);if(freeQty){const personId=String(item.personId||""),key=[order.id,index,"unassigned",personId].join("|"),group={key,productId:item.productId||null,name:item.name||"Article",cuisson:item.cuisson||"",options:item.options||[],unitCents,baseUnitCents,quantity:freeQty,paidQuantity:0,sources:[],menuParent:Boolean(item.menuParent),menuSelections:item.menuSelections||[],personId,sharePersonId:""};group.sources.push({orderId:String(order.id),lineIndex:index,quantity:freeQty,unitCents,personId,sharePersonId:"",allocationId:"",physicalQuantity:quantity,physicalUnitCents:unitCents});groups.set(key,group);}
  }));
  const allocations=getTablePaymentData(session).transactions.filter(tx=>!tx.voidedAt).flatMap(tx=>Array.isArray(tx.allocations)?tx.allocations:[]);
- groups.forEach(group=>{group.sources.forEach(source=>{source.paidQuantity=allocations.filter(a=>String(a.orderId)===source.orderId&&Number(a.lineIndex)===source.lineIndex&&String(a.sharePersonId||"")===String(source.sharePersonId||"")&&String(a.allocationId||"")===String(source.allocationId||"")).reduce((sum,a)=>sum+(Number(a.quantity)||0),0);group.paidQuantity+=source.paidQuantity;});group.remainingQuantity=Math.max(0,group.quantity-group.paidQuantity);group.grossCents=group.quantity*group.unitCents;group.remainingCents=group.remainingQuantity*group.unitCents;});
+ groups.forEach(group=>{group.paidQuantity=0;group.sources.forEach(source=>{
+  const rawPaid=allocations.filter(a=>String(a.orderId)===source.orderId&&Number(a.lineIndex)===source.lineIndex&&String(a.sharePersonId||"")===String(source.sharePersonId||"")&&String(a.allocationId||"")===String(source.allocationId||"")).reduce((sum,a)=>{const amount=Number(a.quantity);return sum+(Number.isFinite(amount)&&amount>0?Math.floor(amount):0);},0);
+  source.paidQuantity=Math.min(source.quantity,Math.max(0,rawPaid));group.paidQuantity+=source.paidQuantity;
+ });group.remainingQuantity=Math.max(0,group.quantity-group.paidQuantity);group.grossCents=group.quantity*group.unitCents;group.remainingCents=group.remainingQuantity*group.unitCents;});
  return [...groups.values()];
 }
 function getTablePaymentTotals(session){
   const data=getTablePaymentData(session),lines=getTablePaymentLines(session);
   const subtotalCents=lines.reduce((sum,line)=>sum+line.grossCents,0);
-  const discountCents=Math.min(subtotalCents,Math.max(0,Number(data.discountCents)||0));
-  const paidCents=data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+(Number(tx.amountCents)||0),0);
+  const rawDiscount=Number(data.discountCents);
+  const discountCents=Math.min(subtotalCents,Number.isFinite(rawDiscount)&&rawDiscount>0?Math.floor(rawDiscount):0);
+  const paidCents=data.transactions.reduce((sum,tx)=>sum+paymentRecordedAmountCents(tx),0);
   const totalCents=Math.max(0,subtotalCents-discountCents);
   return {lines,subtotalCents,discountCents,totalCents,paidCents,dueCents:Math.max(0,totalCents-paidCents)};
 }
 function getTablePaymentCredits(data){
-  return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>sum+Math.max(0,Number(tx.creditRemainingCents??tx.amountCents)||0),0);
+  return data.transactions.filter(tx=>!tx.voidedAt).reduce((sum,tx)=>{
+   const raw=Number(tx.creditRemainingCents??tx.amountCents);
+   return sum+(Number.isFinite(raw)&&raw>0?Math.floor(raw):0);
+  },0);
 }
 function refreshTablePaymentSplit(data,dueCents){
   const splitTransactions=data.transactions.filter(tx=>!tx.voidedAt&&((Array.isArray(tx.partIndexes)&&tx.partIndexes.length)||(Array.isArray(tx.partProgress)&&tx.partProgress.length)));
   if(!data.partSplitId){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);splitTransactions.forEach(tx=>{if(!tx.partSplitId)tx.partSplitId=data.partSplitId;});}
   const current=splitTransactions.filter(tx=>tx.partSplitId===data.partSplitId);if(!current.length)return;
   const count=Math.max(2,Math.min(100,Number(data.partCount)||2)),total=Math.max(0,Number(data.partTotalCents)||0),base=Math.floor(total/count),remainder=total%count;let remaining=0;
-  for(let index=0;index<count;index++){const target=base+(index<remainder?1:0);const paid=current.reduce((sum,tx)=>{const p=(tx.partProgress||[]).filter(x=>Number(x.index)===index);return sum+(p.length?p.reduce((n,x)=>n+(Number(x.amountCents)||0),0):((tx.partIndexes||[]).includes(index)?target:0));},0);remaining+=Math.max(0,target-paid);}
+  for(let index=0;index<count;index++){const target=base+(index<remainder?1:0),paid=paymentPartPaidCents(current,index,target);remaining+=Math.max(0,target-paid);}
   if(dueCents>0&&remaining!==dueCents){data.partSplitId="split-"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);data.partTotalCents=dueCents;data.partCount=0;}
 }
 
