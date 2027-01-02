@@ -1,5 +1,7 @@
 name: Atomic stock PAD integration checks
 
+# Covers the consolidated room-aware table identity and Admin/Pad sync regression suite.
+
 on:
   pull_request:
     paths:
