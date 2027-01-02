@@ -693,7 +693,11 @@
       employeeAccessEnabled=loaded.accessEnabled!==false;
       emit(persistPayload(loaded.payload||{}),{revision,source:"authenticated"});
     }
-    if(result.saved)revision=Number(result.revision)||revision;
+    if(result.saved){
+      revision=Number(result.revision)||revision;
+      if(!result.sessionToken)throw new Error("Le serveur n'a pas renouvelé la session après le changement de PIN.");
+      employeeSessionToken=String(result.sessionToken);
+    }
     return result;
   }
   async function verifyEmployeePin(pin){
