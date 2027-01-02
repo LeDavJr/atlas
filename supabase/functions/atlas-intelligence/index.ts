@@ -169,11 +169,38 @@ Deno.serve(async (req: Request) => {
     const contentLength = Number(req.headers.get("content-length") || "0");
     // Les actions d’analyse de bons de livraison et de captures de stock transmettent
     // des fichiers encodés en base64 (jusqu’à 18 Mo cumulés). La limite globale
-    // doit donc couvrir ces actions tout en restant bornée avant le parsing JSON.
+    // doit être appliquée pendant la lecture, avant de conserver le corps complet.
     const maxRequestBytes = 20_000_000;
-    if (contentLength > maxRequestBytes) return json({ ok: false, error: "Requête trop volumineuse (20 Mo maximum)." }, 413);
-    const rawBody = await req.text();
-    if (new TextEncoder().encode(rawBody).byteLength > maxRequestBytes) return json({ ok: false, error: "Requête trop volumineuse (20 Mo maximum)." }, 413);
+    if (Number.isFinite(contentLength) && contentLength > maxRequestBytes) {
+      return json({ ok: false, error: "Requête trop volumineuse (20 Mo maximum)." }, 413);
+    }
+    if (!req.body) return json({ ok: false, error: "Corps de requête manquant." }, 400);
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxRequestBytes) {
+          await reader.cancel("Request body exceeds 20 MB limit");
+          return json({ ok: false, error: "Requête trop volumineuse (20 Mo maximum)." }, 413);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const rawBytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      rawBytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    let rawBody: string;
+    try { rawBody = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes); }
+    catch { return json({ ok: false, error: "Encodage de requête invalide." }, 400); }
     let body: any;
     try { body = JSON.parse(rawBody); }
     catch { return json({ ok: false, error: "Requête JSON invalide." }, 400); }
