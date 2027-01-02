@@ -27,7 +27,9 @@ test("voided, empty and exhausted credits are ignored", () => {
   const transactions = [
     { id: "pay-voided", amountCents: 5000, voidedAt: "2027-01-01T00:00:00Z" },
     { id: "pay-empty", amountCents: 0, creditRemainingCents: 0 },
-    { id: "pay-valid", amountCents: 2500, creditRemainingCents: 2500 }
+    { id: "pay-valid", amountCents: 2500, creditRemainingCents: 2500 },
+    { id: "pay-malformed", amountCents: "Infinity", creditRemainingCents: "Infinity" },
+    { id: "pay-unsafe", amountCents: Number.MAX_SAFE_INTEGER + 1 }
   ];
   const uses = applyCreditUses(transactions, 4000);
   assert.deepEqual(JSON.parse(JSON.stringify(uses)), [
@@ -35,11 +37,14 @@ test("voided, empty and exhausted credits are ignored", () => {
   ]);
   assert.equal(transactions[0].creditRemainingCents, undefined);
   assert.equal(transactions[2].creditRemainingCents, 0);
+  assert.equal(transactions[3].creditRemainingCents, "Infinity");
+  assert.equal(transactions[4].creditRemainingCents, undefined);
 });
 
 test("no credit is consumed when the target balance is zero or invalid", () => {
   const transactions = [{ id: "pay-credit", amountCents: 3000 }];
   assert.deepEqual(JSON.parse(JSON.stringify(applyCreditUses(transactions, 0))), []);
   assert.deepEqual(JSON.parse(JSON.stringify(applyCreditUses(transactions, -10))), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(applyCreditUses(transactions, Infinity))), []);
   assert.equal(transactions[0].creditRemainingCents, undefined);
 });
