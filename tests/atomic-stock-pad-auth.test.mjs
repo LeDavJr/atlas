@@ -730,6 +730,8 @@ console.log("PASS: Admin and PAD table locks use stable floor-plan IDs, preventi
 // Duplicate labels in separate rooms must not collide in table locks or active sessions.
 assert.match(employee, /const sameName=!snapshot\.floorTableId&&!lock\.floorTableId/, "PAD cleanup must not release another room's same-named table lock");
 assert.match(admin, /const sameName=!session\.floorTableId&&!lock\.floorTableId/, "Admin cleanup must not release another room's same-named table lock");
+assert.match(edge, /const sameName = !incomingTable\.floorTableId && !otherTable\.floorTableId/, "Server table ownership checks must allow same-named tables with distinct stable room identities");
+assert.match(edge, /const sameTable = nextTable\.floorTableId[\s\S]*?!lock\.floorTableId && normalizeEmployeeTableName\(lock\.tableName\)/, "Server lock updates must compare stable IDs instead of colliding on labels across rooms");
 assert.match(employee, /function chooseConfiguredEmployeeTable\(tableName\)[\s\S]*?matches\.length<=1/, "duplicate configured table labels must require explicit room selection");
 assert.match(employee, /function employeeSessionMatchesConfiguredTable\(session,configuredTable,tableName\)/, "active table matching must use stable floor-plan identity");
 assert.match(employee, /const existing=\(sharedActiveTables\|\|\[\]\)\.find\(table=>employeeSessionMatchesConfiguredTable\(table,configured,tableName\)\)/, "manual table opening must not select a same-named table in another room");
