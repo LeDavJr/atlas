@@ -141,12 +141,12 @@ begin
   -- The archive is preferred; completed-order snapshots are a fallback for
   -- older tables closed before the independent archive was introduced.
   with raw_transactions as (
-    select tx.value as transaction, 1 as source_priority,
+    select tx.value as transaction,1 as source_priority,
       coalesce(tx.value->>'tableName','—') as table_name
     from jsonb_array_elements(case when jsonb_typeof(v_cash->'paymentArchive')='array'
       then v_cash->'paymentArchive' else '[]'::jsonb end) tx
     union all
-    select tx.value, 2, coalesce(completed.value->>'tableName','—')
+    select tx.value,2,coalesce(completed.value->>'tableName','—')
     from jsonb_each(case when jsonb_typeof(v_payload->'employeePadSessionsByEmployee')='object'
       then v_payload->'employeePadSessionsByEmployee' else '{}'::jsonb end) owners
     cross join lateral jsonb_array_elements(case when jsonb_typeof(owners.value->'completedOrders')='array'
@@ -154,7 +154,7 @@ begin
     cross join lateral jsonb_array_elements(case when jsonb_typeof(completed.value#>'{paymentData,transactions}')='array'
       then completed.value#>'{paymentData,transactions}' else '[]'::jsonb end) tx
     union all
-    select tx.value, 3, coalesce(completed.value->>'tableName','—')
+    select tx.value,3,coalesce(completed.value->>'tableName','—')
     from jsonb_array_elements(case when jsonb_typeof(v_payload#>'{employeePadSessions,completedOrders}')='array'
       then v_payload#>'{employeePadSessions,completedOrders}' else '[]'::jsonb end) completed
     cross join lateral jsonb_array_elements(case when jsonb_typeof(completed.value#>'{paymentData,transactions}')='array'
@@ -165,8 +165,7 @@ begin
     where nullif(btrim(transaction->>'id'),'') is not null
     order by transaction->>'id',source_priority
   ), eligible as (
-    select transaction,table_name,
-      transaction->>'id' as id,
+    select transaction,table_name,transaction->>'id' as id,
       transaction->>'method' as method,
       (transaction->>'amountCents')::bigint as amount_cents,
       case when coalesce(transaction->>'tipCents','') ~ '^(0|[1-9][0-9]{0,11})$'
@@ -182,91 +181,14 @@ begin
   select coalesce(sum(amount_cents),0),
     coalesce(sum(amount_cents) filter (where method='cash'),0),
     coalesce(sum(tip_cents) filter (where method='card'),0),
-    count(*)::integer
-  into v_revenue_cents,v_cash_received_cents,v_tips_cents,v_transaction_count
-  from eligible;
-
-  with raw_transactions as (
-    select tx.value as transaction,1 as source_priority,coalesce(tx.value->>'tableName','—') as table_name
-    from jsonb_array_elements(case when jsonb_typeof(v_cash->'paymentArchive')='array'
-      then v_cash->'paymentArchive' else '[]'::jsonb end) tx
-    union all
-    select tx.value,2,coalesce(completed.value->>'tableName','—')
-    from jsonb_each(case when jsonb_typeof(v_payload->'employeePadSessionsByEmployee')='object'
-      then v_payload->'employeePadSessionsByEmployee' else '{}'::jsonb end) owners
-    cross join lateral jsonb_array_elements(case when jsonb_typeof(owners.value->'completedOrders')='array'
-      then owners.value->'completedOrders' else '[]'::jsonb end) completed
-    cross join lateral jsonb_array_elements(case when jsonb_typeof(completed.value#>'{paymentData,transactions}')='array'
-      then completed.value#>'{paymentData,transactions}' else '[]'::jsonb end) tx
-    union all
-    select tx.value,3,coalesce(completed.value->>'tableName','—')
-    from jsonb_array_elements(case when jsonb_typeof(v_payload#>'{employeePadSessions,completedOrders}')='array'
-      then v_payload#>'{employeePadSessions,completedOrders}' else '[]'::jsonb end) completed
-    cross join lateral jsonb_array_elements(case when jsonb_typeof(completed.value#>'{paymentData,transactions}')='array'
-      then completed.value#>'{paymentData,transactions}' else '[]'::jsonb end) tx
-  ), deduplicated as (
-    select distinct on (transaction->>'id') transaction,table_name
-    from raw_transactions
-    where nullif(btrim(transaction->>'id'),'') is not null
-    order by transaction->>'id',source_priority
-  ), eligible as (
-    select transaction,table_name,transaction->>'id' as id,transaction->>'method' as method,
-      (transaction->>'amountCents')::bigint as amount_cents,
-      case when coalesce(transaction->>'tipCents','') ~ '^(0|[1-9][0-9]{0,11})$'
-        then (transaction->>'tipCents')::bigint else 0 end as tip_cents,
-      transaction->>'createdAt' as created_at
-    from deduplicated
-    where nullif(btrim(transaction->>'voidedAt'),'') is null
-      and transaction->>'createdAt' >= v_started_at
-      and transaction->>'createdAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
-      and transaction->>'method' in ('card','cash','check','ancv','meal_ticket','meal_card','other','holiday_check','restaurant_check')
-      and coalesce(transaction->>'amountCents','') ~ '^(0|[1-9][0-9]{0,11})$'
-  )
-  select coalesce(jsonb_object_agg(method,amount_total),'{}'::jsonb)
-  into v_payments
-  from (select method,sum(amount_cents) as amount_total from eligible group by method) totals;
-
-  with raw_transactions as (
-    select tx.value as transaction,1 as source_priority,coalesce(tx.value->>'tableName','—') as table_name
-    from jsonb_array_elements(case when jsonb_typeof(v_cash->'paymentArchive')='array'
-      then v_cash->'paymentArchive' else '[]'::jsonb end) tx
-    union all
-    select tx.value,2,coalesce(completed.value->>'tableName','—')
-    from jsonb_each(case when jsonb_typeof(v_payload->'employeePadSessionsByEmployee')='object'
-      then v_payload->'employeePadSessionsByEmployee' else '{}'::jsonb end) owners
-    cross join lateral jsonb_array_elements(case when jsonb_typeof(owners.value->'completedOrders')='array'
-      then owners.value->'completedOrders' else '[]'::jsonb end) completed
-    cross join lateral jsonb_array_elements(case when jsonb_typeof(completed.value#>'{paymentData,transactions}')='array'
-      then completed.value#>'{paymentData,transactions}' else '[]'::jsonb end) tx
-    union all
-    select tx.value,3,coalesce(completed.value->>'tableName','—')
-    from jsonb_array_elements(case when jsonb_typeof(v_payload#>'{employeePadSessions,completedOrders}')='array'
-      then v_payload#>'{employeePadSessions,completedOrders}' else '[]'::jsonb end) completed
-    cross join lateral jsonb_array_elements(case when jsonb_typeof(completed.value#>'{paymentData,transactions}')='array'
-      then completed.value#>'{paymentData,transactions}' else '[]'::jsonb end) tx
-  ), deduplicated as (
-    select distinct on (transaction->>'id') transaction,table_name
-    from raw_transactions
-    where nullif(btrim(transaction->>'id'),'') is not null
-    order by transaction->>'id',source_priority
-  ), eligible as (
-    select transaction,table_name,transaction->>'id' as id,transaction->>'method' as method,
-      (transaction->>'amountCents')::bigint as amount_cents,
-      case when coalesce(transaction->>'tipCents','') ~ '^(0|[1-9][0-9]{0,11})$'
-        then (transaction->>'tipCents')::bigint else 0 end as tip_cents,
-      transaction->>'createdAt' as created_at
-    from deduplicated
-    where nullif(btrim(transaction->>'voidedAt'),'') is null
-      and transaction->>'createdAt' >= v_started_at
-      and transaction->>'createdAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
-      and transaction->>'method' in ('card','cash','check','ancv','meal_ticket','meal_card','other','holiday_check','restaurant_check')
-      and coalesce(transaction->>'amountCents','') ~ '^(0|[1-9][0-9]{0,11})$'
-  )
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'id',id,'method',method,'amountCents',amount_cents,'tipCents',tip_cents,
-    'createdAt',created_at,'tableName',table_name
-  ) order by created_at,id),'[]'::jsonb)
-  into v_transactions
+    count(*)::integer,
+    coalesce((select jsonb_object_agg(method,amount_total)
+      from (select method,sum(amount_cents) as amount_total from eligible group by method) method_totals),'{}'::jsonb),
+    coalesce(jsonb_agg(jsonb_build_object(
+      'id',id,'method',method,'amountCents',amount_cents,'tipCents',tip_cents,
+      'createdAt',created_at,'tableName',table_name
+    ) order by created_at,id),'[]'::jsonb)
+  into v_revenue_cents,v_cash_received_cents,v_tips_cents,v_transaction_count,v_payments,v_transactions
   from eligible;
 
   v_variance_cents:=v_cash_counted_cents-(v_fund_cents+v_cash_received_cents);
