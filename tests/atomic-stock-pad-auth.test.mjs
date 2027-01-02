@@ -86,6 +86,15 @@ assert.match(tableMutationBlock, /tableRevision: currentTableRevision \+ 1/, "su
 assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
 
+const tableLockRouteStart = edge.indexOf('if (action === "claim-table" || action === "release-table")');
+const tableLockRouteEnd = edge.indexOf('if (action === "load")', tableLockRouteStart);
+assert.ok(tableLockRouteStart >= 0 && tableLockRouteEnd > tableLockRouteStart, "employee table lock route must exist");
+const tableLockRoute = edge.slice(tableLockRouteStart, tableLockRouteEnd);
+assert.match(tableLockRoute, /holderId\\.startsWith\\(inviteId \\+ ":"\\)/, "PAD table lock holder IDs must be bound to the authenticated invitation");
+assert.match(tableLockRoute, /holderSuffix/, "PAD table lock holder suffix must be validated independently");
+assert.match(tableLockRoute, /A-Za-z0-9:_-.*100/, "PAD table lock tab identifiers must have a bounded safe format");
+console.log("PASS: PAD table lock holder IDs cannot impersonate another employee");
+
 const floorPlanStateStart = edge.indexOf("if (isObject(incoming.floorPlanTableStates))");
 const floorPlanStateEnd = edge.indexOf("\n  if (Array.isArray(incoming.reservations)", floorPlanStateStart);
 assert.ok(floorPlanStateStart >= 0 && floorPlanStateEnd > floorPlanStateStart, "employee floor-plan state merge must exist");
