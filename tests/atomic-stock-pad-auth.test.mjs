@@ -50,7 +50,9 @@ assert.match(adminCancellationBlock, /Ne relance pas cette annulation/, "failed 
 
 
 assert.match(cashClosing, /Math\.abs\(varianceCents\)>=thresholdCents/, "cash closure must warn when the counted variance reaches the configured alert threshold");
-assert.match(cashClosing, /varianceCents,reason,transactionCount/, "cash closure must persist the same variance that was shown in its threshold warning");
+assert.doesNotMatch(cashClosing, /cashFundOverride/, "cash closure must not accept a client-side opening fund override");
+assert.match(cashClosing, /const record=\\{id:uid\\(\\),cycleId:c.id,cashCountedCents:counted/, "cash closure must send only counted cash and identity; SQL derives the financial report");
+assert.doesNotMatch(cashClosing, /varianceCents,reason,transactionCount/, "client-derived financial totals must not be sent as authoritative closure data");
 const atomicOrderSql = readFileSync("supabase/migrations/20261231140000_atlas_atomic_employee_order.sql", "utf8");
 const dismissalSql = readFileSync("supabase/migrations/20261231170000_atlas_server_verified_dismissal_returns.sql", "utf8");
 const cloudFlushStart = cloud.indexOf("async function flushSave()");
