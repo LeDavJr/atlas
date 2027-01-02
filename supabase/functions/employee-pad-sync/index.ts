@@ -1570,6 +1570,11 @@ Deno.serve(async (request: Request) => {
       const invitation = found.invitation as Record<string, any>;
       const payload = isObject(row.payload) ? clone(row.payload) : {};
       const entries = Array.isArray(payload.employeeTimeEntries) ? payload.employeeTimeEntries : [];
+      // Keep the shared restaurant payload bounded while preserving existing history.
+      // Departures must remain possible at the cap; only new arrivals are refused.
+      if (direction === "arrival" && entries.length >= 20000) {
+        return jsonResponse({ ok: false, error: "Historique de pointage trop volumineux. Contacte le responsable pour archiver les anciennes périodes." }, 409);
+      }
       const activeIndex = entries.findIndex((entry: any) => String(entry?.employeeId) === auth.inviteId && !entry?.endedAt);
       const employeeName = [invitation.employee?.firstName, invitation.employee?.lastName].filter(Boolean).join(" ") || "Employé";
       if (direction === "arrival" && activeIndex >= 0) {
