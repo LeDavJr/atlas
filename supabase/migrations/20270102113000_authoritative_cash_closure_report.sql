@@ -127,7 +127,7 @@ begin
     where nullif(tx->>'id','') is not null
       and coalesce(tx->>'voidedAt','')=''
       and case when coalesce(tx->>'createdAt','') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
-        then (tx->>'createdAt')::timestamptz else null end >= v_started_at
+        then (tx->>'createdAt')::timestamptz else null end between v_started_at and v_closed_at
   ), deduplicated as (
     select distinct on (id) id,method,amount_cents,tip_cents,created_at,table_name
     from normalized
