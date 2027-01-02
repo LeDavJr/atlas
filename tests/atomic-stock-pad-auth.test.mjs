@@ -109,6 +109,15 @@ assert.match(mergeServerBlock, /closedIds\.add\(sourceSessionId\)/, "the merged 
 assert.match(mergeServerBlock, /\.eq\("revision", currentRevision\)[\s\S]*?\.maybeSingle\(\)/, "table merging must commit with an atomic restaurant revision compare-and-swap");
 assert.match(mergeServerBlock, /transactionIds\.has\(id\)/, "duplicate payment IDs must abort rather than silently drop financial history");
 assert.match(mergeServerBlock, /orderById\.get\(id\)/, "conflicting duplicate order IDs must be detected during the merge");
+assert.match(mergeServerBlock, /sourceSessionId === targetSessionId/, "the server must reject ambiguous merges that reuse one session identity");
+assert.match(mergeServerBlock, /mergedNotes\.length > 300/, "merge must reject note history overflow instead of truncating it");
+assert.match(mergeServerBlock, /targetDiscount \+ sourceDiscount > 1000000000/, "merge must validate combined discounts before persisting");
+assert.match(mergeServerBlock, /if \(conflictingLock\) return/, "merge must reject a surviving table identity locked by a third session");
+assert.match(mergeServerBlock, /locks\[targetKey\] =/, "merge must restore one authoritative lock for the surviving table");
+assert.match(mergeServerBlock, /floorPlanTableStates\[String\(sourceTable\.floorTableId\)\] = false/, "merge must mark the source floor-plan table as no longer occupied");
+assert.match(mergeServerBlock, /sourceOwnerId !== targetOwnerId \|\| String\(table\?\.id \|\| ""\) !== sourceSessionId/, "same-owner merges must not accidentally remove the target table while removing the source");
+assert.match(mergeServerBlock, /Number\.isSafeInteger\(targetDiscount \+ sourceDiscount\)/, "combined discounts must be safe integers");
+console.log("PASS: merge validates ownership, limits, locks, discounts, and floor-plan state");
 console.log("PASS: table merge is server-side, revision-atomic, and preserves orders, items, and payment history");
 assert.match(atomicOrderSql, /v_table := jsonb_set\(v_table,\x27\{tableRevision\}\x27/, "atomic order commits must advance the per-table revision so stale PAD snapshots cannot overwrite committed orders");
 console.log("PASS: stale cross-device employee table snapshots are rejected");
