@@ -55,6 +55,13 @@ assert.match(edge, /constantTimeEqual\(expectedHash, await sha256Hex\(pin\)\)/,
   "employee PIN hashes must be compared without an early-exit string comparison");
 assert.match(edge, /constantTimeEqual\(managerPinHash, pinHash\.toLowerCase\(\)\)/,
   "PAD manager PIN hashes must be compared without an early-exit string comparison");
+assert.match(edge, /createPadSessionToken\([\s\S]*?refreshed\.invitation\.pinResetAt/,
+  "employee PIN changes must issue a new session bound to the rotated PIN generation");
+assert.match(cloud, /employeeSessionToken=String\(result\.sessionToken\)/,
+  "the current PAD must keep the renewed session after changing its PIN");
+const pinStorageMigration = readFileSync(new URL("../supabase/migrations/20270102140000_invalidate_employee_pad_sessions_on_pin_change.sql", import.meta.url), "utf8");
+assert.match(pinStorageMigration, /jsonb_build_object\('pinResetAt', v_reset_at\)/,
+  "employee PIN changes must rotate the server-side session generation");
 
 assert.match(employee, /atlascloud:auth-expired/, "expired sessions must return the interface to the PIN gate");
 
