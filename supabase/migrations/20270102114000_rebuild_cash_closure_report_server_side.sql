@@ -167,7 +167,71 @@ begin
   ), eligible as (
     select transaction,table_name,transaction->>'id' as id,
       transaction->>'method' as method,
-      (transaction->>'amountCents')::bigint as amount_cents,
+      case when coalesce(transaction->>'amountCents','') ~ '^(0|[1-9][0-9]{0,11})
+      case when coalesce(transaction->>'tipCents','') ~ '^(0|[1-9][0-9]{0,11})$'
+        then (transaction->>'tipCents')::bigint else 0 end as tip_cents,
+      transaction->>'createdAt' as created_at
+    from deduplicated
+    where nullif(btrim(transaction->>'voidedAt'),'') is null
+      and transaction->>'createdAt' >= v_started_at
+      and transaction->>'createdAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+      and transaction->>'method' in ('card','cash','check','ancv','meal_ticket','meal_card','other','holiday_check','restaurant_check')
+      and coalesce(transaction->>'amountCents','') ~ '^(0|[1-9][0-9]{0,11})$'
+  )
+  select coalesce(sum(amount_cents),0),
+    coalesce(sum(amount_cents) filter (where method='cash'),0),
+    coalesce(sum(tip_cents) filter (where method='card'),0),
+    count(*)::integer,
+    coalesce((select jsonb_object_agg(method,amount_total)
+      from (select method,sum(amount_cents) as amount_total from eligible group by method) method_totals),'{}'::jsonb),
+    coalesce(jsonb_agg(jsonb_build_object(
+      'id',id,'method',method,'amountCents',amount_cents,'tipCents',tip_cents,
+      'createdAt',created_at,'tableName',table_name
+    ) order by created_at,id),'[]'::jsonb)
+  into v_revenue_cents,v_cash_received_cents,v_tips_cents,v_transaction_count,v_payments,v_transactions
+  from eligible;
+
+  v_variance_cents:=v_cash_counted_cents-(v_fund_cents+v_cash_received_cents);
+  v_record:=jsonb_build_object(
+    'id',p_record->>'id',
+    'cycleId',p_cycle_id,
+    'periodLabel',case when v_mode='daily' then 'Journée du ' else 'Service du ' end
+      ||to_char(v_started_at::timestamptz at time zone 'Europe/Paris','DD/MM/YYYY'),
+    'mode',v_mode,
+    'startedAt',v_started_at,
+    'closedAt',v_now,
+    'closedBy','Administration',
+    'closedByUserId',(select auth.uid())::text,
+    'fundCents',v_fund_cents,
+    'revenueCents',v_revenue_cents,
+    'tipsCardCents',v_tips_cents,
+    'payments',v_payments,
+    'cashReceivedCents',v_cash_received_cents,
+    'cashExpectedCents',v_fund_cents+v_cash_received_cents,
+    'cashCountedCents',v_cash_counted_cents,
+    'denominations',v_denominations,
+    'varianceCents',v_variance_cents,
+    'reason',v_reason,
+    'transactionCount',v_transaction_count,
+    'transactions',v_transactions
+  );
+
+  v_closings:=v_closings||jsonb_build_array(v_record);
+  v_cash:=v_cash||jsonb_build_object('currentCycle',null,'closings',v_closings);
+  v_payload:=jsonb_set(v_payload,'{cashRegister}',v_cash,true);
+
+  update public.restaurant_app_state
+  set payload=v_payload,revision=revision+1,updated_at=v_now
+  where restaurant_id=p_restaurant_id;
+
+  return jsonb_build_object('ok',true,'closed',true,'alreadyClosed',false,
+    'record',v_record,'payload',v_payload,'revision',v_state.revision+1);
+end;
+$$;
+
+revoke all on function public.atlas_close_cash_cycle(uuid,text,jsonb) from public,anon;
+grant execute on function public.atlas_close_cash_cycle(uuid,text,jsonb) to authenticated;
+ then (transaction->>'amountCents')::bigint else 0 end as amount_cents,
       case when coalesce(transaction->>'tipCents','') ~ '^(0|[1-9][0-9]{0,11})$'
         then (transaction->>'tipCents')::bigint else 0 end as tip_cents,
       transaction->>'createdAt' as created_at
