@@ -720,6 +720,8 @@ assert.doesNotMatch(pointageBlock, /authenticateKioskPin\(admin, pin, ip\)/, "ti
 assert.match(pointageBlock, /entries\.findIndex\(\(entry: any\) => String\(entry\?\.employeeId\) === auth\.inviteId && !entry\?\.endedAt\)/, "timeclock must detect an existing active shift for the authenticated employee");
 assert.match(pointageBlock, /direction === "arrival" && activeIndex >= 0/, "duplicate arrivals must be rejected");
 assert.match(pointageBlock, /direction === "departure" && activeIndex < 0/, "departures without an active arrival must be rejected");
+assert.match(pointageBlock, /direction === "arrival" && entries\.length >= 20000/, "new timeclock entries must be bounded to prevent unbounded restaurant payload growth");
+assert.match(pointageBlock, /only new arrivals are refused/, "the history cap must not prevent employees from clocking out");
 assert.match(pointageBlock, /\.eq\("restaurant_id", row\.restaurant_id\)[\s\S]*?\.eq\("revision", currentRevision\)[\s\S]*?\.maybeSingle\(\)/, "timeclock writes must use compare-and-swap on the restaurant revision");
 assert.match(pointageBlock, /if \(!updated\) return jsonResponse\(\{ ok: false, error: "Les données ont changé simultanément\. Réessaie\." \}, 409\)/, "concurrent timeclock updates must fail with a retry response instead of overwriting newer state");
 assert.match(pointageBlock, /accessEnabled: direction === "arrival"/, "clock-in and clock-out must consistently update employee PAD access");
