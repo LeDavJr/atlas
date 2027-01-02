@@ -641,3 +641,14 @@ assert.match(app, /employeePinConfigured/, "Admin may persist only a boolean emp
 assert.doesNotMatch(app, /employeePinHashes\s*:/, "Admin browser must not write employee PIN hashes into app state");
 assert.match(app, /delete saved\.employeePinHashes/, "legacy employee PIN hashes must be purged from browser storage");
 console.log("PASS: employee PIN hashes are private and Admin stores only configured flags");
+
+const pointageStart = edge.indexOf('if (action === "record-pointage")');
+const pointageEnd = edge.indexOf('if (!/^[A-Za-z0-9_-]{6,80}$/.test(inviteId))', pointageStart);
+assert.ok(pointageStart >= 0 && pointageEnd > pointageStart, "timeclock action must exist");
+const pointageBlock = edge.slice(pointageStart, pointageEnd);
+assert.match(pointageBlock, /const restaurantId = String\(body\?\.restaurantId \|\| ""\)/, "timeclock must require the restaurant selected by Admin");
+assert.match(pointageBlock, /clientIp\(request\)/, "timeclock must use the trusted client IP extraction helper");
+assert.match(pointageBlock, /authenticateKioskPin\(admin, pin, ip, restaurantId\)/, "timeclock PIN lookup must be scoped to the requested restaurant");
+assert.doesNotMatch(pointageBlock, /authenticateKioskPin\(admin, pin, ip\)/, "timeclock must not search PINs across all restaurants");
+console.log("PASS: timeclock PIN authentication is scoped to the requested restaurant and trusted IP source");
+
