@@ -11,6 +11,8 @@ assert.match(token, /export async function verifyPadSessionToken\(/, "server mus
 assert.match(token, /crypto\.subtle\.sign\("HMAC"/, "session token must use an HMAC signature");
 assert.match(token, /crypto\.subtle\.verify\(/, "session token signature must be verified");
 assert.match(token, /now \+ 12 \* 60 \* 60 \* 1000/, "session tokens must expire");
+assert.match(edge, /request\.headers\.get\("cf-connecting-ip"\)/, "PIN rate limits must use the proxy-attested client IP");
+assert.doesNotMatch(edge, /request\.headers\.get\("x-forwarded-for"\)/, "caller-controlled X-Forwarded-For must not be trusted for PIN rate limits");
 assert.match(edge, /const scope = "kiosk:" \+ String\(restaurantId \|\| "all"\) \+ ":" \+ ip/, "shared kiosk PIN attempts must be scoped by restaurant and client IP");
 assert.match(edge, /consumePinAttempt\(admin, scope\)/, "shared kiosk PIN authentication must use the persistent rate limiter");
 assert.match(edge, /p_limit: 8, p_window_seconds: 900/, "PIN rate limiting must allow at most eight attempts per fifteen-minute window");
