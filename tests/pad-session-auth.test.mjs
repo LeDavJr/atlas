@@ -49,6 +49,12 @@ assert.match(adminSecurity, /readJsonBodyLimited\(request, 16384\)/,
   "admin PIN endpoint must cap the parsed request body");
 assert.match(adminSecurity, /contentLength > 16384/,
   "admin PIN endpoint must reject oversized declared request bodies");
+assert.match(adminSecurity, /constantTimeEqual\(currentHash, pinHash\.toLowerCase\(\)\)/,
+  "admin PIN hashes must be compared without an early-exit string comparison");
+assert.match(edge, /constantTimeEqual\(expectedHash, await sha256Hex\(pin\)\)/,
+  "employee PIN hashes must be compared without an early-exit string comparison");
+assert.match(edge, /constantTimeEqual\(managerPinHash, pinHash\.toLowerCase\(\)\)/,
+  "PAD manager PIN hashes must be compared without an early-exit string comparison");
 
 assert.match(employee, /atlascloud:auth-expired/, "expired sessions must return the interface to the PIN gate");
 
