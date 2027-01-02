@@ -639,7 +639,7 @@ async function openTableWindow(session,p){
   if(freshLine.menuParent===true&&freshLine.menuParentId){
    const parentId=String(freshLine.menuParentId);
    const updateChildOrder=childOrder=>{
-    if(!childOrder||String(childOrder.id)===String(freshOrder.id))return;
+    if(!childOrder)return;
     (Array.isArray(childOrder.items)?childOrder.items:[]).forEach(childLine=>{
      if(childLine?.menuChild!==true||String(childLine.menuParentId||"")!==parentId)return;
      const childAvailable=Math.max(0,Number(childLine.quantity)||0);
