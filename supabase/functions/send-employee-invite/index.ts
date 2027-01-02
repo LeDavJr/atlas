@@ -56,12 +56,43 @@ Deno.serve(async (request: Request) => {
     }
 
     const contentLength = Number(request.headers.get("content-length") || "0");
-    if (contentLength > 8192) {
+    if (Number.isFinite(contentLength) && contentLength > 8192) {
       return jsonResponse({ error: "Requête trop volumineuse." }, 413);
     }
-    const rawBody = await request.text();
-    if (new TextEncoder().encode(rawBody).byteLength > 8192) {
-      return jsonResponse({ error: "Requête trop volumineuse." }, 413);
+    if (!request.body) {
+      return jsonResponse({ error: "Requête JSON invalide." }, 400);
+    }
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > 8192) {
+          await reader.cancel();
+          return jsonResponse({ error: "Requête trop volumineuse." }, 413);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    if (totalBytes === 0) {
+      return jsonResponse({ error: "Requête JSON invalide." }, 400);
+    }
+    const bodyBytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bodyBytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    let rawBody: string;
+    try {
+      rawBody = new TextDecoder("utf-8", { fatal: true }).decode(bodyBytes);
+    } catch {
+      return jsonResponse({ error: "Requête JSON invalide." }, 400);
     }
     let body: any;
     try {
