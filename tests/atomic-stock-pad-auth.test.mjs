@@ -114,7 +114,7 @@ assert.match(mergeServerBlock, /mergedNotes\.length > 300/, "merge must reject n
 assert.match(mergeServerBlock, /targetDiscount \+ sourceDiscount > 1000000000/, "merge must validate combined discounts before persisting");
 assert.match(mergeServerBlock, /if \(conflictingLock\) return/, "merge must reject a surviving table identity locked by a third session");
 assert.match(mergeServerBlock, /locks\[targetKey\] =/, "merge must restore one authoritative lock for the surviving table");
-assert.match(mergeServerBlock, /floorPlanTableStates: \{ \.\.\.payload\.floorPlanTableStates, \[String\(sourceTable\.floorTableId\)\]: false \}/, "merge must mark the source floor-plan table as no longer occupied");
+assert.match(mergeServerBlock, /payload\.floorPlanTableStates = \{ \.\.\.payload\.floorPlanTableStates, \[String\(sourceTable\.floorTableId\)\]: false \}/, "merge must mark the source floor-plan table as no longer occupied");
 assert.match(mergeServerBlock, /sourceOwnerId !== targetOwnerId \|\| String\(table\?\.id \|\| ""\) !== sourceSessionId/, "same-owner merges must not accidentally remove the target table while removing the source");
 assert.match(mergeServerBlock, /Number\.isSafeInteger\(targetDiscount \+ sourceDiscount\)/, "combined discounts must be safe integers");
 console.log("PASS: merge validates ownership, limits, locks, discounts, and floor-plan state");
