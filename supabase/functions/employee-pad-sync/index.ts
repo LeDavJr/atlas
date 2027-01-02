@@ -1269,14 +1269,11 @@ async function mergeEmployeeTablesAtomically(
     const mergeReceipts = isObject(payload.employeeTableMergeReceipts) ? payload.employeeTableMergeReceipts : {};
     const priorReceipt = mergeReceipts[sourceSessionId];
     if (isObject(priorReceipt)) {
-      const targetReplaySession = isObject(sessionMap[targetOwnerId]) ? sessionMap[targetOwnerId] : null;
-      const targetReplayExists = targetReplaySession && Array.isArray(targetReplaySession.activeTables) &&
-        targetReplaySession.activeTables.some((table: any) => isObject(table) && String(table.id || "") === targetSessionId);
       const sameMerge = String(priorReceipt.sourceOwnerId || "") === sourceOwnerId &&
         String(priorReceipt.sourceSessionId || "") === sourceSessionId &&
         String(priorReceipt.targetOwnerId || "") === targetOwnerId &&
         String(priorReceipt.targetSessionId || "") === targetSessionId;
-      if (sameMerge && targetReplayExists) {
+      if (sameMerge) {
         return { ok: true, saved: true, revision: Number(row.revision) || 0, replayed: true };
       }
       return { ok: false, error: "Cette table a déjà été fusionnée dans une autre session.", status: 409 };
