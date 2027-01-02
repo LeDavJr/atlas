@@ -100,6 +100,9 @@ assert.match(edge, /action !== "merge-table"/, "merge-table must be explicitly a
 assert.match(edge, /if \(action === "merge-table"\)[\s\S]*?mergeEmployeeTablesAtomically\(/, "merge-table must invoke the server-side atomic merge handler");
 assert.match(mergeServerBlock, /sourceSession\.activeTables\.filter/, "the source table must be removed from its original owner's active session");
 assert.match(mergeServerBlock, /items: \[\.\.\.clone\(targetItems\), \.\.\.clone\(sourceItems\)\]/, "unsent items from both tables must be preserved");
+assert.match(mergeServerBlock, /mergedGuests > 50/, "table merge must reject cover totals beyond the supported capacity instead of silently truncating them");
+assert.match(mergeServerBlock, /sentOrders: Array\.from\(orderById\.values\(\)\)\.map/, "merged ticket snapshots must be rebuilt from the de-duplicated order set");
+assert.match(mergeServerBlock, /employeeSessionId \|\| ""\) === sourceSessionId[\s\S]*?employeeSessionId: targetSessionId/, "source table ticket snapshots must be reassigned to the surviving session");
 assert.match(mergeServerBlock, /transactions: \[\.\.\.clone\(targetTransactions\), \.\.\.clone\(sourceTransactions\)\]/, "both tables' payment transactions must be preserved");
 assert.match(mergeServerBlock, /employeeSessionId: targetSessionId/, "persisted service orders must be reassigned to the surviving table session");
 assert.match(mergeServerBlock, /closedIds\.add\(sourceSessionId\)/, "the merged source session must receive a tombstone to prevent stale PAD snapshots from reopening it");
