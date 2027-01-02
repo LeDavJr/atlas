@@ -7,9 +7,11 @@ values (
    'employees',jsonb_build_array(jsonb_build_object('id','invite_old_001','firstName','Test')),
    'employeeInvitations',jsonb_build_object(
      'invite_old_001',jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','invite_old_001','employee',jsonb_build_object('firstName','Test')),
-     'invite_new_001',jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','invite_new_001','employee',jsonb_build_object('firstName','New'))
+     'invite_new_001',jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','invite_new_001','employee',jsonb_build_object('firstName','New')),
+     'invite_bad_001',jsonb_build_object('type','atlas-employee-demo','version',1,'inviteId','invite_bad_001','employee',jsonb_build_object('firstName','Malformed'))
    ),
-   'employeePinHashes',jsonb_build_object('invite_old_001',repeat('a',64),'orphan_pin_001',repeat('d',64)),
+   'employeePinHashes',jsonb_build_object('invite_old_001',repeat('a',64),'orphan_pin_001',repeat('d',64),'invite_bad_001','not-a-valid-hash'),
+   'employeePinConfigured',jsonb_build_object('stale_invite_001',true,'invite_bad_001',true),
    'preservedField','keep-me'
  ),
  10
